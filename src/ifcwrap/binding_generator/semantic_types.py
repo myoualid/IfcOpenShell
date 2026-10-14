@@ -203,7 +203,24 @@ def _from_discovered(cpp_type: DiscoveredCppType) -> SemanticCppType:
             pointer_wrapper="unique_ptr" if cpp_type.template_name == "std::unique_ptr" else "shared_ptr",
         )
 
-    family = _scalar_family_from_base(cpp_type.base_name, normalized=normalized)
+    # Prefer typedef spellings (e.g. size_t) over desugared builtins. Host Clang
+    # on Windows reports size_t as unsigned long long; the wasm build still
+    # wants the size_t family used by the specs.
+    family = None
+    for candidate in (
+        cpp_type.normalized_spelling,
+        cpp_type.spelling,
+        cpp_type.base_name,
+        cpp_type.normalized_desugared_spelling,
+        cpp_type.desugared_spelling,
+        cpp_type.canonical_spelling,
+        cpp_type.storage_spelling,
+    ):
+        if not candidate:
+            continue
+        family = _scalar_family_from_base(_strip_qualifiers(candidate), normalized=normalized)
+        if family is not None:
+            break
     if family == "void":
         if normalized != "void":
             return UnsupportedSemanticType(cpp_type=cpp_text, reason="opaque void pointer/reference")
