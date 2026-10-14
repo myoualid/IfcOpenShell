@@ -1,0 +1,264 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+import { IfcTypeEnum, EntityFlags, IfcTypeEnumFromString, IfcTypeEnumToString } from './types.js';
+import { IFC_ENTITY_NAMES } from './ifc-entity-names.js';
+import { exactNameOfRow } from './exact-type-name.js';
+/** Convert UPPERCASE IFC type name to PascalCase using the generated schema name map */
+function normalizeIfcUpperCase(upper) {
+    return IFC_ENTITY_NAMES[upper] ?? upper;
+}
+export class EntityTableBuilder {
+    count = 0;
+    strings;
+    expressId;
+    typeEnum;
+    globalId;
+    name;
+    description;
+    objectType;
+    flags;
+    containedInStorey;
+    definedByType;
+    geometryIndex;
+    /** Raw type name string index (for fallback display of unknown types) */
+    rawTypeName;
+    typeStarts = new Map();
+    /** Last row index seen per type. `typeRanges` is a SPAN [firstRow,
+     *  lastRow+1], not a count — IFC streams interleave types freely. */
+    typeEnds = new Map();
+    constructor(capacity, strings) {
+        this.strings = strings;
+        this.expressId = new Uint32Array(capacity);
+        this.typeEnum = new Uint16Array(capacity);
+        this.globalId = new Uint32Array(capacity);
+        this.name = new Uint32Array(capacity);
+        this.description = new Uint32Array(capacity);
+        this.objectType = new Uint32Array(capacity);
+        this.flags = new Uint8Array(capacity);
+        this.containedInStorey = new Int32Array(capacity).fill(-1);
+        this.definedByType = new Int32Array(capacity).fill(-1);
+        this.geometryIndex = new Int32Array(capacity).fill(-1);
+        this.rawTypeName = new Uint32Array(capacity);
+    }
+    add(expressId, type, globalId, name, description, objectType, hasGeometry = false, isType = false) {
+        const i = this.count++;
+        this.expressId[i] = expressId;
+        const typeEnum = IfcTypeEnumFromString(type);
+        this.typeEnum[i] = typeEnum;
+        this.globalId[i] = this.strings.intern(globalId);
+        this.name[i] = this.strings.intern(name);
+        this.description[i] = this.strings.intern(description);
+        this.objectType[i] = this.strings.intern(objectType);
+        // Store normalized raw type name for fallback display of unknown types
+        this.rawTypeName[i] = this.strings.intern(normalizeIfcUpperCase(type));
+        let flags = 0;
+        if (hasGeometry)
+            flags |= EntityFlags.HAS_GEOMETRY;
+        if (isType)
+            flags |= EntityFlags.IS_TYPE;
+        this.flags[i] = flags;
+        // Track type ranges
+        if (!this.typeStarts.has(typeEnum)) {
+            this.typeStarts.set(typeEnum, i);
+        }
+        this.typeEnds.set(typeEnum, i);
+    }
+    build() {
+        // Trim arrays to actual size
+        const trim = (arr) => {
+            return arr.subarray(0, this.count);
+        };
+        // Build type ranges (kept for cache serialization backward compat).
+        // Same [firstRow, lastRow+1] span `entityTableFromColumns` derives when a
+        // caller omits them — see `typeEnds`.
+        const typeRanges = new Map();
+        for (const [type, start] of this.typeStarts) {
+            typeRanges.set(type, { start, end: this.typeEnds.get(type) + 1 });
+        }
+        return entityTableFromColumns({
+            count: this.count,
+            expressId: trim(this.expressId),
+            typeEnum: trim(this.typeEnum),
+            globalId: trim(this.globalId),
+            name: trim(this.name),
+            description: trim(this.description),
+            objectType: trim(this.objectType),
+            flags: trim(this.flags),
+            containedInStorey: trim(this.containedInStorey),
+            definedByType: trim(this.definedByType),
+            geometryIndex: trim(this.geometryIndex),
+            rawTypeName: trim(this.rawTypeName),
+            typeRanges,
+        }, this.strings);
+    }
+}
+/**
+ * Build a live `EntityTable` (with closures) from raw columnar data and a
+ * `StringTable`. Mirrors the closure block previously inlined in
+ * `EntityTableBuilder.build()` so worker transports and cache loaders share
+ * one source of truth.
+ */
+export function entityTableFromColumns(columns, strings) {
+    const { count, expressId, typeEnum, globalId, name, description, objectType, flags, containedInStorey, definedByType, geometryIndex, } = columns;
+    // Zero-fill fallback: callers without a raw-type column (cache reads,
+    // server hydration) lose the unknown-type display fallback but the
+    // closure still returns a correct value for known enums.
+    const rawTypeName = columns.rawTypeName ?? new Uint32Array(count);
+    // Per-type index built from the live typeEnum column. Cannot be
+    // reconstructed from typeRanges alone because IFC files can interleave
+    // entities of different types within one stream.
+    const typeIndices = new Map();
+    for (let i = 0; i < count; i++) {
+        const t = typeEnum[i];
+        let arr = typeIndices.get(t);
+        if (!arr) {
+            arr = [];
+            typeIndices.set(t, arr);
+        }
+        arr.push(i);
+    }
+    const typeRanges = columns.typeRanges ?? new Map();
+    if (columns.typeRanges === undefined) {
+        // Derive ranges from typeIndices when not supplied. Caller will only
+        // hit this branch on transport-rebuild paths; cache loads pass them.
+        for (const [type, indices] of typeIndices) {
+            typeRanges.set(type, { start: indices[0] ?? 0, end: (indices[indices.length - 1] ?? -1) + 1 });
+        }
+    }
+    // PERF: O(1) expressId → row index lookup instead of linear scan.
+    const idToIndex = new Map();
+    for (let i = 0; i < count; i++) {
+        idToIndex.set(expressId[i], i);
+    }
+    const indexOfId = (id) => idToIndex.get(id) ?? -1;
+    // Additive display-class overrides (UI retype). Keyed by expressId → new
+    // class name. Left empty unless the host sets one; the original columnar
+    // type is never modified.
+    const typeOverrides = new Map();
+    // GlobalId → expressId for BCF integration. Only populated for entities
+    // that actually have a non-empty GlobalId string.
+    const globalIdToExpressId = new Map();
+    for (let i = 0; i < count; i++) {
+        const gidString = strings.get(globalId[i]);
+        if (gidString) {
+            globalIdToExpressId.set(gidString, expressId[i]);
+        }
+    }
+    return {
+        count,
+        expressId,
+        typeEnum,
+        globalId,
+        name,
+        description,
+        objectType,
+        flags,
+        containedInStorey,
+        definedByType,
+        geometryIndex,
+        rawTypeName,
+        typeRanges,
+        getGlobalId: (id) => {
+            const idx = indexOfId(id);
+            return idx >= 0 ? strings.get(globalId[idx]) : '';
+        },
+        getName: (id) => {
+            const idx = indexOfId(id);
+            return idx >= 0 ? strings.get(name[idx]) : '';
+        },
+        // `intern(undefined)` -> `NULL_INDEX` (-1), stored here as 0xFFFFFFFF —
+        // distinct from index 0 (`''`). `getName` folds both; this doesn't (#4930).
+        getNameOrUndefined: (id) => {
+            const idx = indexOfId(id);
+            if (idx < 0)
+                return undefined;
+            const raw = name[idx];
+            return raw === 0xffffffff ? undefined : strings.get(raw);
+        },
+        getDescription: (id) => {
+            const idx = indexOfId(id);
+            return idx >= 0 ? strings.get(description[idx]) : '';
+        },
+        getObjectType: (id) => {
+            const idx = indexOfId(id);
+            return idx >= 0 ? strings.get(objectType[idx]) : '';
+        },
+        getTypeName: (id) => {
+            const override = typeOverrides.get(id);
+            if (override !== undefined)
+                return override;
+            const idx = indexOfId(id);
+            if (idx < 0)
+                return 'Unknown';
+            const enumName = IfcTypeEnumToString(typeEnum[idx]);
+            if (enumName !== 'Unknown')
+                return enumName;
+            return strings.get(rawTypeName[idx]) || 'Unknown';
+        },
+        // A retype is a deliberate restatement of the class, so it outranks the
+        // parsed one here exactly as it does in `getTypeName` above — and
+        // `setTypeOverride` already stored it PascalCase-canonicalised.
+        getExactTypeName: (id) => typeOverrides.get(id) ?? exactNameOfRow(strings, rawTypeName, typeEnum, indexOfId(id)),
+        hasGeometry: (id) => {
+            const idx = indexOfId(id);
+            return idx >= 0 ? (flags[idx] & EntityFlags.HAS_GEOMETRY) !== 0 : false;
+        },
+        getByType: (type) => {
+            const indices = typeIndices.get(type);
+            if (!indices)
+                return [];
+            const ids = new Array(indices.length);
+            for (let i = 0; i < indices.length; i++) {
+                ids[i] = expressId[indices[i]];
+            }
+            return ids;
+        },
+        getTypeEnum: (id) => {
+            const override = typeOverrides.get(id);
+            if (override !== undefined)
+                return IfcTypeEnumFromString(override);
+            const idx = indexOfId(id);
+            return idx >= 0 ? typeEnum[idx] : IfcTypeEnum.Unknown;
+        },
+        setTypeOverride: (id, typeName) => {
+            if (typeName === null)
+                typeOverrides.delete(id);
+            // Canonicalise to PascalCase on the way in: callers (a UI "change
+            // class" action) hand this a raw UPPERCASE IFC class token, but
+            // `getTypeName` echoes the override straight back, and consumers
+            // (e.g. `isSpatialStructureTypeName`) match against the PascalCase
+            // form. Storing the raw casing made every retyped entity invisible
+            // to those case-sensitive name predicates.
+            else
+                typeOverrides.set(id, normalizeIfcUpperCase(typeName.toUpperCase()));
+        },
+        getExpressIdByGlobalId: (gid) => globalIdToExpressId.get(gid) ?? -1,
+    };
+}
+/**
+ * Extract the column buffers (no closures) from an `EntityTable`. Used by
+ * the parser worker → main transport path and any other consumer that
+ * needs to hand the table to a different realm.
+ *
+ * Returned typed arrays alias the same `ArrayBuffer`s as the source table
+ * — when used in a `postMessage` transfer list those buffers detach.
+ */
+export function entityTableToColumns(table) {
+    return {
+        count: table.count,
+        expressId: table.expressId,
+        typeEnum: table.typeEnum,
+        globalId: table.globalId,
+        name: table.name,
+        description: table.description,
+        objectType: table.objectType,
+        flags: table.flags,
+        containedInStorey: table.containedInStorey,
+        definedByType: table.definedByType,
+        geometryIndex: table.geometryIndex,
+        rawTypeName: table.rawTypeName ?? new Uint32Array(table.count),
+        typeRanges: table.typeRanges,
+    };
+}
+//# sourceMappingURL=entity-table.js.map

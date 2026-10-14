@@ -1,0 +1,53 @@
+/**
+ * @ifc-lite/data - Columnar data structures
+ */
+export { IFCX_VERSION } from './ifcx-version.js';
+export { StringTable } from './string-table.js';
+export { EntityTableBuilder, entityTableFromColumns, entityTableToColumns } from './entity-table.js';
+export { exactTypeName, exactNameOfRow } from './exact-type-name.js';
+export type { ExactTypeNameSource } from './exact-type-name.js';
+export { resolvedTypeName } from './resolved-type-name.js';
+export type { EntityTable, EntityTableColumns } from './entity-table.js';
+export { PropertyTableBuilder, propertyTableFromColumns, propertyTableToColumns, comparePropertyValues } from './property-table.js';
+export { groupPropertySetsByInstance } from './group-property-sets.js';
+export type { PropertyTable, PropertyTableColumns, PropertySet, Property, PropertyValue } from './property-table.js';
+export { QuantityTableBuilder, quantityTableFromColumns, quantityTableToColumns } from './quantity-table.js';
+export { groupQuantitySetsByInstance } from './group-quantity-sets.js';
+export type { QuantityTable, QuantityTableColumns, QuantitySet, Quantity } from './quantity-table.js';
+export { RelationshipGraphBuilder, buildCSR, relationshipEdgesFromColumns, relationshipGraphFromEdges, relationshipGraphFromColumns, relationshipGraphToColumns, } from './relationship-graph.js';
+export type { RelationshipGraph, RelationshipEdges, RelationshipEdgesColumns, RelationshipGraphColumns, Edge, RelationshipInfo, } from './relationship-graph.js';
+export { edgeSurvives, flattenRelationshipEdges, binarySearchU32 } from './relationship-graph-helpers.js';
+export type { FlattenedRelationshipEdge } from './relationship-graph-helpers.js';
+export { RelationshipType, relationshipTypeName } from './relationship-type.js';
+export * from './types.js';
+export { IfcTypeEnum, PropertyValueType, QuantityType, EntityFlags } from './types.js';
+export type { SpatialNode, SpatialHierarchy } from './types.js';
+export { IFC_BUILDING_STOREY_ELEVATION_INDEX, IFC_BUILDING_STOREY_PLACEMENT_INDEX, STOREY_ELEVATION_MATCH_TOLERANCE_M, findStoreyByElevation, } from './storey-elevation.js';
+export { firstProjAxis } from './axis2-placement.js';
+export type { IfcStoreBase, IfcSourceHeader } from './data-store.js';
+export { getAggregatedChildren, collectAggregatedDescendants } from './decomposition.js';
+export type { DecompositionRelationships } from './decomposition.js';
+export { collectSpatialAncestors } from './ancestor-lookup.js';
+export type { AncestorRelationships } from './ancestor-lookup.js';
+export { linearToSrgb } from './color.js';
+export { isEntityRef, isEnumValue, ref, enumVal, serializeValue, formatStepReal, toStepLineWithRegistry, generateHeader, generateStepFileWithRegistry, parseStepValue, escapeStepString, } from './step-serializers.js';
+export { isCompleteStepNumericLiteral } from './step-numeric-literal.js';
+export { fileSchemaIdentifier } from './file-schema-identifier.js';
+export type { StepValue, EntityRef, EnumValue, StepEntity, StepSchemaRegistry, } from './step-serializers.js';
+export * from './spatial-types.js';
+export * from './epsg-types.js';
+export { loadEpsgIndex, loadEpsgIndexByCode, loadEpsgIndexDatasetVersion, lookupEpsgByCode, lookupProj4, searchEpsgIndex, } from './epsg-index.js';
+export { IFC_ENTITY_NAMES } from './ifc-entity-names.js';
+export { getEntities, getPropertySets, getPartOfRelations, getDataTypes, getAttributes, findEntity, findPropertySet, findDataType, findAttribute, getAttributeXsdTypes, getInheritanceChain, isEntitySubtypeOf, RESERVED_PSET_PREFIXES, } from './ifc-schema/index.js';
+export { expandTypeNamesToDescendants } from './ifc-schema/descendants.js';
+export { ENTITIES_IFC2X3 } from './ifc-schema/generated/entities-ifc2x3.js';
+export { ENTITIES_IFC4 } from './ifc-schema/generated/entities-ifc4.js';
+export { ENTITIES_IFC4_EXPRESS } from './ifc-schema/entities-ifc4-express.js';
+export { ENTITIES_IFC4X3 } from './ifc-schema/generated/entities-ifc4x3.js';
+export { IFC_DATA_TYPES } from './ifc-schema/generated/data-types.js';
+export type { IfcAttributeInfo, IfcDataTypeInfo, IfcEntityInfo, IfcPropertyInfo, IfcPropertySetInfo, IfcSchemaVersion, PartOfRelationInfo, } from './ifc-schema/index.js';
+export { createLogger, logger, type LogLevel, type LogContext } from './logger.js';
+export { safeUtf8Decode, textDecoderAcceptsSab } from './utf8-decode.js';
+export { spatialLookups } from './spatial-lookups.js';
+export { iterateEffectiveEntities, countEffectiveEntityTypes, type EffectiveEntity, type EffectiveEntityOverlay, type EffectiveEntitySource, } from './effective-entities.js';
+//# sourceMappingURL=index.d.ts.map

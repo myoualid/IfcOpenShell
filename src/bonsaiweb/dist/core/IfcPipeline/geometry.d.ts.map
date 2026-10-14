@@ -1,0 +1,1 @@
+{"version":3,"file":"geometry.d.ts","sourceRoot":"","sources":["../../../src/core/IfcPipeline/geometry.ts"],"names":[],"mappings":"AAAA;;;GAGG;AACH,wBAAgB,iBAAiB,CAAC,aAAa,EAAE,MAAM,GAAG,MAAM,CAW/D;AAED;;;;;;GAMG;AACH,wBAAgB,eAAe,CAC7B,SAAS,EAAE,YAAY,EACvB,OAAO,EAAE,UAAU,EACnB,WAAW,EAAE,MAAM,GAClB,MAAM,CAIR;AAED,wBAAgB,mBAAmB,CAAC,IAAI,EAAE,SAAS,MAAM,EAAE,GAAG,MAAM,CAEnE"}

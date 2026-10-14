@@ -1,0 +1,145 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+/**
+ * Count effective classes without walking a large source bucket for a small
+ * edit set. A caller-supplied source domain is counted through the canonical
+ * iterator instead (for example IFCX, whose STEP type index is empty).
+ * Source classes with no surviving records retain a zero row.
+ */
+export function countEffectiveEntityTypes(source, overlay, sourceIds) {
+    // @raw-entity-enumeration-ok the canonical aggregate accessor reads parsed bucket sizes, then applies all membership and class deltas below
+    const byType = source.entityIndex.byType;
+    const counts = new Map();
+    const tombstones = overlay?.getTombstones?.();
+    const walk = !!sourceIds || !!(overlay && !tombstones);
+    for (const [type, ids] of byType)
+        counts.set(type, walk ? 0 : ids.length);
+    if (walk) {
+        for (const entity of iterateEffectiveEntities(source, overlay, undefined, sourceIds)) {
+            counts.set(entity.type, (counts.get(entity.type) ?? 0) + 1);
+        }
+        return counts;
+    }
+    if (!overlay)
+        return counts;
+    const retypes = overlay.getTypeMutations?.();
+    const created = overlay.getNewEntities();
+    const createdIds = new Set(created.map((entity) => entity.expressId));
+    const changedSourceIds = new Set([...(tombstones ?? []), ...(retypes?.keys() ?? [])]);
+    for (const expressId of changedSourceIds) {
+        if (createdIds.has(expressId))
+            continue;
+        // @raw-entity-enumeration-ok the canonical aggregate accessor reads the original source class for a sparse deletion or retype delta
+        const sourceType = (source.entityIndex.byId.get(expressId)
+            ?? source.deferredEntityIndex?.get(expressId))?.type
+            ?? source.entities?.getTypeName(expressId);
+        if (!sourceType || sourceType === 'Unknown')
+            continue;
+        const original = sourceType.toUpperCase();
+        if (!counts.has(original))
+            continue;
+        const next = overlay.isDeleted(expressId) ? null : retypes?.get(expressId)?.newType.toUpperCase();
+        if (next === original || (!next && !overlay.isDeleted(expressId)))
+            continue;
+        counts.set(original, (counts.get(original) ?? 0) - 1);
+        if (next)
+            counts.set(next, (counts.get(next) ?? 0) + 1);
+    }
+    for (const entity of created) {
+        if (overlay.isDeleted(entity.expressId))
+            continue;
+        const type = (retypes?.get(entity.expressId)?.newType ?? entity.type).toUpperCase();
+        counts.set(type, (counts.get(type) ?? 0) + 1);
+    }
+    return counts;
+}
+/**
+ * Iterate the entity set visible in this session. The source index is never
+ * mutated. Callers expand schema subtypes before passing `types` (matched
+ * case-insensitively against the exact class). `sourceIds` restricts source
+ * records to a caller's existing domain (an `EntityTable`'s rows, say) while
+ * still appending overlay creations. It avoids scanning unrelated STEP records.
+ */
+export function* iterateEffectiveEntities(source, overlay, types, sourceIds) {
+    // @raw-entity-enumeration-ok the canonical accessor: the one place source type buckets are read, with the overlay applied below
+    const byType = source.entityIndex.byType;
+    const wanted = types && types.length > 0 ? new Set(types.map((type) => type.toUpperCase())) : null;
+    const retypes = overlay?.getTypeMutations?.();
+    // Created-entity membership, O(1) per id when the overlay can answer it;
+    // a snapshot overlay builds the set once, and only if a pass asks.
+    let createdIds;
+    const isCreated = (expressId) => {
+        if (!overlay)
+            return false;
+        if (overlay.getNewEntity)
+            return overlay.getNewEntity(expressId) != null;
+        createdIds ??= new Set(overlay.getNewEntities().map((entity) => entity.expressId));
+        return createdIds.has(expressId);
+    };
+    // Snapshot the created entities now, as a copy, so writes made while the
+    // caller iterates are not seen (and cannot extend this walk). One requested
+    // class and no retype touching a created entity: that class's bucket IS the
+    // answer, in the same creation order the full list gives, at O(matches).
+    const only = wanted?.size === 1 ? [...wanted][0] : undefined;
+    const byClass = only !== undefined && overlay?.getNewEntitiesOfType
+        && ![...(retypes?.keys() ?? [])].some(isCreated)
+        ? overlay.getNewEntitiesOfType(only)
+        : undefined;
+    const created = byClass ? Array.from(byClass) : overlay?.getNewEntities() ?? [];
+    if (sourceIds) {
+        for (const expressId of sourceIds) {
+            if (expressId === 0 || isCreated(expressId) || overlay?.isDeleted(expressId))
+                continue;
+            // @raw-entity-enumeration-ok the canonical accessor reads source class before applying queued retypes
+            const sourceType = (source.entityIndex.byId.get(expressId)
+                ?? source.deferredEntityIndex?.get(expressId))?.type
+                ?? source.entities?.getTypeName(expressId);
+            if (!sourceType || sourceType === 'Unknown')
+                continue;
+            const type = (retypes?.get(expressId)?.newType ?? sourceType).toUpperCase();
+            if (!wanted || wanted.has(type))
+                yield { expressId, type, overlayCreated: false };
+        }
+    }
+    else {
+        const buckets = wanted
+            ? Array.from(wanted, (type) => [type, byType.get(type) ?? []])
+            : byType;
+        for (const [sourceType, ids] of buckets) {
+            for (const expressId of ids) {
+                if (expressId === 0 || overlay?.isDeleted(expressId))
+                    continue;
+                const type = (retypes?.get(expressId)?.newType ?? sourceType).toUpperCase();
+                if (!wanted || wanted.has(type))
+                    yield { expressId, type, overlayCreated: false };
+            }
+        }
+    }
+    // A source record retyped INTO a requested bucket was absent from that
+    // bucket's parsed list. Only queued retypes need this second pass.
+    if (!sourceIds && wanted && retypes) {
+        for (const [expressId, mutation] of retypes) {
+            if (expressId === 0 || isCreated(expressId) || overlay?.isDeleted(expressId))
+                continue;
+            const type = mutation.newType.toUpperCase();
+            if (!wanted.has(type))
+                continue;
+            // @raw-entity-enumeration-ok the canonical accessor checks source bucket membership before adding retypes
+            const sourceType = (source.entityIndex.byId.get(expressId)
+                ?? source.deferredEntityIndex?.get(expressId))?.type.toUpperCase();
+            if (!sourceType || wanted.has(sourceType) || !(byType.get(sourceType)?.includes(expressId)))
+                continue;
+            yield { expressId, type, overlayCreated: false };
+        }
+    }
+    for (const entity of created) {
+        if (overlay?.isDeleted(entity.expressId))
+            continue;
+        const type = (retypes?.get(entity.expressId)?.newType ?? entity.type).toUpperCase();
+        if (!wanted || wanted.has(type)) {
+            yield { expressId: entity.expressId, type, overlayCreated: true };
+        }
+    }
+}
+//# sourceMappingURL=effective-entities.js.map

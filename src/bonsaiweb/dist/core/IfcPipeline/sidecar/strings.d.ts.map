@@ -1,0 +1,1 @@
+{"version":3,"file":"strings.d.ts","sourceRoot":"","sources":["../../../../src/core/IfcPipeline/sidecar/strings.ts"],"names":[],"mappings":"AAAA,qBAAa,kBAAkB;IAC7B,OAAO,CAAC,QAAQ,CAAC,MAAM,CAAgB;IACvC,OAAO,CAAC,MAAM,CAAK;IAEnB,GAAG,CAAC,KAAK,EAAE,MAAM,GAAG;QAAE,MAAM,EAAE,MAAM,CAAC;QAAC,MAAM,EAAE,MAAM,CAAA;KAAE;IAgBtD,QAAQ,IAAI,MAAM;CAGnB"}
