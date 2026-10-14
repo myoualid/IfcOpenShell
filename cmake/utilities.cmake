@@ -270,12 +270,33 @@ function(ifcopenshell_wasm_plugin_link_options TARGET REGISTRATION_SYMBOL)
     target_compile_options(${TARGET} PRIVATE -fwasm-exceptions)
     target_link_options(${TARGET} PRIVATE "SHELL:-fwasm-exceptions" "SHELL:-s SIDE_MODULE=${PLUGIN_SIDE_MODULE}" "SHELL:-s ALLOW_TABLE_GROWTH=1" "SHELL:-s ERROR_ON_UNDEFINED_SYMBOLS=0" "SHELL:-sSUPPORT_LONGJMP=wasm" ${PLUGIN_OPTIMIZATION})
     if(PLUGIN_EXPORT_DYNAMIC)
-        # Export all symbols defined in this module so dependent side modules
-        # (tree/serializer plugins) can resolve them at runtime via
-        # allowUndefinedSymbols. Without this, wasm-ld dead-code-eliminates
-        # symbols that are only referenced by external side modules, not from
-        # within the module itself (e.g. OpenCascadeShape::shape()).
-        target_link_options(${TARGET} PRIVATE "LINKER:--export-dynamic")
+        # Other side modules import symbols that this module defines but does
+        # not call itself (Ifc4::IfcContext::Class(), OpenCascadeShape::shape()).
+        # SIDE_MODULE=2 makes emcc append --no-export-dynamic after any user
+        # --export-dynamic, so that flag does not keep them. Export this
+        # target's own globals explicitly instead.
+        set(export_rsp "${CMAKE_CURRENT_BINARY_DIR}/${TARGET}.exports.rsp")
+        file(TO_CMAKE_PATH "${export_rsp}" export_rsp_link)
+        set(export_script "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/wasm_export_dynamic.py")
+        set(export_objects "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/${TARGET}.dir")
+        if(CMAKE_HOST_WIN32)
+            add_custom_command(
+                TARGET ${TARGET} PRE_LINK
+                COMMAND py -3 "${export_script}" --objects-dir "${export_objects}" --output "${export_rsp}"
+                VERBATIM
+            )
+        else()
+            add_custom_command(
+                TARGET ${TARGET} PRE_LINK
+                COMMAND python3 "${export_script}" --objects-dir "${export_objects}" --output "${export_rsp}"
+                VERBATIM
+            )
+        endif()
+        # -Wl,@file is expanded by emcc into one linker flag per symbol.
+        # LINKER:/ -Xlinker consumes only the following argument, so the rest
+        # of the response file would never reach wasm-ld.
+        target_link_options(${TARGET} PRIVATE "SHELL:-Wl,@${export_rsp_link}")
+        set_property(TARGET ${TARGET} PROPERTY IFCOPENSHELL_WASM_EXPORT_RSP "${export_rsp}")
     endif()
     foreach(symbol IN LISTS plugin_symbols)
         target_link_options(${TARGET} PRIVATE "LINKER:--export=${symbol}")
