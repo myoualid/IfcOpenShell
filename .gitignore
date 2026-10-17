@@ -4,6 +4,7 @@
 /_deps-vs*-x*-installed/
 /_installed-vs*-x*/
 /build/
+/build-generometry/
 /build.log
 /output/
 /src/examples/build/
