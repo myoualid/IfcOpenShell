@@ -2,21 +2,28 @@
 
 Live version: http://wasm.ifcopenshell.org
 
+The site has a switch between two demos:
+
+- `js/`: [ifcopenshell JS](../ts/ifcopenshell-js), the C++ core compiled to WASM with TypeScript wrappers. Small and fast; parse, query, edit attributes, generate geometry.
+- `pyodide/`: the full `ifcopenshell` Python package in Pyodide, described below. Heavier, but it brings the high-level authoring API (`ifcopenshell.api`) and the utilities (`ifcopenshell.util`).
+
+`index.html` holds the switch and the explanation panel, and loads each demo in a frame on first use.
+
 This is a technological preview of an IfcOpenShell WASM python module for use in [pyodide](https://pyodide.org/en/stable/). It uses [emscripten](https://emscripten.org/) to compile the C/C++ (of the python interpreter, IfcOpenShell and its dependencies respectively) into a WebAssembly (WASM) module. WebAssembly can be used in the browser or other JavaScript runtimes such as NodeJS.
 
 ## Demo
 
 #### Draw polygonal walls and place door and windows by using the tool panel on the left
 
-![](polygonal_walls.png)
+![](pyodide/polygonal_walls.png)
 
 #### Open existing .ifc models and improve accessibility by adding doors
 
-![](fzk_improved_accessibility.png)
+![](pyodide/fzk_improved_accessibility.png)
 
 #### Save .ifc models and import in any compatible tool
 
-![](fzk_improved_accessibility_bimvision.png)
+![](pyodide/fzk_improved_accessibility_bimvision.png)
 
 ## FAQ
 

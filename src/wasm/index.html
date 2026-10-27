@@ -252,7 +252,7 @@
         <button id="help" aria-expanded="false" aria-controls="panel" title="Which one do I need?">?</button>
         <nav>
             <a href="https://docs.ifcopenshell.org/ifcopenshell-js.html">Docs</a>
-            <a href="https://github.com/IfcOpenShell/IfcOpenShell/tree/v0.9.0/src/pyodide/demo-app">GitHub</a>
+            <a href="https://github.com/IfcOpenShell/IfcOpenShell/tree/v0.9.0/src/wasm">GitHub</a>
         </nav>
     </header>
     <main>
@@ -341,7 +341,7 @@
             const mode = location.hash === '#pyodide' ? 'pyodide' : 'js';
             if (!frames[mode]) {
                 frames[mode] = Object.assign(document.createElement('iframe'), {
-                    src: `${mode}.html`,
+                    src: `${mode}/`,
                     title: `ifcopenshell ${mode === 'js' ? 'JS' : 'Pyodide'} demo`,
                 });
                 main.append(frames[mode]);

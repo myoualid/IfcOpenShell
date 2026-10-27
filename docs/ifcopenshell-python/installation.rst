@@ -185,7 +185,7 @@ is incredibly heavy and will incur a long load time, but once loaded, will give
 you full access to the entire IfcOpenShell API:
 
 - the latest preview - `here
-  <https://github.com/IfcOpenShell/IfcOpenShell/blob/v0.9.0/src/pyodide/demo-app/README.md>`__
+  <https://github.com/IfcOpenShell/IfcOpenShell/blob/v0.9.0/src/wasm/README.md>`__
 
 - an older preview, that may have some additional information - `here
   <https://github.com/IfcOpenShell/wasm-preview>`__
