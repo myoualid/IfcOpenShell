@@ -1,4 +1,4 @@
-name: Publish Pyodide Demo App
+name: Publish WASM Demo App
 
 permissions: {}
 
@@ -6,7 +6,7 @@ on:
   push:
     paths:
       - 'src/wasm/**'
-      - '.github/workflows/publish-pyodide-demo-app.yml'
+      - '.github/workflows/publish-wasm-demo-app.yml'
     branches:
       - v0.9.0
   workflow_dispatch:
@@ -24,11 +24,11 @@ jobs:
     needs: upstream-only
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout (recursive)
+      - name: Checkout
         uses: actions/checkout@v7.0.1
         with:
-          submodules: recursive
-          fetch-depth: 0
+          sparse-checkout: src/wasm
+          path: source
           persist-credentials: false
       - name: Checkout intermediate Pages repo
         uses: actions/checkout@v7.0.1
@@ -38,9 +38,9 @@ jobs:
           path: output
           token: ${{ secrets.WEBSITE_PUBLISH }}
           persist-credentials: true
-      - name: Sync demo app into target subfolder
+      - name: Sync demo app into Pages repo
         run: |
-          rsync -av --delete --exclude='.git/' src/wasm/ output/
+          rsync -av --delete --exclude='.git/' source/src/wasm/ output/
       - name: Commit and push if changed
         working-directory: output
         run: |
@@ -53,5 +53,5 @@ jobs:
             exit 0
           fi
 
-          git commit -m "$(git log --oneline -1)"
+          git commit -m "$(git -C ../source log --oneline -1)"
           git push origin gh-pages
