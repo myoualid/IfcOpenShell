@@ -62,6 +62,9 @@ Get the XYZ coordinates of a element
 ------------------------------------
 
 .. snippet:: code_examples/placement
+    :caption-js: There is no placement helper yet. This composes each
+        ``IfcLocalPlacement`` into a column-major 4x4 matrix. The translation
+        is the last column.
 
 Get the geometry of an element
 ------------------------------
@@ -109,6 +112,8 @@ This is for deep graph copy.  Like shallow copy, it does not copy over things li
 Also note that ifcopenshell.file.add() can be used to copy instances from one file to the other.
 
 .. snippet:: hello_world/copy_instance
+    :js: hello_world/create_instance#copy_instance
+    :caption-js: ``add()`` returns the copy in the target file.
 
 Note that, in this case, it does copy over recursively, however, it does not make any other attempts at resulting in a valid file. Factor in things like length unit conversion if both files (f and g) have project length unit defined.
 
@@ -118,6 +123,8 @@ Create a simple model from scratch
 .. snippet:: code_examples/simple_model
     :caption-python: This uses the authoring API, ``ifcopenshell.api``, which
         is only available in Python.
+    :caption-js: JavaScript has no authoring API, so the same project, spatial
+        hierarchy, and wall are created as entities.
 
 Here is the result:
 

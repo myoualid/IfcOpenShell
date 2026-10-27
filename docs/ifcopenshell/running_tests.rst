@@ -53,14 +53,14 @@ once, and which fails if any of the examples reports a failure:
 JavaScript
 ~~~~~~~~~~
 
-The JavaScript programs are run by ``tests/doc-examples.test.ts`` of the
+The JavaScript programs are run by ``tests/docs/doc-examples.test.ts`` of the
 ``ifcopenshell`` package, after staging the WebAssembly files as described
 below, and are linted with their own ESLint configuration:
 
 .. code-block:: shell
 
     cd src/ts/ifcopenshell-js
-    npm test -- tests/doc-examples.test.ts
+    npm test -- tests/docs/doc-examples.test.ts
     npm run lint:docs
 
 IfcOpenShell-Python
@@ -161,14 +161,16 @@ JavaScript/TypeScript package's tests:
 Set ``IFCOPENSHELL_WASM_DIR`` to the directory containing
 ``ifcopenshell_api.mjs``, ``ifcopenshell_wasm.node.mjs``,
 ``ifcopenshell_wasm.wasm``, and ``ifcopenshell_plugins.json`` before running
-the tests. Tests requiring native WASM artifacts are skipped when this
+the tests. ``npm test`` also reads a gitignored ``.env`` in this package
+when that file exists, and leaves a variable already set in the environment
+as it is. Tests requiring native WASM artifacts are skipped when this
 variable is unset or the required files are absent.
 
 To run a particular group, pass its filename to Vitest:
 
 .. code-block:: shell
 
-   npm test -- tests/io.test.ts
+   npm test -- tests/io/io.test.ts
    npm test -- tests/geom/shape.test.ts
 
 The browser suite uses Playwright and runs separately:

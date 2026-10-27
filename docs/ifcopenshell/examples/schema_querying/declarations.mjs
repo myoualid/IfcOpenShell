@@ -9,14 +9,16 @@ const runtime = await ifcopenshell.init();
 // The schema plugin has to be loaded, but no model has to be opened.
 await runtime.loadPlugin('schema', 'ifc4');
 const ifc4 = ifcopenshell.schemaByName('IFC4');
+// end::example
 
+// tag::loop
 // 'IfcAbsorbedDoseMeasure', 'IfcAccelerationMeasure', 'IfcActionRequest', ...
 for (const declaration of ifc4.declarations()) {
   console.log(declaration.name());
 }
 
 const ifcwall = ifc4.declarationByName('IfcWall');
-// end::example
+// end::loop
 
 if (ifcwall?.name() !== 'IfcWall' || ifc4.declarations().length < 100) {
   console.error('expected the IFC4 schema to declare IfcWall');

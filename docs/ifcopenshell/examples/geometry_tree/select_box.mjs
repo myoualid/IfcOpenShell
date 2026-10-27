@@ -32,19 +32,37 @@ tree.addFile(model, settings);
 // end::build
 
 // tag::select
-// Elements whose bounds overlap the box from (-1, -1, -1) to (1, 1, 1).
-// Pass true as the last argument for elements completely within the box.
-const selected = tree.selectBoxBounds(-1, -1, -1, 1, 1, 1, false);
+// Elements whose bounding box contains (0, 0, 0). The last argument
+// dilates that point, in metres.
+const selected = tree.selectBoxPoint(0, 0, 0, 0);
 for (const element of selected) {
   if (element) {
     console.log(element.id(), element.className(false));
   }
 }
 // end::select
+
+// tag::element
+const wall = model.byType('IfcWall')[0];
+// The last argument dilates the box. A small negative value keeps it tight.
+const byElement = tree.selectBoxElement(wall, false, -1e-5);
+// end::element
+
+// tag::completely_within
+const inside = tree.selectBoxElement(wall, true, -1e-5);
+// Dilate the wall's bounding box by 5 metres.
+const dilated = tree.selectBoxElement(wall, true, 5);
+// end::completely_within
 // end::example
 
-if (typeof selected?.[Symbol.iterator] !== 'function') {
-  console.error('selectBoxBounds did not return a list');
+function ids(elements) {
+  return elements.filter(Boolean).map((element) => element.id());
+}
+const found = ids(byElement).includes(wall.id())
+  && ids(inside).includes(wall.id())
+  && ids(dilated).includes(wall.id());
+if (!found || typeof selected?.[Symbol.iterator] !== 'function') {
+  console.error('bounding-box selection did not return the wall');
   model.dispose();
   process.exit(1);
 }
