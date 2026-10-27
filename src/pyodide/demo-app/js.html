@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<!-- This file was generated with the assistance of an AI coding tool. -->
+<html>
+
+<head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@48,200,0,0" />
+</head>
+
+<body class='loading'>
+    <div class='menu'>
+        <ul>
+            <li class="material-symbols-outlined">note_add</li>
+            <li class="material-symbols-outlined">folder_open</li>
+            <li class="material-symbols-outlined">save</li>
+        </ul>
+        <div id='branding'>
+            <b>IfcOpenShell</b> WebAssembly
+        </div>
+    </div>
+    <div class='toolbar'>
+        <!-- ifcopenshell JS has no ifcopenshell.api, so there are no wall, door and window tools. -->
+        <ul>
+            <li class="material-symbols-outlined active">arrow_selector_tool</li>
+        </ul>
+    </div>
+    <div class='main'>
+        <div class='msg'>
+            <div id='status1'>Loading...</div>
+            <div id='status2'></div>
+        </div>
+    </div>
+    <script type="text/javascript">
+        document.querySelector("#status2").innerHTML = "Fetching ifcopenshell";
+    </script>
+    <script async src="https://unpkg.com/es-module-shims@1.3.6/dist/es-module-shims.js"></script>
+    <script type="importmap">
+        {"imports": {"three": "https://unpkg.com/three@0.141.0/build/three.module.js",
+                   "OrbitControls": "https://unpkg.com/three@0.141.0/examples/jsm/controls/OrbitControls.js",
+                   "ifcopenshell": "https://cdn.jsdelivr.net/npm/ifcopenshell@0.9.0/dist/index.js",
+                   "ifcopenshell/geom": "https://cdn.jsdelivr.net/npm/ifcopenshell@0.9.0/dist/geom/index.js",
+                   "ifcopenshell/util": "https://cdn.jsdelivr.net/npm/ifcopenshell@0.9.0/dist/util/index.js",
+                   "@ifcopenshell/wasm": "https://cdn.jsdelivr.net/npm/@ifcopenshell/wasm@0.9.0/browser.js",
+                   "@ifcopenshell/wasm/api": "https://cdn.jsdelivr.net/npm/@ifcopenshell/wasm@0.9.0/wasm/ifcopenshell_api.mjs"}}
+    </script>
+    <script type="module">
+        import * as THREE from 'three';
+        import {
+            OrbitControls
+        } from 'OrbitControls';
+        import * as ifcopenshell from 'ifcopenshell';
+        import * as ifcopenshell_geom from 'ifcopenshell/geom';
+
+        THREE.Object3D.DefaultUp = new THREE.Vector3(0, 0, 1);
+
+        let objectMapping = {};
+
+        function performDownload(filename, text) {
+            let element = document.createElement('a');
+            element.setAttribute('href', 'data:text/plain;charset=utf-8,' + encodeURIComponent(text));
+            element.setAttribute('download', filename);
+
+            element.style.display = 'none';
+            document.body.appendChild(element);
+
+            element.click();
+
+            document.body.removeChild(element);
+        }
+
+        async function main() {
+            document.querySelector("#status2").innerHTML = "Loading IfcOpenShell";
+
+            // Manifold first; elements it cannot convert fall back to OpenCascade.
+            const GEOMETRY_LIBRARY = "hybrid-manifold-opencascade";
+
+            const runtime = await ifcopenshell.init();
+
+            async function loadSchema(schema) {
+                const name = schema.toLowerCase();
+                if (!/^ifc[a-z0-9_]+$/.test(name)) {
+                    throw new Error(`Invalid IFC schema: ${schema}`);
+                }
+                document.querySelector('#status2').textContent = `Loading ${schema} plug-ins`;
+                await runtime.loadPlugin('schema', name);
+                await runtime.loadPlugin('mapping', name);
+            }
+
+            await loadSchema('IFC4');
+            await runtime.loadPlugin('kernel', 'manifold');
+            await runtime.loadPlugin('kernel', 'opencascade');
+
+            document.body.className = '';
+
+            let s = new ifcopenshell_geom.Settings();
+            s.set('weld-vertices', false);
+
+            let model = new ifcopenshell.File('IFC4');
+
+            function peekSchema(bytes) {
+                const header = new TextDecoder().decode(bytes.subarray(0, 8192));
+                const schema = header.match(/FILE_SCHEMA\s*\(\s*\(\s*'([^']+)'/i)?.[1];
+                if (!schema) throw new Error('The IFC header has no FILE_SCHEMA identifier');
+                return schema;
+            }
+
+            function reportError(error) {
+                console.error(error);
+                document.body.className = 'loading';
+                document.querySelector('#status1').textContent = 'Unable to load model';
+                document.querySelector('#status2').textContent = String(error);
+            }
+
+            // Menu and toolbar init
+            let buttons = Array.from(document.querySelectorAll('.toolbar li'));
+            buttons.forEach((el) => {
+                el.onclick = (e) => {
+                    buttons.forEach(el => el.classList.remove('active'));
+                    e.stopPropagation();
+                    el.classList.add('active');
+                };
+            });
+            let newfile = () => {
+                model.dispose();
+                model = new ifcopenshell.File('IFC4');
+                clearScene();
+                document.body.className = '';
+            };
+            let open = async () => {
+                let input = document.createElement('input');
+                input.type = 'file';
+                input.onchange = async () => {
+                    let file = input.files[0];
+                    if (!file) return;
+                    document.body.className = 'loading';
+                    document.querySelector('#status1').textContent = `Loading ${file.name}`;
+                    try {
+                        let bytes = new Uint8Array(await file.arrayBuffer());
+                        await loadSchema(peekSchema(bytes));
+                        model.dispose();
+                        model = ifcopenshell.open(bytes, file.name);
+                        clearScene();
+                        await loadScene();
+                        initCamera();
+                    } catch (error) {
+                        reportError(error);
+                    }
+                };
+                input.click();
+            };
+            let save = () => {
+                performDownload('model.ifc', model.toString());
+            };
+            let commands = Array.from(document.querySelectorAll('.menu li'));
+            commands.forEach((el, i) => {
+                el.onclick = [newfile, open, save][i];
+            });
+
+            let clearScene = () => {
+                const lights = [];
+                scene.traverse((obj) => {
+                    if (obj.type.endsWith('Light')) {
+                        lights.push(obj);
+                    }
+                });
+                scene.children = lights;
+                objectMapping = {};
+            }
+
+            // Init ThreeJS
+            let d = document.querySelector('.main');
+            const renderer = new THREE.WebGLRenderer();
+            const scene = new THREE.Scene();
+            const camera = new THREE.PerspectiveCamera(45, d.offsetWidth / d.offsetHeight, 1, 1000);
+            const controls = new OrbitControls(camera, renderer.domElement);
+            controls.mouseButtons = {
+                MIDDLE: THREE.MOUSE.ROTATE,
+                RIGHT: THREE.MOUSE.PAN
+            }
+            renderer.setSize(d.offsetWidth, d.offsetHeight);
+            d.appendChild(renderer.domElement);
+            renderer.setClearColor(0x000000, 0);
+            let light = new THREE.DirectionalLight(0xFFFFFF);
+            light.position.set(20, 10, 30);
+            scene.add(light);
+            light = new THREE.DirectionalLight(0xFFFFFF, 0.8);
+            light.position.set(-10, 1, -30);
+            scene.add(light);
+            scene.add(new THREE.AmbientLight(0x404050));
+            let lbm = new THREE.LineBasicMaterial({
+                color: 0x222222
+            });
+
+            // Generate ThreeJS mesh from an ifcopenshell JS geometry element
+            function generateMesh(shape) {
+                const tri = shape.asTriangulationElement();
+                const geom = tri.geometry();
+                let guid, vs, ns, es, fs, colors, materialIds, m;
+                try {
+                    guid = shape.guid();
+                    vs = geom.vertsBuffer(Float32Array);
+                    ns = geom.normalsBuffer(Float32Array);
+                    es = geom.edgesBuffer(Uint32Array);
+                    fs = geom.facesBuffer(Uint32Array);
+                    colors = geom.colorsBuffer(Float32Array);
+                    materialIds = geom.materialIdsBuffer(Int32Array);
+                    m = shape.transformationBuffer(Float64Array);
+                } finally {
+                    geom.destroy();
+                    tri.destroy();
+                }
+                if (!fs.length && !es.length) return;
+
+                let geometries = [];
+
+                let materials = [];
+                for (let i = 0; i < colors.length; i += 4) {
+                    const [r, g, b, a] = colors.subarray(i, i + 4);
+                    materials.push(new THREE.MeshLambertMaterial({
+                        color: new THREE.Color(r, g, b),
+                        opacity: a,
+                        transparent: a < 1.0 - 1.e-5,
+                        side: THREE.DoubleSide,
+                        polygonOffset: true,
+                        polygonOffsetFactor: 1.0,
+                    }));
+                }
+
+                let mapping = {};
+                materialIds.forEach((i, idx) => {
+                    mapping[i] = mapping[i] || []
+                    mapping[i].push(idx);
+                });
+
+                // Default material
+                let offset = 0;
+                if (mapping[-1]) {
+                    materials.unshift(new THREE.MeshLambertMaterial({
+                        color: new THREE.Color(0.6, 0.6, 0.6),
+                        side: THREE.DoubleSide
+                    }));
+                    offset = 1;
+                }
+
+                materials.forEach((mat, mi) => {
+                    if (!mapping[mi - offset]) return;
+                    let geometry = new THREE.BufferGeometry();
+
+                    geometry.setIndex(mapping[mi - offset].flatMap(i => [fs[3 * i + 0], fs[3 * i + 1], fs[3 * i + 2]]));
+                    geometry.setAttribute('position', new THREE.Float32BufferAttribute(vs, 3));
+                    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(ns, 3));
+
+                    geometries.push([geometry, mat]);
+                });
+
+                let geometry = new THREE.BufferGeometry();
+                geometry.setAttribute('position', new THREE.BufferAttribute(vs, 3));
+                geometry.setIndex(Array.from(es));
+                geometries.push([geometry, lbm]);
+
+                // The transformation buffer is column-major, as three.js stores matrices.
+                let matrix = new THREE.Matrix4().fromArray(m);
+
+                for (let gm of geometries) {
+                    let [g, mat] = gm;
+                    let object;
+                    if (g.attributes.normal) {
+                        object = new THREE.Mesh(g, mat);
+                    } else {
+                        object = new THREE.LineSegments(g, lbm);
+                    }
+                    object.matrixAutoUpdate = false;
+                    object.matrix = matrix;
+
+                    scene.add(object);
+
+                    objectMapping[object.uuid] = guid;
+                }
+            }
+
+            function initCamera() {
+                let boundingBox = new THREE.Box3();
+                boundingBox.setFromObject(scene);
+                let center = new THREE.Vector3();
+                boundingBox.getCenter(center);
+                controls.target = center;
+
+                let viewDistance = boundingBox.isEmpty() ? 100. : boundingBox.getSize(new THREE.Vector3()).length() * 2.;
+                camera.position.copy(center.clone().add(
+                    new THREE.Vector3(0.25, 1.0, 0.5).normalize().multiplyScalar(viewDistance)
+                ));
+
+                camera.near = viewDistance / 100;
+                camera.far = viewDistance * 100;
+                controls.update();
+                camera.updateProjectionMatrix();
+                camera.updateMatrixWorld();
+
+                controls.update();
+            }
+
+            initCamera();
+
+            async function loadScene() {
+                document.body.className = 'loading';
+                document.querySelector("#status2").innerHTML = "Generating geometry";
+
+                const it = new ifcopenshell_geom.Iterator(s, model, {
+                    geometryLibrary: GEOMETRY_LIBRARY,
+                    exclude: ['IfcSpace', 'IfcOpeningElement'],
+                });
+                try {
+                    let nextYield = performance.now() + 30;
+                    if (it.initialize()) do {
+                        const shape = it.get();
+                        try {
+                            generateMesh(shape);
+                        } finally {
+                            shape.destroy();
+                        }
+                        if (performance.now() >= nextYield) {
+                            await new Promise(requestAnimationFrame);
+                            nextYield = performance.now() + 30;
+                        }
+                    } while (it.next());
+                } finally {
+                    it.dispose();
+                    document.body.className = '';
+                }
+            }
+
+            function render() {
+                requestAnimationFrame(render);
+                renderer.render(scene, camera);
+            }
+
+            render();
+        }
+
+        main();
+    </script>
+</body>
+
+</html>
