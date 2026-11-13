@@ -11,6 +11,13 @@
 		<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@aeco-dev/gui@0.2.4/gui.css">
 		<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@aeco-dev/layout@0.2.4/layout.css">
 		<link rel="stylesheet" href="./css/main.css">
+		<!-- Local ifcviewer build, straight from the neighbouring ifcopenshell-ifcviewer worktree
+		     (ninja -C build-web). These globals skip the CDN scripts; the wasm loads next to them. -->
+		<script src="../../../../ifcopenshell-ifcviewer/build-web/IfcViewerWeb.js"></script>
+		<script src="../../../../ifcopenshell-ifcviewer/build-web/ifcviewer.js"></script>
+		<!-- ifcopenshell + @ifcopenshell/wasm from the neighbouring ifcopenshell-js worktree
+		     (src/ts/ifcopenshell-js/dist and src/ts/ifcopenshell-wasm). The convert worker copies this map.
+		     CDN equivalents: https://cdn.jsdelivr.net/npm/ifcopenshell@0.9.0/ and @ifcopenshell/wasm@0.9.0/. -->
 		<script type="importmap">
 			{
 				"imports": {
@@ -18,11 +25,11 @@
 					"@aeco-dev/bonsaiweb/gui": "../dist/gui.js",
 					"@aeco-dev/gui": "https://cdn.jsdelivr.net/npm/@aeco-dev/gui@0.2.4/gui.js",
 					"@aeco-dev/layout": "https://cdn.jsdelivr.net/npm/@aeco-dev/layout@0.2.4/layout.js",
-					"ifcopenshell": "https://cdn.jsdelivr.net/npm/ifcopenshell@0.9.0/dist/index.js",
-					"ifcopenshell/geom": "https://cdn.jsdelivr.net/npm/ifcopenshell@0.9.0/dist/geom/index.js",
-					"ifcopenshell/util": "https://cdn.jsdelivr.net/npm/ifcopenshell@0.9.0/dist/util/index.js",
-					"@ifcopenshell/wasm": "https://cdn.jsdelivr.net/npm/@ifcopenshell/wasm@0.9.0/browser.js",
-					"@ifcopenshell/wasm/api": "https://cdn.jsdelivr.net/npm/@ifcopenshell/wasm@0.9.0/wasm/ifcopenshell_api.mjs"
+					"ifcopenshell": "../../../../ifcopenshell-js/src/ts/ifcopenshell-js/dist/index.js",
+					"ifcopenshell/geom": "../../../../ifcopenshell-js/src/ts/ifcopenshell-js/dist/geom/index.js",
+					"ifcopenshell/util": "../../../../ifcopenshell-js/src/ts/ifcopenshell-js/dist/util/index.js",
+					"@ifcopenshell/wasm": "../../../../ifcopenshell-js/src/ts/ifcopenshell-wasm/browser.js",
+					"@ifcopenshell/wasm/api": "../../../../ifcopenshell-js/src/ts/ifcopenshell-wasm/wasm/ifcopenshell_api.mjs"
 				}
 			}
 		</script>
