@@ -17,6 +17,7 @@
 # along with Bonsai.  If not, see <http://www.gnu.org/licenses/>.
 
 import json
+import math
 import os
 from typing import TYPE_CHECKING, Any, Literal, Union, assert_never, get_args
 
@@ -319,8 +320,17 @@ def set_int_value(self: "Attribute", new_value: int) -> None:
     set_numerical_value(self, "int_value", new_value)
 
 
-def set_float_value(self: "Attribute", new_value: float) -> None:
-    set_numerical_value(self, "float_value", new_value)
+def get_float_value_text(self: "Attribute") -> str:
+    return repr(self.float_value)
+
+
+def set_float_value_text(self: "Attribute", text: str) -> None:
+    try:
+        value = float(text)
+    except ValueError:
+        return  # Not a number: keep the value.
+    if math.isfinite(value):
+        self.float_value = value
 
 
 def set_numerical_value(self: "Attribute", value_name: str, new_value: Union[float, int]) -> None:
@@ -381,12 +391,13 @@ class Attribute(PropertyGroup):
         get=lambda self: int(self.get("int_value", 0)),
         set=set_int_value,
     )
-    float_value: FloatProperty(
+    # The UI field for float_value. A FloatProperty is a 32-bit float, thus the
+    # UI edits the 64-bit float_value as text.
+    float_value_text: StringProperty(
         name="Value",
         description=tooltip,
-        update=update_attribute_value,
-        get=lambda self: float(self.get("float_value", 0.0)),
-        set=set_float_value,
+        get=get_float_value_text,
+        set=set_float_value_text,
     )
     enum_items: StringProperty(name="Value")
     """Json serialized mapping of enum items:
@@ -427,7 +438,7 @@ class Attribute(PropertyGroup):
         string_value: str
         bool_value: bool
         int_value: int
-        float_value: float
+        float_value_text: str
         enum_items: str
         enum_items_dynamic: str
         enum_descriptions: bpy.types.bpy_prop_collection_idprop[StrProperty]
@@ -449,6 +460,15 @@ class Attribute(PropertyGroup):
         use_explorer_ui: bool
         metadata: str
         update: str
+
+    @property
+    def float_value(self) -> float:
+        return float(self.get("float_value", 0.0))
+
+    @float_value.setter
+    def float_value(self, value: float) -> None:
+        set_numerical_value(self, "float_value", float(value))
+        update_attribute_value(self, bpy.context)
 
     def get_value(self) -> Union[str, float, int, bool, list[str], None]:
         if self.is_optional and self.is_null:
@@ -503,7 +523,7 @@ class Attribute(PropertyGroup):
         elif data_type == "integer":
             return "int_value"
         elif data_type == "float":
-            return "float_value"
+            return "float_value_text" if display_only else "float_value"
         elif data_type == "enum":
             return "enum_value"
         elif data_type == "file":

@@ -103,7 +103,7 @@ def draw_boundary_condition_editable_ui(
             if attribute.enum_value == "IfcBoolean":
                 val_row.prop(attribute, "bool_value", text="")
             else:
-                val_row.prop(attribute, "float_value", text="")
+                val_row.prop(attribute, "float_value_text", text="")
                 if unit := get_unit_symbol_for_measure(attribute.enum_value):
                     val_row.label(text=unit)
             if attribute.is_optional:
