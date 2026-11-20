@@ -16,6 +16,7 @@
 # You should have received a copy of the GNU General Public License
 # along with Bonsai.  If not, see <http://www.gnu.org/licenses/>.
 
+import math
 from typing import TYPE_CHECKING, Literal, get_args
 
 import bpy
@@ -197,14 +198,37 @@ class BIMResourceProperties(PropertyGroup):
         return tool.Blender.get_active_uilist_element(self.tree.resources, self.active_resource_index)
 
 
+def set_quantity_produced_text(self: "BIMResourceProductivity", text: str) -> None:
+    try:
+        value = float(text)
+    except ValueError:
+        return  # Not a number: keep the value.
+    if math.isfinite(value):
+        self.quantity_produced = value
+
+
 class BIMResourceProductivity(PropertyGroup):
     ifc_definition_id: IntProperty(name="IFC Definition ID")
     quantity_consumed: CollectionProperty(name="Duration", type=ISODuration)
-    quantity_produced: FloatProperty(name="Quantity Produced")
+    # The UI field for quantity_produced. A FloatProperty is a 32-bit float,
+    # thus the UI edits the 64-bit quantity_produced as text.
+    quantity_produced_text: StringProperty(
+        name="Quantity Produced",
+        get=lambda self: repr(self.quantity_produced),
+        set=set_quantity_produced_text,
+    )
     quantity_produced_name: StringProperty(name="Quantity Produced Name")
 
     if TYPE_CHECKING:
         ifc_definition_id: int
         quantity_consumed: bpy.types.bpy_prop_collection_idprop[ISODuration]
-        quantity_produced: float
+        quantity_produced_text: str
         quantity_produced_name: str
+
+    @property
+    def quantity_produced(self) -> float:
+        return float(self.get("quantity_produced", 0.0))
+
+    @quantity_produced.setter
+    def quantity_produced(self, value: float) -> None:
+        self["quantity_produced"] = float(value)

@@ -433,7 +433,7 @@ def draw_productivity_ui(self: bpy.types.Operator, context: object) -> None:
     row1_col1 = col1.row()
     row1_col1.label(text="Quantity")
     row1_col2 = col2.row()
-    row1_col2.prop(productivity_props, "quantity_produced", text="")
+    row1_col2.prop(productivity_props, "quantity_produced_text", text="")
     row1_col2.prop(productivity_props, "quantity_produced_name", text="")
     row2_col1 = col1.row()
     row2_col1.label(text="Time")
