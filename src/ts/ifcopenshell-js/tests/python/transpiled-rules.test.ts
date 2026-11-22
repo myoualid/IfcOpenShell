@@ -10,7 +10,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import * as ifcopenshell from 'ifcopenshell';
 import { createInstance, describeOrSkip } from '../_helper.js';
 
-const built = resolve(dirname(fileURLToPath(import.meta.url)), '../../dist/python');
+const built = resolve(dirname(fileURLToPath(import.meta.url)), '../../dist');
 const generated = existsSync(resolve(built, 'util/cost.js'));
 const load = (module: string) => import(pathToFileURL(resolve(built, `${module}.js`)).href);
 

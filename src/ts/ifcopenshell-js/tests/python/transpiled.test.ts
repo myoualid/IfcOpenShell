@@ -2,15 +2,15 @@
 
 // Generated ifcopenshell/api and ifcopenshell/util calls that used to throw or misbehave, checked
 // against what Python returns for the same calls (values noted inline, or the fixture written by
-// Python). Imported from dist/python, so `npm run generate` and `npm run build` come first.
+// Python). Imported from dist/util and dist/api, so `npm run generate` and `npm run build` come first.
 
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, expect, it } from 'vitest';
 import * as ifcopenshell from 'ifcopenshell';
-import * as api from '../../dist/python/api/index.js';
-import * as util from '../../dist/python/util/index.js';
+import * as api from '../../dist/api/index.js';
+import * as util from '../../dist/util/index.js';
 import { createInstance, describeOrSkip } from '../_helper.js';
 
 const here = dirname(fileURLToPath(import.meta.url));

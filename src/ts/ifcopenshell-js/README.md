@@ -62,7 +62,11 @@ api.geometry.editObjectPlacement(file, wall, { matrix: util.placement.a2p([1, 0,
 const builder = new util.shape_builder.ShapeBuilder(file);
 ```
 
-`src/python` holds the generated code (not committed) and its hand-written runtime.
+Functions that call the geometry kernel (`ifcopenshell.geom.create_shape` in Python) need the `mapping` and `kernel` plugins
+loaded first. `getPlacement` composes placements in JS and needs neither.
+
+`src/util` and `src/api` hold the generated code (not committed), and `src/helpers` its hand-written runtime.
+Each generated file names its Python counterpart, which is where a lasting change goes.
 See `src/transpiler/README.md` for how it is generated and tested.
 
 ## Examples

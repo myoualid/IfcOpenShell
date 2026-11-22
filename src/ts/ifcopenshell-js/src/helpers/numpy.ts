@@ -3,11 +3,11 @@
 
 // The subset of numpy that ifcopenshell.util and ifcopenshell.api use, for generated code:
 // strided n-dimensional arrays whose slices are views, broadcasting arithmetic through Python's
-// operator protocol (see _py.ts), and the vector and matrix functions those modules call.
+// operator protocol (see lang.ts), and the vector and matrix functions those modules call.
 // Function names are camelCase (np.zeros_like is zerosLike); keyword arguments are a trailing
 // options object. Hand-written, unlike the transpiled util/ and api/ next to it.
 
-import { hooks, IndexList, NotImplemented, Slice } from './_py.js';
+import { hooks, IndexList, NotImplemented, Slice } from './lang.js';
 
 type DType = 'float64' | 'int64' | 'bool' | 'object';
 type Options = Record<string, any>;
@@ -290,7 +290,7 @@ export class NDArray {
     return `array(${JSON.stringify(this.tolist())})`;
   }
 
-  // Python operators; see _py.ts.
+  // Python operators; see lang.ts.
 
   __add__(other: unknown) { return binary(this, other, (a, b) => a + b); }
   __radd__(other: unknown) { return binary(other, this, (a, b) => a + b); }
@@ -830,5 +830,5 @@ export const inf = Infinity;
 export const nan = NaN;
 export const newaxis = null;
 
-// Code that indexes nested lists as arrays (see _py.ts getitem) gets them converted.
+// Code that indexes nested lists as arrays (see lang.ts getitem) gets them converted.
 hooks.asarray = value => asarray(value as ArrayLike);
