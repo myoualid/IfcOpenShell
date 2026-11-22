@@ -625,7 +625,7 @@ rules:
         - $target
       value: $empty
     when: target | kind == "map" and (empty.__class__.__name__ == "Dict" and not empty.keys or empty.__class__.__name__ == "Call" and empty.func.id is defined and empty.func.id == "dict" and not empty.args)
-    output: '{% set declare = top_level and target.__class__.__name__ == "Name" %}{% if declare %}export const {% endif %}{{ target | emit }}{% if declare %}: any{% endif %} = new {{ "helpers.lang" | use("lang") }}.Dict();'
+    output: '{% set declare = top_level and target.__class__.__name__ == "Name" %}{% if declare %}export const {% endif %}{{ target | emit }}{% if declare %}: any{% endif %} = new {{ "helpers.lang" | use("lang") }}.Dict<any, any>();'
   - input:
       node: Assign
       targets:
@@ -701,7 +701,7 @@ rules:
         node: Dict
         keys: []
     when: annotation | emit("annotation_kinds") == "map"
-    output: '{% if top_level %}export const {% endif %}{{ target | emit }}{% if top_level %}: any{% endif %} = new {{ "helpers.lang" | use("lang") }}.Dict();'
+    output: '{% if top_level %}export const {% endif %}{{ target | emit }}{% if top_level %}: any{% endif %} = new {{ "helpers.lang" | use("lang") }}.Dict<any, any>();'
   - input:
       node: AnnAssign
       target: $target

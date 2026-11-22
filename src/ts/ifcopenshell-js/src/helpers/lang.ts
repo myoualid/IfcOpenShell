@@ -825,7 +825,7 @@ export class Dict<K = any, V = any> extends Map<K, V> {
 }
 
 /** Python `d.get(key, default)` on a Map or Dict, without creating defaultdict entries. */
-export function dictGet<K, V>(dict: Map<K, V>, key: K, otherwise: V | null = null): V | null {
+export function dictGet(dict: Map<any, any>, key: unknown, otherwise: any = null): any {
   return dict instanceof Dict ? dict.lookup(key, otherwise) : dict.has(key) ? dict.get(key)! : otherwise;
 }
 
