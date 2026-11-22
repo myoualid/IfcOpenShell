@@ -728,13 +728,13 @@ class ShapeBuilder:
         self,
         outer_curve: ifcopenshell.entity_instance,
         name: Optional[str] = None,
-        inner_curves: Sequence[ifcopenshell.entity_instance] = (),
+        inner_curves: Union[ifcopenshell.entity_instance, Sequence[ifcopenshell.entity_instance]] = (),
         profile_type: str = "AREA",
     ) -> ifcopenshell.entity_instance:
         """Create a profile.
 
         :param outer_curve: Profile IfcCurve.
-        :param inner_curves: a sequence of IfcCurves.
+        :param inner_curves: an IfcCurve or a sequence of IfcCurves.
 
         :return: IfcArbitraryClosedProfileDef or IfcArbitraryProfileDefWithVoids.
         """

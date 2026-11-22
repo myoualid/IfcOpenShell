@@ -870,9 +870,17 @@ class Transpiler:
                 )
             # Resolve local data shapes without embedding target-language decisions here.
             bindings = [n for n in ast.walk(node) if isinstance(n, (ast.Assign, ast.AnnAssign, ast.NamedExpr))]
+            # A parameter annotated as a union of kinds (an entity or a list) keeps no single kind when
+            # the function rebinds it, as in `x = [x]`: the rebinding does not say what callers pass.
+            union_parameters = {
+                a.arg
+                for function in functions
+                for a in function.args.args + function.args.kwonlyargs
+                if a.annotation is not None and self.emit(a.annotation, "annotation_kinds") == "unknown"
+            }
             for _ in range(len(bindings) + 1):
                 previous = self.symbols.copy()
-                seen = {}
+                seen = {name: {"unknown"} for name in union_parameters}
                 for binding in bindings:
                     value = binding.value
                     if value is None:
