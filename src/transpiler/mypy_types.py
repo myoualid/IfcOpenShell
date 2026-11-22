@@ -20,7 +20,15 @@ PYTHON = HERE.parent / "ifcopenshell-python"
 SCALARS = {"boolean", "number", "string", "entity", "file", "scalar"}
 SEQUENCES = {"builtins.list", "builtins.tuple", "typing.Sequence", "typing.MutableSequence"}
 SETS = {"builtins.set", "builtins.frozenset", "typing.AbstractSet", "typing.MutableSet"}
-SIMPLE = {"integer": "number", "real": "number", "number": "number", "string": "string", "binary": "string", "boolean": "boolean", "logical": "boolean"}
+SIMPLE = {
+    "integer": "number",
+    "real": "number",
+    "number": "number",
+    "string": "string",
+    "binary": "string",
+    "boolean": "boolean",
+    "logical": "boolean",
+}
 
 
 def attribute_type(declared):
@@ -146,9 +154,7 @@ def analyze():
             return types.UnionType.make_union(items)
 
     package = PYTHON / "ifcopenshell"
-    modules = [
-        BuildSource(str(path), ".".join(path.relative_to(PYTHON).with_suffix("").parts)) for path in sources()
-    ]
+    modules = [BuildSource(str(path), ".".join(path.relative_to(PYTHON).with_suffix("").parts)) for path in sources()]
     settings = options.Options()
     settings.export_types = True
     settings.preserve_asts = True

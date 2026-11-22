@@ -19,9 +19,8 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 
-import yaml
-
 import mypy_types
+import yaml
 from transpile import PACKAGE, Transpiler, build_index, camel, module_name
 
 HERE = Path(__file__).parent
@@ -56,7 +55,8 @@ def stub_module(source, reason):
     names = list(dict.fromkeys(n.name for n in ast.parse(source).body if isinstance(n, ast.FunctionDef)))
     message = json.dumps(f"Not transpiled: {reason}")
     return HEADER + "".join(
-        f"\nexport function {camel(name)}(..._args: any[]): any {{\n  throw new Error({message});\n}}\n" for name in names
+        f"\nexport function {camel(name)}(..._args: any[]): any {{\n  throw new Error({message});\n}}\n"
+        for name in names
     )
 
 
@@ -69,7 +69,9 @@ def precompute(rules):
     results = {}
     for qualified, arguments in rules.get("precomputed", {}).items():
         module_path, name = qualified.rsplit(".", 1)
-        spec = importlib.util.spec_from_file_location(f"_precompute.{module_path}", PACKAGE.joinpath(*module_path.split(".")).with_suffix(".py"))
+        spec = importlib.util.spec_from_file_location(
+            f"_precompute.{module_path}", PACKAGE.joinpath(*module_path.split(".")).with_suffix(".py")
+        )
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         results[qualified] = {argument: getattr(module, name)(argument) for argument in arguments}
@@ -83,7 +85,9 @@ def parity_results():
     )
     if not RESULTS.exists():
         return modules
-    for test in (t for f in json.loads(RESULTS.read_text(encoding="utf-8"))["testResults"] for t in f["assertionResults"]):
+    for test in (
+        t for f in json.loads(RESULTS.read_text(encoding="utf-8"))["testResults"] for t in f["assertionResults"]
+    ):
         if test["ancestorTitles"][:1] != ["parity with Python"] or len(test["ancestorTitles"]) < 2:
             continue
         module = modules[test["ancestorTitles"][1].replace(".", "/")]
@@ -160,7 +164,9 @@ def tracking(manifest):
     ]
     for group in todo:
         lines += ["", f"### {group['name']}", ""]
-        lines += [f"Translated {group['translated']}; {group['passed']} calls passed, {group['failures']} failed, {sum(group['skipped'].values())} skipped."]
+        lines += [
+            f"Translated {group['translated']}; {group['passed']} calls passed, {group['failures']} failed, {sum(group['skipped'].values())} skipped."
+        ]
         if group["failed"]:
             lines += ["", "Failing:", ""]
         for message, functions in sorted(group["failed"].items(), key=lambda m: -sum(m[1].values())):
@@ -208,7 +214,9 @@ def main():
         output = OUTPUT / relative
         output.parent.mkdir(parents=True, exist_ok=True)
         source = source_path.read_text(encoding="utf-8")
-        if name.startswith("api.") and source_path.stem not in {n.name for n in ast.parse(source).body if isinstance(n, ast.FunctionDef)}:
+        if name.startswith("api.") and source_path.stem not in {
+            n.name for n in ast.parse(source).body if isinstance(n, ast.FunctionDef)
+        }:
             modules.add(relative.with_suffix("").as_posix())
         entry = {
             "source": f"ifcopenshell/{source_path.relative_to(PACKAGE).as_posix()}",
@@ -236,7 +244,9 @@ def main():
 
     # Each API package re-exports its usecases and other modules, as ifcopenshell.api.<package> does.
     for package in sorted({k.split("/")[1] for k in manifest if k.startswith("api/")}):
-        usecases = sorted(k.split("/")[2] for k in manifest if k.startswith(f"api/{package}/") and not k.split("/")[2].startswith("_"))
+        usecases = sorted(
+            k.split("/")[2] for k in manifest if k.startswith(f"api/{package}/") and not k.split("/")[2].startswith("_")
+        )
         lines = [f'export {{ {camel(u)} }} from "./{u}.js";' for u in usecases if f"api/{package}/{u}" not in modules]
         lines += [f'export * as {u} from "./{u}.js";' for u in usecases if f"api/{package}/{u}" in modules]
         (OUTPUT / "api" / package / "index.ts").write_text(HEADER + "\n" + "\n".join(lines) + "\n", encoding="utf-8")
@@ -249,7 +259,9 @@ def main():
     modules = sorted(
         k.split("/")[1]
         for k in manifest
-        if k.startswith("util/") and manifest[k].get("error") != "not ported" and "export " in (OUTPUT / f"{k}.ts").read_text(encoding="utf-8")
+        if k.startswith("util/")
+        and manifest[k].get("error") != "not ported"
+        and "export " in (OUTPUT / f"{k}.ts").read_text(encoding="utf-8")
     )
     lines = ['export * from "../helpers/index.js";'] + [f'export * as {m} from "./{m}.js";' for m in modules]
     (OUTPUT / "util" / "index.ts").write_text(HEADER + "\n" + "\n".join(lines) + "\n", encoding="utf-8")
@@ -260,7 +272,9 @@ def main():
         functions = sum(e["functions"] for e in entries)
         stubs = sum(e["functions"] if "error" in e else len(e.get("stubs", {})) for e in entries)
         failed = sum("error" in e for e in entries)
-        print(f"ifcopenshell.{scope}: {len(entries) - failed}/{len(entries)} files, {functions - stubs}/{functions} functions translated")
+        print(
+            f"ifcopenshell.{scope}: {len(entries) - failed}/{len(entries)} files, {functions - stubs}/{functions} functions translated"
+        )
     if args.report:
         tracking(manifest)
 

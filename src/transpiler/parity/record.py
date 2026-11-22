@@ -25,7 +25,10 @@ PYTHON_ROOT = HERE.parent.parent / "ifcopenshell-python"
 SOURCE = PYTHON_ROOT / "ifcopenshell"
 # Tier 1 util modules and api-core packages (see the tiers in PLAN.md).
 DEFAULT_MODULES = [
-    *(f"util.{m}" for m in ["alignment", "attribute", "brick", "classification", "constraint", "element", "file", "fm"]),
+    *(
+        f"util.{m}"
+        for m in ["alignment", "attribute", "brick", "classification", "constraint", "element", "file", "fm"]
+    ),
     *(f"util.{m}" for m in ["pset", "resource", "schema", "system", "type", "unit"]),
     *(f"api.{m}" for m in ["aggregate", "attribute", "owner", "pset", "root", "spatial", "type", "unit"]),
     # Dates and numpy (tiers 2 and 3).
@@ -77,7 +80,8 @@ def set_attributes(schema, ifc_class):
     return {
         a.name()
         for a in declaration.all_attributes()
-        if (aggregate := a.type_of_attribute().as_aggregation_type()) and aggregate.type_of_aggregation_string() == "set"
+        if (aggregate := a.type_of_attribute().as_aggregation_type())
+        and aggregate.type_of_aggregation_string() == "set"
     }
 
 
@@ -143,7 +147,9 @@ class Call:
         if isinstance(v, datetime.timedelta):
             return {"$timedelta": [v.days, v.seconds, v.microseconds]}
         if type(v).__name__ == "Duration" and hasattr(v, "tdelta"):  # isodate
-            return {"$duration": [float(v.years), float(v.months), v.tdelta.days, v.tdelta.seconds, v.tdelta.microseconds]}
+            return {
+                "$duration": [float(v.years), float(v.months), v.tdelta.days, v.tdelta.seconds, v.tdelta.microseconds]
+            }
         if type(v).__name__ == "ndarray":
             return {"$ndarray": self.value(v.tolist(), in_args)}
         if hasattr(v, "tolist"):  # numpy scalars
@@ -249,7 +255,10 @@ class Recorder:
                 else:
                     entry["expected"] = call.value(result, in_args=False)
                 entry["after"] = [
-                    {"state": call.state(f, False), **({"changes": call.changes(text, f)} if f.to_string() != text else {})}
+                    {
+                        "state": call.state(f, False),
+                        **({"changes": call.changes(text, f)} if f.to_string() != text else {}),
+                    }
                     for f, text in zip(call.files, before)
                 ]
             except Exception as unserializable:

@@ -11,9 +11,8 @@ import re
 import sys
 from pathlib import Path
 
-import yaml
-
 import mypy_types
+import yaml
 from jinja2 import Environment, StrictUndefined, pass_context
 
 PACKAGE = Path(__file__).parent.parent / "ifcopenshell-python" / "ifcopenshell"
@@ -91,8 +90,11 @@ def list_constants(package=PACKAGE):
         names |= {
             f"{module}.{n.targets[0].id}"
             for n in tree.body
-            if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name)
-            and isinstance(n.value, ast.List) and assigned[n.targets[0].id] == 1
+            if isinstance(n, ast.Assign)
+            and len(n.targets) == 1
+            and isinstance(n.targets[0], ast.Name)
+            and isinstance(n.value, ast.List)
+            and assigned[n.targets[0].id] == 1
         }
     return names
 
@@ -103,21 +105,43 @@ TYPE_NAMES = {"Union", "Optional", "tuple", "list", "dict", "set", "Literal", "C
 def is_type(node):
     """Whether a module-level value is a type expression (an implicit type alias)."""
     if isinstance(node, ast.Subscript):
-        return isinstance(node.value, ast.Name) and node.value.id in TYPE_NAMES or ast.unparse(node.value) in ("npt.NDArray", "NDArray")
+        return (
+            isinstance(node.value, ast.Name)
+            and node.value.id in TYPE_NAMES
+            or ast.unparse(node.value) in ("npt.NDArray", "NDArray")
+        )
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
-        return all(is_type(n) or is_type_name(n) or isinstance(n, ast.Constant) and n.value is None for n in (node.left, node.right))
+        return all(
+            is_type(n) or is_type_name(n) or isinstance(n, ast.Constant) and n.value is None
+            for n in (node.left, node.right)
+        )
     return False
 
 
 def is_type_name(node):
     """A bare type used in a union: builtins and ifcopenshell classes."""
     if isinstance(node, ast.Name):
-        return node.id in {"float", "int", "str", "bool", "bytes", "object", "dict", "list", "set", "tuple", "entity_instance"}
+        return node.id in {
+            "float",
+            "int",
+            "str",
+            "bool",
+            "bytes",
+            "object",
+            "dict",
+            "list",
+            "set",
+            "tuple",
+            "entity_instance",
+        }
     return isinstance(node, ast.Attribute) and node.attr in {"entity_instance", "file"}
 
 
 def is_dataclass(node):
-    return any(ast.unparse(d.func if isinstance(d, ast.Call) else d) in ("dataclass", "dataclasses.dataclass") for d in node.decorator_list)
+    return any(
+        ast.unparse(d.func if isinstance(d, ast.Call) else d) in ("dataclass", "dataclasses.dataclass")
+        for d in node.decorator_list
+    )
 
 
 def static_classmethods(tree):
@@ -127,7 +151,10 @@ def static_classmethods(tree):
             if any(ast.unparse(d) == "classmethod" for d in method.decorator_list) and method.args.args:
                 first = method.args.args[0].arg
                 method.args.args = method.args.args[1:]
-                method.decorator_list = [ast.Name("staticmethod", ast.Load()) if ast.unparse(d) == "classmethod" else d for d in method.decorator_list]
+                method.decorator_list = [
+                    ast.Name("staticmethod", ast.Load()) if ast.unparse(d) == "classmethod" else d
+                    for d in method.decorator_list
+                ]
                 for node in ast.walk(method):
                     if isinstance(node, ast.Name) and node.id == first:
                         node.id = cls.name
@@ -139,7 +166,8 @@ def untyped_overloads(tree):
         overloaded = {
             n.name
             for n in body
-            if isinstance(n, ast.FunctionDef) and any(ast.unparse(d) in ("overload", "typing.overload") for d in n.decorator_list)
+            if isinstance(n, ast.FunctionDef)
+            and any(ast.unparse(d) in ("overload", "typing.overload") for d in n.decorator_list)
         }
         for n in body:
             if isinstance(n, ast.FunctionDef) and n.name in overloaded:
@@ -171,7 +199,9 @@ def flatten_type_checking(body):
         statement
         for node in body
         for statement in (
-            node.body if isinstance(node, ast.If) and isinstance(node.test, ast.Name) and node.test.id == "TYPE_CHECKING" else [node]
+            node.body
+            if isinstance(node, ast.If) and isinstance(node.test, ast.Name) and node.test.id == "TYPE_CHECKING"
+            else [node]
         )
     ]
 
@@ -182,7 +212,11 @@ def value_path(node):
         return node.id
     if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "self":
         return f"self.{node.attr}"
-    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in ("get", "setdefault", "pop"):
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in ("get", "setdefault", "pop")
+    ):
         inner = value_path(node.func.value)
         return f"{inner}[]" if inner else None
     if isinstance(node, ast.Subscript):
@@ -224,7 +258,11 @@ def declaration_sites(function):
         for index, statement in enumerate(block):
             if isinstance(statement, (ast.FunctionDef, ast.ClassDef)):
                 continue
-            if isinstance(statement, ast.Assign) and len(statement.targets) == 1 and isinstance(statement.targets[0], ast.Name):
+            if (
+                isinstance(statement, ast.Assign)
+                and len(statement.targets) == 1
+                and isinstance(statement.targets[0], ast.Name)
+            ):
                 target = statement.targets[0]
                 if target.id not in sites and uses[target.id] <= names_in(block[index + 1 :], target.id) | {id(target)}:
                     sites[target.id] = "const" if stores[target.id] == 1 else "let"
@@ -370,7 +408,10 @@ class Transpiler:
             self.type_aliases[module] = {
                 n.targets[0].id: n.value
                 for n in flatten_type_checking(tree.body)
-                if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name) and is_type(n.value)
+                if isinstance(n, ast.Assign)
+                and len(n.targets) == 1
+                and isinstance(n.targets[0], ast.Name)
+                and is_type(n.value)
             }
         return self.type_aliases[module].get(name)
 
@@ -413,14 +454,23 @@ class Transpiler:
     def method(self, class_name, name):
         """A method of a module class (or ClassDef), with its self parameter removed."""
         cls = class_name if isinstance(class_name, ast.ClassDef) else self.classes[class_name]
-        if name == "__init__" and is_dataclass(cls) and not any(isinstance(i, ast.FunctionDef) and i.name == name for i in cls.body):
+        if (
+            name == "__init__"
+            and is_dataclass(cls)
+            and not any(isinstance(i, ast.FunctionDef) and i.name == name for i in cls.body)
+        ):
             # The generated constructor: fields without defaults are required, in order.
             fields = [i for i in cls.body if isinstance(i, ast.AnnAssign) and isinstance(i.target, ast.Name)]
             required = [f for f in fields if f.value is None]
             optional = [f for f in fields if f.value is not None]
             arguments = ast.arguments(
-                posonlyargs=[], args=[ast.arg(f.target.id, f.annotation) for f in required + optional], vararg=None,
-                kwonlyargs=[], kw_defaults=[], kwarg=None, defaults=[f.value for f in optional],
+                posonlyargs=[],
+                args=[ast.arg(f.target.id, f.annotation) for f in required + optional],
+                vararg=None,
+                kwonlyargs=[],
+                kw_defaults=[],
+                kwarg=None,
+                defaults=[f.value for f in optional],
             )
             return ast.FunctionDef(name="__init__", args=arguments, body=[], decorator_list=[], returns=None)
         for item in cls.body:
@@ -460,7 +510,13 @@ class Transpiler:
         qualified = self.resolve(node)
         found = self.index.get(qualified) if qualified else None
         if isinstance(found, ast.ClassDef):
-            return self.method(found, "__init__") or ast.FunctionDef(name="__init__", args=ast.arguments([], [], None, [], [], None, []), body=[], decorator_list=[], returns=None)
+            return self.method(found, "__init__") or ast.FunctionDef(
+                name="__init__",
+                args=ast.arguments([], [], None, [], [], None, []),
+                body=[],
+                decorator_list=[],
+                returns=None,
+            )
         return found
 
     def is_static(self, node):
@@ -469,7 +525,9 @@ class Transpiler:
             return False
         cls = self.classes.get(self.current_class)
         return cls is not None and any(
-            isinstance(i, ast.FunctionDef) and i.name == node.attr and any(ast.unparse(d) == "staticmethod" for d in i.decorator_list)
+            isinstance(i, ast.FunctionDef)
+            and i.name == node.attr
+            and any(ast.unparse(d) == "staticmethod" for d in i.decorator_list)
             for i in cls.body
         )
 
@@ -489,32 +547,65 @@ class Transpiler:
         positional, options = [], []
         if function.args.vararg and not function.args.defaults and not function.args.kwonlyargs and not call.keywords:
             # def f(a, *args): every argument is positional; starred ones are spread.
-            if len(call.args) < len(parameters) or any(isinstance(a, ast.Starred) for a in call.args[: len(parameters)]):
+            if len(call.args) < len(parameters) or any(
+                isinstance(a, ast.Starred) for a in call.args[: len(parameters)]
+            ):
                 return {"positional": [], "options": [], "error": "variadic call"}
             return {"positional": list(call.args), "options": [], "error": None}
         starred = [a for a in call.args if isinstance(a, ast.Starred)]
-        if starred == call.args[-1:] and not function.args.vararg and not call.keywords and len(call.args) > len(required):
+        if (
+            starred == call.args[-1:]
+            and not function.args.vararg
+            and not call.keywords
+            and len(call.args) > len(required)
+        ):
             # f(a, *rest): rest fills the optional parameters after a, as an options object built at runtime.
             head = call.args[:-1]
             names = [ast.Constant(p.arg) for p in parameters[len(head) :]]
-            spread = ast.Call(ast.Name("__positional_options__", ast.Load()), [ast.List(names, ast.Load()), starred[0].value], [])
+            spread = ast.Call(
+                ast.Name("__positional_options__", ast.Load()), [ast.List(names, ast.Load()), starred[0].value], []
+            )
             result = self.bind(ast.Call(call.func, head, []), function)
             if result["error"] is None:
                 result["options"].append((None, spread))
             return result
-        if starred and starred == call.args[-1:] and len(parameters) == len(required) and not function.args.vararg and not function.args.kwonlyargs and not call.keywords:
+        if (
+            starred
+            and starred == call.args[-1:]
+            and len(parameters) == len(required)
+            and not function.args.vararg
+            and not function.args.kwonlyargs
+            and not call.keywords
+        ):
             # f(*xy) for def f(x, y): the starred value fills the remaining parameters, as a tuple of that length.
             head = call.args[:-1]
             count = ast.Constant(len(required) - len(head))
-            return {"positional": head + [ast.Starred(ast.Call(ast.Name("__fixed_tuple__", ast.Load()), [starred[0].value, count], []), ast.Load())], "options": [], "error": None}
-        if starred and starred == call.args[-1:] and call.keywords and not function.args.vararg and len(call.args) - 1 < len(required):
+            return {
+                "positional": head
+                + [
+                    ast.Starred(
+                        ast.Call(ast.Name("__fixed_tuple__", ast.Load()), [starred[0].value, count], []), ast.Load()
+                    )
+                ],
+                "options": [],
+                "error": None,
+            }
+        if (
+            starred
+            and starred == call.args[-1:]
+            and call.keywords
+            and not function.args.vararg
+            and len(call.args) - 1 < len(required)
+        ):
             # f(*xy, k=v) for def f(x, y, k=0): the starred value fills the remaining required parameters.
             head = call.args[:-1]
             missing = [ast.Name(f"__starred{i}__", ast.Load()) for i in range(len(required) - len(head))]
             result = self.bind(ast.Call(call.func, head + missing, call.keywords), function)
             if result["error"] is None:
                 count = ast.Constant(len(missing))
-                fixed = ast.Starred(ast.Call(ast.Name("__fixed_tuple__", ast.Load()), [starred[0].value, count], []), ast.Load())
+                fixed = ast.Starred(
+                    ast.Call(ast.Name("__fixed_tuple__", ast.Load()), [starred[0].value, count], []), ast.Load()
+                )
                 result["positional"] = result["positional"][: len(head)] + [fixed]
             return result
         if function.args.vararg or starred:
@@ -525,7 +616,9 @@ class Transpiler:
         # f(**d, k=v): d's keys are Python names; at runtime they become the camelCase option keys.
         splats = [k.value for k in call.keywords if k.arg is None]
         for keyword in call.keywords:
-            if keyword.arg == "should_run_listeners" and "should_run_listeners" not in [a.arg for a in parameters + function.args.kwonlyargs]:
+            if keyword.arg == "should_run_listeners" and "should_run_listeners" not in [
+                a.arg for a in parameters + function.args.kwonlyargs
+            ]:
                 continue  # Accepted by ifcopenshell.api's wrapper, not by the usecase; there are no listeners in TS.
             if keyword.arg is not None:
                 given[keyword.arg] = keyword.value
@@ -573,7 +666,9 @@ class Transpiler:
         names = set()
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
-                names |= {(a.asname or a.name).split(".")[0] for a in node.names if not a.name.startswith("ifcopenshell")}
+                names |= {
+                    (a.asname or a.name).split(".")[0] for a in node.names if not a.name.startswith("ifcopenshell")
+                }
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and not node.module.startswith("ifcopenshell"):
                 supported = set(self.rules.get("type_only_modules", ())) | set(self.rules.get("supported_modules", ()))
                 if node.module not in supported:
@@ -587,7 +682,10 @@ class Transpiler:
         type_positions = {
             id(n)
             for call in ast.walk(node)
-            if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "isinstance" and len(call.args) == 2
+            if isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Name)
+            and call.func.id == "isinstance"
+            and len(call.args) == 2
             for n in ast.walk(call.args[1])
         }
         # Annotations become TS types, so modules used only there are not needed at runtime.
@@ -645,7 +743,9 @@ class Transpiler:
                     arguments = node.args
                     parameters = {
                         a.arg
-                        for a in arguments.posonlyargs + arguments.args + arguments.kwonlyargs
+                        for a in arguments.posonlyargs
+                        + arguments.args
+                        + arguments.kwonlyargs
                         + [a for a in (arguments.vararg, arguments.kwarg) if a]
                     }
                     captures["locals"] = sorted(bindings - parameters - set(self.declared))
@@ -653,9 +753,10 @@ class Transpiler:
                     self.shadowed = previous | bindings | parameters | nested
                     # Functions defined inside this one, for binding calls to them.
                     outer_nested = self.nested
-                    self.nested = {**{k: v for k, v in outer_nested.items() if k not in bindings | parameters}, **{
-                        n.name: n for n in ast.walk(node) if isinstance(n, ast.FunctionDef) and n is not node
-                    }}
+                    self.nested = {
+                        **{k: v for k, v in outer_nested.items() if k not in bindings | parameters},
+                        **{n.name: n for n in ast.walk(node) if isinstance(n, ast.FunctionDef) and n is not node},
+                    }
                 outer_class = self.current_class
                 outer_generator = self.generator
                 loop = isinstance(node, (ast.For, ast.While))
@@ -754,7 +855,11 @@ class Transpiler:
             # Python modules with a hand-written TypeScript counterpart: local name -> (module, member).
             if isinstance(node, ast.Import):
                 for alias in node.names:
-                    if alias.name in runtime and (alias.asname or "." not in alias.name) and runtime[alias.name].get("plain_import", True):
+                    if (
+                        alias.name in runtime
+                        and (alias.asname or "." not in alias.name)
+                        and runtime[alias.name].get("plain_import", True)
+                    ):
                         self.runtime_names[alias.asname or alias.name] = (alias.name, None)
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module in runtime:
                 for alias in node.names:
@@ -779,22 +884,29 @@ class Transpiler:
         named_tuples = {
             n.name
             for n in tree.body
-            if isinstance(n, ast.ClassDef) and any(ast.unparse(b) in ("NamedTuple", "typing.NamedTuple") for b in n.bases)
+            if isinstance(n, ast.ClassDef)
+            and any(ast.unparse(b) in ("NamedTuple", "typing.NamedTuple") for b in n.bases)
         }
         typed_dicts = {
             n.name
             for n in tree.body
             if isinstance(n, ast.ClassDef) and any(ast.unparse(b).endswith("TypedDict") for b in n.bases)
         }
-        self.classes = {n.name: n for n in tree.body if isinstance(n, ast.ClassDef) and n.name not in named_tuples | typed_dicts}
-        self.typed_dicts = typed_dicts
-        self.globals = set(self.functions) | named_tuples | {
-            t.id
-            for n in tree.body
-            if isinstance(n, (ast.Assign, ast.AnnAssign))
-            for t in (n.targets if isinstance(n, ast.Assign) else [n.target])
-            if isinstance(t, ast.Name)
+        self.classes = {
+            n.name: n for n in tree.body if isinstance(n, ast.ClassDef) and n.name not in named_tuples | typed_dicts
         }
+        self.typed_dicts = typed_dicts
+        self.globals = (
+            set(self.functions)
+            | named_tuples
+            | {
+                t.id
+                for n in tree.body
+                if isinstance(n, (ast.Assign, ast.AnnAssign))
+                for t in (n.targets if isinstance(n, ast.Assign) else [n.target])
+                if isinstance(t, ast.Name)
+            }
+        )
         self.discover_imports(tree)
         self.aliases = {
             n.targets[0].id: [e.value for e in n.value.slice.elts]
@@ -835,10 +947,18 @@ class Transpiler:
             # Names only ever bound to list literals: as a numpy index they select several items (np_XZ = [0, 2]).
             bound = collections.defaultdict(set)
             for n in ast.walk(node):
-                for target in n.targets if isinstance(n, ast.Assign) else [n.target] if isinstance(n, (ast.AnnAssign, ast.AugAssign, ast.For)) else []:
+                for target in (
+                    n.targets
+                    if isinstance(n, ast.Assign)
+                    else [n.target]
+                    if isinstance(n, (ast.AnnAssign, ast.AugAssign, ast.For))
+                    else []
+                ):
                     for name in ast.walk(target):
                         if isinstance(name, ast.Name):
-                            bound[name.id].add(isinstance(n, ast.Assign) and target is name and isinstance(n.value, ast.List))
+                            bound[name.id].add(
+                                isinstance(n, ast.Assign) and target is name and isinstance(n.value, ast.List)
+                            )
             self.list_names = {name for name, kinds in bound.items() if kinds == {True}}
             self.declared = []
             self.shadowed = set()
@@ -847,10 +967,15 @@ class Transpiler:
                 # Annotated attributes, at class level or as self.x: T in methods.
                 for n in ast.walk(node):
                     if isinstance(n, ast.AnnAssign) and (
-                        n in node.body and isinstance(n.target, ast.Name)
-                        or isinstance(n.target, ast.Attribute) and isinstance(n.target.value, ast.Name) and n.target.value.id == "self"
+                        n in node.body
+                        and isinstance(n.target, ast.Name)
+                        or isinstance(n.target, ast.Attribute)
+                        and isinstance(n.target.value, ast.Name)
+                        and n.target.value.id == "self"
                     ):
-                        self.annotate(f"self.{n.target.id if isinstance(n.target, ast.Name) else n.target.attr}", n.annotation)
+                        self.annotate(
+                            f"self.{n.target.id if isinstance(n.target, ast.Name) else n.target.attr}", n.annotation
+                        )
             for n in ast.walk(node):
                 if isinstance(n, ast.AnnAssign) and isinstance(n.target, ast.Name):
                     self.annotate(n.target.id, n.annotation, values_only=True)
@@ -858,7 +983,10 @@ class Transpiler:
             for function in functions:
                 arguments = function.args
                 positional = arguments.args[len(arguments.args) - len(arguments.defaults) :]
-                for argument, default in [*zip(positional, arguments.defaults), *zip(arguments.kwonlyargs, arguments.kw_defaults)]:
+                for argument, default in [
+                    *zip(positional, arguments.defaults),
+                    *zip(arguments.kwonlyargs, arguments.kw_defaults),
+                ]:
                     if isinstance(default, ast.Constant) and isinstance(default.value, bool):
                         self.symbols[argument.arg] = "boolean"
             for function in functions:
@@ -898,7 +1026,11 @@ class Transpiler:
                                 seen.setdefault(target.id, set()).add("unknown")
                     for target in targets:
                         # An empty {} does not make a non-string-keyed dict a string-keyed one.
-                        if isinstance(target, ast.Name) and kind != "unknown" and not (kind == "dict" and self.symbols.get(target.id) == "map"):
+                        if (
+                            isinstance(target, ast.Name)
+                            and kind != "unknown"
+                            and not (kind == "dict" and self.symbols.get(target.id) == "map")
+                        ):
                             self.symbols[target.id] = kind
                             seen.setdefault(target.id, set()).add(kind)
                 # A name bound to values of different kinds (a dict here, a list there) has no single kind.
@@ -927,12 +1059,19 @@ class Transpiler:
                         and isinstance(call.func.value, ast.Name)
                         and self.symbols.get(call.func.value.id) == "dict"
                         and call.args
-                        and (isinstance(call.args[0], ast.Tuple) or self.emit(call.args[0], "inference") in ("entity", "number"))
+                        and (
+                            isinstance(call.args[0], ast.Tuple)
+                            or self.emit(call.args[0], "inference") in ("entity", "number")
+                        )
                     ):
                         self.symbols[call.func.value.id] = "map"
                 # Loop variables over an annotated dict's values: for k, v in d.items() and for v in d.values().
                 for loop in ast.walk(node):
-                    if isinstance(loop, ast.For) and isinstance(loop.iter, ast.Call) and isinstance(loop.iter.func, ast.Attribute):
+                    if (
+                        isinstance(loop, ast.For)
+                        and isinstance(loop.iter, ast.Call)
+                        and isinstance(loop.iter.func, ast.Attribute)
+                    ):
                         method, target = loop.iter.func.attr, loop.target
                         if method == "items" and isinstance(target, ast.Tuple) and len(target.elts) == 2:
                             target = target.elts[1]
@@ -941,7 +1080,7 @@ class Transpiler:
                         prefix = f"{value_path(loop.iter.func.value)}[]"
                         if isinstance(target, ast.Name) and prefix in self.symbols:
                             for key in [k for k in self.symbols if k == prefix or k.startswith(prefix + "[]")]:
-                                self.symbols[target.id + key[len(prefix):]] = self.symbols[key]
+                                self.symbols[target.id + key[len(prefix) :]] = self.symbols[key]
                 if previous == self.symbols:
                     break
             # A parameter rebound to another kind of value (products = set(products)) is typed any, as is
@@ -952,27 +1091,41 @@ class Transpiler:
                 checked = {
                     n.args[0].id
                     for n in ast.walk(function)
-                    if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in ("isinstance", "hasattr")
-                    and n.args and isinstance(n.args[0], ast.Name)
+                    if isinstance(n, ast.Call)
+                    and isinstance(n.func, ast.Name)
+                    and n.func.id in ("isinstance", "hasattr")
+                    and n.args
+                    and isinstance(n.args[0], ast.Name)
                 }
                 narrowed = rebound | checked
                 for a in function.args.args + function.args.kwonlyargs:
                     annotated = self.emit(a.annotation, "annotation_kinds") if a.annotation else None
                     # Checked with isinstance, then rebound (x = [x]): the value is not of its annotated type.
-                    if a.annotation and (self.symbols.get(a.arg) != annotated or a.arg in narrowed and annotated == "unknown" or a.arg in rebound & checked):
+                    if a.annotation and (
+                        self.symbols.get(a.arg) != annotated
+                        or a.arg in narrowed
+                        and annotated == "unknown"
+                        or a.arg in rebound & checked
+                    ):
                         a.widened = True
                     if a.annotation and a.arg in rebound & checked and self.symbols.get(a.arg) == annotated:
                         self.symbols[a.arg] = "unknown"  # Its truthiness, length and items are checked at runtime.
             qualified = f"{module}.{getattr(node, 'name', '')}"
             try:
-                if isinstance(node, (ast.FunctionDef, ast.ClassDef)) and qualified in self.rules.get("hand_written", {}):
+                if isinstance(node, (ast.FunctionDef, ast.ClassDef)) and qualified in self.rules.get(
+                    "hand_written", {}
+                ):
                     target = self.rules["hand_written"][qualified]
-                    output.append(self.render(self.rules["hand_written_import"], {"name": node.name, "target": target}).rstrip())
+                    output.append(
+                        self.render(self.rules["hand_written_import"], {"name": node.name, "target": target}).rstrip()
+                    )
                     continue
                 if isinstance(node, ast.FunctionDef) and qualified in self.precomputed:
                     parameter = node.args.args[0].arg
                     data = self.precomputed[qualified]
-                    result = self.render(self.rules["precomputed_function"], {"name": node.name, "parameter": parameter, "data": data})
+                    result = self.render(
+                        self.rules["precomputed_function"], {"name": node.name, "parameter": parameter, "data": data}
+                    )
                     output.append(result.rstrip())
                     continue
                 locates_module = isinstance(node, ast.Assign) and "__file__" in ast.unparse(node.value)
