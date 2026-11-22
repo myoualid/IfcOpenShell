@@ -86,7 +86,7 @@ describeOrSkip('transpiled api and util', () => {
     const wall = api.root.createEntity(file, { ifcClass: 'IfcWall' });
     api.geometry.create2ptWall(file, wall, body, [0, 0], [4, 1], 0.1, 3, 0.2);
     api.geometry.editObjectPlacement(file, wall, { matrix: util.placement.a2p([1, 2, 3], [0, 0, 1], [0.6, 0.8, 0]) });
-    const normalise = (text: string) => text.split('\n').filter(line => line.startsWith('#'))
+    const normalise = (text: string) => text.split(/\r?\n/).filter(line => line.startsWith('#'))
       .map(line => line.replace(/'[0-9A-Za-z_$]{22}'/g, "'G'").replace(/(\d+\.\d{6})\d*/g, '$1').replace(/-0\./g, '0.'));
     const expected = readFileSync(resolve(here, 'fixtures/geometry-representations.txt'), 'utf8');
     expect(normalise(file.toString())).toEqual(normalise(expected));
@@ -132,7 +132,7 @@ describeOrSkip('transpiled api and util', () => {
     api.cost.editCostValueFormula(file, value, '5000 * 1.19');
     // Python: 5000.0*1.19 MULTIPLY [5000.0, 1.19]
     expect([util.cost.serialiseCostValue(value), value.ArithmeticOperator, value.Components.map((c: any) => c.AppliedValue.wrappedValue)])
-      .toEqual(['5000*1.19', 'MULTIPLY', [5000, 1.19]]);
+      .toEqual(['5000.0*1.19', 'MULTIPLY', [5000, 1.19]]);
     const resource = api.resource.addResource(file, { ifcClass: 'IfcLaborResource' });
     resource.Usage = file.create('IfcResourceTime', { ScheduleWork: 'PT8H' });
     expect(util.resource.getQuantity(resource)).toBe(8);
