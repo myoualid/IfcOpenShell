@@ -252,6 +252,11 @@ hand_written:
 # re-exports the target. `source` is transpile.source_hash of the whole Python module.
 hand_written_modules:
   api.geometry.add_railing_representation: {module: helpers.railing, source: fdd2b8821a48}
+  api.profile.add_arbitrary_profile: {module: helpers.arbitrary_profile, source: 25c367c04904}
+  api.profile.add_arbitrary_profile_with_voids: {module: helpers.arbitrary_profile_with_voids, source: 556ed04bcf60}
+  api.boundary.assign_connection_geometry: {module: helpers.connection_geometry, source: 44eecf9d0e43}
+  api.geometry.add_mesh_representation: {module: helpers.mesh_representation, source: 681bac2f3806}
+  api.grid.create_axis_curve: {module: helpers.axis_curve, source: "7897142445ae"}
 hand_written_import: |-
   import { {{ name | camel }} } from "{{ "../" * (this_module.split(".") | length - 1) }}{{ target | replace(".", "/") }}.js";
   export { {{ name | camel }} };
