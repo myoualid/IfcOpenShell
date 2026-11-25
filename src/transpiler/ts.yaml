@@ -265,7 +265,10 @@ hand_written_import: |-
 hand_written_method: |-
   {{ "static " if static else "" }}{{ method | camel }} = {{ target | use(target | replace(".", "_")) }}.{{ cls }}{{ (method | camel)[:1] | upper }}{{ (method | camel)[1:] }};
 # Functions whose types the rules cannot prove, so they stay stubs, with the reason.
-unsupported_functions: {}
+unsupported_functions:
+  util.placement.get_grid_axis_coordinates: "the WASM build does not bind to_polygon, evaluate or the loop edges of taxonomy items"
+  util.selector._get_element_value: "walks values of any type; its placement keys index numpy matrices"
+  util.selector.set_element_value: "walks values of any type; its placement keys index numpy matrices"
 # Modules whose functions Python users replace at runtime; each gets an `overrides` object.
 overridable: [api.owner.settings]
 # A module value that cannot be translated is undefined; the functions that use it become stubs.
