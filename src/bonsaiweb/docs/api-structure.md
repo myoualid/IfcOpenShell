@@ -1,250 +1,187 @@
 <!-- This file was generated with the assistance of an AI coding tool. -->
 
-# API structure
+# Using the API
 
-`new Bonsai()` has four parts:
-
-| Part | What it is | Where |
-|---|---|---|
-| `bonsai.store` | The session's data: loaded models and scene settings. | `src/context/store.js` |
-| `bonsai.context` | What is current right now: the active object, the selection, the camera. | `src/context/context.js` |
-| `bonsai.tool` | Classes with static methods that do the work, including `tool.Viewer.get()`. | `src/tool/` |
-| `bonsai.ops` | Named user actions, with undo. What buttons, panels and scripts call. | `src/ops.js`, `src/modules/*/operators.js` |
-
-A typical script:
+A session is one object. Everything it knows and does hangs from it.
 
 ```js
-const { store, context, tool, ops } = bonsai;
+import { createBonsai } from '@aeco-dev/bonsaiweb';
 
-store.models;                       // every loaded model
-context.activeObject;               // what was last clicked
-ops.Viewer.IsolateSelected();       // do something, undoable
-tool.Viewer.get().getSelection();   // talk to the viewer directly
+const bonsai = await createBonsai( { container: document.body } );
+await bonsai.run( 'project.load', { source: file } );
 ```
 
-## Who does what
+| Part | What it is |
+| --- | --- |
+| `bonsai.run( id, args )` | runs a command; `bonsai.commands` is the registry and the catalog |
+| `bonsai.state` | the document (saved) and the session state (not saved); `subscribe` to follow them |
+| `bonsai.on( event, fn )` | events: model loads, picks, saves, errors |
+| `bonsai.project` | save, open, dirty |
+| `bonsai.models` | the loaded models: live IFC files, bytes, edits |
+| `bonsai.viewer` | the IfcViewer (`.api`), and `settled()` |
+| `bonsai.ifc` | reads from the live files: entities, GlobalIds, summaries |
+| `bonsai.plugins` | the installed plugins, their saved state and working state |
+| `bonsai.undo()`, `bonsai.redo()` | undo the last command that changed the document or an IFC file |
 
-- **Reading** goes through `store` and `context`. Both hold data only: no methods, nothing that changes the scene.
-- **Changing** goes through `ops`. An operator checks it can run, does the work, fires the signals panels listen to, and records itself for undo when that makes sense.
-- **Doing the work** is `tool`. Operators call tools. Only tools talk to the viewer or to ifcopenshell, and only tools write to `store`. Tools never call operators.
-- **Listening** goes through `context.signals`. Panels subscribe there instead of polling.
-
-## `bonsai.tool`
-
-| Tool | Role |
-|---|---|
-| `Viewer` | `Viewer.get()` returns the IfcViewer, or null until `Bonsai.start()` has created it. The viewer is created once per session, and nothing can replace it. |
-| | `Viewer.addMeshes( meshes, { name, metadata } )` adds meshes that have no IFC file (ifcopenshell geom shape) as a new source and resolves its source id once loaded. `Viewer.removeSource( id )` hides that source and frees its GPU buffers: IfcViewer cannot drop one model. `Viewer.pickPoint( x, y, anchor )` resolves the world point under canvas px, on a surface when the build can pick one, else on the plane through `anchor`. `Viewer.objectIds( sourceId, guids )` resolves GlobalIds to the objectIds the viewer draws for them, and `Viewer.selectedGuids( sourceId )` gives the GlobalIds of the selection in one model. |
-| `Scene` | Scene-wide changes: `setBackground`, `setUnit`, `setFalseOrigin`, `setModelTransform` (pass null to clear). Each one updates the viewer and records the value, so `store.scene` and the saved project agree with what is on screen. |
-| `Ifc` | The live ifcopenshell file per model, and the entity behind a pick. |
-| `Loader` | Opening, converting and clearing models. Drag and drop. |
-| `Federation` | The project file (`.ifcfed`): models, groups, transforms, home view. |
-| `Element`, `Pset` | Attributes, property sets and quantities of an entity. |
-| `Terminal` | The in-browser JavaScript sessions. |
-
-Camera, selection, visibility, colour and navigation have no tool of their own. A tool would only forward one call, so operators call the viewer directly: `tool.Viewer.get().hide( ids )`, `tool.Viewer.get().setCamera( view )`.
-
-## `bonsai.store`
+## Commands
 
 ```js
-store.models   // [ { id, name, file } ], one per model, in load order
-store.scene    // { background, unit, falseOrigin, fog, grids }, read-only
+bonsai.run( 'viewer.setVisible', { on: false } );                 // hide the selection
+bonsai.run( 'viewer.setVisible', { ids: [ '2O2Fr$t4X7Zf8NOew3FLOH' ], on: false } );
+bonsai.run( 'viewer.setStandardView', { view: 'TOP' } );
+await bonsai.run( 'project.load', { source: 'https://example.com/house.ifc' } );
+bonsai.undo();
 ```
 
-Each model entry is:
+A run returns `{ status, result?, message? }`, or a promise of it. `status` is `FINISHED`, `CANCELLED` (it could not run, or an argument is wrong; `message` says why) or `ERROR` (it threw). `bonsai.commands.poll( id, args )` says whether it would run now.
 
-- `id`: the viewer source id, counting up from 0.
-- `name`: the file name, `.ifc` or `.ifcview`.
-- `file`: the open ifcopenshell file, or null while only the geometry (`.ifcview`) is loaded.
+`bonsai.commands.describe()` lists every command with its label, description, kind, undoable and params. `bonsai.commands.tools()` gives them as tools for an agent, with a JSON Schema each; `bonsai.run( 'viewer_setColor', … )` accepts the tool name. Every command is in [reference.md](reference.md).
 
-### `store.scene` is read-only
-
-The scene state lives inside the viewer, not in JavaScript. Writing `store.scene.background = '#000'` could not change what is drawn, so it is not allowed: the object is frozen and every field is a getter, and the assignment throws a `TypeError`.
-
-Each field asks the right place every time it is read, so it can never be out of date:
-
-| Field | Comes from |
-|---|---|
-| `background` | The last value set with `tool.Scene.setBackground`. The viewer cannot report its background, so the tool remembers it. |
-| `unit` | The project file, which `tool.Scene.setUnit` writes. |
-| `falseOrigin` | The viewer. This includes the origin the viewer picks on its own when the first model loads. |
-| `fog` | The viewer. |
-| `grids` | The viewer. |
-
-To change one, call the operator. It updates the viewer, the value, and the panels:
+### Writing one
 
 ```js
-ops.Scene.SetBackground( '#eeeeee' );
-ops.Scene.SetFederationUnit( { name: 'METRE', prefix: 'MILLI' } );
-```
+import { Command } from '@aeco-dev/bonsaiweb';
 
-Inside an operator, call the tool instead: `tool.Scene.setBackground( color )`.
+class CountWalls extends Command {
 
-## `bonsai.context`
-
-`context` answers "what is current?". It is also the object every operator and panel receives.
-
-```js
-context.scene          // the same object as store.scene
-context.camera         // { target, distance, yaw, pitch, eye, ortho }
-context.controls       // { preset, section, fly, ortho, grid, axes, fog, xray, outline }
-context.activeObject   // the last pick { objectId, guid, sourceId, ... }, or null
-context.selectedIds    // selected objectIds, ascending
-context.activeModel    // the store.models entry of activeObject, or null
-context.signals        // the event bus
-context.dom            // the page element Bonsai was given
-context.viewport       // the element Bonsai owns for the canvas and its overlays
-```
-
-Every value is plain data. You can keep it, compare it, log it or hand it to another function. Nothing on `context` changes the scene.
-
-`camera`, `controls` and `selectedIds` ask the viewer when you read them, and return a new object each time. Before the viewer exists they are null, null and `[]`.
-
-`activeObject` is the last thing picked in the viewport or in the spatial tree. It is cleared when the models are cleared.
-
-### Saving and restoring the camera
-
-`context.camera` is a copy. Changing it changes nothing until you give it back:
-
-```js
-const view = context.camera;
-// ... later
-tool.Viewer.get().setCamera( view );
-
-// or change one field
-ops.Viewer.SetCamera( { yaw: 90 } );
-```
-
-`eye` is worked out by the viewer from the other fields; setting it has no effect.
-
-## `bonsai.ops`
-
-Every operator has a two-part PascalCase name, `Category.Name`, and is called as a function:
-
-```js
-ops.Viewer.HideSelected();          // hide what is selected
-ops.Viewer.HideSelected( ids );     // hide these ids
-ops.Viewer.SetStandardView( 'TOP' );
-await ops.Project.New();
-ops.undo();
-ops.redo();
-```
-
-An operator returns `{ status: 'CANCELLED' }` when it cannot run, for example before the viewer exists. Otherwise it returns what its `execute()` returns, which may be a Promise.
-
-`ops.execute( name, context, ...args )` runs an operator from its name as a string. The ribbon config uses it; code should call the function form.
-
-### Writing an operator
-
-Operators live in a module's `operators.js`, for example `src/modules/my-addon/operators.js`:
-
-```js
-import { Operator } from '../../ops.js';
-import tool from '../../tool/index.js';
-
-class CountWalls extends Operator {
-
-	static operatorName = 'MyAddon.CountWalls';
-	static operatorLabel = 'Count Walls';
+	static id = 'myPlugin.countWalls';
+	static label = 'Count Walls';
+	static description = 'The number of walls in the active model.';
+	static kind = 'query';
 
 	poll() {
 
-		return Boolean( tool.Ifc.get() );
+		return this.bonsai.ifc.get() ? true : 'no model is open for editing';
 
 	}
 
 	execute() {
 
-		return { status: 'FINISHED', result: tool.Ifc.get().byType( 'IfcWall' ).length };
+		return this.bonsai.ifc.get().byType( 'IfcWall' ).length;
 
 	}
 
 }
-
-export default [ CountWalls ];
 ```
 
-List the module in `src/modules/operators.js` and it is registered at boot. After that, `bonsai.ops.MyAddon.CountWalls()` runs it.
+A command that changes what the project saves changes `this.bonsai.state` with `updateDoc` and sets `static undoable = true`. A command that writes the IFC file wraps the write in `this.bonsai.models.edit( sourceId, ( file ) => … )`. The run is an ifcopenshell transaction, so the write is undoable with no more code, and a run that throws leaves the file as it was.
 
-### Addons
-
-Code outside this package adds operators, panels and ribbon groups as an addon. `@aeco-dev/bonsaiweb` exports `Operator`, `ops` and `Signal` for that:
+## State
 
 ```js
-import { Bonsai, Operator, tool } from '@aeco-dev/bonsaiweb';
+const { doc, session } = bonsai.state.get();
+doc.project.models;      // [ { id, displayName, path, transform, visible, groupId, … } ]
+doc.objects;             // { modelId: { base, except: [ GlobalId ], colors } }
+doc.render;              // { background, mode, fog, shading, edges, ambientOcclusion }
+doc.views;               // [ { id, name, camera } ]
+session.selection;       // objectIds, ascending
+session.active;          // the last pick { objectId, guid, sourceId, name?, type? }, or null
 
-class CountWalls extends Operator {
+const off = bonsai.state.subscribe( ( s ) => s.session.selection, ( ids ) => console.log( ids ) );
+```
 
-	static operatorName = 'MyAddon.CountWalls';
+The document is plain JSON and a reference is a snapshot. Change it through commands. Read the camera with `bonsai.run( 'viewer.getCamera' )`.
 
-	execute() {
+## Events
 
-		return { status: 'FINISHED', result: tool.Ifc.get().byType( 'IfcWall' ).length };
+```js
+const off = bonsai.on( 'objectPicked', ( pick ) => console.log( pick?.guid ) );
+bonsai.on( 'modelLoaded', ( { sourceId } ) => … );
+bonsai.on( 'projectSaved', ( { name, warnings } ) => … );
+```
 
-	}
+The list, with what each one carries, is in [reference.md](reference.md#events).
 
-}
+## Save and open
 
-const myAddon = {
-	id: 'my-addon',
-	operators: [ CountWalls ],
-	ui: [],          // panel classes: static id, static spec, a root; built with { context }
-	ribbon: {
-		workModes: [ { id: 'MyAddon', name: 'My addon' } ],
-		buttons: [ { id: 'RG_MyAddon', name: 'Walls', type: 'RibbonGroup', workMode: 'MyAddon', children: [
-			{ id: 'RB_CountWalls', name: 'Count', type: 'Button', icon: 'calculate', operator: 'MyAddon.CountWalls' },
-		] } ],
+```js
+const { files, warnings } = await bonsai.project.save();   // [ { name, data } ], nothing written
+const { file } = await bonsai.project.saveZip();          // one zip File
+await bonsai.project.open( fileOrUrlOrEntries );          // a project replaces the scene; a model is added
+bonsai.project.dirty;                                     // changed since the last save or open
+bonsai.project.toJSON();                                  // the document
+```
+
+Where a save goes is the page's choice:
+
+```js
+import { Bonsai, fileSystemStorage, opfsStorage, autosave } from '@aeco-dev/bonsaiweb';
+
+const bonsai = new Bonsai( { container, storage: fileSystemStorage() } );
+await bonsai.start();
+await bonsai.project.write();          // Save: to the file it came from, or asks once
+autosave( bonsai, opfsStorage() );     // a copy in the browser while the project is dirty
+```
+
+## Plugins
+
+```js
+import { definePlugin } from '@aeco-dev/bonsaiweb';
+
+export default definePlugin( {
+	id: 'my-plugin',
+	name: 'My Plugin',
+	description: 'What it does.',
+	commands: [ CountWalls ],
+	setup( bonsai ) {
+
+		return bonsai.on( 'modelLoaded', () => console.log( 'loaded' ) );   // the cleanup
+
 	},
-};
-
-configuration.app.Addons = [ myAddon ];
-const bonsai = new Bonsai( document.body, configuration );
+	ui: () => import( './ui.js' ),
+	ribbon: { tab: 'Addons', group: 'Mine', buttons: [ { command: 'myPlugin.countWalls', icon: 'calculate' } ] },
+} );
 ```
-
-`new Bonsai` registers the operators of every addon whose `active` is not `false`, in order, and keeps the list on `bonsai.addons`. A `Shell` appends their ribbon groups and work modes to its own and mounts their panels after the built-in ones. An addon id may not reuse a built-in module id.
-
-- `poll()` returns false to cancel. The default is true.
-- `static undoable = true` records the operator; `undo()` must then reverse it, and `execute()` runs again for redo.
-- `register` throws if the name is not `Category.Name` in PascalCase.
-
-### Built-in operators
-
-| Category | Operators |
-|---|---|
-| `Viewer` | `HideSelected`, `ShowSelected`, `ShowAll`, `HideAll`, `IsolateSelected`, `Hide`, `Show`, `SetVisible`, `SetColor`, `ClearColors`, `SetSelection`, `AddToSelection`, `RemoveFromSelection`, `ClearSelection`, `SelectGlobalId`, `ViewAll`, `FrameSelection`, `SetStandardView`, `SetCamera`, `SetNavPreset`, `ToggleProjection`, `ToggleFly`, `ToggleSection`, `ClearSection`, `ToggleGrid`, `ToggleAxes`, `ToggleXray`, `ToggleSelectionOutline`, `Measure`, `AddMeasurePoint`, `UndoMeasurePoint`, `ClearMeasure` |
-| `Scene` | `SetBackground`, `SetFog`, `ToggleFog`, `SetFederationUnit`, `SetFalseOrigin`, `SetModelTransform`, `ClearModelTransform` |
-| `Project` | `New`, `OpenFile`, `OpenBag`, `LoadIfc`, `LoadSample`, `Download`, `DownloadView`, `Clear`, `ListModels`, `Benchmark` |
-| `Spatial` | `Select`, `Isolate`, `Objects`, `Hidden` |
-| `Properties`, `Settings`, `Georeferencing`, `Profiler`, `Terminal`, `Dropbox` | Panel toggles and module actions |
-| `Cost` | `Toggle`, `ToggleElement`, `Activate`, `Schedules`, `Items`, `ItemDetails`, `RateItems`, `ProductItems`, `SelectItem`, `SelectedProducts`, `CheckFormula`; authoring: `AddCostSchedule`, `EditCostSchedule`, `RemoveCostSchedule`, `AddCostItem`, `EditCostItem`, `RemoveCostItem`, `AddQuantity`, `EditQuantity`, `RemoveQuantity`, `AddValue`, `EditValue`, `EditValueFormula`, `RemoveValue`, `AssignRate`, `AssignProducts`, `UnassignProducts`. They act on `context.cost.model`, `.schedule` and `.item` unless their options name others, and use the same signals as `Sequence`. Authoring is not undoable. |
-| `Sequence` | `Toggle`, `ToggleTasks`, `Activate`, `Schedules`, `Tasks`, `ProductTasks`, `TaskDetails`, `SelectTask`, `SelectedProducts`; authoring: `AddWorkSchedule`, `EditWorkSchedule`, `RemoveWorkSchedule`, `AddTask`, `EditTask`, `RemoveTask`, `EditTaskTime`, `AssignProducts`, `UnassignProducts`, `AssignPredecessor`, `UnassignPredecessor`. They act on `context.sequence.model`, `.schedule` and `.task` (STEP ids) unless their options name others. Changing that state dispatches `scheduleActivated`, changing the IFC file dispatches `scheduleChanged`, and the toggles dispatch `panelToggled`; the panels only listen. Authoring is not undoable. |
-
-## Viewer events
-
-Clicks, box selections and finished model loads come from the viewer, not from the user calling an operator. `src/modules/viewer/events.js` turns them into signals:
-
-| Viewer event | Signal |
-|---|---|
-| Click on an object | `objectPicked` |
-| Selection changed | `selectionChanged`, then `objectPicked` for the active object |
-| Model finished loading | `modelLoaded` |
-| A tool flag changed (section, fly, x-ray, ...) | `viewerToolsChanged` |
 
 ```js
-context.signals.objectPicked.add( ( pick ) => console.log( pick?.guid ) );
+const plugins = await loadPlugins( [ './plugins/my-plugin.js', '../addons/dist/planning/' ] );
+const bonsai = new Bonsai( { container, plugins } );
 ```
+
+A URL that ends in `/` loads its `index.js`. A plugin that fails to load is logged and left out.
+
+The `ui` module exports its panels as the default (an array), and optionally `windows` and `setup( shell )`:
+
+```js
+import { gui, Panel } from '@aeco-dev/bonsaiweb/full';
+
+class MyPanel extends Panel {
+
+	static id = 'my-plugin';
+	static spec = { position: 'right', id: 'my-panel', label: 'Mine', icon: 'calculate' };
+
+	constructor( options ) {
+
+		super( options );
+		const button = new gui.Button( 'Count' );
+		button.dom.addEventListener( 'click', () => this.run( 'myPlugin.countWalls' ) );
+		this.root = new gui.StackPanel( { isVertical: true } ).add( button );
+		this.listen( 'modelLoaded', () => … );
+
+	}
+
+}
+
+export default [ MyPanel ];
+```
+
+`app/addons/hello-world.js` and `app/addons/selection-log.js` are complete examples.
+
+## The shell
+
+```js
+import { Bonsai, Shell, fileSystemStorage } from '@aeco-dev/bonsaiweb/full';
+
+const bonsai = new Bonsai( { container: document.body, storage: fileSystemStorage(), plugins } );
+const shell = new Shell( bonsai, { ui, ribbon, title: 'Bonsai Web' } );
+await bonsai.start();
+
+shell.panels.toggle( 'settings' );
+shell.actions.run( 'save' );
+```
+
+`app/configuration/` is the example configuration, and `app/boot-bonsai.js` the example page: plugins, storage, recovery, `?src=` links and `?debug`.
 
 ## Large models
 
-A federation can hold millions of objects, so nothing here keeps one JavaScript record per object.
-
-- Objects stay in the viewer. JavaScript refers to them by `objectId`.
-- `store` grows by one entry per model.
-- Reading `context` is cheap. Only `selectedIds` grows with the selection.
-- `getObjects()` builds the object table for every loaded model, so it runs only when a pick needs a name or class the table does not have yet, or when a panel such as the spatial tree asks for it.
-- Signals carry ids, never object records.
-
-## Open questions
-
-- Should `context.selectedIds` be a `Uint32Array` instead of an array? It would be cheaper when selecting everything in a large model.
-- Should an operator be callable with a different context than `bonsai.context`?
+The document grows with what the user changes, not with the model: object visibility is a base plus a list of exceptions. Signals carry ids, never object records, and the viewer keeps the element table.

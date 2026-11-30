@@ -66,7 +66,7 @@ Read the body as bytes. Take the filename from `Content-Disposition` when Dropbo
 
 ## What the bytes must be
 
-The body is the zip when it starts with `PK` (`50 4B`). Hand those bytes to `Loader.loadLocalFile` as a `File` named with the zip's filename. A zip that contains an `.ifcfed` opens through `openProjectBag`. A zip with no `.ifcfed` stays the single `.ifc` / `.ifcview` pair.
+The body is the zip when it starts with `PK` (`50 4B`). Hand those bytes to `project.load` as a `File` named with the zip's filename. A zip that contains an `.ifcfed` opens through `openProjectBag`. A zip with no `.ifcfed` stays the single `.ifc` / `.ifcview` pair.
 
 Stop when the body is not a zip. Dropbox then returned an HTML page: the preview, a login wall, a password prompt, or a "file is too large" interstitial. Show that the link did not return the zip. Do not parse the HTML.
 

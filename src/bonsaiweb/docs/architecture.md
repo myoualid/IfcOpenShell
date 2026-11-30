@@ -1,238 +1,194 @@
+<!-- This file was generated with the assistance of an AI coding tool. -->
+
 # Architecture
 
-Bonsai Web loads an IFC model, draws it in a WebGPU viewer, and lets panels and ribbon buttons query and change that model. The shape follows Bonsai in Blender: tools hold state, operators perform actions, and modules contribute both.
+Bonsai Web is a browser library. One `Bonsai` is one session: it loads IFC models, draws them in a WebGPU viewer, and changes them through commands. A shell (the GUI) is optional and is one consumer of the same API, like a script, a test or an agent.
 
-`src/index.js` is `Bonsai`, the session: viewer and operators, no shell. `Shell` in `src/gui.js` builds the GUI around a `Bonsai`. The page passes `BonsaiWebConfiguration` from `app/configuration/config.js`; that folder is not part of the bundle, so edits apply on refresh.
+The shape follows the desktop BonsaiViewer: one session object passed by reference, one project document, commands that change it, and a viewport that follows it. [review-architecture.md](review-architecture.md) explains why.
 
 ```text
-app/index.html          full GUI  → dist/bonsai.js + dist/gui.js  (Bonsai + Shell)
-app/headless.html       viewer    → dist/bonsai.js                (Bonsai)
-
 src/
-  index.js              Bonsai: context, operator registration, viewer boot
-  gui.js                Shell: layout, ribbon, panel dialog, progress bar
-  addons.js             configuration.app.Addons: register operators, merge ribbon
-  assets.js             CDN URLs for the viewer scripts, zstd, and es-module-shims
-  ops.js                Operator, Ops, the ops singleton, Ctrl+Z / Ctrl+Y
-  context/
-    signals.js          the signal bus, plus the boot/load logger
-    store.js            bonsai.store: models and the read-only scene
-    context.js          bonsai.context: what is current
-  modules/
-    operators.js        module id → operator classes, registerOperators. Does not import panels.
-    ui.js               panel classes for the GUI host. Not imported by headless.
-    <id>/operators.js   operator classes for one module
-    <id>/ui.js          panel classes for one module
-    viewer/events.js    viewer picks, selection changes and model loads → signals
-  tool/                 Ifc, Loader, Federation, Cost, Element, Pset, Scene, Sequence, Terminal, Viewer
-  pipeline/             convert worker, zip, .ifcview sidecar writer
-  util/log.js           timestamped logger
-vendor/                 gitignored local copies; the page loads its dependencies from jsDelivr
+  index.js          the headless library: createBonsai, Command, definePlugin, persistence, storage
+  full.js           index.js plus the Shell, Panel and the gui namespace
+  session.js        Bonsai: owns everything below, start(), destroy()
+  core/
+    store.js        bonsai.state: { doc, session, revision }, updateDoc, subscribe
+    document.js     the document: blankDoc and the helpers commands use on it
+    commands.js     Command, the registry, describe / tools, undo of the document
+    events.js       bonsai.on / emit, and the documented core events
+    plugins.js      definePlugin, loadPlugins, the plugin host
+  services/         classes the session constructs, one each
+    viewer.js       the IfcViewer, viewer events, and document → viewer (reconcile)
+    models.js       one record per loaded model: live file, bytes, revisions
+    loader.js       files, URLs and project bags into the scene
+    converter.js    .ifc → .ifcview in a worker
+    ifc.js          reads from the live files; the element assembly tree the viewer selects by
+    project.js      save, open, dirty
+    drop.js         drag and drop
+    terminal.js     terminal sessions
+    measure.js      the measure tool (bonsai.measure)
+  persistence/
+    ifcfed.js       the .ifcfed format (BonsaiViewer's), pure functions
+    project.js      readProject / writeProject: .ifcfed + .bonsaiweb.json + model bytes
+    storage.js      where bytes go: download, file handle, browser storage, autosave
+    remote.js       shared links (?src=): content URLs, fetchSharedFile
+  modules/          built-in features: <id>/module.js, commands.js, ui.js, and what only
+                    that module uses (properties/pset.js, spatial-hierarchy/tree.js)
+  shell/            the GUI: layout, ribbon, panels, actions, keyboard, progress
+  pipeline/         convert worker, zip, .ifcview writer
+  script/           the terminal's command lines and code runner
+addons/             the plugins: planning, costing, review, library, dropbox, profiler
+app/                the example page: configuration, boot, sample plugins
 ```
 
-## Boot
-
-The GUI page builds chrome first, then starts the viewer:
+## The session
 
 ```js
-const bonsai = new Bonsai( document.body, configuration );
-new Shell( bonsai, configuration );
-bonsai.start();
+const bonsai = new Bonsai( { container, geometry, plugins, storage } );
+new Shell( bonsai, { ui, ribbon } );   // optional
+await bonsai.start();
 ```
 
-1. **Session.** `new Bonsai(container, configuration)` applies `config.geometry`, sets `context.dom` to the container, creates its own `.bonsai-viewport` element (`bonsai.viewport`, `context.viewport`) inside it, registers operators into the ops singleton, and binds the keyboard. js-signals is bundled. The `ifcopenshell` runtime is imported dynamically, so the session never waits on the wasm. `tool.Sequence` imports the transpiled `ifcopenshell/util/*` and `ifcopenshell/api/*` modules statically; with the local build those are files next to the page.
-2. **Shell.** `new Shell(bonsai, configuration)` builds the gui2 `World` from `config.ui` inside `context.dom`, wraps it in a `Layout`, and moves `context.viewport` into its `#Viewport` region. The element is moved, never replaced, so every reference to it stays valid.
-3. **Chrome.** `bindRibbon` and `mountUi` take `bonsai.context`. Panels are constructed with `{ context }`. Progress listens on `context.signals`.
+The constructor builds the state, the command registry and the services, registers the built-in modules and installs the plugins. `start()` creates the viewer, subscribes the viewer to the document, enables drag and drop, and waits for ifcopenshell. `destroy()` releases all of it: listeners, workers, files, the viewer and its DOM.
 
-`bonsai.start()` then boots the viewer and IfcOpenShell. The promise resolves at step 6:
+Two sessions share nothing. No module of `src/` holds session state. The one exception is page state: the viewer's scripts are loaded once per page, and the wasm looks up `#viewer-canvas` by id, so one page draws one viewer.
 
-4. **Viewer.** `createViewer()` appends `#viewer-canvas` and its overlays to `context.viewport` and starts IfcViewer, once per session. `tool.Viewer.get()` returns it from then on. Picks, selection changes and model loads go to `modules/viewer/events.js`, which dispatches the signals. Drag-and-drop is wired. `viewerReady` fires. The viewer samples the canvas itself; the host does not write `canvas.width` or `canvas.height`.
-5. **IfcOpenShell.** `ifcopenshell.init()` on the main thread. This instance is for opening live IFC files. Geometry conversion uses a separate instance inside a worker.
-6. **Ready.** `appReady` fires.
+The library does not act like an application. It binds no keyboard shortcut, reads no URL parameter, adds no global error handler, patches no global and opens no dialog. The shell or the page does those things.
 
-Operators that need the viewer return false from `poll()` until step 4, so a ribbon click during boot does nothing rather than throwing.
+## State
 
-Without a `Shell`, the viewer draws straight into the container: `await new Bonsai(container).start()`. With no config, every built-in operator is registered. Terminal commands stay registered; their `poll()` returns false until a terminal panel exists.
+`bonsai.state.get()` returns `{ doc, session, revision }`.
 
-`destroy()` removes the overlays the viewer added and drops the viewer reference. IfcViewer has no teardown method of its own; its listeners go with it.
+| Part | What | Saved | Undo |
+| --- | --- | --- | --- |
+| `doc.project` | models, groups, transforms, unit, false origin, home view (the `.ifcfed`) | yes | yes |
+| `doc.views` | named cameras | yes | yes |
+| `doc.objects` | per model: `{ base: 'shown' \| 'hidden', except: [ GlobalId ], colors: { '#rrggbb': [ GlobalId ] } }` | yes | yes |
+| `doc.render` | background, render mode, fog, shading, edges, ambient occlusion | yes | yes |
+| `doc.sections` | section planes, read when the project is saved | yes | no |
+| `doc.plugins` | what each plugin saves | yes | yes |
+| `session` | selection, active object, tool flags, geometry options, revisions | no | no |
+| IFC files (`bonsai.models`) | the live ifcopenshell files: Costing, Planning and other authoring | yes, written when edited | yes, by ifcopenshell transactions |
 
-## Two copies of a model
+`updateDoc( recipe )` runs the recipe on a copy and keeps the copy only when it changed, so a document reference is a snapshot. Subscribers run once per change: `subscribe( ( s ) => s.session.selection, fn )`.
 
-A loaded model is geometry plus, when possible, a live IFC file.
+Objects are GlobalIds in the document. A viewer `objectId` and a `sourceId` are handles of one session: they change when the project is opened again.
+
+Resources stay out of the state. `bonsai.models` holds, per model, the ifcopenshell file, the bytes it came from, the `.ifcview`, the viewer `sourceId` and the stable `modelId` of the document.
+
+## The viewer follows the document
+
+A command changes the document. `services/viewer.js` compares the new document with the previous one and calls the viewer: unit, false origin, model transforms, model and object visibility, colours, render settings. A model that finishes loading gets its part of the document the same way. So open, undo and redo are one operation: set the document, reconcile.
+
+Commands that change what the project saves wait for the viewer (`await bonsai.viewer.settled()`) before they resolve. Camera, selection and tool toggles act on the viewer directly and are not saved; the camera and the section planes are read into the document when the project is saved.
+
+## Commands
+
+```js
+class ViewerSetColor extends Command {
+
+	static id = 'viewer.setColor';            // domain.verb
+	static label = 'Set Color';               // unique
+	static description = 'Paint objects with one colour, and remember it in the project.';
+	static undoable = true;
+	static params = [ IDS, { name: 'color', type: 'color', description: '#rrggbb' } ];
+
+	poll() { return this.bonsai.viewer.api ? true : 'the viewer is not ready'; }
+
+	async execute() { … this.bonsai.state.updateDoc( … ); }
+
+}
+```
+
+- Arguments are named: `bonsai.run( 'viewer.setColor', { ids, color } )`. The constructor sets `this[ name ]`, with `default` for a missing one. An unknown or a missing argument cancels with the reason.
+- A run returns `{ status: 'FINISHED' | 'CANCELLED' | 'ERROR', result?, message? }`.
+- `undoable` commands that changed the document are recorded with the document before and after. Undo puts the earlier document back; models loaded since stay. There is no `undo()` method.
+- Each run is also an ifcopenshell transaction on every live IFC file of `bonsai.models` (`file.beginTransaction()`). A run that changed a file is an undo step, whether or not it is `undoable`, and undo and redo call `file.undo()` and `file.redo()` with the document. A run that fails or cancels calls `file.discardTransaction()`, so it leaves no half edit. A command run by another command joins the outer transaction. Undo waits while a command is recording, and emits `historyApplied` with the models it changed. IFC changes made outside a command are not recorded. Transactions need the local ifcopenshell-js build (`file:../ts/ifcopenshell-js`): the published package has none.
+- `kind: 'query'` marks a command that only reads.
+- Commands touch no DOM and no shell. A command that needs a file takes it as an argument; the shell action of the same name picks it.
+- `bonsai.commands.describe()` is the catalog; `tools()` gives it as JSON Schema tools for an agent; `docs/reference.md` is written from it by `npm run docs`.
+
+An IFC write goes through `bonsai.models.edit( key, fn )`, or the command calls `bonsai.models.touch( key )` after it. That counts the edit, so a save writes the live file instead of the bytes the model was loaded from.
+
+## Events
+
+`bonsai.on( name, fn )` returns the function that unsubscribes. Events are what is not state: `modelLoadStarted`, `modelLoaded`, `modelCleared`, `liveIfcReady`, `modelEdited`, `objectPicked`, `measureChanged`, `projectOpened`, `projectSaved`, `historyChanged`, `error`, `ready`, `destroyed`. A plugin documents its own in `events`. The full list is in [reference.md](reference.md#events).
+
+## Save and open
 
 ```text
-.ifc bytes
-   ├─ worker: tessellate → .ifcview sidecar → IfcViewer (WebGPU)
-   └─ main thread: ifcopenshell.open → tool.Ifc.set
+Site.ifcfed           models, groups, transforms, unit, origin, home view   (ifcfed/1, BonsaiViewer's format)
+Site.bonsaiweb.json   views, object visibility and colours, render, sections, plugin state   (bonsaiweb/1)
+ARC.ifc, ARC.ifcview  the models
 ```
 
-`tool.Loader` owns that lifecycle.
+BonsaiViewer opens the `.ifcfed` and ignores the `.json`; it writes a new `.ifcfed` from its own fields, so nothing of ours goes inside it. A project without the `.json` opens with the defaults.
 
-| Input | What happens |
-|-------|----------------|
-| `.ifcview` | Streamed straight into the viewer. Already-loaded sources are left as they are. |
-| `.ifc` | If a matching source is already in the scene, only the live file is opened. Otherwise the bytes are converted in a worker, the sidecar is offered as a download, and both the sidecar and the live file are attached to one `sourceId`. |
-| `.zip` | A pair of `.ifc` and `.ifcview` inside the archive streams the sidecar and opens the IFC. An archive with only `.ifc` goes through conversion. |
-| URL | `loadIfcUrl` fetches, converts, and pairs, with no save prompt. The sample button uses this. |
+`bonsai.project.save()` returns the files and writes nothing. `write()` gives a zip to `options.storage`. The storages in `persistence/storage.js`:
 
-Conversion settings come from `configuration.geometry` (`app/configuration/config.geometry.js`), applied at boot with `Loader.configure()`. Conversion uses `src/pipeline/ifcopenshell/convert.js`, the same `ifcopenshell` package and geometry settings as `threejs.html`, with `kernel` as the geometry library. `thread: 'auto'` and `thread: 'worker'` run the `.ifc` → `.ifcview` conversion in a worker at every file size. A single `iterator.next()` can block for 100 ms or more, and a kernel crash in the worker cannot poison the main-thread runtime that holds live files. That worker is a classic worker: it installs the page import map with es-module-shims from jsDelivr, then loads the wasm glue from the same URLs the page already fetched. The worker tessellation loop does not yield. `thread: 'main'` is an explicit opt-in and yields every 30 ms so the page can paint. `numThreads` is 1 unless the ifcopenshell runtime reports `threadsSupported` (a pthreads build) and the page is cross-origin isolated; only then does it follow the core count, up to 8. The current wasm build has no pthreads, so explicit `numThreads` values are clamped to 1 as well. Load operators and `Loader.benchmark(file, options)` accept `{ kernel, thread, numThreads, settings }`. Headless: `await bonsai.ops.Project.Benchmark(file, { kernel: 'manifold' })`. Both paths zstd-compress the sidecar and report progress that the host re-dispatches on `modelLoadStarted`.
+| Storage | Gives |
+| --- | --- |
+| `downloadStorage()` | every save is a download |
+| `fileSystemStorage()` | File System Access API: open keeps the handle, so Save writes back and Save As asks. A download where the API is missing |
+| `opfsStorage()` | the browser's private file system, no dialog: autosave and recovery |
+| `autosave( bonsai, storage )` | saves a copy a few seconds after each change, while the project is dirty |
 
-`openIfcFile` reads `FILE_SCHEMA` from the first 4KB, loads that schema plugin if it is missing, then calls `ifcopenshell.open`. On success it attaches the file with `Ifc.set` and fires `liveIfcReady`.
+`bonsai.project.dirty` is true when the document or a live file changed since the last save or open.
 
-Models are additive. Passing `{ replace: true }` to `addFile`, or calling `Loader.clear()`, drops the scene and disposes live files first.
+## Modules and plugins
 
-## Store
+A built-in module is `modules/<id>/module.js` (`{ id, name, description, commands, setup? }`), `commands.js` and, for the shell, `ui.js`. `modules/index.js` lists them; `modules/ui.js` lists their panels, and only the full flavour imports it.
 
-`bonsai.store` (`src/context/store.js`) is the session's data, like `bpy.data`:
+A plugin is the same idea, outside the core:
 
 ```js
-{ models: [], scene: { background, unit, falseOrigin, fog, grids } }
+export default definePlugin( {
+	id, name, description, version,
+	commands: [ … ],
+	events: { name: 'payload' },
+	state: { version, initial },          // saved at doc.plugins[ id ]
+	setup( bonsai ) { …; return cleanup; },
+	drop: { types, handle },
+	ui: () => import( './ui.js' ),        // panels; only a shell loads it
+	ribbon: { tab, groups: [ { name, tab?, buttons: [ { command | panel | action, label, icon } ] } ] },
+} );
 ```
 
-It holds one entry per model and never one per object. Objects stay in the viewer and are addressed by `objectId`, so a federation with millions of objects costs the store nothing extra.
+The page passes plugins in `options.plugins`; `loadPlugins( urls )` imports them by URL. A plugin gets the session in `setup` and in its commands. It may import classes and helpers from the bundle or the source: none of them holds state. `bonsai.plugins.runtime( id )` is a plugin's working state for the session (not saved); `state( id )` and `setState( id, recipe )` are what it saves.
 
-`store.scene` is read-only: assigning a field throws. Each field reads its source of truth when it is read: `background` from the value `tool.Scene.setBackground` recorded (the viewer has no getter), `unit` from the federation, `falseOrigin`, `fog` and `grids` from the viewer. Change them with `bonsai.ops.Scene.*` or `tool.Scene`.
+The page chooses its plugins before it creates the session. Settings lists them; turning one off is kept in the browser (`shell/plugin-prefs.js`) and applies on the next load.
 
-Each entry in `store.models` is `{ id, name, file }`.
+## The shell
 
-- `id` is the viewer source id, counting up from 0. Blank projects reserve the next id with `registerFileSource` and do not stream it.
-- `name` is the filename (`.ifc` or `.ifcview`). `house`, `house.ifc`, and `house.ifcview` are the same model.
-- `file` is the IfcOpenShell file, or null while only the `.ifcview` is loaded. Attribute, property, quantity, and spatial queries read this file. Picks still carry a GlobalId, a type string, and a name from the sidecar element table.
+`new Shell( bonsai, { ui, ribbon, keyboard, confirmUnload, title } )` builds the layout in `bonsai.container`, moves `bonsai.viewport` into it, mounts the module panels and each plugin's `ui`, and binds the ribbon.
 
-`tool.Ifc.get()` returns that file. With no argument it is the most recently stored file. A string is the model name, with or without `.ifc`. A number is the model id. `entity()` returns null until a file is open. `globalId()` works either way because the viewer pick's `guid` is the IFC GlobalId.
-
-## Context and signals
-
-`bonsai.context` (`src/context/context.js`) is what is current, like `bpy.context`. It owns nothing. Each property is a reference into the store or a fresh plain object, so any value can be kept, compared or passed back to a tool:
-
-| Property | Value |
-|----------|-------|
-| `scene` | `store.scene` |
-| `camera` | `{ target, distance, yaw, pitch, eye, ortho }`. `tool.Viewer.get().setCamera(camera)` restores it. |
-| `controls` | `{ preset, section, fly, ortho, grid, axes, fog, xray, outline }` |
-| `activeObject` | The last pick, or null. `objectPicked` sets it and `modelCleared` clears it. `liveIfcReady` dispatches it again so a pick made during conversion fills in once the file opens. |
-| `selectedIds` | Selected objectIds, ascending. |
-| `activeModel` | The `store.models` entry of `activeObject`, or null. |
-| `signals`, `dom`, `viewport` | The bus, the page element Bonsai was given, and the element it owns for the canvas. |
-
-Operators and panels receive that object, and panels may hang their own state on it (`context.settings`). `bonsai.store`, `bonsai.tool` and `bonsai.ops` sit beside it on `Bonsai`.
-
-`Signals` is the session bus. Tools and operators dispatch on it. Panels subscribe with `context.signals.objectPicked.add(...)`.
-
-| Group | Signals |
-|-------|---------|
-| Session | `appReady`, `viewerReady`, `viewportResized` |
-| Model | `modelLoadStarted`, `modelLoaded`, `modelCleared`, `modelLoadedToGPU`, `modelUnloaded`, `modelNameChanged`, `liveIfcReady`, `scheduleChanged`, `scheduleActivated` |
-| Scene | `objectPicked`, `selectionChanged`, `selectionCleared`, `visibilityChanged`, `viewerToolsChanged`, `colorsChanged`, `backgroundChanged` |
-| Camera and controls | `cameraChanged`, `standardViewSet`, `navPresetChanged` |
-| History | `historyChanged` |
-| Panels | `panelToggled` |
-
-`bonsai.addSignal(name)` adds a `Signal` if that name is missing. Boot also attaches a logger to every signal so boot and load phases print timings.
-
-## Tools
-
-`bonsai.tool` is a namespace of classes whose public API is static methods, the same shape as `bonsai.tool` in Python. Selection, visibility, colour, camera, and navigation call the raw viewer through `tool.Viewer.get()`.
-
-| Tool | Role |
-|------|------|
-| `Viewer` | `get()` returns the one IfcViewer, or null before it is created. There is no setter. |
-| `Scene` | Background, federation unit, false origin, and model transforms: applied to the viewer and recorded for the store and the project file. |
-| `Federation` | The in-memory `.ifcfed` project. |
-| `Loader` | Add, convert, pair, and clear sources. Drag-and-drop. |
-| `Ifc` | The model list, view versus edit, the live file, the entity for a pick, and `byId` / `byGuid` lookups in a model's live file. |
-| `Element` | Scalar attributes and display names. |
-| `Pset` | Property sets and quantity sets, with type inheritance, formatted for a table cell. |
-| `Cost` | Cost schedules, and each cost item priced as Bonsai's cost panel prices it: quantity, unit, rate, unit basis, total; authoring of schedules, items, quantities, values and formulas, rates and element assignments. Calls `ifcopenshell/util/cost`, `util/unit`, `api/cost` and `api/control` from the local ifcopenshell build, and ports the value maths and the formula parser that did not transpile. |
-| `Sequence` | Work schedules, task rows with derived dates, and the products a task builds or uses; authoring of schedules, tasks, task times, assignments and sequence links. Calls `ifcopenshell/util/sequence` and `ifcopenshell/api/sequence` from the local ifcopenshell build. |
-| `Terminal` | In-memory JavaScript REPL sessions. |
-
-`Element` and `Pset` need an edit-mode entity. In view mode the properties panel uses the strings on the viewer pick instead.
-
-## Operators
-
-An operator is a class extending `Operator`:
-
-- `operatorName` is `Category.Name` in PascalCase, for example `Viewer.ViewAll`.
-- `poll()` returns false to cancel. The default is true.
-- `execute()` does the work.
-- `undo()` reverses it. Only classes with `static undoable = true` are recorded.
-
-`ops` is a module singleton (`src/ops.js`). UI panels and operators import it; it is not stored on `context`.
-
-Registering an operator also adds `ops.Category.Name(...args)`, like `bpy.ops`: `ops.Viewer.ViewAll()`. It runs `ops.execute(name, bonsai.context, ...args)`, which looks up the class, constructs it with the context and those args, runs `poll()`, then `execute()`. It returns `{ status: 'CANCELLED' }` when `poll()` fails; otherwise it returns whatever `execute()` returns, unchanged. Code calls the namespaced form; `ops.execute` is for names held as strings, such as ribbon config.
-
-Operators are not recorded by default. Camera, navigation, selection and query operators leave the flag off. Undoable commands, such as `Viewer.HideSelected`, capture the affected ids on their first `execute`, restore them in `undo`, and reuse them when `execute` runs again for redo. An undoable command is recorded after `execute` returns, unless it returned `{ status: 'CANCELLED' }` or threw. An async `execute` is recorded when it starts. History lives on `ops.undos` and `ops.redos`, holds at most 50 commands (`ops.limit`), dispatches `historyChanged` on every change, and is not serialized.
-
-Loading a model is not undoable. The viewer has no way to drop one model: `clearScene` removes them all, and `unloadModel` only frees GPU buffers. `Project.Clear` drops every model and calls `ops.clear()`, because every recorded command refers to objects that no longer exist. Ctrl+Z and Ctrl+Y call `ops.undo` and `ops.redo`, and they do nothing while focus is in a text field.
-
-Modules register their operator classes at boot. A ribbon button stores the operator name and optional `args`; a click calls `ops.execute(name, context, ...args)`.
-
-## Modules
-
-Each module has two entry points, and neither imports the other:
-
-| Entry | File | Exports |
-|-------|------|---------|
-| Operators | `src/modules/<id>/operators.js` | an array of operator classes |
-| UI | `src/modules/<id>/ui.js` | an array of panel classes |
-
-`src/modules/operators.js` lists every module id and its operator array, including modules whose array is empty. Its `registerOperators(configs)` walks the config list in order, skips entries with `active: false`, and registers that module's operator classes into the ops singleton. Called with no config, it registers every built-in module. `src/index.js` reaches that file and not `src/modules/ui.js`. `src/gui.js` imports `src/index.js`, then `src/modules/ui.js`, which lists the panel classes.
-
-A panel class has a static `id` (the module id) and a static `spec` (group, position, label, icon). The GUI host constructs it with `{ context }`. The class builds its gui2 tree, exposes it as `root`, and subscribes to `context.signals`. `createWorkspacePanel` docks that root into the region named by `position` (`left`, `right`, or `bottom`). A module with no panel, such as `viewer`, has no `ui.js`.
-
-| Id | Operators | Panel |
-|----|-----------|-------|
-| `project` | Open file, clear, load IFC, load sample | Left: loaded models, visibility, add, clear. Buttons run operators. |
-| `spatial-hierarchy` | None. The panel calls tools directly. | Left: Project → Site → Building → Storey, from the live file |
-| `properties` | None. The panel follows the selection. | Right: attributes, relationships, psets, qtos |
-| `viewer` | Camera, navigation, visibility, colour, federation | None. The ribbon and other modules call these. |
-| `code.terminal` | Show, new session, clear, close session | Bottom: a JavaScript REPL |
-| `bim.cost` | Panel toggles, activation, schedules, items, items for a pick, select an item's elements, and authoring | Bottom: a cost sheet of one cost schedule. Right: the cost items that price the picked element. The sheet edits cells in place and opens cost item and schedule dialogs |
-| `bim.sequence` | Panel toggles, schedules, tasks, tasks for a pick, select a task's products, and authoring | Bottom: a Gantt of one work schedule. Right: the tasks that build or use the picked element. The Gantt edits cells in place and opens task and schedule dialogs |
-
-Addons are modules that live outside the package. `configuration.app.Addons` lists them as `{ id, operators, ui, ribbon }`. `src/addons.js` registers their operators from `new Bonsai`, and `Shell` merges their ribbon into its configuration and mounts their panels after the built-in ones. See [api-structure.md](api-structure.md#addons).
-
-The spatial tree calls `getSpatialDecomposition` only when the model record has a live file. Until `liveIfcReady`, that panel has the model root and no storeys. The properties panel fills GlobalId in both modes, and fills attributes and property sets once an entity exists.
-
-The terminal evaluates JavaScript against the live session. Its completions and result formatting know about IfcOpenShell files and entities, which otherwise stringify as `{}`.
-
-## UI shell
-
-`@aeco-dev/gui` owns the widgets. `@aeco-dev/layout` owns the regions. Region ids are fixed because `Layout` looks them up by id: `RibbonMenu`, `HeaderBar`, `RibbonBar`, `WorkspaceLeft`, `WorkspaceRight`, `WorkspaceBottom`, `Viewport`, `Footer`, `LayoutToggleBar`.
-
-`app/css/main.css` is host chrome on top of gui2: header alignment, work-mode tabs, and the rule that hides ribbon buttons belonging to another mode (`.is-work-mode-hidden`).
-
-The Panels button is not an operator. `bindPanelDialog` builds a checkbox dialog from the panels `mountUi` returned. Each checkbox shows or hides that panel without closing the workspace region.
+- A panel extends `Panel`, is built with `{ bonsai, shell }`, and uses `listen( event, fn )` and `watch( selector, fn )`, which `destroy()` undoes.
+- `shell.panels.toggle( id, show? )` and `request( id, data )` open a panel by its `id` or its `spec.id`.
+- `shell.actions` are what is not a command: `open`, `save`, `saveAs`, `new`, `snapshot`, `exportModel`, `undo`, `redo`, `panels`, and those a plugin adds.
+- A ribbon control names a `command` (with named `args`), an `action`, or a `panel`.
+- Ctrl+Z / Ctrl+Y / Ctrl+S / Ctrl+Shift+S / Ctrl+O, the unsaved-changes prompt, and a • in the title while the project is dirty.
 
 ## Bundles
 
-`npm run build` writes ESM files with esbuild into `dist/`. Bare imports (`ifcopenshell`, `@aeco-dev/gui`, `@aeco-dev/layout`) stay external. A bundler resolves them from `node_modules`. A page without a bundler maps the same names in an import map. See [distribution.md](distribution.md).
+| Output | Entry | Contents |
+| --- | --- | --- |
+| `dist/bonsai.js` | `src/index.js` | headless: the session, the modules' commands, persistence. No gui |
+| `dist/bonsai-full.js` | `src/full.js` | the same plus the shell and every module panel |
+| `dist/convert-worker.js` | `src/pipeline/worker.js` | the conversion worker |
+| `addons/dist/<addon>/index.js` | `addons/<addon>/index.js` | the plugins, built by `npm run build:addons`; each one's ui is a chunk a shell loads |
 
-Conversion is its own entry, `dist/convert-worker.js` and `dist/convert-main.js`, so the host bundle does not contain the tessellator. The host loads those files with `new URL` relative to itself. The build copies the sample IFC to `dist/window_wall.ifc`. The viewer scripts, zstd, and es-module-shims are fixed CDN URLs in `src/assets.js`, not configuration.
+Package dependencies are imported by URL (see [distribution.md](distribution.md)).
 
-| Output | Entry | Initial graph |
-|--------|--------|----------------|
-| `dist/bonsai.js` | `src/index.js` | `Bonsai`: viewer, tools, operators. No gui2, layout, or CodeMirror. |
-| `dist/gui.js` | `src/gui.js` | `Shell` and every module UI. |
-| `dist/chunk-*.js` | | The runtime both entries share. |
-| `dist/convert-worker.js` | `src/pipeline/worker.js` | `.ifc` → `.ifcview` in a worker. `ifcopenshell` stays external. |
-| `dist/convert-main.js` | `src/pipeline/main-thread.js` | The same conversion on the main thread. |
+## Tests that keep this
 
-`dist/module/` holds the same five outputs with every package inlined, for a page with no import map (`app/standalone.html`). The build defines `BONSAI_IFCOPENSHELL_WASM` there as the jsDelivr directory of the installed `@ifcopenshell/wasm` version. `src/runtime.js` passes those wasm files to `ifcopenshell.init()`, because the inlined glue can no longer find them next to itself, and `worker-host.js` skips copying the page import map. The optional `@aeco-dev/gui` widgets (chart.js, ag-grid, jsgantt) stay external.
+| Test | Keeps |
+| --- | --- |
+| `tests/layers.test.mjs` | entries reach no gui; commands touch no DOM; the core imports no panel; no module-level session state; the library leaves the page alone |
+| `tests/commands.test.mjs` | the command contract, undo, and that every command describes itself and builds with all its arguments |
+| `tests/session.test.mjs` | two sessions share nothing; hiding by GlobalId; undo; save, open, and a save that keeps IFC edits |
+| `tests/persistence.test.mjs` | `.ifcfed` and `.bonsaiweb.json` read and write |
+| `tests/plugins.test.mjs` | what a plugin gives, saves and cleans up |
+| `addons/tests/ifc-undo.test.mjs` | IFC undo: a command is one transaction; undo, redo, a failed command rolls back; a whole authoring session undone gives back the file as loaded |
+| `tests/docs.test.mjs` | `docs/reference.md` is current |
 
-`bonsai.js` and `gui.js` are built together with code splitting, so a page that imports both gets one copy of the context, store, and ops singletons. What stays independent is the source entry: `modules/operators.js` never imports `ui.js`. A panel `ui.js` imports the ops singleton and calls `ops.Category.Name(...)`. `operators.js` does not import `ui.js`. `bonsai.js` imports only the operator registry.
-
-## Where to change things
-
-| Goal | Start here |
-|------|------------|
-| Add a ribbon button or work mode | `app/configuration/config.ribbon.js` |
-| Turn a module on or off | `app/configuration/config.modules.js` |
-| Move or resize a region | `app/configuration/config.ui.js` |
-| Add a docked panel | A class in that module's `ui.js` with `id` and `spec`, exported in the default array, then imported from `src/modules/ui.js` |
-| Add a module's operators | Export the classes from that module's `operators.js`. A new module id also goes in `src/modules/operators.js` |
-| Add a command | An `Operator` subclass, registered by the module that owns it |
-| Read or change the open model | `tool.Ifc`, `tool.Element`, `tool.Pset` |
-| Change load, conversion, or drag-and-drop | `src/tool/Loader.js` |
-| Change what the viewer draws | Viewer operators in `src/modules/viewer/operators.js`, calling `tool.Viewer.get()` |
+`tests/helpers/fake.mjs` is a fake page and a fake viewer: `new Bonsai( { viewerApi: fakeViewer() } )` runs a whole session in Node.

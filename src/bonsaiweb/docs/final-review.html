@@ -1,0 +1,702 @@
+<title>Bonsai Web Architecture</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;700;800&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column (~72ch) with diagrams allowed to run wider; a sticky contents rail on wide screens. */
+:root {
+  --bg: #f4f6f5;
+  --surface: #ffffff;
+  --ink: #17201c;
+  --muted: #5b6862;
+  --rule: #d6ddd9;
+  --accent: #2f6f55;        /* bonsai green */
+  --accent-soft: #e2efe8;
+  --core: #e6eef9;  --core-ink: #24467a;
+  --svc: #e9f3ee;   --svc-ink: #2f6f55;
+  --shell: #f6eedf; --shell-ink: #7a5420;
+  --rt: #eeeaf5;    --rt-ink: #55408a;
+  --page: #f0f0ef;  --page-ink: #444b47;
+  --crit: #b3261e; --crit-soft: #fbe9e7;
+  --warn: #9a5b00; --warn-soft: #fbf0dc;
+  --ok: #2f6f55;   --ok-soft: #e2efe8;
+  --font-display: "Schibsted Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111614; --surface: #182019; --ink: #e5ece8; --muted: #9aa8a1; --rule: #2c3732;
+    --accent: #7cc4a2; --accent-soft: #1d3329;
+    --core: #1b2638; --core-ink: #a9c4ee;
+    --svc: #1a2c23; --svc-ink: #8fd0b0;
+    --shell: #2e2617; --shell-ink: #e6c48d;
+    --rt: #241f33; --rt-ink: #c3b2ef;
+    --page: #202523; --page-ink: #c2cac6;
+    --crit: #ff8a80; --crit-soft: #3a1c1a;
+    --warn: #f0b860; --warn-soft: #33270f;
+    --ok: #7cc4a2; --ok-soft: #1d3329;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111614; --surface: #182019; --ink: #e5ece8; --muted: #9aa8a1; --rule: #2c3732;
+  --accent: #7cc4a2; --accent-soft: #1d3329;
+  --core: #1b2638; --core-ink: #a9c4ee;
+  --svc: #1a2c23; --svc-ink: #8fd0b0;
+  --shell: #2e2617; --shell-ink: #e6c48d;
+  --rt: #241f33; --rt-ink: #c3b2ef;
+  --page: #202523; --page-ink: #c2cac6;
+  --crit: #ff8a80; --crit-soft: #3a1c1a;
+  --warn: #f0b860; --warn-soft: #33270f;
+  --ok: #7cc4a2; --ok-soft: #1d3329;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink);
+  font: 400 16px/1.6 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 64px;
+}
+.wrap { max-width: 1120px; margin: 0 auto; display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 48px; }
+@media (max-width: 900px) { .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; } nav.toc { display: none; } }
+
+nav.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 24px); align-self: start; padding-top: 72px; font-size: 13.5px; }
+nav.toc p { font: 600 11px/1 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; }
+nav.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+nav.toc a { color: var(--muted); text-decoration: none; }
+nav.toc a:hover, nav.toc a:focus-visible { color: var(--accent); }
+
+main { min-width: 0; }
+header.top { padding: 64px 0 28px; border-bottom: 1px solid var(--rule); margin-bottom: 8px; }
+.eyebrow { font: 600 12px/1 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin: 0 0 14px; }
+h1 { font: 800 clamp(2rem, 4.4vw, 3rem)/1.08 var(--font-display); letter-spacing: -.02em; margin: 0 0 16px; text-wrap: balance; }
+h2 { font: 700 1.6rem/1.2 var(--font-display); letter-spacing: -.01em; margin: 64px 0 12px; text-wrap: balance; scroll-margin-top: 24px; }
+h3 { font: 700 1.1rem/1.3 var(--font-display); margin: 32px 0 8px; }
+p, li { max-width: 72ch; }
+.lede { font-size: 1.12rem; color: var(--muted); max-width: 64ch; margin: 0; }
+code { font: 500 .88em var(--font-mono); background: var(--accent-soft); color: var(--ink); padding: .08em .35em; border-radius: 4px; overflow-wrap: anywhere; }
+a { color: var(--accent); }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.meta { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 20px; font-size: 13.5px; color: var(--muted); }
+.meta b { color: var(--ink); font-weight: 600; }
+
+.verdict { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin: 24px 0 0; }
+.verdict section { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 18px 20px; min-width: 0; }
+.verdict h3 { margin: 0 0 8px; font-size: 1rem; }
+.verdict ul { margin: 0; padding-left: 18px; font-size: 14.5px; display: grid; gap: 6px; }
+
+figure { margin: 24px 0; background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; padding: 20px; }
+figure .scroll { overflow-x: auto; }
+figcaption { font-size: 13.5px; color: var(--muted); margin-top: 12px; max-width: 80ch; }
+figcaption b { color: var(--ink); }
+pre.mermaid { margin: 0; background: transparent; text-align: center; min-width: 640px; }
+
+svg text { font-family: var(--font-body); }
+svg .t-title { font: 700 15px var(--font-display); }
+svg .t-sub { font: 500 11.5px var(--font-body); }
+svg .t-mono { font: 500 11.5px var(--font-mono); }
+svg .t-band { font: 600 11px var(--font-body); letter-spacing: .08em; text-transform: uppercase; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 12.5px; color: var(--muted); margin-top: 12px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; border: 1px solid var(--rule); }
+
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+.tablewrap { overflow-x: auto; margin: 16px 0; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font: 600 12px var(--font-body); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+td.num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.bar { height: 8px; border-radius: 4px; background: var(--accent); opacity: .75; min-width: 2px; }
+.bar.addon { background: var(--rt-ink); }
+
+.findings { display: grid; gap: 14px; margin: 20px 0; }
+.finding { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 16px 20px 16px 20px; border-left: 4px solid var(--rule); min-width: 0; }
+.finding.crit { border-left-color: var(--crit); }
+.finding.warn { border-left-color: var(--warn); }
+.finding.low  { border-left-color: var(--muted); }
+.finding h3 { margin: 0 0 6px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
+.finding p { margin: 6px 0; font-size: 15px; }
+.finding .fix { color: var(--muted); }
+.finding .fix b { color: var(--ink); }
+.chip { font: 600 11px/1 var(--font-body); letter-spacing: .05em; text-transform: uppercase; padding: 4px 8px; border-radius: 999px; white-space: nowrap; }
+.chip.crit { background: var(--crit-soft); color: var(--crit); }
+.chip.warn { background: var(--warn-soft); color: var(--warn); }
+.chip.low { background: var(--page); color: var(--page-ink); }
+.chip.ok { background: var(--ok-soft); color: var(--ok); }
+
+table.todo td:first-child { min-width: 260px; }
+table.todo td:last-child { font: 600 13px var(--font-mono); text-align: center; white-space: nowrap; }
+table.todo .chip { margin-right: 6px; vertical-align: 1px; }
+table.todo td { font-size: 14px; }
+
+.strengths { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px 24px; padding: 0; list-style: none; }
+.strengths li { padding-left: 22px; position: relative; font-size: 15px; }
+.strengths li::before { content: ""; position: absolute; left: 2px; top: .55em; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<div class="wrap">
+<nav class="toc" aria-label="Contents">
+  <p>Contents</p>
+  <ol>
+    <li><a href="#verdict">Verdict</a></li>
+    <li><a href="#done">Done since</a></li>
+    <li><a href="#layers">Layers</a></li>
+    <li><a href="#session">The session</a></li>
+    <li><a href="#loop">The document loop</a></li>
+    <li><a href="#command">Running a command</a></li>
+    <li><a href="#undo">Undo and redo</a></li>
+    <li><a href="#load">Loading a model</a></li>
+    <li><a href="#save">Save and open</a></li>
+    <li><a href="#plugins">Plugins</a></li>
+    <li><a href="#pages">Two kinds of page</a></li>
+    <li><a href="#size">Size</a></li>
+    <li><a href="#findings">Findings</a></li>
+    <li><a href="#next">Still to do</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="top">
+  <p class="eyebrow">Final review · src/bonsaiweb · branch aeco</p>
+  <h1>Bonsai Web Architecture</h1>
+  <p class="lede">How the library and the example app work after the refactor, drawn layer by layer and flow by flow, then what is still wrong and the list of what remains to be done.</p>
+  <div class="meta">
+    <span><b>Updated</b> 30 Nov 2026</span>
+    <span><b>Core tests</b> 109 pass, 6 skipped</span>
+    <span><b>Add-on tests</b> 54 pass</span>
+    <span><b>Commands</b> 266</span>
+    <span><b>State</b> nothing committed</span>
+  </div>
+</header>
+
+<h2 id="verdict">Verdict</h2>
+<p>Bonsai Web is now shaped like a JavaScript library instead of a Blender add-on. One <code>Bonsai</code> object owns everything it needs. Nothing changes the session except a command. What a project saves is plain JSON, and the viewer follows that JSON. The page decides where files go and which plugins load. IFC edits can be undone like everything else, through transactions in the local ifcopenshell-js. The architecture work is finished. What remains is committing and publishing the work, removing two limits on running without a page, and adding types.</p>
+<div class="verdict">
+  <section>
+    <h3>Holds up</h3>
+    <ul>
+      <li>One session object, released by <code>destroy()</code></li>
+      <li>One way to change state: <code>bonsai.run( id, args )</code>, undoable for both the document and IFC</li>
+      <li>Saving keeps edits, and the format stays compatible with BonsaiViewer</li>
+      <li>The core holds only the library: every optional feature is a plugin in <code>addons/</code></li>
+    </ul>
+  </section>
+  <section>
+    <h3>Still weak</h3>
+    <ul>
+      <li>Nothing is committed, and IFC undo depends on an unpublished ifcopenshell-js</li>
+      <li>Only one viewer per page, even though the API suggests two sessions can coexist</li>
+      <li>No types for the 266 commands or the events</li>
+      <li>The constructor needs a DOM, and the Properties module loads ifcopenshell before the session can run</li>
+    </ul>
+  </section>
+</div>
+
+<h2 id="done">Done since the first review</h2>
+<div class="tablewrap">
+<table>
+  <thead><tr><th>Change</th><th>Where</th><th>How it was checked</th></tr></thead>
+  <tbody>
+    <tr><td><b>IFC undo.</b> Each command runs inside an ifcopenshell transaction. A command that changes IFC becomes one undo step, and a command that fails rolls back.</td><td><code>src/core/commands.js</code>; transactions copied into the fork's <code>ifcopenshell-js</code></td><td>Undoing a full Costing authoring session gives back the file byte for byte. In the browser, add, undo and redo took the schedule count from 0 to 1, back to 0, then to 1.</td></tr>
+    <tr><td><b>Dropbox and profiler moved into <code>addons/</code></b>. The core package no longer exports <code>plugins/*</code>.</td><td><code>addons/dropbox</code>, <code>addons/profiler</code>, <code>scripts/build*.mjs</code>, <code>app/boot-bonsai.js</code></td><td>Both load in the app and their panels open. The app still starts when the add-ons are not built.</td></tr>
+    <tr><td><b><code>src/lib</code> removed.</b> Measure is now a service, shared links are in persistence, and the Properties helpers are in their module. The spatial tree is in <code>tree.js</code>, and the assembly tree is in <code>services/ifc.js</code>.</td><td><code>services/measure.js</code>, <code>persistence/remote.js</code>, <code>modules/properties/</code>, <code>modules/spatial-hierarchy/tree.js</code></td><td>Tests pass, and the spatial tree in the browser is correct on FZK-Haus.</td></tr>
+    <tr><td><b>Our copies of Python's <code>util.element</code> replaced</b> by the transpiled <code>ifcopenshell/util/element</code></td><td><code>modules/properties/</code>, <code>tree.js</code></td><td>Old and new compared on 230 elements in 6 files. The only differences matched Python and corrected three gaps: openings now report their storey, and <code>IfcProject</code> and the predefined door sets now show their properties.</td></tr>
+    <tr><td><b>Layers test fixed.</b> The "no shell import" rule had matched the <code>shell/</code> inside <code>ifcopenshell/</code>.</td><td><code>tests/layers.test.mjs</code></td><td>Still catches <code>../../shell/panel.js</code>.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="layers">Layers</h2>
+<p>Each layer depends only on the layers below it. The page is the top layer. The shell exists only in the full build. The session holds the core, the services, the built-in modules and the persistence functions. At the bottom are the runtimes, which Bonsai Web does not own.</p>
+
+<figure>
+<div class="scroll">
+<svg viewBox="0 0 980 640" width="100%" style="min-width:760px" role="img" aria-labelledby="layers-t layers-d">
+  <title id="layers-t">Bonsai Web layers</title>
+  <desc id="layers-d">Page, then the shell, then the Bonsai session with core, services, modules and persistence, then the runtimes: IfcViewer wasm, ifcopenshell-js, the convert worker and browser storage.</desc>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker>
+  </defs>
+
+  <!-- Page -->
+  <text x="20" y="28" class="t-band" style="fill:var(--muted)">Page</text>
+  <rect x="20" y="38" width="460" height="70" rx="10" style="fill:var(--page);stroke:var(--rule)"/>
+  <text x="38" y="66" class="t-title" style="fill:var(--page-ink)">app/boot-bonsai.js</text>
+  <text x="38" y="88" class="t-sub" style="fill:var(--page-ink)">chooses plugins and storage · ?src= · autosave + recovery</text>
+  <rect x="500" y="38" width="460" height="70" rx="10" style="fill:var(--page);stroke:var(--rule)"/>
+  <text x="518" y="66" class="t-title" style="fill:var(--page-ink)">Headless page, script or agent</text>
+  <text x="518" y="88" class="t-mono" style="fill:var(--page-ink)">await createBonsai( { container } )</text>
+
+  <!-- Shell -->
+  <text x="20" y="140" class="t-band" style="fill:var(--muted)">Shell · bonsai-full.js only</text>
+  <rect x="20" y="150" width="460" height="86" rx="10" style="fill:var(--shell);stroke:var(--rule)"/>
+  <text x="38" y="176" class="t-title" style="fill:var(--shell-ink)">Shell</text>
+  <text x="38" y="198" class="t-sub" style="fill:var(--shell-ink)">layout · ribbon · panels (Panel: listen / watch)</text>
+  <text x="38" y="218" class="t-sub" style="fill:var(--shell-ink)">actions · shortcuts · unsaved prompt · title mark</text>
+  <rect x="500" y="150" width="460" height="86" rx="10" style="fill:none;stroke:var(--rule);stroke-dasharray:5 5"/>
+  <text x="518" y="180" class="t-sub" style="fill:var(--muted)">A headless page has no shell.</text>
+  <text x="518" y="200" class="t-sub" style="fill:var(--muted)">Plugin ui chunks are never loaded.</text>
+
+  <!-- Session -->
+  <text x="20" y="268" class="t-band" style="fill:var(--muted)">Session · new Bonsai( options )</text>
+  <rect x="20" y="278" width="940" height="226" rx="12" style="fill:var(--surface);stroke:var(--accent);stroke-width:1.5"/>
+
+  <rect x="36" y="294" width="290" height="194" rx="8" style="fill:var(--core);stroke:none"/>
+  <text x="52" y="318" class="t-title" style="fill:var(--core-ink)">Core</text>
+  <text x="52" y="342" class="t-mono" style="fill:var(--core-ink)">state   { doc, session }</text>
+  <text x="52" y="364" class="t-mono" style="fill:var(--core-ink)">commands run · undo · tools</text>
+  <text x="52" y="386" class="t-mono" style="fill:var(--core-ink)">events  on · emit</text>
+  <text x="52" y="408" class="t-mono" style="fill:var(--core-ink)">plugins definePlugin</text>
+  <text x="52" y="430" class="t-mono" style="fill:var(--core-ink)">document blankDoc · schema</text>
+  <text x="52" y="470" class="t-sub" style="fill:var(--core-ink)">src/core · 1,042 lines</text>
+
+  <rect x="342" y="294" width="290" height="194" rx="8" style="fill:var(--svc);stroke:none"/>
+  <text x="358" y="318" class="t-title" style="fill:var(--svc-ink)">Services</text>
+  <text x="358" y="342" class="t-mono" style="fill:var(--svc-ink)">viewer  reconcile · settled</text>
+  <text x="358" y="364" class="t-mono" style="fill:var(--svc-ink)">models  live files · revisions</text>
+  <text x="358" y="386" class="t-mono" style="fill:var(--svc-ink)">loader · converter · drop</text>
+  <text x="358" y="408" class="t-mono" style="fill:var(--svc-ink)">project save · open · dirty</text>
+  <text x="358" y="430" class="t-mono" style="fill:var(--svc-ink)">ifc · terminal · measure</text>
+  <text x="358" y="470" class="t-sub" style="fill:var(--svc-ink)">src/services · 2,533 lines</text>
+
+  <rect x="648" y="294" width="296" height="92" rx="8" style="fill:var(--svc);stroke:none;opacity:.75"/>
+  <text x="664" y="318" class="t-title" style="fill:var(--svc-ink)">Modules (commands)</text>
+  <text x="664" y="342" class="t-sub" style="fill:var(--svc-ink)">project · viewer · properties · settings</text>
+  <text x="664" y="362" class="t-sub" style="fill:var(--svc-ink)">terminal · georeferencing · spatial</text>
+
+  <rect x="648" y="396" width="296" height="92" rx="8" style="fill:var(--core);stroke:none;opacity:.75"/>
+  <text x="664" y="420" class="t-title" style="fill:var(--core-ink)">Persistence (pure)</text>
+  <text x="664" y="444" class="t-mono" style="fill:var(--core-ink)">readProject · writeProject</text>
+  <text x="664" y="466" class="t-mono" style="fill:var(--core-ink)">ifcfed · storages</text>
+
+  <!-- Runtimes -->
+  <text x="20" y="536" class="t-band" style="fill:var(--muted)">Runtimes · not ours</text>
+  <rect x="20" y="546" width="220" height="80" rx="10" style="fill:var(--rt);stroke:var(--rule)"/>
+  <text x="36" y="572" class="t-title" style="fill:var(--rt-ink)">IfcViewer wasm</text>
+  <text x="36" y="592" class="t-sub" style="fill:var(--rt-ink)">WebGPU · .ifcview stream</text>
+  <text x="36" y="612" class="t-sub" style="fill:var(--crit)">finds #viewer-canvas by id</text>
+
+  <rect x="260" y="546" width="220" height="80" rx="10" style="fill:var(--rt);stroke:var(--rule)"/>
+  <text x="276" y="572" class="t-title" style="fill:var(--rt-ink)">ifcopenshell-js</text>
+  <text x="276" y="592" class="t-sub" style="fill:var(--rt-ink)">live files · api · transactions</text>
+  <text x="276" y="612" class="t-sub" style="fill:var(--warn)">one runtime per page</text>
+
+  <rect x="500" y="546" width="220" height="80" rx="10" style="fill:var(--rt);stroke:var(--rule)"/>
+  <text x="516" y="572" class="t-title" style="fill:var(--rt-ink)">Convert worker</text>
+  <text x="516" y="592" class="t-sub" style="fill:var(--rt-ink)">its own ifcopenshell</text>
+  <text x="516" y="612" class="t-sub" style="fill:var(--rt-ink)">.ifc → .ifcview</text>
+
+  <rect x="740" y="546" width="220" height="80" rx="10" style="fill:var(--rt);stroke:var(--rule)"/>
+  <text x="756" y="572" class="t-title" style="fill:var(--rt-ink)">Browser storage</text>
+  <text x="756" y="592" class="t-sub" style="fill:var(--rt-ink)">File System Access · OPFS</text>
+  <text x="756" y="612" class="t-sub" style="fill:var(--rt-ink)">download</text>
+
+  <!-- arrows -->
+  <line x1="250" y1="108" x2="250" y2="146" style="stroke:var(--muted);stroke-width:1.5" marker-end="url(#arr)"/>
+  <path d="M730,108 L730,128 L950,128 L950,256 L760,256 L760,274" style="fill:none;stroke:var(--muted);stroke-width:1.5" marker-end="url(#arr)"/>
+  <line x1="250" y1="236" x2="250" y2="274" style="stroke:var(--muted);stroke-width:1.5" marker-end="url(#arr)"/>
+  <line x1="130" y1="504" x2="130" y2="542" style="stroke:var(--muted);stroke-width:1.5" marker-end="url(#arr)"/>
+  <line x1="370" y1="504" x2="370" y2="542" style="stroke:var(--muted);stroke-width:1.5" marker-end="url(#arr)"/>
+  <line x1="610" y1="504" x2="610" y2="542" style="stroke:var(--muted);stroke-width:1.5" marker-end="url(#arr)"/>
+  <line x1="850" y1="504" x2="850" y2="542" style="stroke:var(--muted);stroke-width:1.5" marker-end="url(#arr)"/>
+</svg>
+</div>
+<div class="legend">
+  <span><i style="background:var(--page)"></i>page</span>
+  <span><i style="background:var(--shell)"></i>shell</span>
+  <span><i style="background:var(--core)"></i>core and pure functions</span>
+  <span><i style="background:var(--svc)"></i>services and modules</span>
+  <span><i style="background:var(--rt)"></i>runtimes</span>
+</div>
+<figcaption><b>The headless page skips the shell.</b> <code>tests/layers.test.mjs</code> enforces the boundaries: the headless entries reach no GUI, commands touch no DOM, the core imports no panel, and no module keeps state at module level. The two notes in red and amber, at the bottom, are where the "one session owns everything" rule leaks (see <a href="#findings">Findings</a>).</figcaption>
+</figure>
+
+<h2 id="session">The session</h2>
+<p><code>src/session.js</code> is 221 lines. It creates the parts in a fixed order and wires them together in <code>start()</code>. Each service gets the session object and reaches the other services through it, so no service imports another's instance.</p>
+
+<figure>
+<div class="scroll">
+<pre class="mermaid">
+flowchart TB
+  subgraph ctor["new Bonsai( options )"]
+    direction LR
+    V["viewport div"] --> EV["events"] --> ST["state<br/>doc + session"] --> CM["commands"]
+    CM --> MO["models"] --> VW["viewer"] --> IF["ifc"] --> CV["converter"]
+    CV --> LD["loader"] --> DR["drop"] --> PR["project"]
+    PR --> RM["registerModules"] --> PL["plugins.install"]
+  end
+  subgraph start["await bonsai.start()"]
+    direction LR
+    A["viewer.create<br/>(wasm, WebGPU)"] --> B["subscribe doc →<br/>viewer.reconcile"]
+    B --> C["drop.enable"] --> D["initIfcOpenShell"] --> E["emit ready<br/>warm converter"]
+  end
+  subgraph destroy["bonsai.destroy()"]
+    direction LR
+    X1["plugins cleanup"] --> X2["subscriptions off"] --> X3["converter, models,<br/>viewer disposed"] --> X4["viewport removed<br/>events + state cleared"]
+  end
+  ctor --> start --> destroy
+</pre>
+</div>
+<figcaption><b>The shell is built between the constructor and <code>start()</code></b>, so its layout exists before the viewer first draws. Plugins install in the constructor, so they can register commands before anything runs.</figcaption>
+</figure>
+
+<h2 id="loop">The document loop</h2>
+<p>This loop is the centre of the design. A command changes the document. The store keeps a new snapshot. The viewer service compares the new document with the previous one and applies only the difference. Open, undo and redo use the same path: they replace the document, and the viewer catches up.</p>
+
+<figure>
+<div class="scroll">
+<pre class="mermaid">
+flowchart LR
+  CMD["command<br/>execute()"] -- "state.updateDoc( recipe )" --> DOC[("doc<br/>plain JSON snapshot")]
+  DOC -- "subscribe( s => s.doc )" --> REC["viewer.reconcile<br/>( prev, next )"]
+  REC -- "unit · origin · transforms<br/>visibility by GlobalId · colours · render" --> VIEW["IfcViewer"]
+  VIEW -- "pick · box select · load done" --> SES[("session<br/>selection · active")]
+  SES -- "events + subscribe" --> UI["panels · terminal · agent"]
+  UI -- "bonsai.run( id, args )" --> CMD
+  DOC -- "writeProject" --> FILES["Site.ifcfed<br/>Site.bonsaiweb.json<br/>models"]
+  FILES -- "readProject → replaceDoc" --> DOC
+  UNDO["undo / redo"] -- "replaceDoc( snapshot )" --> DOC
+</pre>
+</div>
+<figcaption><b>Objects in the document are GlobalIds</b>, not viewer <code>objectId</code>s. After a reopen the viewer assigns new object ids, but a hidden wall stays hidden because it is found by its GlobalId. The browser check confirmed this.</figcaption>
+</figure>
+
+<h2 id="command">Running a command</h2>
+<p>Every change goes through <code>Commands.run</code>. It checks the arguments against the command's <code>params</code>, asks <code>poll()</code> whether the command can run now, starts an IFC transaction on each open model, and runs the command. Afterwards it decides whether the run becomes an undo step.</p>
+
+<figure>
+<div class="scroll">
+<pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant C as Caller (panel, terminal, agent)
+  participant R as Commands.run
+  participant K as Command
+  participant F as IFC files (bonsai.models)
+  participant S as Store
+  participant V as Viewer service
+  C->>R: run( 'viewer.setVisible', { on: false } )
+  R->>R: unknown or missing argument? → CANCELLED
+  R->>K: new Command( bonsai, args ) · poll()
+  K-->>R: true, or a reason → CANCELLED
+  R->>F: beginTransaction() on each file with none
+  R->>K: execute()
+  K->>S: updateDoc( doc => … )
+  S-->>V: subscriber: reconcile( prev, next )
+  K->>F: optional IFC writes (recorded)
+  K-->>R: value / { status } / throws
+  alt FINISHED
+    R->>F: endTransaction() where something changed
+    R->>R: record step { before, after, files }
+  else CANCELLED or ERROR
+    R->>F: discardTransaction() · roll back
+  end
+  R-->>C: { status, result?, message? }
+</pre>
+</div>
+<figcaption><b>One result shape for every command.</b> A command run by another command joins the outer transaction instead of starting its own. <code>describe()</code> and <code>tools()</code> read the same <code>params</code> to build the catalog and the JSON Schemas for agents, and <code>docs/reference.md</code> is generated from them.</figcaption>
+</figure>
+
+<h2 id="undo">Undo and redo</h2>
+<p>A history step holds two kinds of change: document snapshots for what the project saves, and ifcopenshell transactions for the live IFC files. Undo applies both, then tells the panels.</p>
+
+<figure>
+<div class="scroll">
+<pre class="mermaid">
+sequenceDiagram
+  participant U as bonsai.undo()
+  participant H as history step
+  participant F as IFC file
+  participant S as Store
+  participant P as Costing / Planning
+  U->>U: a command still recording? → wait (return null)
+  U->>H: pop { id, before, after, files }
+  loop each file, newest first
+    H->>F: file.undo()  (Transaction.rollback)
+    H->>H: models.touch( record ) → dirty
+  end
+  H->>S: replaceDoc( keepModels( before, current ) )
+  U->>P: emit historyApplied { models }
+  P->>P: emit scheduleChanged → panels refresh
+</pre>
+</div>
+<figcaption><b>Checked by test:</b> after a full Costing authoring session (adds, removes, product assignments, a rate), undoing everything gives back the file exactly as loaded, and redoing everything gives back the edited file exactly (<code>addons/tests/ifc-undo.test.mjs</code>). <code>keepModels</code> keeps any model loaded since the step, so undo never unloads a model.</figcaption>
+</figure>
+
+<h2 id="load">Loading a model</h2>
+<p>An <code>.ifc</code> is used twice. A worker converts it into an <code>.ifcview</code> that streams into the viewer, while the main thread opens the same bytes as a live ifcopenshell file for properties and authoring.</p>
+
+<figure>
+<div class="scroll">
+<pre class="mermaid">
+sequenceDiagram
+  participant P as project.load
+  participant L as loader
+  participant W as convert worker
+  participant V as IfcViewer
+  participant M as models
+  participant D as doc
+  P->>L: loadFile( file )
+  L->>D: add doc.project.models entry (so a save includes it)
+  L->>W: convert( bytes, kernel, thread )
+  W-->>L: .ifcview (kept in memory)
+  L->>V: stream .ifcview → registerFileSource
+  V-->>L: modelLoaded
+  L->>M: set( sourceId, { ifc, view } )
+  par main thread
+    L->>M: open live File( bytes )
+    M-->>P: emit liveIfcReady
+  end
+  L->>V: apply the model's part of doc<br/>(transform, hidden GlobalIds, colours)
+  L->>D: home view, once the last queued model arrives
+</pre>
+</div>
+<figcaption><b>Loads add to the scene.</b> <code>.zip</code> files with an <code>.ifcfed</code> go to <code>openBag</code>. <code>.glb</code> and <code>.gltf</code> are converted but get no live file. Loads are not undoable, because the viewer cannot drop one model.</figcaption>
+</figure>
+
+<h2 id="save">Save and open</h2>
+<p>The library produces and reads bytes. Where those bytes go is the page's choice, made through a storage object with two methods.</p>
+
+<figure>
+<div class="scroll">
+<pre class="mermaid">
+flowchart LR
+  subgraph save["Save"]
+    direction TB
+    s1["project.capture<br/>camera · origin · sections"] --> s2["writeProject( doc, models )"]
+    s2 --> s3["Site.ifcfed  (ifcfed/1)"]
+    s2 --> s4["Site.bonsaiweb.json  (bonsaiweb/1)"]
+    s2 --> s5["ARC.ifc  · as loaded, or file.toString() once edited"]
+    s2 --> s6["ARC.ifcview"]
+  end
+  subgraph store["options.storage"]
+    direction TB
+    t1["downloadStorage"]
+    t2["fileSystemStorage<br/>Save writes back · Save As asks"]
+    t3["opfsStorage<br/>autosave · recovery"]
+  end
+  subgraph open["Open"]
+    direction TB
+    o1["storage.read() / File / URL / entries"] --> o2["readProject → { doc, files }"]
+    o2 --> o3["clear scene · replaceDoc<br/>history cleared"]
+    o3 --> o4["load each model"] --> o5["reconcile per model"]
+  end
+  save -- "write( { filename, blob, files } )" --> store
+  store -- "read()" --> open
+</pre>
+</div>
+<figcaption><b>BonsaiViewer compatibility:</b> the desktop BonsaiViewer reads the <code>.ifcfed</code> and ignores the <code>.json</code>. When it saves, it rewrites the <code>.ifcfed</code> from its own fields, so Bonsai Web keeps none of its own data in that file. <code>bonsai.project.save()</code> returns the files without writing them, which also makes it the API for tests and servers.</figcaption>
+</figure>
+
+<h2 id="plugins">Plugins</h2>
+<p>A plugin is a plain object returned by <code>definePlugin</code>. The headless build uses its commands, events, saved state and <code>setup</code>. The shell additionally loads its <code>ui</code> chunk and builds its ribbon.</p>
+
+<figure>
+<div class="scroll">
+<pre class="mermaid">
+flowchart LR
+  DEF["definePlugin( {<br/>id, commands, events,<br/>state, setup, drop,<br/>ui, ribbon } )"]
+  DEF --> H["headless"]
+  DEF --> SH["shell"]
+  H --> H1["commands registered"]
+  H --> H2["setup( bonsai ) → cleanup"]
+  H --> H3["plugins.state( id )<br/>saved in .bonsaiweb.json"]
+  H --> H4["plugins.runtime( id )<br/>working state, not saved"]
+  SH --> S1["ui: () => import()<br/>panels, windows"]
+  SH --> S2["ribbon tab and buttons"]
+  LP["loadPlugins( [ urls ] )<br/>folder → index.js"] --> DEF
+</pre>
+</div>
+<figcaption><b>No global:</b> add-ons import core classes by relative path, and the build bundles copies of them. That is safe because none of those classes holds state. Every plugin lives in <code>addons/</code>: Planning, Costing, Review, Library, Dropbox and the profiler.</figcaption>
+</figure>
+
+<h2 id="pages">Two kinds of page</h2>
+<div class="tablewrap">
+<table>
+  <thead><tr><th>Concern</th><th>Headless page</th><th>Example app (<code>boot-bonsai.js</code>)</th></tr></thead>
+  <tbody>
+    <tr><td>Import</td><td><code>@aeco-dev/bonsaiweb</code></td><td><code>@aeco-dev/bonsaiweb/full</code></td></tr>
+    <tr><td>Start</td><td><code>await createBonsai( { container } )</code></td><td><code>new Bonsai</code>, then <code>new Shell</code>, then <code>start()</code></td></tr>
+    <tr><td>Changes</td><td><code>bonsai.run</code>, <code>bonsai.undo</code></td><td>ribbon buttons, panels, terminal, shortcuts: all call commands</td></tr>
+    <tr><td>Saving</td><td><code>bonsai.project.save()</code> returns the files</td><td><code>fileSystemStorage()</code>, plus OPFS autosave and recovery</td></tr>
+    <tr><td>Plugins</td><td>passed in <code>options.plugins</code></td><td><code>loadPlugins</code> from add-on URLs, filtered by user preference</td></tr>
+    <tr><td>Page concerns</td><td>none: no key bindings, no <code>location</code>, no globals</td><td><code>?src=</code>, <code>?debug</code>, <code>window.bonsai</code>, confirm on recovery</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="size">Size</h2>
+<p>Lines of JavaScript per area. The core is small. Most of the code is features: modules, plugins and add-ons.</p>
+<div class="tablewrap">
+<table>
+  <thead><tr><th>Area</th><th class="num">Lines</th><th style="width:45%">Share</th></tr></thead>
+  <tbody>
+    <tr><td><code>src/core</code></td><td class="num">1,042</td><td><div class="bar" style="width:11.6%"></div></td></tr>
+    <tr><td><code>src/services</code></td><td class="num">2,533</td><td><div class="bar" style="width:28.2%"></div></td></tr>
+    <tr><td><code>src/persistence</code></td><td class="num">1,074</td><td><div class="bar" style="width:12.0%"></div></td></tr>
+    <tr><td><code>src/shell</code></td><td class="num">1,036</td><td><div class="bar" style="width:11.5%"></div></td></tr>
+    <tr><td><code>src/modules</code></td><td class="num">5,845</td><td><div class="bar" style="width:65.1%"></div></td></tr>
+        <tr><td><code>src/pipeline</code> (conversion)</td><td class="num">2,197</td><td><div class="bar" style="width:24.5%"></div></td></tr>
+    <tr><td><code>addons/library</code></td><td class="num">8,982</td><td><div class="bar addon" style="width:100%"></div></td></tr>
+    <tr><td><code>addons/planning</code></td><td class="num">5,488</td><td><div class="bar addon" style="width:61.1%"></div></td></tr>
+    <tr><td><code>addons/costing</code></td><td class="num">3,522</td><td><div class="bar addon" style="width:39.2%"></div></td></tr>
+    <tr><td><code>addons/review</code></td><td class="num">2,994</td><td><div class="bar addon" style="width:33.3%"></div></td></tr>
+    <tr><td><code>addons/dropbox</code></td><td class="num">3,559</td><td><div class="bar addon" style="width:39.6%"></div></td></tr>
+    <tr><td><code>addons/profiler</code></td><td class="num">832</td><td><div class="bar addon" style="width:9.3%"></div></td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="findings">Findings</h2>
+<p>These are ordered by how much each one limits what the library can be used for.</p>
+
+<div class="findings">
+  <article class="finding crit">
+    <h3>One viewer per page <span class="chip crit">high</span></h3>
+    <p>The README says two sessions on a page share nothing. That holds for state, commands and plugins. It does not hold for the viewer: the wasm looks up <code>#viewer-canvas</code> and <code>#marquee</code> by id (<code>services/viewer.js</code>), so a second session draws into the first one's canvas. The ifcopenshell runtime is also set up once per page (<code>runtime.js</code>).</p>
+    <p class="fix"><b>Fix:</b> in IfcViewer, take the canvas and marquee elements as arguments instead of ids. Until then, make the second <code>start()</code> on a page throw with a clear message, and change the README to "one viewer per page".</p>
+  </article>
+
+  <article class="finding crit">
+    <h3>IFC undo depends on an unpublished build <span class="chip crit">high</span></h3>
+    <p>Transactions exist only in the fork's local ifcopenshell-js, where I added them by hand from <code>feat/ts-transactions</code>. A <code>npm run build</code> without <code>--local</code> loads the published package from jsDelivr, which has no transactions. In that build, IFC edits are silently not undoable. The fork's <code>file.ts</code> and <code>entity_instance.ts</code> have also diverged from that branch, so merging it will conflict.</p>
+    <p class="fix"><b>Fix:</b> land transactions in the fork's ifcopenshell-js properly, as one commit that replaces the hand port, and publish a version. Pin Bonsai Web to that version. Expose <code>bonsai.commands.ifcUndo</code> (true or false) so a page can tell whether IFC undo is available.</p>
+  </article>
+
+  <article class="finding warn">
+    <h3>No types <span class="chip warn">medium</span></h3>
+    <p><code>bonsai.run( id, args )</code> takes any string and any object, and events are plain strings. All the information needed for types already exists: each command's <code>params</code> and the <code>EVENTS</code> catalog.</p>
+    <p class="fix"><b>Fix:</b> generate a <code>.d.ts</code> from <code>describe()</code> in <code>scripts/docs.mjs</code>, with a map from command id to its arguments and result, and a map of events. Add <code>checkJs</code> to <code>src/core</code> first.</p>
+  </article>
+
+  <article class="finding warn">
+    <h3>The constructor needs a DOM <span class="chip warn">medium</span></h3>
+    <p><code>new Bonsai()</code> creates a viewport <code>div</code> and appends it to the container straight away. Running commands against IFC alone, in Node, a worker or an agent tool server, therefore needs the fake DOM from the tests.</p>
+    <p class="fix"><b>Fix:</b> create the viewport in <code>start()</code>, or accept <code>viewport: false</code>. Without a viewport the viewer service stays null, and commands whose <code>poll()</code> needs the viewer cancel with a reason. That gives a real headless mode, for example costing with no 3D view.</p>
+  </article>
+
+  <article class="finding warn">
+    <h3>The Properties module loads ifcopenshell eagerly <span class="chip warn">medium</span></h3>
+    <p><code>services/ifc.js</code> imports ifcopenshell only where it is used, so the session can start before ifcopenshell's files arrive from the CDN. But <code>modules/properties/pset.js</code> imports <code>ifcopenshell/api/pset</code> and <code>ifcopenshell/util/element</code> at the top. The headless bundle includes the Properties module, so it waits for all of ifcopenshell anyway.</p>
+    <p class="fix"><b>Fix:</b> make <code>element.describe</code> and the pset write async, and import ifcopenshell inside them. Add a layers test asserting that nothing in <code>src/core</code>, <code>src/services</code> or <code>src/modules/*/commands.js</code> imports <code>ifcopenshell</code> at the top.</p>
+  </article>
+
+  <article class="finding low">
+    <h3>Test coverage on real models is thin <span class="chip low">low</span></h3>
+    <p>Bonsai Web's own tests use small fixtures. The comparison on FZK-Haus was a throwaway script. IFC undo is tested for Costing but not for Planning. The 6 skipped core tests need local builds of ifcviewer and the ifcopenshell-js kernels. Two ifcopenshell-js tests fail because of REAL-number formatting (<code>5000.0</code> where the tests expect <code>5000</code>). They failed before the transaction work too.</p>
+    <p class="fix"><b>Fix:</b> turn the FZK-Haus checks into tests (psets, container, spatial tree), add a Planning undo round trip, and fix the REAL formatting in the transpiler or correct the tests' expected values.</p>
+  </article>
+
+  <article class="finding low">
+    <h3>Dropbox ships inside the core package <span class="chip ok">done</span></h3>
+    <p>The Dropbox plugin is about 2,000 of the 4,391 lines in <code>src/plugins</code>, including a file explorer. It is optional and specific to one service, but it is built and published with the core package.</p>
+    <p class="fix"><b>Done:</b> Dropbox and the profiler now live in <code>addons/dropbox</code> and <code>addons/profiler</code> and are built with the other add-ons. The core package has no <code>plugins/</code> exports any more.</p>
+  </article>
+
+  <article class="finding low">
+    <h3>Stateful code in <code>lib/</code> <span class="chip ok">done</span></h3>
+    <p><code>lib/</code> is meant for stateless helpers, but <code>lib/measure.js</code> (738 lines) is a stateful tool that the session creates (<code>bonsai.measure</code>). Measurements are also not saved.</p>
+    <p class="fix"><b>Done:</b> <code>src/lib</code> is gone. The measure tool is <code>services/measure.js</code>, shared links are <code>persistence/remote.js</code>, and the Properties helpers live in <code>modules/properties/</code>. The copies of Python's <code>util.element</code> calls are replaced by the transpiled <code>ifcopenshell/util/element</code>. On AC20-FZK-Haus that also fixes three gaps: openings now report their storey, and <code>IfcProject</code> and the predefined door sets now show their properties. The spatial tree moved to <code>modules/spatial-hierarchy/tree.js</code> and builds the same 108 nodes. Measurements are still not saved: storing them in <code>doc.measurements</code> would make them saved and undoable.</p>
+  </article>
+
+  <article class="finding low">
+    <h3>The document is copied whole on every change <span class="chip low">low</span></h3>
+    <p><code>updateDoc</code> copies the entire document with <code>structuredClone</code> on every change. That is cheap today, but <code>doc.objects</code> can hold tens of thousands of GlobalIds per model once many objects are hidden or coloured, and every undo step keeps two snapshots.</p>
+    <p class="fix"><b>Fix:</b> measure first. If needed, copy only the branch the recipe touched (structural sharing), so unchanged models share their arrays across snapshots.</p>
+  </article>
+
+  <article class="finding low">
+    <h3>Plugin dependencies are implicit <span class="chip low">low</span></h3>
+    <p>Review needs Planning and Costing, and reads their working state from <code>plugins.runtime( 'sequence' )</code>, an untyped object that any plugin can change.</p>
+    <p class="fix"><b>Fix:</b> add <code>requires: [ 'planning', 'costing' ]</code> to <code>definePlugin</code> and check it at install time. Give each runtime a small getter API instead of exposing the raw object.</p>
+  </article>
+
+  <article class="finding low">
+    <h3>Small gaps in undo <span class="chip low">low</span></h3>
+    <p>Undoing back to the last save still shows the project as unsaved, because the revision counter only goes up. IFC writes made outside a command are not recorded. No panel does that today, but nothing prevents it.</p>
+    <p class="fix"><b>Fix:</b> record the history position at save time and compare against it. Make <code>models.edit()</code> warn when it is called with no command running.</p>
+  </article>
+
+  <article class="finding low">
+    <h3>An external add-on is broken <span class="chip low">low</span></h3>
+    <p>The ConstructionProtocol Site Logistics add-on still uses the removed <code>bonsaiweb</code> global, so the example app logs a 404 when it tries to load it.</p>
+    <p class="fix"><b>Fix:</b> port it to <code>definePlugin</code>. That work has been proposed as a separate task.</p>
+  </article>
+</div>
+
+<h3>What works and should stay</h3>
+<ul class="strengths">
+  <li>Every change is a command: panels, the terminal, scripts and agents use the same 266 entries.</li>
+  <li>The viewer follows the document, so open, undo and redo are a single code path.</li>
+  <li>Objects are recorded by GlobalId, so visibility and colours survive a reopen.</li>
+  <li>Saved files stay compatible with the desktop BonsaiViewer.</li>
+  <li>The page chooses storage and plugins, and the library never touches <code>location</code> or the keyboard.</li>
+  <li>A failed command rolls back its IFC changes, so no partial edit is left behind.</li>
+  <li>Boundary tests catch a GUI import in the headless build.</li>
+</ul>
+
+<h2 id="next">Still to do</h2>
+<p>Grouped by when each item matters. Size is a rough guide: <b>S</b> is under an hour, <b>M</b> is half a day to a day, <b>L</b> is several days or depends on another repository.</p>
+
+<h3>Before merging</h3>
+<div class="tablewrap">
+<table class="todo">
+  <thead><tr><th>Task</th><th>Why</th><th>Where</th><th>Size</th></tr></thead>
+  <tbody>
+    <tr><td><span class="chip crit">must</span> <b>Commit the refactor in reviewable pieces</b>: core and session, services, persistence, shell, modules, the plugin move, removing <code>lib/</code>, docs</td><td>Everything is uncommitted on <code>aeco</code>. One crash or a stray checkout would lose it.</td><td><code>src/bonsaiweb</code></td><td>M</td></tr>
+    <tr><td><span class="chip crit">must</span> <b>Land the ifcopenshell-js transactions properly</b>: replace the hand-copied version with <code>feat/ts-transactions</code>, resolving the conflicts in <code>file.ts</code> and <code>entity_instance.ts</code></td><td>The hand-copied version will conflict with that branch when it merges. Keep one version of the code.</td><td><code>src/ts/ifcopenshell-js</code></td><td>M</td></tr>
+    <tr><td><span class="chip crit">must</span> <b>Publish ifcopenshell-js with transactions and pin Bonsai Web to that version</b></td><td>The jsDelivr build of Bonsai Web loads the published package, which has no transactions, so IFC edits silently can't be undone there.</td><td><code>package.json</code>, <code>ts/build/browser-imports.mjs</code></td><td>M</td></tr>
+    <tr><td><span class="chip warn">should</span> <b>Expose <code>bonsai.commands.ifcUndo</code></b> (true or false)</td><td>So a page can tell whether IFC undo is available, instead of guessing.</td><td><code>src/core/commands.js</code></td><td>S</td></tr>
+    <tr><td><span class="chip warn">should</span> <b>Port Site Logistics to <code>definePlugin</code></b></td><td>It still uses the removed global and 404s in the example app. A separate task has been proposed.</td><td>ConstructionProtocol checkout</td><td>M</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h3>Library correctness</h3>
+<div class="tablewrap">
+<table class="todo">
+  <thead><tr><th>Task</th><th>Why</th><th>Where</th><th>Size</th></tr></thead>
+  <tbody>
+    <tr><td><span class="chip warn">should</span> <b>Refuse a second viewer on a page</b> with a clear error, and say "one viewer per page" in the README</td><td>A second session would draw into the first one's canvas without any error.</td><td><code>services/viewer.js</code>, <code>README.md</code></td><td>S</td></tr>
+    <tr><td><span class="chip low">could</span> <b>Pass the canvas and marquee elements to IfcViewer</b> instead of ids</td><td>Removes the one-viewer limit for good.</td><td><code>src/ifcviewer-web</code></td><td>L</td></tr>
+    <tr><td><span class="chip warn">should</span> <b>Load ifcopenshell lazily in the Properties module</b>, and add a test that keeps it that way</td><td>The headless bundle should run before ifcopenshell's files arrive.</td><td><code>modules/properties/</code>, <code>tests/layers.test.mjs</code></td><td>S</td></tr>
+    <tr><td><span class="chip low">could</span> <b>Show the project as saved after undoing back to the save point</b></td><td>The edit counter only goes up, so undoing back to the save still shows unsaved changes.</td><td><code>services/models.js</code>, <code>services/project.js</code></td><td>S</td></tr>
+    <tr><td><span class="chip low">could</span> <b>Warn when <code>models.edit()</code> is called outside a command</b></td><td>Such an edit can't be undone. No panel does this today.</td><td><code>services/models.js</code></td><td>S</td></tr>
+    <tr><td><span class="chip low">could</span> <b>Save measurements in <code>doc.measurements</code></b></td><td>Measurements are lost on reload and can't be undone.</td><td><code>services/measure.js</code>, <code>core/document.js</code></td><td>M</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h3>Developer experience</h3>
+<div class="tablewrap">
+<table class="todo">
+  <thead><tr><th>Task</th><th>Why</th><th>Where</th><th>Size</th></tr></thead>
+  <tbody>
+    <tr><td><span class="chip warn">should</span> <b>Generate a <code>.d.ts</code></b> from <code>describe()</code> and <code>EVENTS</code>, and turn on <code>checkJs</code> in <code>src/core</code></td><td><code>bonsai.run</code> accepts any string, so typos fail only at runtime.</td><td><code>scripts/docs.mjs</code></td><td>M</td></tr>
+    <tr><td><span class="chip warn">should</span> <b>Make the viewport optional</b> (<code>viewport: false</code>, or create it in <code>start()</code>)</td><td>Running commands in Node, in a worker or from an agent server needs no fake DOM.</td><td><code>src/session.js</code>, <code>services/viewer.js</code></td><td>M</td></tr>
+    <tr><td><span class="chip low">could</span> <b>Add <code>requires</code> to <code>definePlugin</code></b>, and give each plugin's working state a getter API</td><td>Review depends on Planning and Costing without declaring it.</td><td><code>core/plugins.js</code>, <code>addons/review</code></td><td>S</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h3>Tests</h3>
+<div class="tablewrap">
+<table class="todo">
+  <thead><tr><th>Task</th><th>Why</th><th>Where</th><th>Size</th></tr></thead>
+  <tbody>
+    <tr><td><span class="chip warn">should</span> <b>Turn the FZK-Haus comparison into tests</b>: psets, container, spatial tree</td><td>The switch to <code>util/element</code> was checked once by a throwaway script, and nothing guards it now.</td><td><code>tests/</code></td><td>S</td></tr>
+    <tr><td><span class="chip warn">should</span> <b>Add a Planning undo round trip</b>, like the Costing one</td><td>Only Costing's IFC undo is checked end to end.</td><td><code>addons/tests/ifc-undo.test.mjs</code></td><td>S</td></tr>
+    <tr><td><span class="chip low">could</span> <b>Fix the two failing ifcopenshell-js tests</b> (REAL formatting)</td><td>They failed before this work too, but a red suite hides new failures.</td><td><code>src/transpiler</code> or <code>tests/python/transpiled.test.ts</code></td><td>S</td></tr>
+    <tr><td><span class="chip low">could</span> <b>Measure the cost of copying the whole document</b> on a large model with many hidden objects</td><td>Decides whether copying only the changed part is worth doing.</td><td><code>core/store.js</code></td><td>S</td></tr>
+  </tbody>
+</table>
+</div>
+</main>
+</div>
