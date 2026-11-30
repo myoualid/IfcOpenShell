@@ -15,30 +15,37 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
+      "cdn": "./dist/browser/index.js",
       "import": "./dist/index.js"
     },
     "./geom": {
       "types": "./dist/geom/index.d.ts",
+      "cdn": "./dist/browser/geom/index.js",
       "import": "./dist/geom/index.js"
     },
     "./serializers": {
       "types": "./dist/serializers/index.d.ts",
+      "cdn": "./dist/browser/serializers/index.js",
       "import": "./dist/serializers/index.js"
     },
     "./util": {
       "types": "./dist/python/util/index.d.ts",
+      "cdn": "./dist/browser/python/util/index.js",
       "import": "./dist/python/util/index.js"
     },
     "./util/*": {
       "types": "./dist/python/util/*.d.ts",
+      "cdn": "./dist/browser/python/util/*.js",
       "import": "./dist/python/util/*.js"
     },
     "./api": {
       "types": "./dist/python/api/index.d.ts",
+      "cdn": "./dist/browser/python/api/index.js",
       "import": "./dist/python/api/index.js"
     },
     "./api/*": {
       "types": "./dist/python/api/*/index.d.ts",
+      "cdn": "./dist/browser/python/api/*/index.js",
       "import": "./dist/python/api/*/index.js"
     }
   },
@@ -46,8 +53,12 @@
     "dist"
   ],
   "scripts": {
+    "prepare": "node scripts/setup-local.mjs",
+    "setup": "node scripts/setup-local.mjs --force",
     "clean": "node scripts/clean.mjs",
-    "build": "npm run clean && tsc && node scripts/copy-python-data.mjs && tsc -p tsconfig.python.json",
+    "build": "npm run clean && tsc && node scripts/copy-python-data.mjs && tsc -p tsconfig.python.json && node scripts/build-browser.mjs",
+    "build:browser": "node scripts/build-browser.mjs",
+    "build:browser:local": "node scripts/build-browser.mjs --local",
     "generate": "python ../../transpiler/generate.py",
     "record": "python ../../transpiler/parity/record.py",
     "docs": "typedoc",
@@ -68,6 +79,7 @@
     "@eslint/js": "^10.0.1",
     "@vitest/browser": "^4.1.10",
     "@vitest/browser-playwright": "^4.1.10",
+    "esbuild": "^0.25.10",
     "eslint": "^10.12.0",
     "playwright": "^1.55.1",
     "typedoc": "^0.28.20",
