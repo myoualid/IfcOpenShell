@@ -195,6 +195,9 @@ dunder_operators:
   MatMult: matmul
 # Imported modules that rules translate (others are dropped and their users stubbed).
 supported_modules: [math, json, time, functools, typing, collections, namedtuple, defaultdict, re, pathlib, assert_never, typing_extensions, dataclasses, dataclass, field, itertools, chain, logging, lark, datetime, relativedelta]
+# Functions of the geometry library that older builds do not have. Python keeps code for those builds
+# after `if hasattr(x, name): return ...`; the WASM build has them, so the generated code keeps only the call.
+native_functions: [bisect_mesh_plane, footprint_area, footprint_perimeter, mesh_area, outer_surface_area, side_area, total_edge_length]
 # Modules imported only for annotations.
 type_only_modules: [typing, typing_extensions, collections.abc, __future__, collections, functools]
 # Functions that introspect Python itself; generate.py runs them for each argument and

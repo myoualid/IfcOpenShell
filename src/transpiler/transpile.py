@@ -246,6 +246,34 @@ def flatten_type_checking(body):
     ]
 
 
+def drop_native_fallbacks(tree, names):
+    """Keep only the native call of `if hasattr(x, name): ... return ...` for a function in `names`: the statements
+    after the guard are Python code for older builds of the native library, which the target build is not."""
+
+    def visit(block):
+        for index, statement in enumerate(block):
+            test = statement.test if isinstance(statement, ast.If) else None
+            if (
+                isinstance(test, ast.Call)
+                and isinstance(test.func, ast.Name)
+                and test.func.id == "hasattr"
+                and len(test.args) == 2
+                and isinstance(test.args[1], ast.Constant)
+                and test.args[1].value in names
+                and not statement.orelse
+                and isinstance(statement.body[-1], ast.Return)
+            ):
+                block[index:] = statement.body
+                break
+        for statement in block:
+            for field in ("body", "orelse", "finalbody"):
+                visit(getattr(statement, field, []))
+            for handler in getattr(statement, "handlers", []):
+                visit(handler.body)
+
+    visit(tree.body)
+
+
 def value_path(node):
     """Key of a dict value in symbols: `d[]` for d[k], d.get(k) and d.setdefault(k, v); `d[][]` one level down."""
     if isinstance(node, ast.Name):
@@ -1341,6 +1369,7 @@ class Transpiler:
         untyped_overloads(tree)
         mark_checked_reads(tree)
         tree.body = flatten_type_checking(tree.body)
+        drop_native_fallbacks(tree, set(self.rules.get("native_functions", [])))
         self.functions = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
         self.annotated_numbers = annotated_numbers(tree)
         named_tuples = {
