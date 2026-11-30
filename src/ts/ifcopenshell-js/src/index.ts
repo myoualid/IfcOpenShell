@@ -20,6 +20,18 @@ export type { IfcOpenShell } from './init.js';
 export { File, open, openPath, readResource, registerResource } from './file.js';
 export type { GetInverseOptions, OpenOptions, StepHeader } from './file.js';
 export { EntityInstance } from './entity_instance.js';
+export { Transaction, UndoSystemError } from './transaction.js';
+export type {
+  BatchDeleteOperation,
+  CreateOperation,
+  DeleteOperation,
+  EditOperation,
+  ElementInverses,
+  InverseReference,
+  SerialisedEntity,
+  SerialisedValue,
+  TransactionOperation,
+} from './transaction.js';
 export * as guid from './guid.js';
 export { version } from './version.js';
 /** Native schema and geometry classes, for `instanceof` checks such as Python `isinstance(x, ifcopenshell_wrapper.attribute)`. */
