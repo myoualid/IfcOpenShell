@@ -741,7 +741,11 @@
     const selectListeners = [];
     const selectionListeners = [];
     const modelLoadedListeners = [];
+    const hoverListeners = [];
     const frameListeners = [];
+    const userNavListeners = [];
+    let touchNav = null;
+    let navPresetName = 'web';
     // Value space for the false origin and for a transform's b/pivot. The
     // wasm default is metres; setFederationUnit is the only writer.
     let federationUnit = { name: 'METRE', prefix: '' };
@@ -758,6 +762,9 @@
     // objectsById puts the IFC identity back onto a selection read.
     let objectIndex = null;
     let objectsById = null;
+    // GlobalId -> every element row drawn for it (a composed product has
+    // several objectIds). Backs GlobalIds in setAssemblies.
+    let objectsByGuid = null;
 
     // The per-frame loop: poll for the app pointer (published once the GPU
     // device is ready), then drive the C tick. It is registered from
@@ -870,6 +877,34 @@
       });
     }
 
+    // Members of an assembly: like resolveIds, but a GlobalId expands to every
+    // objectId of that product (in source `key` when it has any there), and
+    // GlobalIds with no geometry are skipped instead of throwing.
+    function resolveMembers(x, key) {
+      if (x === null || x === undefined) return [];
+      if (!Array.isArray(x)) x = [x];
+      const out = [];
+      x.forEach(function (item) {
+        if (typeof item === 'number') { out.push(item >>> 0); return; }
+        if (item && typeof item === 'object') {
+          if (typeof item.objectId === 'number') { out.push(item.objectId >>> 0); return; }
+          item = item.guid;
+        }
+        if (typeof item !== 'string') return;
+        if (!objectsByGuid) {
+          throw new Error('cannot resolve GlobalId "' + item +
+                          '" — await viewer.getObjects() first (it loads the element table)');
+        }
+        const rows = objectsByGuid.get(item) || [];
+        const here = rows.filter(function (o) { return o.sourceId === key; });
+        (here.length ? here : rows).forEach(function (o) { out.push(o.objectId); });
+      });
+      return out;
+    }
+
+    // Last hover the wasm reported (see __ifcvOnHoverChange).
+    const hoverState = { objectId: 0, level: 0, levels: 0 };
+
     // Byte-source registry the wasm reads lazily: a picked File (Blob.slice) or
     // a remote URL (HTTP Range). load_ifcview_from_source_c(sid) streams one.
     Module.__ifcvSources = Module.__ifcvSources || [];
@@ -899,6 +934,18 @@
     // hide-selected); the programmatic setters below call it too. It carries no
     // payload — listeners pull the current id set back through getSelection(),
     // so there is exactly one source of truth.
+    // The wasm pings this when the hover pre-selection (what a click would
+    // take) moves to another object or level.
+    Module.__ifcvOnHoverChange = function (objectId, level, levels) {
+      hoverState.objectId = objectId >>> 0;
+      hoverState.level = level | 0;
+      hoverState.levels = levels | 0;
+      const hover = api.getHover();
+      hoverListeners.forEach(function (cb) {
+        try { cb(hover); } catch (e) { console.error(e); }
+      });
+    };
+
     Module.__ifcvOnSelectionChange = function () {
       const ids = api.getSelection();
       selectionListeners.forEach(function (cb) {
@@ -1443,6 +1490,30 @@
                           ' (expected one of ' + NAV_PRESETS.join(', ') + ')');
         }
         Module.ccall('ifcv_set_nav_preset_c', null, ['string'], [name]);
+        navPresetName = name;
+      },
+      navPreset: function () { return navPresetName; },
+
+      // Touch navigation, for phones and tablets (on by default; the `touch`
+      // option to create() takes the same value). One finger orbits, two
+      // fingers pan and pinch to zoom, a tap selects. `false` turns it off.
+      // An object tunes it: { orbitSpeed (degrees per CSS px, default 0.35),
+      // minPitch, maxPitch (degrees, default -89 and 89), minDistance,
+      // maxDistance (metres), tapSelect (default true) }. The canvas gets
+      // `touch-action: none` while it is on, so the page does not scroll
+      // or zoom under the fingers.
+      setTouchNavigation: function (o) { touchNav.configure(o); },
+      touchNavigation: function () { return touchNav.state(); },
+
+      // Run cb() whenever the user starts to move the camera themselves
+      // (mouse, wheel or touch). A page that animates the camera uses it to
+      // stop and hand over. Returns a function that removes the listener.
+      onUserNavigate: function (cb) {
+        userNavListeners.push(cb);
+        return function () {
+          const i = userNavListeners.indexOf(cb);
+          if (i >= 0) userNavListeners.splice(i, 1);
+        };
       },
 
       // id: 0 Front, 1 Back, 2 Left, 3 Right, 4 Top, 5 Bottom.
@@ -1509,6 +1580,93 @@
       removeFromSelection: function (x) { applySelection(x, 2); },
       clearSelection:      function ()  { applySelection([], 0); },
 
+      // ---- Assemblies (click selects the whole, Shift reaches the parts) ---
+      //
+      // A click selects everything at the outermost level under the pointer.
+      // Holding Shift goes one level down, and each Shift tap (press and
+      // release without clicking) steps one level further, wrapping back to
+      // the top, like Revit's Tab. The level a click would take is
+      // pre-highlighted under the pointer. The levels are, outside in:
+      //   assemblies set here (outermost first) → the element (every
+      //   objectId drawn for one product, e.g. a crane built from several
+      //   meshes) → the single objectId.
+      // The element level needs no setup: objects of one product in a model's
+      // element table are grouped by themselves.
+      // Ctrl+click toggles the level in or out of the selection, Alt+click
+      // removes it. A marquee grows each hit to its outermost level; Shift
+      // keeps the single objects, Ctrl adds and Alt removes.
+
+      // Replace the assemblies under `key` (usually the sourceId they belong
+      // to). `nodes` is a tree: [{ objects: ids/GlobalIds/elements,
+      // children: [ ...nodes ] }]. A GlobalId stands for every objectId of
+      // that product (await getObjects() first); ones with no geometry are
+      // skipped. An empty `nodes` clears the key.
+      setAssemblies: function (key, nodes) {
+        const parents = [], counts = [], ids = [];
+        const visit = function (node, parent) {
+          const index = parents.length;
+          const members = resolveMembers(node && node.objects, key);
+          parents.push(parent);
+          counts.push(members.length);
+          members.forEach(function (id) { ids.push(id); });
+          ((node && node.children) || []).forEach(function (child) { visit(child, index); });
+        };
+        (nodes || []).forEach(function (node) { visit(node, -1); });
+        const n = parents.length;
+        const P = Module._malloc(Math.max(1, n) * 4);
+        const C = Module._malloc(Math.max(1, n) * 4);
+        try {
+          // -1 (root) written as its u32 bits; HEAP32 is not exported.
+          Module.HEAPU32.set(new Uint32Array(Int32Array.from(parents).buffer), P >>> 2);
+          Module.HEAPU32.set(Uint32Array.from(counts), C >>> 2);
+          withIdArray(ids, function (ptr, count) {
+            Module._ifcv_set_selection_groups_c(key | 0, n, P, C, ptr, count);
+          });
+        } finally {
+          Module._free(P);
+          Module._free(C);
+        }
+      },
+      // Drop the assemblies under `key`; with no key, all of them.
+      clearAssemblies: function (key) {
+        Module._ifcv_clear_selection_groups_c(typeof key === 'number' ? key | 0 : -1);
+      },
+      // false: every click takes the single objectId under the pointer.
+      setAssemblySelection: function (on) { Module._ifcv_set_assembly_selection_c(on ? 1 : 0); },
+      assemblySelection: function () { return Module._ifcv_get_assembly_selection_c() !== 0; },
+      // The pre-highlight under the pointer, and the hover picks behind it.
+      setHoverHighlight: function (on) { Module._ifcv_set_hover_highlight_c(on ? 1 : 0); },
+      hoverHighlight: function () { return Module._ifcv_get_hover_highlight_c() !== 0; },
+      // { objectId, level, levels, objects }: the object under the pointer
+      // (0 = none), which of its `levels` a click takes, and those objectIds.
+      getHover: function () {
+        const objects = readIdArray(function (ptr, max) { return Module._ifcv_get_hover_ids_c(ptr, max); });
+        return Object.assign({ objects: objects }, hoverState);
+      },
+      // Step the hovered level, as a Shift tap does.
+      cycleHover: function () { Module._ifcv_cycle_hover_c(); },
+      // Fires with getHover() whenever the hovered object or level changes.
+      onHoverChange: function (cb) {
+        hoverListeners.push(cb);
+        return function () {
+          const i = hoverListeners.indexOf(cb);
+          if (i >= 0) hoverListeners.splice(i, 1);
+        };
+      },
+      // The levels under one objectId, outermost first: arrays of objectIds.
+      selectionLevels: function (objectId) {
+        const flat = readIdArray(function (ptr, max) {
+          return Module._ifcv_selection_levels_c(objectId >>> 0, ptr, max);
+        });
+        const levels = [];
+        for (let i = 0; i < flat.length;) {
+          const n = flat[i++];
+          levels.push(flat.slice(i, i + n));
+          i += n;
+        }
+        return levels;
+      },
+
       // ---- Objects ---------------------------------------------------------
 
       // Every object in the scene:
@@ -1518,24 +1676,34 @@
       // identity note at the top of the file. Asynchronous — the element tables
       // are fetched lazily per model so first paint never waits on them.
       // Resolving this is also what lets every other call accept GlobalIds; the
-      // result is cached for that.
+      // result is cached for that. An empty result is not cached: asked while
+      // a model is still settling into the scene, the table can come back
+      // empty, and caching that would hide the model's objects until the
+      // next load.
       getObjects: function () {
         if (objectsPromise) return objectsPromise;
         const token = ++objectsToken;
-        objectsPromise = new Promise(function (resolve) {
+        const request = new Promise(function (resolve) {
           pendingObjects.set(token, { rows: [], resolve: resolve });
           Module._ifcv_request_objects_c(token);
         }).then(function (objects) {
+          if (!objects.length && objectsPromise === request) objectsPromise = null;
           objectIndex = new Map();
           objectsById = new Map();
+          objectsByGuid = new Map();
           objects.forEach(function (o) {
             if (partToGroup.has(o.sourceId)) o.sourceId = partToGroup.get(o.sourceId);
-            if (o.guid) objectIndex.set(o.guid, o.objectId);
+            if (o.guid) {
+              objectIndex.set(o.guid, o.objectId);
+              if (!objectsByGuid.has(o.guid)) objectsByGuid.set(o.guid, []);
+              objectsByGuid.get(o.guid).push(o);
+            }
             objectsById.set(o.objectId, o);
           });
           return objects;
         });
-        return objectsPromise;
+        objectsPromise = request;
+        return request;
       },
 
       // ---- Visibility ------------------------------------------------------
@@ -1621,6 +1789,31 @@
         });
       },
       clearOffsets: function () { Module._ifcv_clear_offsets_c(); },
+
+      // Turn objects about an axis: { origin, axis, angle }. `origin` is a
+      // world point on the axis (metres), `axis` its direction (default
+      // [0, 0, 1], straight up) and `angle` is in degrees, right-handed about
+      // the axis. null, or an angle of 0, puts them back. For moving parts:
+      //   viewer.setRotation(slewingUnitIds, { origin: mastBase, angle: 120 });
+      // The turn is applied before setOffset, so the two together give any
+      // rigid move. Cheap enough to call every frame. A turned object is
+      // always drawn (no culling); picking keeps the unturned bounds.
+      setRotation: function (x, r) {
+        if (typeof Module._ifcv_set_rotation_c !== 'function') {
+          throw new Error('setRotation needs a newer IfcViewerWeb.wasm');
+        }
+        r = r || {};
+        const o = r.origin || [0, 0, 0];
+        const a = r.axis || [0, 0, 1];
+        const angle = (+r.angle || 0) * Math.PI / 180;
+        withIdArray(resolveIds(x), function (ptr, n) {
+          Module._ifcv_set_rotation_c(ptr, n, +o[0] || 0, +o[1] || 0, +o[2] || 0,
+                                      +a[0] || 0, +a[1] || 0, +a[2] || 0, angle);
+        });
+      },
+      clearRotations: function () {
+        if (typeof Module._ifcv_clear_rotations_c === 'function') Module._ifcv_clear_rotations_c();
+      },
 
       // ---- Scripted section planes ----------------------------------------------
 
@@ -1744,6 +1937,7 @@
       clearScene: function () {
         objectIndex = null;
         objectsById = null;
+        objectsByGuid = null;
         objectsPromise = null;
         streamSessions.clear();
         partToGroup.clear();
@@ -1787,6 +1981,13 @@
       },
       setOriginAxesVisible: function (visible) {
         if (Module._set_origin_axes_visible_c) Module._set_origin_axes_visible_c(visible ? 1 : 0);
+      },
+      // The small X/Y/Z gizmo in the corner of the view (on by default).
+      setCornerAxisVisible: function (visible) {
+        if (Module._ifcv_set_corner_axis_visible_c) Module._ifcv_set_corner_axis_visible_c(visible ? 1 : 0);
+      },
+      cornerAxisVisible: function () {
+        return Module._ifcv_corner_axis_visible_c ? Module._ifcv_corner_axis_visible_c() !== 0 : true;
       },
       originAxesVisible: function () {
         return Module._origin_axes_visible_c ? Module._origin_axes_visible_c() !== 0 : false;
@@ -2173,6 +2374,7 @@
         if (!Module._load_sample_c) return false;
         objectIndex = null;
         objectsById = null;
+        objectsByGuid = null;
         objectsPromise = null;
         return Module._load_sample_c() !== 0;
       },
@@ -2367,6 +2569,141 @@
     // no need to wait on `ready`. Doing it here means the very first drag uses
     // the host's scheme rather than the "web" default for a frame or two.
     if (opts.navPreset) api.setNavPreset(opts.navPreset);
+
+    // ---- Touch navigation and the user-navigation signal ---------------------
+    //
+    // The wasm listens to mouse and wheel events only. Touch is handled here
+    // with pointer events, on top of the camera calls above: the gestures set
+    // target / distance / yaw / pitch, and a tap is replayed as the select
+    // click of the active mouse scheme, so picking stays in one place.
+    function notifyUserNavigate(kind) {
+      userNavListeners.forEach(function (cb) {
+        try { cb(kind); } catch (e) { console.error(e); }
+      });
+    }
+    touchNav = (function () {
+      const canvas = opts.canvas;
+      const cfg = { enabled: false, orbitSpeed: 0.35, minPitch: -89, maxPitch: 89,
+                    minDistance: 0.5, maxDistance: Infinity, tapSelect: true };
+      const pointers = new Map();     // pointerId -> { x, y }
+      let tap = null;                 // { id, x, y, t } while a touch may still be a tap
+      let lastCentroid = null, lastSpread = 0;
+      let savedTouchAction = null;
+
+      function centroid() {
+        let x = 0, y = 0;
+        pointers.forEach(function (p) { x += p.x; y += p.y; });
+        return { x: x / pointers.size, y: y / pointers.size };
+      }
+      function spread() {
+        const p = Array.from(pointers.values());
+        return p.length < 2 ? 0 : Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+      }
+      function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+      // The select button of the active scheme, replayed at a tap.
+      function selectButton() {
+        const preset = api.navPreset ? api.navPreset() : (opts.navPreset || 'web');
+        return preset === 'web' ? 2 : 0;
+      }
+      function replayClick(x, y) {
+        const button = selectButton();
+        const init = { bubbles: true, cancelable: true, view: global, clientX: x, clientY: y,
+                       screenX: x, screenY: y, button: button, buttons: button === 2 ? 2 : 1 };
+        canvas.dispatchEvent(new MouseEvent('mousedown', init));
+        init.buttons = 0;
+        global.dispatchEvent(new MouseEvent('mouseup', init));
+      }
+
+      function onDown(e) {
+        if (e.pointerType === 'mouse') return;
+        if (canvas.setPointerCapture) { try { canvas.setPointerCapture(e.pointerId); } catch (_) {} }
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        tap = pointers.size === 1 ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() } : null;
+        lastCentroid = centroid();
+        lastSpread = spread();
+        e.preventDefault();
+      }
+      function onMove(e) {
+        const p = pointers.get(e.pointerId);
+        if (!p) return;
+        p.x = e.clientX; p.y = e.clientY;
+        if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8) {
+          tap = null;
+          notifyUserNavigate('touch');
+        }
+        if (tap) return;
+        const c = centroid();
+        const dx = c.x - lastCentroid.x, dy = c.y - lastCentroid.y;
+        lastCentroid = c;
+        const cam = api.getCamera();
+        if (pointers.size === 1) {
+          api.setCamera({
+            yaw: cam.yaw - dx * cfg.orbitSpeed,
+            pitch: clamp(cam.pitch + dy * cfg.orbitSpeed, cfg.minPitch, cfg.maxPitch),
+          });
+        } else {
+          // Pan in the view plane, at the scale of the target's depth, and
+          // zoom by the change of the distance between the two fingers.
+          const yaw = cam.yaw * Math.PI / 180, pitch = cam.pitch * Math.PI / 180;
+          const right = [-Math.sin(yaw), Math.cos(yaw), 0];
+          const up = [-Math.sin(pitch) * Math.cos(yaw), -Math.sin(pitch) * Math.sin(yaw), Math.cos(pitch)];
+          const h = canvas.clientHeight || 1;
+          const perPx = 2 * cam.distance * Math.tan(cam.fov * Math.PI / 360) / h;
+          const target = [0, 1, 2].map(function (i) {
+            return cam.target[i] + (-right[i] * dx + up[i] * dy) * perPx;
+          });
+          const s = spread();
+          let distance = cam.distance;
+          if (s > 0 && lastSpread > 0) distance = clamp(distance * lastSpread / s, cfg.minDistance, cfg.maxDistance);
+          lastSpread = s;
+          api.setCamera({ target: target, distance: distance });
+        }
+        e.preventDefault();
+      }
+      function onUp(e) {
+        if (!pointers.delete(e.pointerId)) return;
+        if (tap && tap.id === e.pointerId && cfg.tapSelect && performance.now() - tap.t < 400) {
+          replayClick(tap.x, tap.y);
+        }
+        tap = null;
+        if (pointers.size) { lastCentroid = centroid(); lastSpread = spread(); }
+      }
+      function onMouseNav(e) {
+        if (e.isTrusted) notifyUserNavigate(e.type === 'wheel' ? 'wheel' : 'mouse');
+      }
+      canvas.addEventListener('mousedown', onMouseNav);
+      canvas.addEventListener('wheel', onMouseNav, { passive: true });
+
+      function enable(on) {
+        if (on === cfg.enabled) return;
+        cfg.enabled = on;
+        const fn = on ? 'addEventListener' : 'removeEventListener';
+        canvas[fn]('pointerdown', onDown);
+        canvas[fn]('pointermove', onMove);
+        canvas[fn]('pointerup', onUp);
+        canvas[fn]('pointercancel', onUp);
+        if (on) {
+          savedTouchAction = canvas.style.touchAction;
+          canvas.style.touchAction = 'none';
+        } else {
+          canvas.style.touchAction = savedTouchAction || '';
+          pointers.clear();
+        }
+      }
+      return {
+        configure: function (o) {
+          if (o === false || o === true || o === undefined || o === null) { enable(o !== false); return; }
+          ['orbitSpeed', 'minPitch', 'maxPitch', 'minDistance', 'maxDistance'].forEach(function (k) {
+            if (o[k] !== undefined) cfg[k] = +o[k];
+          });
+          if (o.tapSelect !== undefined) cfg.tapSelect = !!o.tapSelect;
+          enable(o.enabled !== false);
+        },
+        state: function () { return Object.assign({}, cfg); },
+      };
+    })();
+    touchNav.configure(opts.touch);
 
     return api;
   }

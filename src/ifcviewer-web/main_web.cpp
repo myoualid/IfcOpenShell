@@ -44,6 +44,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
+#include <functional>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -112,6 +114,22 @@ struct AppState {
     bool   key_e_pressed = false;
     bool   key_shift_pressed = false;
     double fly_last_ms = 0.0;
+
+    // ---- Picks + hover (assembly-aware selection) ----
+    // The async picks share one staging slot, and one issued while another
+    // maps is dropped as a miss. So every pick goes through one queue: user
+    // picks (click, marquee, section) first, then the latest hover position.
+    bool  pick_busy     = false;
+    std::deque<std::function<void()>> user_picks;
+    bool  hover_enabled = true;
+    bool  hover_pending = false;
+    int   hover_px = 0, hover_py = 0;     // device px
+    // Shift taps cycle the hovered level. A press at the top level goes one
+    // down at once (so Shift+click reaches a part); later taps step on
+    // release, and a click while Shift is held is not a tap.
+    bool  shift_down     = false;
+    bool  shift_clicked  = false;
+    bool  shift_deepened = false;
 };
 
 // Click vs drag threshold (CSS px). Below this total travel a left release is
@@ -124,6 +142,8 @@ AppState* g_app = nullptr;
 
 // Defined below (with the fly helpers); onMouseDown needs it to exit fly on click.
 void setFlyMode(AppState* app, bool on);
+// Defined with the hover handlers; a navigation press ends the hover.
+void endHover(AppState* app);
 
 // Logical (CSS-pixel) height of the canvas. Mouse movementX/Y deltas are
 // in CSS pixels, so pan's world-units-per-pixel must use CSS-pixel height
@@ -172,6 +192,88 @@ void canvasClientOrigin(double& left, double& top) {
 // mutations, so listeners see one event stream regardless of the source.
 void notifySelectionChanged() {
     EM_ASM({ if (Module.__ifcvOnSelectionChange) Module.__ifcvOnSelectionChange(); });
+}
+
+// Tell the page the hover pre-selection changed (object, level, level count);
+// it reads the ids back through ifcv_get_hover_ids_c.
+void notifyHoverChanged(const ViewportCore& core) {
+    const SelectionCycle& h = core.hover();
+    EM_ASM({ if (Module.__ifcvOnHoverChange) Module.__ifcvOnHoverChange($0 >>> 0, $1, $2); },
+           h.object(), h.index(), h.count());
+}
+
+// Run `change`, then notify the page if the hovered object or level moved.
+template <typename F>
+void withHoverNotify(AppState* app, F&& change) {
+    const SelectionCycle& h = app->core.hover();
+    const std::uint32_t object = h.object();
+    const int index = h.index(), count = h.count();
+    change();
+    if (h.object() != object || h.index() != index || h.count() != count)
+        notifyHoverChanged(app->core);
+}
+
+void pumpPicks(AppState* app);
+
+// A pick job calls this from its completion callback.
+void pickDone(AppState* app) {
+    app->pick_busy = false;
+    pumpPicks(app);
+}
+
+void pumpPicks(AppState* app) {
+    if (app->pick_busy || !app->ready) return;
+    if (!app->user_picks.empty()) {
+        auto job = std::move(app->user_picks.front());
+        app->user_picks.pop_front();
+        app->pick_busy = true;
+        job();
+        return;
+    }
+    if (!app->hover_pending) return;
+    app->hover_pending = false;
+    app->pick_busy = true;
+    app->core.pickObjectAtAsync(app->hover_px, app->hover_py, [app](std::uint32_t id) {
+        // A press started meanwhile: the hover would only flicker.
+        if (!app->nav_active && app->hover_enabled) {
+            withHoverNotify(app, [&] { app->core.hoverObject(id, app->shift_down); });
+            // The element level needs the model's element table; fetch it once
+            // and redo the levels if the pointer is still there.
+            if (id != 0) {
+                app->core.ensureElementTableFor(id, [app, id] {
+                    if (app->core.hover().object() == id)
+                        withHoverNotify(app, [&] { app->core.refreshHover(); });
+                });
+            }
+        }
+        pickDone(app);
+    });
+}
+
+// Queue a user pick. `job` must end in pickDone(app).
+void queueUserPick(AppState* app, std::function<void()> job) {
+    app->user_picks.push_back(std::move(job));
+    pumpPicks(app);
+}
+
+// Shift by its physical code, or by its key when a virtual or remote keyboard
+// leaves the code empty.
+bool isShiftKey(const EmscriptenKeyboardEvent* e) {
+    return !std::strcmp(e->code, "ShiftLeft") || !std::strcmp(e->code, "ShiftRight") ||
+           !std::strcmp(e->key, "Shift");
+}
+
+void setShiftDown(AppState* app, bool down) {
+    if (down == app->shift_down) return;
+    app->shift_down = down;
+    if (down) {
+        app->shift_clicked = false;
+        withHoverNotify(app, [&] {
+            const int before = app->core.hover().index();
+            app->core.deepenHover();
+            app->shift_deepened = app->core.hover().index() != before;
+        });
+    }
 }
 
 // The (pointer, count) id array the JS side marshals into the wasm heap. A null
@@ -260,8 +362,12 @@ EM_BOOL onMouseDown(int, const EmscriptenMouseEvent* e, void* user) {
         app->down_y      = e->targetY;
         // Show the pivot triad for the duration of an orbit / pan drag, so
         // it's visible what the camera turns around (matches the desktop).
-        if (kind == NavKind::Orbit || kind == NavKind::Pan)
+        if (kind == NavKind::Orbit || kind == NavKind::Pan) {
             app->core.setPivotIndicatorVisible(true);
+            // The view is about to move under the pointer; the next mouse
+            // move after the drag hovers again.
+            endHover(app);
+        }
     }
     return EM_TRUE;
 }
@@ -300,6 +406,36 @@ EM_BOOL onMouseMove(int, const EmscriptenMouseEvent* e, void* user) {
     return EM_TRUE;
 }
 
+// Hover pre-selection. Bound to the canvas, so targetX/Y are already
+// canvas-relative and the pointer leaving the canvas (or moving onto UI drawn
+// over it) ends the hover. At most one hover pick is in flight; moves while it
+// maps only update the position the next one reads.
+EM_BOOL onCanvasHover(int, const EmscriptenMouseEvent* e, void* user) {
+    auto* app = static_cast<AppState*>(user);
+    if (!app->ready || !app->hover_enabled || app->nav_active || app->fly_mode ||
+        app->core.tileWorld().enabled())
+        return EM_FALSE;
+    // Shift can change while the window has no focus; trust the event.
+    if (!e->shiftKey && app->shift_down) app->shift_down = false;
+    const double dpr = emscripten_get_device_pixel_ratio();
+    app->hover_px = int(e->targetX * dpr);
+    app->hover_py = int(e->targetY * dpr);
+    app->hover_pending = true;
+    pumpPicks(app);
+    return EM_FALSE;
+}
+
+void endHover(AppState* app) {
+    app->hover_pending = false;
+    withHoverNotify(app, [&] { app->core.clearHover(); });
+}
+
+EM_BOOL onCanvasLeave(int, const EmscriptenMouseEvent*, void* user) {
+    auto* app = static_cast<AppState*>(user);
+    if (app->ready) endHover(app);
+    return EM_FALSE;
+}
+
 EM_BOOL onMouseUp(int, const EmscriptenMouseEvent* e, void* user) {
     auto* app = static_cast<AppState*>(user);
     const bool    was_active = app->nav_active;
@@ -326,17 +462,25 @@ EM_BOOL onMouseUp(int, const EmscriptenMouseEvent* e, void* user) {
     // drag still orbits. Takes priority over nav while the tool is active.
     if (app->section_tool_active && e->button == 0 && no_drag) {
         const int px = int(app->down_x * dpr), py = int(app->down_y * dpr);
-        app->core.pickSurfaceAtAsync(px, py, [app](ViewportCore::SurfaceHit hit) {
-            if (hit.found)  // pad past the AABB so the cut reads as a cap
-                app->core.addSectionPlaneAtSurface(hit.world_pos, hit.world_normal,
-                                                   hit.aabb_radius * 1.5f);
-            app->host.requestFrame();
+        queueUserPick(app, [app, px, py] {
+            app->core.pickSurfaceAtAsync(px, py, [app](ViewportCore::SurfaceHit hit) {
+                if (hit.found)  // pad past the AABB so the cut reads as a cap
+                    app->core.addSectionPlaneAtSurface(hit.world_pos, hit.world_normal,
+                                                       hit.aabb_radius * 1.5f);
+                app->host.requestFrame();
+                pickDone(app);
+            });
         });
         return EM_TRUE;
     }
 
     if (kind == NavKind::Select) {
-        const bool add = e->shiftKey, remove = e->ctrlKey;
+        // Plain click: the whole assembly. Shift: the hovered (cycled) level.
+        // Ctrl toggles it in or out of the selection; Alt removes it.
+        // Marquee: Ctrl adds, Alt removes, Shift keeps single parts instead of
+        // growing each hit to its whole assembly.
+        const bool deep = e->shiftKey, ctrl = e->ctrlKey, alt = e->altKey;
+        if (deep) app->shift_clicked = true;
         if (!no_drag) {
             // Marquee drag → box-pick the rect (device px) and apply to selection.
             hideMarquee();
@@ -347,26 +491,40 @@ EM_BOOL onMouseUp(int, const EmscriptenMouseEvent* e, void* user) {
             const int  rx = int(x0 * dpr), ry = int(y0 * dpr);
             const int  rw = int(std::labs(mx - app->down_x) * dpr);
             const int  rh = int(std::labs(my - app->down_y) * dpr);
-            app->core.picksInRectAsync(rx, ry, rw, rh,
-                [app, add, remove](std::vector<std::uint32_t> ids) {
-                    app->core.applyMarqueeToSelection(ids, add, remove);
-                    notifySelectionChanged();
-                    app->host.requestFrame();
-                });
+            queueUserPick(app, [app, rx, ry, rw, rh, deep, ctrl, alt] {
+                app->core.picksInRectAsync(rx, ry, rw, rh,
+                    [app, deep, ctrl, alt](std::vector<std::uint32_t> ids) {
+                        if (!deep) ids = app->core.expandToAssemblies(ids);
+                        app->core.applyMarqueeToSelection(ids, ctrl && !alt, alt);
+                        notifySelectionChanged();
+                        app->host.requestFrame();
+                        pickDone(app);
+                    });
+            });
         } else {
-            // Single pick under the cursor (Shift add, Ctrl remove, plain replace).
+            using SM = ViewportCore::SelectMode;
+            const SM mode = alt ? SM::Remove : ctrl ? SM::Toggle : SM::Replace;
             const int px = int(app->down_x * dpr), py = int(app->down_y * dpr);
-            app->core.pickObjectAtAsync(px, py, [app, add, remove](std::uint32_t id) {
-                app->core.applyPickToSelection(id, add, remove);
-                notifySelectionChanged();
-                // Surface the pick to JS: resolve + emit the GUID for a real hit;
-                // emit an empty selection when a plain click deselects (id 0).
-                if (id != 0) {
-                    app->core.logSelectedObjectGuidWeb(id);
-                } else if (!add && !remove) {
-                    EM_ASM({ if (Module.__ifcvOnSelect) Module.__ifcvOnSelect(0, '', -1, -1); });
-                }
-                app->host.requestFrame();
+            queueUserPick(app, [app, px, py, deep, mode] {
+                app->core.pickObjectAtAsync(px, py, [app, deep, mode](std::uint32_t id) {
+                    pickDone(app);
+                    auto apply = [app, id, deep, mode] {
+                        withHoverNotify(app, [&] { app->core.selectLevelAt(id, deep, mode); });
+                        notifySelectionChanged();
+                        // Surface the pick to JS: resolve + emit the GUID for a real
+                        // hit; emit an empty selection when a plain click deselects.
+                        if (id != 0) {
+                            app->core.logSelectedObjectGuidWeb(id);
+                        } else if (mode == ViewportCore::SelectMode::Replace) {
+                            EM_ASM({ if (Module.__ifcvOnSelect) Module.__ifcvOnSelect(0, '', -1, -1); });
+                        }
+                        app->host.requestFrame();
+                    };
+                    // The element level (all meshes of one product) needs the
+                    // model's element table; the first click on a model waits for it.
+                    if (id != 0) app->core.ensureElementTableFor(id, apply);
+                    else         apply();
+                });
             });
         }
     }
@@ -386,6 +544,7 @@ EM_BOOL onWheel(int, const EmscriptenWheelEvent* e, void* user) {
     else if (e->deltaMode == DOM_DELTA_PAGE) dy *= 800.0;
     // In fly mode the wheel tunes move speed (Blender convention), not zoom.
     if (app->fly_mode) { app->core.flyAdjustSpeed(-float(dy) / 100.0f); return EM_TRUE; }
+    endHover(app);   // the highlight would no longer match what is under the pointer
     app->core.dollyBy(-float(dy) / 100.0f);
     // Pivot afterglow on wheel — visible for 600 ms so the user can see what
     // they're zooming around without holding a drag.
@@ -465,6 +624,11 @@ EM_BOOL onKeyDown(int, const EmscriptenKeyboardEvent* e, void* user) {
     // While flying, WASDQE/Shift are held-movement keys, not hotkeys.
     if (app->fly_mode) { if (setFlyKey(app, code, true)) return EM_TRUE; return EM_FALSE; }
     if (e->repeat) return EM_FALSE;
+    // Shift is the assembly/part cycle key; let it through to the page.
+    if (isShiftKey(e)) {
+        setShiftDown(app, true);
+        return EM_FALSE;
+    }
     const bool alt = e->altKey;
     // Visibility + X-ray, matching desktop: H hide selected · Shift+H isolate ·
     // Alt+H show all · Alt+X x-ray.
@@ -509,6 +673,16 @@ EM_BOOL onKeyDown(int, const EmscriptenKeyboardEvent* e, void* user) {
 EM_BOOL onKeyUp(int, const EmscriptenKeyboardEvent* e, void* user) {
     auto* app = static_cast<AppState*>(user);
     if (app->core.tileWorld().enabled()) return tileWorldKey(app, e->code, false) ? EM_TRUE : EM_FALSE;
+    if (!app->fly_mode && app->ready &&
+        isShiftKey(e)) {
+        // A tap (no click while held, not the press that went one level
+        // down) steps to the next level.
+        if (app->shift_down && !app->shift_clicked && !app->shift_deepened)
+            withHoverNotify(app, [&] { app->core.cycleHover(); });
+        app->shift_down = false;
+        app->shift_deepened = false;
+        return EM_FALSE;
+    }
     return setFlyKey(app, e->code, false) ? EM_TRUE : EM_FALSE;
 }
 
@@ -534,6 +708,8 @@ EM_BOOL onPointerLockChange(int, const EmscriptenPointerlockChangeEvent* e, void
 void installInputHandlers(AppState* app) {
     emscripten_set_mousedown_callback(kCanvasSelector, app, EM_FALSE, onMouseDown);
     emscripten_set_mousemove_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, app, EM_FALSE, onMouseMove);
+    emscripten_set_mousemove_callback(kCanvasSelector, app, EM_FALSE, onCanvasHover);
+    emscripten_set_mouseleave_callback(kCanvasSelector, app, EM_FALSE, onCanvasLeave);
     emscripten_set_mouseup_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, app, EM_FALSE, onMouseUp);
     emscripten_set_wheel_callback(kCanvasSelector, app, EM_FALSE, onWheel);
     emscripten_set_keydown_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, app, EM_FALSE, onKeyDown);
@@ -731,6 +907,12 @@ extern "C" EMSCRIPTEN_KEEPALIVE void toggle_grid_c() {
 // (bidirectional AxesHelper). Default 1000.
 extern "C" EMSCRIPTEN_KEEPALIVE void set_origin_axes_visible_c(int visible) {
     if (g_app && g_app->ready) g_app->core.setOriginAxesVisible(visible != 0);
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_corner_axis_visible_c(int visible) {
+    if (g_app && g_app->ready) g_app->core.setCornerAxisVisible(visible != 0);
+}
+extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_corner_axis_visible_c() {
+    return (g_app && g_app->ready && g_app->core.cornerAxisVisible()) ? 1 : 0;
 }
 extern "C" EMSCRIPTEN_KEEPALIVE int origin_axes_visible_c() {
     return (g_app && g_app->ready && g_app->core.originAxesVisible()) ? 1 : 0;
@@ -1076,6 +1258,77 @@ extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_get_selection_c(std::uint32_t* out, int
 extern "C" EMSCRIPTEN_KEEPALIVE std::uint32_t ifcv_get_active_object_c() {
     return (g_app && g_app->ready) ? g_app->core.selection().activeId() : 0u;
 }
+
+// Assemblies for the click / Shift-cycle selection, per key (a source id).
+// Group i has parent parents[i] (-1 = root) and counts[i] object ids, taken
+// in order from `ids`. n_groups == 0 clears the key.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_selection_groups_c(int key, int n_groups,
+                                                                 const int* parents,
+                                                                 const std::uint32_t* counts,
+                                                                 const std::uint32_t* ids,
+                                                                 int n_ids) {
+    if (!g_app || !g_app->ready) return;
+    std::vector<SelectionGroups::Group> groups(std::size_t(std::max(0, n_groups)));
+    const std::size_t total = std::size_t(std::max(0, n_ids));
+    std::size_t at = 0;
+    for (std::size_t i = 0; i < groups.size(); ++i) {
+        groups[i].parent = parents ? parents[i] : -1;
+        const std::size_t n = counts ? counts[i] : 0;
+        for (std::size_t k = 0; k < n && at < total; ++k)
+            groups[i].objects.push_back(ids[at++]);
+    }
+    withHoverNotify(g_app, [&] { g_app->core.setSelectionGroups(key, std::move(groups)); });
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_clear_selection_groups_c(int key) {
+    if (!g_app || !g_app->ready) return;
+    withHoverNotify(g_app, [&] { g_app->core.clearSelectionGroups(key); });
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_assembly_selection_c(int on) {
+    if (!g_app || !g_app->ready) return;
+    withHoverNotify(g_app, [&] { g_app->core.setAssemblySelection(on != 0); });
+}
+extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_get_assembly_selection_c() {
+    return (g_app && g_app->ready && g_app->core.assemblySelection()) ? 1 : 0;
+}
+// The hover pre-highlight (and the picks behind it) on or off.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_hover_highlight_c(int on) {
+    if (!g_app) return;
+    g_app->hover_enabled = on != 0;
+    if (!g_app->hover_enabled && g_app->ready) {
+        g_app->hover_pending = false;
+        withHoverNotify(g_app, [] { g_app->core.clearHover(); });
+    }
+}
+extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_get_hover_highlight_c() {
+    return (g_app && g_app->hover_enabled) ? 1 : 0;
+}
+// The ids a click would select now (the hovered level), ascending.
+extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_get_hover_ids_c(std::uint32_t* out, int max) {
+    if (!g_app || !g_app->ready) return 0;
+    const auto ids = g_app->core.hover().current();
+    const int n = std::min(int(ids.size()), std::max(0, max));
+    if (out && n > 0) std::copy_n(ids.begin(), n, out);
+    return int(ids.size());
+}
+// Step the hovered level, as a Shift tap does.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_cycle_hover_c() {
+    if (!g_app || !g_app->ready) return;
+    withHoverNotify(g_app, [] { g_app->core.cycleHover(); });
+}
+// The levels under `object_id`, outermost first, flattened as
+// [n, ids..., n, ids..., ...]. Returns the total u32 count (ask twice).
+extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_selection_levels_c(std::uint32_t object_id,
+                                                            std::uint32_t* out, int max) {
+    if (!g_app || !g_app->ready) return 0;
+    std::vector<std::uint32_t> flat;
+    for (const auto& level : g_app->core.selectionLevels(object_id)) {
+        flat.push_back(std::uint32_t(level->size()));
+        flat.insert(flat.end(), level->begin(), level->end());
+    }
+    const int n = std::min(int(flat.size()), std::max(0, max));
+    if (out && n > 0) std::copy_n(flat.begin(), n, out);
+    return int(flat.size());
+}
 // mode: 0 replace (n == 0 clears), 1 add, 2 remove. applyMarqueeToSelection is
 // the core's selection primitive and already means exactly this.
 extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_apply_selection_c(const std::uint32_t* ids,
@@ -1121,6 +1374,20 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_offset_c(const std::uint32_t* ids,
 }
 extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_clear_offsets_c() {
     if (g_app && g_app->ready) g_app->core.clearObjectOffsets();
+}
+// A turn about an axis through a world point, angle in radians; see
+// ViewportCore::setObjectsRotation.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_rotation_c(const std::uint32_t* ids, int n,
+                                                         float ox, float oy, float oz,
+                                                         float ax, float ay, float az,
+                                                         float angle_rad) {
+    if (!g_app || !g_app->ready) return;
+    const float origin[3] = {ox, oy, oz};
+    const float axis[3]   = {ax, ay, az};
+    g_app->core.setObjectsRotation(idsFrom(ids, n), origin, axis, angle_rad);
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_clear_rotations_c() {
+    if (g_app && g_app->ready) g_app->core.clearObjectRotations();
 }
 // 4D schedule: `count` records of five 32-bit words each:
 //   object id (u32), start (f32), finish (f32), kind | effect << 4 (u32),

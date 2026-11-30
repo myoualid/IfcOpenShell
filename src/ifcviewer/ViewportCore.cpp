@@ -158,6 +158,8 @@ void ViewportCore::removeModel(uint32_t session_model_id) {
     if (it == models_gpu_.end()) return;
     releaseWgpuModelGpuData(it->second, pool_);
     models_gpu_.erase(it);
+    element_groups_.erase(session_model_id);
+    clearHover();
     host_->requestFrame();
 }
 
@@ -165,6 +167,8 @@ void ViewportCore::resetScene() {
     markCullInputsChanged();
     for (auto& [session_model_id, m] : models_gpu_) releaseWgpuModelGpuData(m, pool_);
     models_gpu_.clear();
+    element_groups_.clear();
+    clearHover();
     // A fresh scene should auto-frame its first model. Without this the flag
     // stays set from the previous scene (on web, the embedded sample sets it at
     // startup), so the next load — e.g. a ?model= federation after clear_scene_c
@@ -1089,6 +1093,10 @@ struct PerModel {
 // Per-object animation state, indexed by object id (setObjectsOffset).
 struct ObjectState {
     offset: vec4<f32>,
+    // Rotation (setObjectsRotation): xyz = a point on the axis, w = the
+    // angle in radians; then xyz = the unit axis.
+    pivot:  vec4<f32>,
+    axis:   vec4<f32>,
     // 4D schedule: x = start, y = finish, z/w = the object's bounds in z.
     times:  vec4<f32>,
     // x = kind (bits 0-3: 0 none, 1 construct, 2 demolish, 3 temporary)
@@ -1121,12 +1129,30 @@ fn scheduleProgress(s: ObjectState) -> f32 {
     return clamp((u_frame.schedule.x - s.times.x) / max(s.times.y - s.times.x, 1e-6), 0.0, 1.0);
 }
 
-// World position after the object's animation offset and, for an active
-// Drop task, its descent (ease-out from schedule.w above its place).
+// `v` turned by `angle` about the unit axis `k` (Rodrigues).
+fn rotateAbout(v: vec3<f32>, k: vec3<f32>, angle: f32) -> vec3<f32> {
+    let c = cos(angle);
+    return v * c + cross(k, v) * sin(angle) + k * (dot(k, v) * (1.0 - c));
+}
+
+// A world normal after the object's rotation.
+fn animatedNormal(object_id: u32, n: vec3<f32>) -> vec3<f32> {
+    if (object_id >= arrayLength(&object_state)) { return n; }
+    let s = object_state[object_id];
+    if (s.pivot.w == 0.0) { return n; }
+    return rotateAbout(n, s.axis.xyz, s.pivot.w);
+}
+
+// World position after the object's rotation, its animation offset and, for
+// an active Drop task, its descent (ease-out from schedule.w above its place).
 fn animatedWorld(object_id: u32, world: vec3<f32>) -> vec3<f32> {
     if (object_id >= arrayLength(&object_state)) { return world; }
     let s = object_state[object_id];
-    var p = world + s.offset.xyz;
+    var p = world;
+    if (s.pivot.w != 0.0) {
+        p = rotateAbout(world - s.pivot.xyz, s.axis.xyz, s.pivot.w) + s.pivot.xyz;
+    }
+    p = p + s.offset.xyz;
     if (((s.info.x >> 4u) & 0xFu) == 2u && schedulePhase(object_id) == 3u) {
         let r = 1.0 - scheduleProgress(s);
         p.z = p.z + u_frame.schedule.w * r * r;
@@ -1288,7 +1314,7 @@ fn vs_main(@builtin(vertex_index) vid: u32) -> VsOut {
 
     var out: VsOut;
     out.has_override = has_override;
-    out.normal    = (inst.transform * vec4<f32>(n_local, 0.0)).xyz;
+    out.normal    = animatedNormal(inst.object_id, (inst.transform * vec4<f32>(n_local, 0.0)).xyz);
     out.material  = inst.material;
     out.clip_pos  = u_frame.view_proj * world4;
     out.color     = color;
@@ -1433,6 +1459,9 @@ fn shadeSurface(in: VsOut, front_facing: bool) -> vec4<f32> {
         let t1 = vec3<f32>(0.4, 0.8, 1.0);
         if ((flags & 1u) != 0u) { color = mix(color, select(t0, srgbToLinear(t0), encoded_out), 0.45); }
         if ((flags & 2u) != 0u) { color = mix(color, select(t1, srgbToLinear(t1), encoded_out), 0.40); }
+        // bit 2 = hovered: what a click would take (assembly / part cycle).
+        let t2 = vec3<f32>(1.0, 0.78, 0.25);
+        if ((flags & 4u) != 0u) { color = mix(color, select(t2, srgbToLinear(t2), encoded_out), 0.35); }
     }
 
     // Cancel the swap chain's implicit linear→sRGB encoding so the final
@@ -1986,7 +2015,6 @@ void ViewportCore::ensureSelectionFlagsBuffer() {
     buildFrameBindGroup();
 
     // Force a re-upload of the flags into the (possibly new) buffer.
-    selection_flags_scratch_.assign(selection_flags_capacity_, 0);
     selection_.fillFlagsArray(selection_flags_scratch_, selection_flags_capacity_);
     wgpuQueueWriteBuffer(queue_, selection_flags_buffer_, 0,
                          selection_flags_scratch_.data(),
@@ -2051,13 +2079,30 @@ void ViewportCore::flushObjectState() {
 }
 
 void ViewportCore::uploadSelectionFlagsIfDirty() {
-    if (!selection_.dirty() || !selection_flags_buffer_) return;
-    selection_flags_scratch_.assign(selection_flags_capacity_, 0);
-    selection_.fillFlagsArray(selection_flags_scratch_, selection_flags_capacity_);
-    wgpuQueueWriteBuffer(queue_, selection_flags_buffer_, 0,
-                         selection_flags_scratch_.data(),
-                         selection_flags_scratch_.size() * sizeof(uint32_t));
-    selection_.markClean();
+    if (!selection_flags_buffer_) return;
+    if (selection_.dirty() || selection_flags_scratch_.size() != selection_flags_capacity_) {
+        selection_.fillFlagsArray(selection_flags_scratch_, selection_flags_capacity_);
+        wgpuQueueWriteBuffer(queue_, selection_flags_buffer_, 0,
+                             selection_flags_scratch_.data(),
+                             selection_flags_scratch_.size() * sizeof(uint32_t));
+        selection_.markClean();
+        return;
+    }
+    if (!selection_.hoverDirty()) return;
+    // Hover only: patch the entries that changed, written as runs. Ids a few
+    // entries apart share a run, so a hovered assembly costs a handful of
+    // small writes instead of the whole array (4 MB at a million objects).
+    const std::vector<std::uint32_t> ids = selection_.patchHoverFlags(selection_flags_scratch_);
+    constexpr std::uint32_t kGap = 64;
+    for (std::size_t i = 0; i < ids.size();) {
+        std::size_t j = i;
+        while (j + 1 < ids.size() && ids[j + 1] - ids[j] <= kGap) ++j;
+        wgpuQueueWriteBuffer(queue_, selection_flags_buffer_,
+                             std::uint64_t(ids[i]) * sizeof(std::uint32_t),
+                             selection_flags_scratch_.data() + ids[i],
+                             std::size_t(ids[j] - ids[i] + 1) * sizeof(std::uint32_t));
+        i = j + 1;
+    }
 }
 
 namespace {
@@ -3835,7 +3880,12 @@ std::uint32_t ViewportCore::cullModelCpuCompute(
         // Per-instance frustum still needed: a partially-covered subtree
         // descended this far means *some* leaves are visible, but not
         // necessarily this one.
-        if (!aabbInFrustum(inst.aabb_min, inst.aabb_max, planes)) return;
+        // A rotated object is not where its bounds say, so it skips the
+        // bounds tests and is always drawn.
+        const bool rotated = rotated_count_ != 0
+                          && inst.object_id < object_state_.size()
+                          && object_state_[inst.object_id].pivot[3] != 0.0f;
+        if (!rotated && !aabbInFrustum(inst.aabb_min, inst.aabb_max, planes)) return;
 
         const std::uint32_t chunk_idx = inst.chunk_idx;
         ModelGpuData::Chunk& c = m.chunks[chunk_idx];
@@ -3884,7 +3934,7 @@ std::uint32_t ViewportCore::cullModelCpuCompute(
         // Contribution cull before HiZ: HiZ is by far the most expensive
         // per-instance test, so letting cheap contribution drops happen
         // first cuts the HiZ-tested population by ~5× on real scenes.
-        if (contrib_enabled && projected_px < min_radius_px) return;
+        if (!rotated && contrib_enabled && projected_px < min_radius_px) return;
 
         // Passed frustum + contribution (pre-HiZ). Streaming uses this to
         // decide what's worth fetching for the current view.
@@ -3897,7 +3947,7 @@ std::uint32_t ViewportCore::cullModelCpuCompute(
         // render() skipped anyway.
         if (!c.is_resident) return;
 
-        if (hiz_active
+        if (hiz_active && !rotated
             && hiz_occluded(inst.aabb_min, inst.aabb_max)) {
             ++hiz_rejects;
             return;
@@ -3960,7 +4010,9 @@ std::uint32_t ViewportCore::cullModelCpuCompute(
     // win, with zero traversal overhead.
     for (auto& c : m.chunks) {
         if (c.instance_ids.empty()) continue;
-        if (!aabbInFrustum(c.aabb_min, c.aabb_max, planes)) continue;
+        // With rotated objects about, a chunk off screen may still hold one
+        // that has turned into view; its instances are then tested one by one.
+        if (rotated_count_ == 0 && !aabbInFrustum(c.aabb_min, c.aabb_max, planes)) continue;
         for (std::uint32_t i : c.instance_ids) process_instance(i);
     }
 
@@ -4175,6 +4227,7 @@ void ViewportCore::applyCachedModel(std::uint32_t session_model_id,
         releaseWgpuModelGpuData(it->second, pool_);
         models_gpu_.erase(it);
     }
+    element_groups_.erase(session_model_id);
 
     ModelGpuData model_gpu_data;
     model_gpu_data.vertex_bytes   = 0;  // accumulated from chunks below (v16 has no section)
@@ -7178,6 +7231,175 @@ void ViewportCore::applyMarqueeToSelection(const std::vector<std::uint32_t>& ids
     host_->requestFrame();
 }
 
+// ---- Assembly-aware selection ---------------------------------------------
+
+std::vector<std::uint32_t> ViewportCore::elementObjects(std::uint32_t object_id) const {
+    ModelLookup::InstanceLookup lk;
+    if (!findInstance(object_id, lk)) return {};
+    auto mit = models_gpu_.find(lk.session_model_id);
+    if (mit == models_gpu_.end()) return {};
+    const ModelGpuData& m = mit->second;
+    ElementGroups& eg = element_groups_[lk.session_model_id];
+    if (eg.element_count != m.elements.size()) {
+        // Group the element table by IFC id, or by GlobalId when a record has
+        // none. Only elements drawn as two or more objects are kept.
+        eg = ElementGroups{};
+        eg.element_count = m.elements.size();
+        std::unordered_map<std::int64_t, std::vector<std::uint32_t>> by_id;
+        std::unordered_map<std::string, std::vector<std::uint32_t>>  by_guid;
+        for (const ElementTableRecord& e : m.elements) {
+            if (e.object_id == 0) continue;
+            if (e.ifc_id != 0) {
+                by_id[e.ifc_id].push_back(e.object_id);
+            } else if (e.guid_length > 0 &&
+                       std::size_t(e.guid_offset) + e.guid_length <= m.string_table.size()) {
+                by_guid[m.string_table.substr(e.guid_offset, e.guid_length)].push_back(e.object_id);
+            }
+        }
+        auto keep = [&eg](std::vector<std::uint32_t>& ids) {
+            if (ids.size() < 2) return;
+            const auto index = std::uint32_t(eg.groups.size());
+            for (std::uint32_t id : ids) eg.group_of.emplace(id, index);
+            eg.groups.push_back(std::move(ids));
+        };
+        for (auto& [k, ids] : by_id)   keep(ids);
+        for (auto& [k, ids] : by_guid) keep(ids);
+    }
+    auto it = eg.group_of.find(object_id);
+    if (it == eg.group_of.end()) return {};
+    return eg.groups[it->second];
+}
+
+std::vector<SelectionGroups::Level> ViewportCore::selectionLevels(std::uint32_t object_id) const {
+    std::vector<SelectionGroups::Level> levels;
+    if (object_id == 0) return levels;
+    if (!assembly_selection_) {
+        levels.push_back(std::make_shared<const SelectionGroups::Ids>(SelectionGroups::Ids{ object_id }));
+        return levels;
+    }
+    selection_groups_.levelsFor(object_id, elementObjects(object_id), levels);
+    return levels;
+}
+
+void ViewportCore::setSelectionGroups(int key, std::vector<SelectionGroups::Group> groups) {
+    selection_groups_.set(key, std::move(groups));
+    refreshHover();
+}
+
+void ViewportCore::clearSelectionGroups(int key) {
+    selection_groups_.clear(key);
+    refreshHover();
+}
+
+void ViewportCore::setAssemblySelection(bool on) {
+    if (assembly_selection_ == on) return;
+    assembly_selection_ = on;
+    refreshHover();
+}
+
+void ViewportCore::hoverObject(std::uint32_t object_id, bool deep) {
+    if (object_id == 0) { clearHover(); return; }
+    if (object_id == hover_.object()) {
+        if (!deep || !hover_.deepen()) return;
+    } else if (!hover_.hover(object_id, selectionLevels(object_id), deep)) {
+        // Another object of the same highlighted level: nothing to redraw.
+        return;
+    }
+    selection_.setHover(hover_.current());
+    host_->requestFrame();
+}
+
+void ViewportCore::clearHover() {
+    if (hover_.object() == 0 && selection_.hoverIds().empty()) return;
+    hover_.clear();
+    selection_.setHover({});
+    host_->requestFrame();
+}
+
+void ViewportCore::cycleHover() {
+    if (!hover_.cycle()) return;
+    selection_.setHover(hover_.current());
+    host_->requestFrame();
+}
+
+void ViewportCore::deepenHover() {
+    if (!hover_.deepen()) return;
+    selection_.setHover(hover_.current());
+    host_->requestFrame();
+}
+
+void ViewportCore::refreshHover() {
+    if (hover_.object() == 0) return;
+    if (!hover_.refresh(selectionLevels(hover_.object()))) return;
+    selection_.setHover(hover_.current());
+    host_->requestFrame();
+}
+
+void ViewportCore::selectLevelAt(std::uint32_t object_id, bool deep, SelectMode mode) {
+    if (object_id == 0) {
+        if (mode == SelectMode::Replace) selection_.clear();
+        host_->requestFrame();
+        return;
+    }
+    // Without Shift a click always takes the outermost level, and the Shift
+    // cycle starts again from the top.
+    SelectionGroups::Ids ids;
+    if (object_id == hover_.object() && hover_.count() > 0) {
+        if (deep) hover_.deepen();
+        else      hover_.top();
+        selection_.setHover(hover_.current());
+        ids = hover_.current();
+    } else {
+        SelectionCycle fresh;
+        fresh.hover(object_id, selectionLevels(object_id), deep);
+        ids = fresh.current();
+    }
+    if (ids.empty()) ids.push_back(object_id);
+    bool all_in = true;
+    for (std::uint32_t id : ids) all_in = all_in && selection_.contains(id);
+    switch (mode) {
+        case SelectMode::Replace:
+            selection_.clear();
+            for (std::uint32_t id : ids) selection_.add(id);
+            break;
+        case SelectMode::Toggle:
+            if (all_in) { for (std::uint32_t id : ids) selection_.remove(id); break; }
+            [[fallthrough]];
+        case SelectMode::Add:
+            for (std::uint32_t id : ids) selection_.add(id);
+            break;
+        case SelectMode::Remove:
+            for (std::uint32_t id : ids) selection_.remove(id);
+            break;
+    }
+    // The clicked object drives a properties panel; add() moved active to the
+    // last id of the level.
+    if (selection_.contains(object_id)) selection_.add(object_id);
+    host_->requestFrame();
+}
+
+std::vector<std::uint32_t> ViewportCore::expandToAssemblies(const std::vector<std::uint32_t>& ids) const {
+    if (!assembly_selection_) return ids;
+    std::unordered_set<std::uint32_t> out;
+    for (std::uint32_t id : ids) {
+        if (id == 0 || out.count(id)) continue;
+        const auto levels = selectionLevels(id);
+        if (levels.empty()) { out.insert(id); continue; }
+        out.insert(levels.front()->begin(), levels.front()->end());
+    }
+    return { out.begin(), out.end() };
+}
+
+#ifdef __EMSCRIPTEN__
+void ViewportCore::ensureElementTableFor(std::uint32_t object_id, std::function<void()> done) {
+    ModelLookup::InstanceLookup lk;
+    if (!findInstance(object_id, lk)) { if (done) done(); return; }
+    auto it = models_gpu_.find(lk.session_model_id);
+    if (it == models_gpu_.end() || it->second.element_metadata_loaded) { if (done) done(); return; }
+    loadElementMetadataWeb(lk.session_model_id, [done](bool) { if (done) done(); });
+}
+#endif
+
 void ViewportCore::hideSelected() {
     markCullInputsChanged();
     if (selection_.count() == 0) return;
@@ -7294,6 +7516,45 @@ void ViewportCore::setObjectsOffset(const std::vector<std::uint32_t>& object_ids
 
 void ViewportCore::clearObjectOffsets() {
     for (ObjectStateGpu& s : object_state_) s.offset[0] = s.offset[1] = s.offset[2] = 0.0f;
+    object_state_dirty_ = true;
+    shadow_dirty_ = true;
+    line_accum_count_ = 0;
+    host_->requestFrame();
+}
+
+void ViewportCore::setObjectsRotation(const std::vector<std::uint32_t>& object_ids,
+                                      const float origin[3], const float axis[3],
+                                      float angle_rad) {
+    const float len = std::sqrt(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
+    // No axis to turn about: treat as "back in place".
+    if (!(len > 1e-12f) || !std::isfinite(angle_rad)) angle_rad = 0.0f;
+    const float inv = angle_rad != 0.0f ? 1.0f / len : 0.0f;
+    const float pivot[4] = {origin[0], origin[1], origin[2], angle_rad};
+    const float unit[4]  = {axis[0] * inv, axis[1] * inv, axis[2] * inv, 0.0f};
+    bool changed = false;
+    for (std::uint32_t id : object_ids) {
+        if (id >= object_state_.size()) continue;
+        ObjectStateGpu& s = object_state_[id];
+        if (std::equal(pivot, pivot + 4, s.pivot) && std::equal(unit, unit + 4, s.axis)) continue;
+        if (s.pivot[3] == 0.0f && angle_rad != 0.0f) ++rotated_count_;
+        if (s.pivot[3] != 0.0f && angle_rad == 0.0f) --rotated_count_;
+        std::copy(pivot, pivot + 4, s.pivot);
+        std::copy(unit, unit + 4, s.axis);
+        changed = true;
+    }
+    if (!changed) return;
+    object_state_dirty_ = true;
+    shadow_dirty_ = true;
+    line_accum_count_ = 0;
+    host_->requestFrame();
+}
+
+void ViewportCore::clearObjectRotations() {
+    for (ObjectStateGpu& s : object_state_) {
+        std::fill(s.pivot, s.pivot + 4, 0.0f);
+        std::fill(s.axis, s.axis + 4, 0.0f);
+    }
+    rotated_count_ = 0;
     object_state_dirty_ = true;
     shadow_dirty_ = true;
     line_accum_count_ = 0;
@@ -8978,7 +9239,7 @@ int ViewportCore::encodeScene(WGPUCommandEncoder enc, WGPUTextureView view,
 
     // Corner axis gizmo on the resolved surface — shared renderer, ahead of the
     // host's own post-main overlays so marquee / labels still stack on top.
-    axis_indicator_.encodeCornerAxis(enc, view, overlay_frame);
+    if (corner_axis_visible_) axis_indicator_.encodeCornerAxis(enc, view, overlay_frame);
 
     // Remaining post-main overlays (marquee, labels) on the resolved surface.
     // QtViewportHost forwards to overlays_.X(); the web host no-ops.

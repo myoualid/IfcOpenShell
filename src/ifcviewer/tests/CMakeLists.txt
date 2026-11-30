@@ -132,6 +132,7 @@ endif()
 # Header-only state-machine tests for the renderer subsystems (selection,
 # visibility). Subjects are inline in their .h files, so no SOURCES needed.
 add_ifcviewer_unit_test(test_selection)
+add_ifcviewer_unit_test(test_selection_groups)
 add_ifcviewer_unit_test(test_visibility)
 add_ifcviewer_unit_test(test_tile_world
     SOURCES ${IFCVIEWER_SRC}/TileWorld.cpp

@@ -221,6 +221,7 @@ set(IFCVIEWER_CORE_HEADERS
     OverlayFrame.h
     SectionGizmoRenderer.h
     SectionPlane.h
+    SelectionGroups.h
     SelectionState.h
     FederationMath.h
     IfcViewFormat.h

@@ -58,6 +58,7 @@
 #include "ModelGpuData.h"
 #include "SectionGizmoRenderer.h"
 #include "SectionPlane.h"
+#include "SelectionGroups.h"
 #include "SelectionState.h"
 #include "Stopwatch.h"
 #include "IfcViewReader.h"
@@ -537,6 +538,15 @@ public:
     // host turns it on.
     void setOriginAxesVisible(bool visible);
     bool originAxesVisible() const { return origin_axes_visible_; }
+
+    // The small X/Y/Z gizmo in the corner of the view (on by default). A page
+    // that presents the model rather than edits it turns it off.
+    void setCornerAxisVisible(bool visible) {
+        if (corner_axis_visible_ == visible) return;
+        corner_axis_visible_ = visible;
+        host_->requestFrame();
+    }
+    bool cornerAxisVisible() const { return corner_axis_visible_; }
     void toggleOriginAxes();
     void setOriginAxesSize(float size_metres);
     float originAxesSize() const { return origin_axes_size_; }
@@ -1180,6 +1190,49 @@ public:
     // paths above (they own the dirty flag + frame scheduling).
     const SelectionState& selection() const { return selection_; }
 
+    // ---- Assembly-aware selection (SelectionGroups.h) ----------------------
+    //
+    // A click selects the whole outermost assembly under the pointer; Shift
+    // cycles down through nested assemblies, the element (all meshes of one
+    // product) and the single mesh, like Revit's Tab. The hovered level is
+    // pre-highlighted so the user sees what a click will take.
+    //
+    // Assemblies are host-supplied per key (a source id). The element level
+    // needs no host data: object_ids that share an element (same IFC id, or
+    // same GlobalId) in one model's element table are one element.
+    void setSelectionGroups(int key, std::vector<SelectionGroups::Group> groups);
+    void clearSelectionGroups(int key);   // key < 0: all
+    // Off: every click takes the single object_id, as before. On by default.
+    void setAssemblySelection(bool on);
+    bool assemblySelection() const { return assembly_selection_; }
+    // Levels under `object_id`, outermost first, with what is resident now.
+    std::vector<SelectionGroups::Level> selectionLevels(std::uint32_t object_id) const;
+
+    // Pointer moved onto `object_id` (0 = nothing). `deep` = Shift is held.
+    void hoverObject(std::uint32_t object_id, bool deep);
+    void clearHover();
+    // Shift tapped: next level. deepenHover: Shift went down at the top level.
+    void cycleHover();
+    void deepenHover();
+    const SelectionCycle& hover() const { return hover_; }
+    // Recompute the hovered levels (an element table or the groups changed).
+    void refreshHover();
+
+    enum class SelectMode { Replace, Toggle, Add, Remove };
+    // Click on `object_id`. Without `deep` (Shift) it takes the outermost
+    // level; with it, the hovered (cycled) level, at least one below the top.
+    // 0 with Replace clears.
+    // `object_id` becomes the active object.
+    void selectLevelAt(std::uint32_t object_id, bool deep, SelectMode mode);
+    // Grow a marquee hit list to whole outermost levels (plain marquee).
+    std::vector<std::uint32_t> expandToAssemblies(const std::vector<std::uint32_t>& ids) const;
+
+#ifdef __EMSCRIPTEN__
+    // Fetch the element table of the model owning `object_id` if it is not
+    // resident yet, then call `done` (at once when it is).
+    void ensureElementTableFor(std::uint32_t object_id, std::function<void()> done);
+#endif
+
     // Visibility + X-ray, shared by desktop (H / Shift+H / Alt+H / Alt+X) and
     // web. Hidden objects are skipped by the cull and xray_alpha_cap_ is read
     // by the frame uniform, both per frame — so each call just mutates state and
@@ -1226,6 +1279,18 @@ public:
     void setObjectsOffset(const std::vector<std::uint32_t>& object_ids,
                           float dx, float dy, float dz);
     void clearObjectOffsets();
+
+    // Turn objects about an axis through `origin` (world, metres) by
+    // `angle_rad`, right-handed about `axis`; an angle of 0 puts them back.
+    // For moving parts: a crane's slewing unit, a jib, a gate leaf. Held
+    // beside the offset in the same GPU buffer and applied before it, so a
+    // turn and a shift together give any rigid move. A turned object is
+    // drawn without frustum, contribution or occlusion culling, because its
+    // stored bounds are those of the unturned object; picking and the
+    // shadow fit still use those bounds.
+    void setObjectsRotation(const std::vector<std::uint32_t>& object_ids,
+                            const float origin[3], const float axis[3], float angle_rad);
+    void clearObjectRotations();
 
     // ---- 4D construction schedule -------------------------------------------
     //
@@ -1575,6 +1640,7 @@ private:
     float                 fog_density_      = 0.002f;
     bool                  pivot_indicator_visible_ = false;
     bool                  origin_axes_visible_     = false;
+    bool                  corner_axis_visible_     = true;
     float                 origin_axes_size_        = 1000.0f;
     // Only running while an afterglow is armed; a drag-held indicator leaves it
     // invalid so the triad stays up until the host clears it.
@@ -1891,10 +1957,12 @@ private:
     // flags and sized with them. Must match the WGSL ObjectState.
     struct ObjectStateGpu {
         float         offset[4];   // xyz = world offset (metres)
+        float         pivot[4];    // xyz = a point on the rotation axis, w = angle (radians)
+        float         axis[4];     // xyz = unit rotation axis
         float         times[4];    // x = start, y = finish, z/w = object bounds in z
         std::uint32_t info[4];     // x = kind | effect << 4, y = active colour (rgba8)
     };
-    static_assert(sizeof(ObjectStateGpu) == 48, "ObjectStateGpu must match the WGSL ObjectState");
+    static_assert(sizeof(ObjectStateGpu) == 80, "ObjectStateGpu must match the WGSL ObjectState");
 
     // Schedule phase per object id, as the cull needs it: the GPU works out
     // the same phase from the same time.
@@ -1912,6 +1980,9 @@ private:
     }
     WGPUBuffer                  object_state_buffer_ = nullptr;
     std::vector<ObjectStateGpu> object_state_;
+    // How many objects have a rotation; the cull only looks for them when
+    // there are any.
+    std::size_t                 rotated_count_ = 0;
     bool                        object_state_dirty_  = false;
     void flushObjectState();
     std::vector<uint32_t> selection_flags_scratch_;
@@ -1952,6 +2023,18 @@ private:
     // renders; cull workers read concurrently which is safe as long
     // as no concurrent writes.
     SelectionState  selection_;
+    SelectionGroups selection_groups_;
+    SelectionCycle  hover_;
+    bool            assembly_selection_ = true;
+    // Per model: object_id -> the object_ids of its element, for elements
+    // drawn as more than one object. Rebuilt when the element table changes.
+    struct ElementGroups {
+        std::size_t element_count = std::size_t(-1);
+        std::unordered_map<std::uint32_t, std::uint32_t> group_of;   // object -> index
+        std::vector<std::vector<std::uint32_t>>          groups;
+    };
+    mutable std::unordered_map<std::uint32_t, ElementGroups> element_groups_;
+    std::vector<std::uint32_t> elementObjects(std::uint32_t object_id) const;
     VisibilityState visibility_;
 
     // ---- Scene state ---------------------------------------------------------
