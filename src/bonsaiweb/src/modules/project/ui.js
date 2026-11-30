@@ -1,3 +1,5 @@
+// This file was generated with the assistance of an AI coding tool.
+
 import {
 	Badge,
 	FloatingDialog,
@@ -10,11 +12,7 @@ import {
 	Tooltip,
 } from '@aeco-dev/gui';
 
-import { store } from '../../context/store.js';
-import ops from '../../ops.js';
-import { writeStoredZip } from '../../pipeline/zip.js';
-import { Federation } from '../../tool/federation.js';
-import { Ifc, Loader } from '../../tool/index.js';
+import { Panel } from '../../shell/panel.js';
 
 function formatBytes( bytes ) {
 
@@ -40,18 +38,6 @@ function zipBytes( names, payloadBytes ) {
 	let overhead = 22;
 	for ( const name of names ) overhead += 76 + ( encoder.encode( name ).byteLength * 2 );
 	return overhead + payloadBytes;
-
-}
-
-function liveIfc( sourceId ) {
-
-	const cached = Loader.bundle( sourceId )?.ifc;
-	if ( cached ) return cached;
-	const file = Ifc.get( sourceId );
-	if ( ! file?.toString ) return null;
-	const data = new TextEncoder().encode( file.toString() );
-	const name = store.models.find( ( entry ) => entry.id === sourceId )?.name || 'model.ifc';
-	return { name, bytes: data.byteLength, data };
 
 }
 
@@ -151,7 +137,7 @@ function readLive( fields ) {
 }
 
 
-class ProjectPanelUI {
+class ProjectPanelUI extends Panel {
 
 	static id = 'project';
 
@@ -164,9 +150,9 @@ class ProjectPanelUI {
 		title: 'Federation',
 	};
 
-	constructor( { context } ) {
+	constructor( options ) {
 
-		this.context = context;
+		super( options );
 		this._badge = new Badge( '0 models' );
 		this._visibleCaption = new Badge( '0 visible' );
 		this._list = new InputList();
@@ -186,30 +172,14 @@ class ProjectPanelUI {
 			panelStyles: { width: '22rem' },
 		} );
 		this._positionSourceId = null;
-		context.viewCacheDialog = {
-			toggle: ( sourceId ) => {
 
-				if ( this._viewDialog.isActive && this._downloadSourceId === sourceId ) {
-
-					this._viewDialog.hide();
-					return;
-
-				}
-
-				this._downloadSourceId = sourceId;
-				this._fillDownload( sourceId );
-				if ( ! this._viewDialog.isActive ) this._viewDialog.show();
-
-			},
-		};
-
-		const save = new IconButton( 'download' ).setTooltip( 'Download project' );
+		const save = new IconButton( 'save' ).setTooltip( 'Save project' );
 		save.setStyle( 'cursor', [ 'pointer' ] );
 		save.dom.addEventListener( 'click', ( event ) => {
 
 			event.preventDefault();
 			event.stopPropagation();
-			ops.Project.Download();
+			this.shell.actions.run( 'save' );
 
 		} );
 
@@ -220,11 +190,10 @@ class ProjectPanelUI {
 				this._list,
 			);
 
-		const { signals } = context;
-		signals.viewerReady.add( () => this.refresh() );
-		signals.modelLoaded.add( () => this.refresh() );
-		signals.liveIfcReady.add( () => this.refresh() );
-		signals.modelCleared.add( () => {
+		this.listen( 'viewerReady', () => this.refresh() );
+		this.listen( 'modelLoaded', () => this.refresh() );
+		this.listen( 'liveIfcReady', () => this.refresh() );
+		this.listen( 'modelCleared', () => {
 
 			this._viewDialog.hide();
 			this._positionDialog.hide();
@@ -232,7 +201,7 @@ class ProjectPanelUI {
 			this.refresh();
 
 		} );
-		signals.visibilityChanged.add( () => this.refresh() );
+		this.watch( ( state ) => state.doc.project, () => this.refresh() );
 
 		this.refresh();
 
@@ -271,7 +240,8 @@ class ProjectPanelUI {
 	_fillPosition( sourceId, label ) {
 
 		const fields = this._fieldsFor( sourceId );
-		const stored = Federation.modelForSource( sourceId )?.transform;
+		const modelId = this.bonsai.models.modelIdOf( sourceId );
+		const stored = this.bonsai.state.get().doc.project.models.find( ( model ) => model.id === modelId )?.transform;
 		if ( stored && ! fields.hold ) {
 
 			fields.x.setValue( stored.b[ 0 ] );
@@ -312,34 +282,21 @@ class ProjectPanelUI {
 
 	_fillDownload( sourceId ) {
 
-		const ifc = liveIfc( sourceId );
-		const view = Loader.bundle( sourceId )?.view ?? null;
+		const { models } = this.bonsai;
+		const record = models.bySource( sourceId );
+		const bytes = models.ifcBytes( record );
+		const ifc = bytes ? { name: bytes.name, bytes: bytes.data.byteLength } : null;
+		const view = models.viewBytesValid( record ) ? { name: record.view.name, bytes: record.view.file.size } : null;
+		const exportAs = ( format ) => () => this.shell.actions.run( 'exportModel', { sourceId, format } );
 		const body = new StackPanel( { isVertical: true } ).gap( '0.5rem' );
-		body.add( this._fileRow( ifc?.name ?? 'model.ifc', ifc, () => {
-
-			void Loader.saveFile( new File( [ ifc.data ], ifc.name ) );
-
-		} ) );
-		body.add( this._fileRow( view?.name ?? 'model.ifcview', view, () => {
-
-			void Loader.saveFile( view.file );
-
-		} ) );
+		body.add( this._fileRow( ifc?.name ?? 'model.ifc', ifc, exportAs( 'ifc' ) ) );
+		body.add( this._fileRow( view?.name ?? 'model.ifcview', view, exportAs( 'view' ) ) );
 
 		const zipName = `${ ( ifc?.name ?? view?.name ?? 'model' ).replace( /\.(ifc|ifcview)$/i, '' ) }.zip`;
 		const zip = ( ifc && view )
 			? { name: zipName, bytes: zipBytes( [ ifc.name, view.name ], ifc.bytes + view.bytes ) }
 			: null;
-		body.add( this._fileRow( zipName, zip, async () => {
-
-			const viewBytes = new Uint8Array( await view.file.arrayBuffer() );
-			const data = writeStoredZip( [
-				{ name: ifc.name, data: ifc.data },
-				{ name: view.name, data: viewBytes },
-			] );
-			void Loader.saveFile( new File( [ data ], zipName ) );
-
-		} ) );
+		body.add( this._fileRow( zipName, zip, exportAs( 'zip' ) ) );
 		this._viewDialog.content( body );
 
 	}
@@ -357,23 +314,15 @@ class ProjectPanelUI {
 		const token = ( this._refreshToken ?? 0 ) + 1;
 		this._refreshToken = token;
 
-		const { result } = await ops.Project.ListModels();
+		const { result } = await this.bonsai.run( 'project.listModels' );
 		if ( token !== this._refreshToken ) return;
 
-		const visibility = new Map( ( result ?? [] ).map( ( row ) => [ row.sourceId, row ] ) );
-		const models = store.models.map( ( entry ) => {
-
-			const sourceId = entry.id;
-			const row = visibility.get( sourceId );
-			return {
-				id: `model-${ sourceId }`,
-				label: entry.name || `Model ${ sourceId }`,
-				checked: row?.checked ?? true,
-				sourceId,
-				objectIds: row?.objectIds ?? [],
-			};
-
-		} );
+		const models = ( result ?? [] ).map( ( row ) => ( {
+			id: `model-${ row.sourceId }`,
+			label: row.name || `Model ${ row.sourceId }`,
+			checked: row.visible,
+			sourceId: row.sourceId,
+		} ) );
 
 		this._list.clear();
 		const visibleCount = models.filter( ( model ) => model.checked ).length;
@@ -403,7 +352,7 @@ class ProjectPanelUI {
 			const checkbox = item.dom.querySelector( 'input[type="checkbox"]' );
 			checkbox?.addEventListener( 'change', () => {
 
-				this._setModelVisible( model.sourceId, model.objectIds, checkbox.checked );
+				this.bonsai.run( 'project.setModelVisible', { sourceId: model.sourceId, visible: checkbox.checked } );
 
 			} );
 			const actions = item.dom.querySelector( '.LabeledBoxItem-actions' );
@@ -411,7 +360,7 @@ class ProjectPanelUI {
 			actions?.appendChild( this._positionIcon( model.sourceId, model.label ).dom );
 			actions?.appendChild( this._downloadIcon( () => {
 
-				ops.Project.DownloadView( model.sourceId );
+				this._toggleDownload( model.sourceId );
 
 			} ).dom );
 			if ( this._positionDialog.isActive && this._positionSourceId === model.sourceId ) {
@@ -456,14 +405,14 @@ class ProjectPanelUI {
 		if ( this._applying ) return;
 		const pose = readLive( fields );
 		if ( ! pose ) return;
-		const pivot = store.scene.falseOrigin?.xyz ?? [ 0, 0, 0 ];
-		ops.Scene.SetModelTransform( sourceId, {
+		const pivot = this.bonsai.viewer.api?.getFalseOrigin()?.xyz ?? [ 0, 0, 0 ];
+		this.bonsai.run( 'scene.setModelTransform', { sourceId, transform: {
 			aFrame: 'global',
 			a: [ 0, 0, 0 ],
 			b: pose.xyz,
 			rotationDeg: [ 0, 0, pose.rzDeg ],
 			pivot,
-		} );
+		} } );
 
 	}
 
@@ -471,7 +420,7 @@ class ProjectPanelUI {
 
 		const fields = this._modelFields.get( sourceId );
 		this._applying = true;
-		ops.Scene.ClearModelTransform( sourceId );
+		this.bonsai.run( 'scene.clearModelTransform', { sourceId } );
 		if ( fields ) {
 
 			fields.hold = false;
@@ -487,11 +436,18 @@ class ProjectPanelUI {
 
 	}
 
-	_setModelVisible( sourceId, objectIds, visible ) {
+	_toggleDownload( sourceId ) {
 
-		Federation.setVisible( sourceId, visible );
-		if ( ! objectIds?.length ) return;
-		( visible ? ops.Viewer.ShowSelected : ops.Viewer.HideSelected )( objectIds );
+		if ( this._viewDialog.isActive && this._downloadSourceId === sourceId ) {
+
+			this._viewDialog.hide();
+			return;
+
+		}
+
+		this._downloadSourceId = sourceId;
+		this._fillDownload( sourceId );
+		if ( ! this._viewDialog.isActive ) this._viewDialog.show();
 
 	}
 

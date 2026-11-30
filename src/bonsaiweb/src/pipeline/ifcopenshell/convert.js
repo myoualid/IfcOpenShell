@@ -1,9 +1,8 @@
-// IfcOpenShell IFC → .ifcview converter on the import-mapped `ifcopenshell`
-// package, following threejs.html. Same contract as ../lite/convert.js.
+// IfcOpenShell IFC → .ifcview converter on the `ifcopenshell` package,
+// following threejs.html. Same contract as ../lite/convert.js.
 //
-// The main thread has the page import map. The worker loads this module
-// through worker-host.js, which installs that same map. A worker has no
-// document, so the tessellation loop does not yield; the main thread yields
+// The build imports `ifcopenshell` by URL, on the main thread and in the
+// worker (see worker-host.js) alike. A worker has no document, so the tessellation loop does not yield; the main thread yields
 // like threejs.html so the page can paint.
 
 import * as ifcopenshell from 'ifcopenshell';

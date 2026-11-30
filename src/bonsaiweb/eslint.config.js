@@ -12,6 +12,8 @@ export default [
 			'**/vendor/**',
 			// wasm-bindgen output of ifcview-rs
 			'src/pipeline/ifcview/wasm/**',
+			'addons/dist/**',
+			'addons/tests/.starter.mjs',
 		]
 	},
 

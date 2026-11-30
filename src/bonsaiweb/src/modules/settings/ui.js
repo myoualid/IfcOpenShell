@@ -1,3 +1,5 @@
+// This file was generated with the assistance of an AI coding tool.
+
 import {
 	Caption,
 	Checkbox,
@@ -14,10 +16,8 @@ import {
 	Tooltip,
 } from '@aeco-dev/gui';
 
-import ops from '../../ops.js';
-import { Loader } from '../../tool/index.js';
-import { store } from '../../context/store.js';
-import { Viewer } from '../../tool/Viewer.js';
+import { disabledPlugins, setPluginEnabled } from '../../shell/plugin-prefs.js';
+import { Panel } from '../../shell/panel.js';
 
 const RIBBON_BUTTON_ID = 'RB_Settings';
 const DEFAULT_BACKGROUND = '#202329';
@@ -47,7 +47,7 @@ const FOG_MODES = {
 	exp2: 'Exponential',
 };
 
-// Same keys and defaults as SNAPSHOT_SIZES and snapshotPrefs in the viewer operators.
+// Same keys and defaults as SNAPSHOT_SIZES in services/viewer.js.
 const SNAPSHOT_SIZES = {
 	viewport: 'Viewport',
 	viewport2x: 'Viewport 2×',
@@ -64,7 +64,7 @@ const NAV_PRESETS = {
 };
 
 // Mouse buttons per preset, as ViewportCore::setNavPreset binds them.
-// Select also takes Shift to add and Ctrl to remove.
+// Select takes a whole assembly; Shift reaches its parts, Ctrl toggles, Alt removes.
 const NAV_BINDINGS = {
 	blender: { orbit: [ 'MMB' ], pan: [ 'Shift', 'MMB' ], select: 'LMB' },
 	rhino: { orbit: [ 'RMB' ], pan: [ 'Shift', 'RMB' ], select: 'LMB' },
@@ -111,10 +111,13 @@ function mouseShortcuts( preset ) {
 		[ 'Orbit', [ ...orbit, 'drag' ]],
 		[ 'Pan', [ ...pan, 'drag' ]],
 		[ 'Zoom', [ 'Wheel' ]],
-		[ 'Select', [ select ]],
-		[ 'Add to selection', [ 'Shift', select ]],
-		[ 'Remove from selection', [ 'Ctrl', select ]],
+		[ 'Select (whole assembly)', [ select ]],
+		[ 'Select part (hovered level)', [ 'Shift', select ]],
+		[ 'Next level under the pointer', [ 'Shift', 'tap' ]],
+		[ 'Toggle in selection', [ 'Ctrl', select ]],
+		[ 'Remove from selection', [ 'Alt', select ]],
 		[ 'Box select', [ select, 'drag' ]],
+		[ 'Box add / remove', [ 'Ctrl', select, 'drag' ], [ 'Alt', select, 'drag' ]],
 	];
 
 }
@@ -205,6 +208,22 @@ function note( text ) {
 
 }
 
+// One row per plugin: a checkbox, its name and version, then what it does.
+// The choice applies on the next load.
+function pluginRow( addon, enabled, onChange ) {
+
+	const toggle = new Checkbox( enabled );
+	toggle.dom.setAttribute( 'aria-label', `Enable ${ addon.name ?? addon.id }` );
+	toggle.onChange( () => onChange( toggle.getValue() ) );
+
+	const title = [ addon.name ?? addon.id, addon.version ].filter( Boolean ).join( '  ' );
+	const lines = [ addon.description, addon.author && `by ${ addon.author }`, `id: ${ addon.id }` ].filter( Boolean );
+	const details = column( heading( title ), note( lines.join( '\n' ) ) ).gap( '0.15rem' );
+	if ( addon.error ) details.add( note( `Error: ${ addon.error }` ).setStyle( 'color', [ 'var(--color-danger, #e5484d)' ] ) );
+	return row( toggle, details ).setStyle( 'alignItems', [ 'flex-start' ] ).setStyle( 'flexWrap', [ 'nowrap' ] );
+
+}
+
 function dropdown( options, tip ) {
 
 	const input = hint( new InputDropdown(), tip );
@@ -231,13 +250,13 @@ function fogModeName( mode ) {
 }
 
 
-class SettingsPanelUI {
+class SettingsPanelUI extends Panel {
 
 	static id = 'settings';
 
-	constructor( { context } ) {
+	constructor( options ) {
 
-		this.context = context;
+		super( options );
 		this._writing = false;
 		this._background = DEFAULT_BACKGROUND;
 
@@ -264,12 +283,13 @@ class SettingsPanelUI {
 		this._snapshotSize.setValue( 'viewport' );
 		this._snapshotTransparent = new Checkbox( false );
 		this._snapshotTransparent.dom.setAttribute( 'aria-label', 'Transparent background' );
-		this._snapshotSize.onChange( () => ops.Viewer.SetSnapshotSize( this._snapshotSize.getValue() ) );
-		this._snapshotTransparent.onChange( () => ops.Viewer.SetSnapshotTransparent( this._snapshotTransparent.getValue() ) );
+		const setSnapshot = () => this.bonsai.run( 'settings.setSnapshot', { size: this._snapshotSize.getValue(), transparent: this._snapshotTransparent.getValue() } );
+		this._snapshotSize.onChange( setSnapshot );
+		this._snapshotTransparent.onChange( setSnapshot );
 
 		this._navPreset = dropdown( NAV_PRESETS, 'Which mouse buttons orbit, pan and select.' );
 		this._navPreset.setValue( 'blender' );
-		this._navPreset.onChange( () => ops.Viewer.SetNavPreset( this._navPreset.getValue() ) );
+		this._navPreset.onChange( () => this.bonsai.run( 'viewer.setNavPreset', { preset: this._navPreset.getValue() } ) );
 		this._mouseShortcuts = new StackPanel( { isVertical: true } );
 		this._paintNavPreset( 'blender' );
 
@@ -331,6 +351,11 @@ class SettingsPanelUI {
 			section( 'Mouse', this._mouseShortcuts, false ),
 			...KEYBOARD_GROUPS.map( ( [ title, entries ] ) => section( title, shortcutList( entries ) ) ),
 		).padding( '0.75rem 0.15rem 0.15rem' ) );
+		this._addons = column();
+		tabs.addTab( 'settings-addons', 'Add-ons', column(
+			this._addons,
+			note( 'The page lists its plugins. A plugin turned off here stays off in this browser from the next load.' ),
+		).padding( '0.75rem 0.15rem 0.15rem' ) );
 		tabs.select( 'settings-geometry' );
 
 		this.dialog = new FloatingDialog( {
@@ -349,33 +374,26 @@ class SettingsPanelUI {
 
 		this.dialog.onHide = () => this.syncRibbon();
 
-		context.settings = context.settings || {};
-		context.settings.panel = this;
-
-		const { signals } = context;
-		signals.viewerReady.add( () => {
+		this.listen( 'viewerReady', () => {
 
 			this._syncScene();
-			// The snapshot operators need a viewer, so apply picks made before it existed.
-			ops.Viewer.SetSnapshotSize( this._snapshotSize.getValue() );
-			ops.Viewer.SetSnapshotTransparent( this._snapshotTransparent.getValue() );
 
 		} );
-		signals.geometryChanged.add( ( options ) => this._paintGeometry( options ) );
-		signals.backgroundChanged.add( ( payload ) => {
+		this.watch( ( state ) => state.session.geometry, ( options ) => this._paintGeometry( options ) );
+		this.watch( ( state ) => state.doc.render.background, ( color ) => {
 
-			if ( payload?.color ) this._paintBackground( payload.color );
+			if ( color ) this._paintBackground( color );
 
 		} );
-		signals.fogChanged.add( () => this._syncFog() );
-		signals.navPresetChanged.add( ( payload ) => {
+		this.watch( ( state ) => state.doc.render.fog, () => this._syncFog() );
+		this.watch( ( state ) => state.session.navPreset, ( preset ) => {
 
-			if ( payload?.preset ) this._paintNavPreset( payload.preset );
+			if ( preset ) this._paintNavPreset( preset );
 
 		} );
 
-		this._paintGeometry( Loader.convertOptions() );
-		mountViewportShading( context );
+		this._paintGeometry( this.bonsai.converter.convertOptions() );
+		mountViewportShading( this );
 
 	}
 
@@ -400,14 +418,25 @@ class SettingsPanelUI {
 
 	refresh() {
 
-		this._paintGeometry( Loader.convertOptions() );
+		this._paintGeometry( this.bonsai.converter.convertOptions() );
 		this._syncScene();
+		this._paintAddons();
+
+	}
+
+	_paintAddons() {
+
+		const plugins = this.bonsai.plugins.list();
+		const disabled = disabledPlugins();
+		this._addons.clear();
+		if ( plugins.length === 0 ) this._addons.add( note( 'No plugins loaded.' ) );
+		for ( const plugin of plugins ) this._addons.add( pluginRow( plugin, ! disabled.has( plugin.id ), ( on ) => setPluginEnabled( plugin.id, on ) ) );
 
 	}
 
 	_commitGeometry( patch ) {
 
-		ops.Settings.SetGeometry( patch );
+		this.bonsai.run( 'settings.setGeometry', { options: patch } );
 
 	}
 
@@ -417,7 +446,7 @@ class SettingsPanelUI {
 		if ( ! this._kernel.dom.matches( ':focus' ) ) this._kernel.setValue( options.kernel );
 		if ( ! this._thread.dom.matches( ':focus' ) ) this._thread.setValue( options.thread );
 		if ( ! this._delivery.dom.matches( ':focus' ) ) this._delivery.setValue( options.delivery );
-		const streamNote = Loader.canStream()
+		const streamNote = this.bonsai.loader.canStream()
 			? 'Stream feeds parts into the viewer as tessellation proceeds.'
 			: 'This viewer build has no stream API, so Stream still opens the sidecar when conversion finishes.';
 		this._geometryNote.setValue(
@@ -441,9 +470,9 @@ class SettingsPanelUI {
 		const color = this._color.getValue();
 		if ( ! color || color === this._background ) return;
 		this._background = color;
-		if ( ! Viewer.get() ) return;
+		if ( ! this.bonsai.viewer.api ) return;
 		this._writing = true;
-		ops.Scene.SetBackground( color );
+		this.bonsai.run( 'scene.setBackground', { color } );
 		this._writing = false;
 
 	}
@@ -461,9 +490,9 @@ class SettingsPanelUI {
 
 	_commitFog( patch ) {
 
-		if ( ! Viewer.get() ) return;
+		if ( ! this.bonsai.viewer.api ) return;
 		this._writing = true;
-		ops.Scene.SetFog( patch );
+		this.bonsai.run( 'scene.setFog', { options: patch } );
 		this._writing = false;
 		this._paintFogFields();
 
@@ -478,7 +507,7 @@ class SettingsPanelUI {
 
 	_syncFog() {
 
-		const fog = store.scene.fog;
+		const fog = this.bonsai.state.get().doc.render.fog ?? this.bonsai.viewer.api?.fog?.();
 		if ( ! fog || this._writing ) {
 
 			this._paintFogFields();
@@ -536,7 +565,7 @@ function glyph( mode ) {
 
 }
 
-function modeButton( mode ) {
+function modeButton( bonsai, mode ) {
 
 	const button = new Operator( '' );
 	const icon = button.dom.querySelector( '.Icon' );
@@ -547,7 +576,7 @@ function modeButton( mode ) {
 	button.dom.setAttribute( 'role', 'button' );
 	button.dom.tabIndex = 0;
 	button.dom.dataset.mode = mode.id;
-	const run = () => ops.Viewer.SetRenderMode( mode.id );
+	const run = () => bonsai.run( 'viewer.setRenderMode', { mode: mode.id } );
 	button.onClick( run );
 	button.dom.addEventListener( 'keydown', ( event ) => {
 
@@ -560,7 +589,7 @@ function modeButton( mode ) {
 
 }
 
-function menuMode( mode ) {
+function menuMode( bonsai, mode ) {
 
 	const item = document.createElement( 'button' );
 	item.type = 'button';
@@ -574,7 +603,7 @@ function menuMode( mode ) {
 	label.className = 'ViewportShading-label';
 	label.textContent = mode.name;
 	item.append( preview, label );
-	item.addEventListener( 'click', () => ops.Viewer.SetRenderMode( mode.id ) );
+	item.addEventListener( 'click', () => bonsai.run( 'viewer.setRenderMode', { mode: mode.id } ) );
 	return item;
 
 }
@@ -611,9 +640,10 @@ function menuAction( label, icon, onClick ) {
 // Blender's viewport shading cluster: wire, solid, material, then Options.
 // The three icons are the primary modes. The other display tools that used
 // to sit in the View ribbon live in the menu.
-function mountViewportShading( context ) {
+function mountViewportShading( panel ) {
 
-	const viewport = context.viewport;
+	const { bonsai } = panel;
+	const viewport = bonsai.viewport;
 	if ( ! viewport || viewport.querySelector( '.ViewportShading' ) ) return;
 
 	const root = document.createElement( 'div' );
@@ -623,7 +653,7 @@ function mountViewportShading( context ) {
 
 	const buttons = BAR_MODES.map( ( mode ) => {
 
-		const button = modeButton( mode );
+		const button = modeButton( bonsai, mode );
 		root.append( button.dom );
 		return button;
 
@@ -659,17 +689,17 @@ function mountViewportShading( context ) {
 	tiles.className = 'ViewportShading-tiles';
 	const modeItems = MENU_MODES.map( ( mode ) => {
 
-		const item = menuMode( mode );
+		const item = menuMode( bonsai, mode );
 		tiles.append( item );
 		return item;
 
 	} );
 
-	const xray = menuCheck( 'X-ray', () => ops.Viewer.ToggleXray() );
-	const outline = menuCheck( 'Selection outline', ( on ) => ops.Viewer.ToggleSelectionOutline( on ) );
+	const xray = menuCheck( 'X-ray', () => bonsai.run( 'viewer.toggleXray' ) );
+	const outline = menuCheck( 'Selection outline', ( on ) => bonsai.run( 'viewer.toggleSelectionOutline', { on } ) );
 	const clear = menuAction( 'Clear colors', 'format_color_reset', () => {
 
-		ops.Viewer.ClearColors();
+		bonsai.run( 'viewer.clearColors' );
 		close();
 
 	} );
@@ -725,12 +755,12 @@ function mountViewportShading( context ) {
 	};
 
 	paint( 'shaded' );
-	context.signals.renderModeChanged.add( ( payload ) => {
+	panel.watch( ( state ) => state.doc.render.mode, ( mode ) => {
 
-		if ( payload?.mode ) paint( payload.mode );
+		if ( mode ) paint( mode );
 
 	} );
-	context.signals.viewerToolsChanged.add( ( state ) => {
+	panel.listen( 'viewerToolsChanged', ( state ) => {
 
 		if ( ! state ) return;
 		if ( xray.input.checked !== !! state.xray ) xray.input.checked = !! state.xray;
@@ -738,15 +768,26 @@ function mountViewportShading( context ) {
 
 	} );
 
-	document.addEventListener( 'pointerdown', ( event ) => {
+	const onPointer = ( event ) => {
 
 		if ( menu.hidden || root.contains( event.target ) ) return;
 		close();
 
-	} );
-	document.addEventListener( 'keydown', ( event ) => {
+	};
+
+	const onKey = ( event ) => {
 
 		if ( event.key === 'Escape' && ! menu.hidden ) close();
+
+	};
+
+	document.addEventListener( 'pointerdown', onPointer );
+	document.addEventListener( 'keydown', onKey );
+	panel.cleanups.push( () => {
+
+		document.removeEventListener( 'pointerdown', onPointer );
+		document.removeEventListener( 'keydown', onKey );
+		root.remove();
 
 	} );
 

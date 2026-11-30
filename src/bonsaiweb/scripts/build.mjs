@@ -1,19 +1,50 @@
+// Builds the two flavours of Bonsai Web into dist/:
+//
+//   bonsai.js          headless: the session, its commands and the viewer
+//   bonsai-full.js     the same plus the gui Shell
+//   convert-worker.js  the convert worker both flavours spawn by URL
+//   wasm/              the .ifcview converter's wasm
+//   window_wall.ifc    the sample model project.loadSample opens
+//
+// The plugins (addons/: Planning, Costing, Review, Library, Dropbox, the
+// profiler) are not part of these bundles: scripts/build-addons.mjs
+// builds them into addons/dist/.
+//
+// Only our code is bundled. Each package dependency (ifcopenshell,
+// @aeco-dev/gui, @aeco-dev/layout) is imported by URL and fetched when it is
+// needed, so a page loads a bundle with no import map and no install. See
+// ../ts/build/browser-imports.mjs.
+//
+//   node scripts/build.mjs               dependencies on jsDelivr, at the installed versions
+//   node scripts/build.mjs --local       dependencies from node_modules and linked checkouts
+//   node scripts/build.mjs --sourcemap   with .map files
+//   node scripts/build.mjs --watch       rebuild on change (--local, with .map files)
+//
+// A --local build points at files outside dist/: serve src/ so the page sees them.
+
 import * as esbuild from 'esbuild';
 import { copyFile, mkdir, readFile, rm } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { browserImports } from '../../ts/build/browser-imports.mjs';
 
 const root = resolve( dirname( fileURLToPath( import.meta.url ) ), '..' );
 const watch = process.argv.includes( '--watch' );
+const local = watch || process.argv.includes( '--local' );
+const sourcemap = watch || process.argv.includes( '--sourcemap' );
+const outdir = 'dist';
 
-async function copyAssets( outdir ) {
+// The dependencies become URLs. The dev dependencies (signals) are bundled.
+const { dependencies } = JSON.parse( await readFile( resolve( root, 'package.json' ), 'utf8' ) );
+
+async function copyAssets() {
 
 	await copyFile(
 		resolve( root, 'app/files/ifc/window_wall.ifc' ),
 		resolve( root, outdir, 'window_wall.ifc' ),
 	);
 	// The .ifcview converter's wasm, at the URL src/pipeline/ifcview/index.js
-	// resolves from every bundle in this directory.
+	// resolves from the bundles in this directory.
 	await mkdir( resolve( root, outdir, 'wasm' ), { recursive: true } );
 	await copyFile(
 		resolve( root, 'src/pipeline/ifcview/wasm/ifcview_wasm_bg.wasm' ),
@@ -22,107 +53,51 @@ async function copyAssets( outdir ) {
 
 }
 
-const common = {
-	absWorkingDir: root,
-	bundle: true,
-	format: 'esm',
-	outdir: 'dist',
-	entryNames: '[name]',
-	target: 'es2022',
-	sourcemap: true,
-	packages: 'external',
-	logLevel: 'info',
+const copyAssetsPlugin = {
+	name: 'copy-assets',
+	setup( build ) {
+
+		build.onEnd( async ( result ) => {
+
+			if ( ! result.errors.length ) await copyAssets();
+
+		} );
+
+	},
 };
 
-// bonsai and gui share one chunk, so both entries see the same context, store, and ops.
-const host = {
-	...common,
+// No code splitting: each entry is one file, and a dynamic import() of our
+// own code (the main-thread converter) is inlined into it.
+const options = {
+	absWorkingDir: root,
 	entryPoints: {
-		bonsai: 'src/index.js',
-		gui: 'src/gui.js',
+		'bonsai': 'src/index.js',
+		'bonsai-full': 'src/full.js',
+		'convert-worker': 'src/pipeline/worker.js',
 	},
-	splitting: true,
+	bundle: true,
+	format: 'esm',
+	outdir,
+	entryNames: '[name]',
+	target: 'es2022',
+	sourcemap,
+	logLevel: 'info',
 	plugins: [
-		{
-			name: 'copy-assets',
-			setup( build ) {
-
-				build.onEnd( async ( result ) => {
-
-					if ( result.errors.length ) return;
-					await copyAssets( build.initialOptions.outdir );
-
-				} );
-
-			},
-		},
+		browserImports( { mode: local ? 'local' : 'cdn', packages: Object.keys( dependencies ) } ),
+		copyAssetsPlugin,
 	],
 };
 
-// The convert worker and its main-thread twin are loaded by URL, one file each.
-// The worker inlines ifcopenshell: es-module-shims, which resolves the worker's
-// bare imports, loads a second copy of a module in an import cycle, and the
-// local ifcopenshell build has one (init, entity_instance, file). Only the
-// wasm package stays a bare import there.
-const pipeline = {
-	...common,
-	entryPoints: {
-		'convert-worker': 'src/pipeline/worker.js',
-	},
-	packages: 'bundle',
-	external: [ '@ifcopenshell/wasm', '@ifcopenshell/wasm/*' ],
-};
-const pipelineMain = {
-	...common,
-	entryPoints: {
-		'convert-main': 'src/pipeline/main-thread.js',
-	},
-};
 
-// dist/module/ is the same build with every package inlined, so a page needs
-// no import map. Only the ifcopenshell wasm files stay on the CDN, at the
-// version the bundled glue was built against (src/runtime.js).
-const { version: wasmVersion } = JSON.parse(
-	await readFile( resolve( root, 'node_modules/@ifcopenshell/wasm/package.json' ), 'utf8' ),
-);
-const inline = {
-	outdir: 'dist/module',
-	packages: 'bundle',
-	// Optional widgets @aeco-dev/gui imports lazily. Bonsai Web does not use them.
-	external: [ 'chart.js/*', 'ag-grid-community', 'jsgantt-improved' ],
-	define: {
-		'globalThis.BONSAI_IFCOPENSHELL_WASM': JSON.stringify( `https://cdn.jsdelivr.net/npm/@ifcopenshell/wasm@${ wasmVersion }/wasm/` ),
-	},
-};
-// ifcopenshell only imports the package root to find its wasm files, which
-// src/runtime.js passes in. Inlining it would pull in the 6 MB wasm glue.
-const wasmRootStub = {
-	name: 'ifcopenshell-wasm-root',
-	setup( build ) {
-
-		build.onResolve( { filter: /^@ifcopenshell\/wasm$/ }, () => ( { path: 'wasm-root', namespace: 'stub' } ) );
-		build.onLoad( { filter: /.*/, namespace: 'stub' }, () => ( {
-			contents: 'export function resolveWasmAssets() { throw new Error( "standalone build: pass wasmAssets to init()" ); }',
-		} ) );
-
-	},
-};
-const builds = [
-	host,
-	pipeline,
-	pipelineMain,
-	{ ...host, ...inline, plugins: [ ...host.plugins, wasmRootStub ] },
-	{ ...pipeline, ...inline, plugins: [ wasmRootStub ] },
-	{ ...pipelineMain, ...inline, plugins: [ wasmRootStub ] },
-];
+console.log( `dependencies: ${ local ? 'local' : 'jsDelivr' }` );
 
 if ( watch ) {
 
-	for ( const options of builds ) await ( await esbuild.context( options ) ).watch();
+	await ( await esbuild.context( options ) ).watch();
 
 } else {
 
-	await rm( resolve( root, 'dist' ), { recursive: true, force: true } );
-	await Promise.all( builds.map( ( options ) => esbuild.build( options ) ) );
+	await rm( resolve( root, outdir ), { recursive: true, force: true } );
+	await esbuild.build( options );
 
 }

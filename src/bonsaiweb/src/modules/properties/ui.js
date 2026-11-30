@@ -1,3 +1,5 @@
+// This file was generated with the assistance of an AI coding tool.
+
 import {
 	CollapsiblePanel,
 	InputSearch,
@@ -6,8 +8,8 @@ import {
 	StackPanel,
 	SummaryCard,
 } from '@aeco-dev/gui';
+import { Panel } from '../../shell/panel.js';
 
-import ops from '../../ops.js';
 
 function rowsObject( rows ) {
 
@@ -127,7 +129,7 @@ class SetSection {
 
 }
 
-class PropertiesPanelUI {
+class PropertiesPanelUI extends Panel {
 
 	static id = 'properties';
 
@@ -140,9 +142,9 @@ class PropertiesPanelUI {
 		title: 'Properties',
 	};
 
-	constructor( { context } ) {
+	constructor( options ) {
 
-		this.context = context;
+		super( options );
 		this._entity = new SummaryCard( { icon: 'deployed_code' } );
 		this._attributes = new GridSection( 'Attributes', 'No attributes' );
 		this._relationships = new GridSection( 'Relationships', 'No type or storey' );
@@ -167,18 +169,17 @@ class PropertiesPanelUI {
 				this._relationships.panel,
 			);
 
-		const { signals } = context;
-		signals.objectPicked.add( () => this._refresh() );
-		signals.modelLoaded.add( () => this._refresh( null ) );
-		signals.modelCleared.add( () => this._refresh( null ) );
+		this.listen( 'objectPicked', () => this._refresh() );
+		this.listen( 'modelLoaded', () => this._refresh( null ) );
+		this.listen( 'modelCleared', () => this._refresh( null ) );
 		this._refresh( null );
 
 	}
 
 	_refresh( pick ) {
 
-		const selected = pick === undefined ? this.context.activeObject : pick;
-		const { result: state } = ops.Properties.ForPick( selected );
+		const selected = pick === undefined ? this.bonsai.state.get().session.active : pick;
+		const { result: state } = this.bonsai.run( 'element.describe', { pick: selected } );
 		this._entity
 			.setTitle( state.entity.entity_class || '—' )
 			.setSubtitle( state.entity.predefined_type || '' );

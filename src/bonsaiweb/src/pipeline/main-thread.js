@@ -1,5 +1,5 @@
-// Main-thread counterpart of worker.js. Built to dist/convert-main.js so the
-// host bundle can import it by URL without pulling the pipeline into itself.
+// Main-thread counterpart of worker.js. Loader imports it on demand; the
+// build inlines it into the bundle.
 
 import { createLogger } from '../util/log.js';
 

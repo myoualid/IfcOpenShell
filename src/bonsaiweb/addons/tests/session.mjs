@@ -1,0 +1,15 @@
+// This file was generated with the assistance of an AI coding tool.
+//
+// A session for the add-on tests: the real commands and plugins, a fake page
+// and a fake viewer (tests/helpers/fake.mjs).
+
+import { fakeElement, fakeViewer, installDom } from '../../tests/helpers/fake.mjs';
+
+installDom();
+const { Bonsai } = await import( '../../src/index.js' );
+
+export function addonSession( plugins = [] ) {
+
+	return new Bonsai( { container: fakeElement(), viewerApi: fakeViewer(), plugins } );
+
+}

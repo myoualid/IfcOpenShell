@@ -1,6 +1,6 @@
-// Module loaded inside a classic worker (see worker-host.js) so the page
-// import map applies. The main thread keeps its own ifcopenshell instance
-// for live files; this one only converts .ifc / .glb / .gltf → .ifcview.
+// Module loaded inside the convert worker (see worker-host.js). The main
+// thread keeps its own ifcopenshell instance for live files; this one only
+// converts .ifc / .glb / .gltf → .ifcview.
 
 import { createLogger } from '../util/log.js';
 import { convertBytes, warmRuntime } from './ifcopenshell/convert.js';

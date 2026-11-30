@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { contentUrl, fileNameFromUrl, isHtmlBody, isZipBody, sharedSrc } from '../src/tool/remote.js';
+import { contentUrl, fileNameFromUrl, isHtmlBody, isZipBody, sharedSrc } from '../src/persistence/remote.js';
 
 const HOUSE = 'https://raw.githubusercontent.com/aothms/IfcOpenHouse/refs/heads/master/IfcOpenHouse_IFC4.ifc';
 

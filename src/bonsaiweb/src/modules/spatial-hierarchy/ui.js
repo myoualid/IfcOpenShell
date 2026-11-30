@@ -1,3 +1,5 @@
+// This file was generated with the assistance of an AI coding tool.
+
 import {
 	NavigationList,
 	Operator,
@@ -6,10 +8,8 @@ import {
 	TreeView,
 } from '@aeco-dev/gui';
 
-import { store } from '../../context/store.js';
-import ops from '../../ops.js';
-import { publishPick } from '../viewer/events.js';
-import { ensureElementChildren, getSpatialDecomposition } from '../../tool/elementQuery.js';
+import { ensureElementChildren, spatialTree } from './tree.js';
+import { Panel } from '../../shell/panel.js';
 
 function decompositionNodeToHierarchy( node, sourceId ) {
 
@@ -163,7 +163,7 @@ function actionButton( icon, tooltip, onClick ) {
 
 }
 
-class SpatialHierarchyPanelUI {
+class SpatialHierarchyPanelUI extends Panel {
 
 	static id = 'spatial-hierarchy';
 
@@ -176,9 +176,9 @@ class SpatialHierarchyPanelUI {
 		title: 'Navigator',
 	};
 
-	constructor( { context } ) {
+	constructor( options ) {
 
-		this.context = context;
+		super( options );
 		this._roots = [];
 		/** @type {Map<number, object>} */
 		this._rootBySourceId = new Map();
@@ -245,7 +245,7 @@ class SpatialHierarchyPanelUI {
 			.setStyle( 'alignItems', [ 'center' ] )
 			.add(
 				this._hiddenCaption,
-				actionsRow( actionButton( 'visibility', 'Show all', () => ops.Viewer.ShowAll() ) ),
+				actionsRow( actionButton( 'visibility', 'Show all', () => this.bonsai.run( 'viewer.showAll' ) ) ),
 			);
 		this._summary.dom.hidden = true;
 
@@ -260,10 +260,9 @@ class SpatialHierarchyPanelUI {
 
 		this._syncViewChrome();
 
-		const { signals } = context;
-		signals.modelLoaded.add( ( payload ) => void this.refreshGuids( payload ) );
-		signals.liveIfcReady.add( ( payload ) => void this.refresh( payload ) );
-		signals.modelCleared.add( () => {
+		this.listen( 'modelLoaded', ( payload ) => void this.refreshGuids( payload ) );
+		this.listen( 'liveIfcReady', ( payload ) => void this.refresh( payload ) );
+		this.listen( 'modelCleared', () => {
 
 			this._roots = [];
 			this._rootBySourceId.clear();
@@ -276,8 +275,9 @@ class SpatialHierarchyPanelUI {
 			this._clearList();
 
 		} );
-		signals.objectPicked.add( ( pick ) => this._onViewportSelection( pick ) );
-		signals.visibilityChanged.add( () => void this._refreshVisibility() );
+		this.listen( 'objectPicked', ( pick ) => this._onViewportSelection( pick ) );
+		// Visibility is in the document; read the viewer once it shows it.
+		this.watch( ( state ) => state.doc, () => void this.bonsai.viewer.settled().then( () => this._refreshVisibility() ) );
 
 		void this.refresh();
 
@@ -285,7 +285,7 @@ class SpatialHierarchyPanelUI {
 
 	async refreshGuids() {
 
-		const { result: objects } = await ops.Spatial.Objects();
+		const { result: objects } = await this.bonsai.run( 'viewer.listObjects' );
 		this._guidToObjectId.clear();
 		for ( const obj of objects ?? [] ) {
 
@@ -303,26 +303,26 @@ class SpatialHierarchyPanelUI {
 
 		await this.refreshGuids();
 		const wanted = payload?.sourceId;
-		const { models } = store;
+		const models = this.bonsai.models.list();
 		this._roots = models.map( ( entry ) => {
 
-			if ( wanted != null && entry.id !== wanted && this._rootBySourceId.has( entry.id ) ) {
+			if ( wanted != null && entry.sourceId !== wanted && this._rootBySourceId.has( entry.sourceId ) ) {
 
-				return this._rootBySourceId.get( entry.id );
+				return this._rootBySourceId.get( entry.sourceId );
 
 			}
 
 			const root = buildModelHierarchyRoot(
-				entry.id,
-				entry.name || `Model ${ entry.id }`,
-				entry.file ? getSpatialDecomposition( entry.file ) : [],
+				entry.sourceId,
+				entry.name || `Model ${ entry.sourceId }`,
+				entry.file ? spatialTree( entry.file ) : [],
 			);
 			assignObjectIds( root, this._guidToObjectId );
-			this._rootBySourceId.set( entry.id, root );
+			this._rootBySourceId.set( entry.sourceId, root );
 			return root;
 
 		} );
-		const live = new Set( models.map( ( entry ) => entry.id ) );
+		const live = new Set( models.map( ( entry ) => entry.sourceId ) );
 		for ( const sourceId of [ ...this._rootBySourceId.keys() ] ) {
 
 			if ( ! live.has( sourceId ) ) this._rootBySourceId.delete( sourceId );
@@ -376,8 +376,8 @@ class SpatialHierarchyPanelUI {
 
 	async _loadHidden() {
 
-		const { result: hidden } = await ops.Spatial.Hidden();
-		this._hidden = hidden ?? new Set();
+		const { result: hidden } = await this.bonsai.run( 'viewer.listHidden' );
+		this._hidden = new Set( hidden ?? [] );
 		this._updateSummary();
 
 	}
@@ -459,19 +459,20 @@ class SpatialHierarchyPanelUI {
 		// The row is one entity. Subtree ids stay with hide, show, and isolate.
 		if ( item.objectId ) {
 
-			ops.Spatial.Select( [ item.objectId ], mods );
+			const command = mods === 'add' ? 'viewer.addToSelection' : mods === 'remove' ? 'viewer.removeFromSelection' : 'viewer.select';
+			this.bonsai.run( command, { ids: [ item.objectId ] } );
 			await this._publishActivePick( item.objectId, item );
 			return;
 
 		}
 
 		if ( ! item.guid ) return;
-		void publishPick( {
+		void this.bonsai.run( 'viewer.pick', { pick: {
 			guid: item.guid,
 			sourceId: item.sourceId,
 			type: item.ifcType,
 			name: item.label,
-		} );
+		} } );
 
 	}
 
@@ -483,14 +484,14 @@ class SpatialHierarchyPanelUI {
 
 		if ( action === 'hide' ) {
 
-			ops.Viewer.HideSelected( objectIds );
+			this.bonsai.run( 'viewer.setVisible', { ids: objectIds, on: false } );
 			return;
 
 		}
 
 		if ( action === 'show' ) {
 
-			ops.Viewer.ShowSelected( objectIds );
+			this.bonsai.run( 'viewer.setVisible', { ids: objectIds, on: true } );
 			return;
 
 		}
@@ -500,7 +501,7 @@ class SpatialHierarchyPanelUI {
 			this._selectionOrigin = 'panel';
 			this._selectedNodeId = item.nodeId;
 			this._selectNode( item.nodeId );
-			ops.Spatial.Isolate( objectIds );
+			this.bonsai.run( 'viewer.isolate', { ids: objectIds } );
 			await this._publishActivePick( objectIds[ 0 ], item );
 
 		}
@@ -510,22 +511,13 @@ class SpatialHierarchyPanelUI {
 	async _publishActivePick( objectId, item ) {
 
 		if ( ! objectId ) return;
-		const { result: objects } = await ops.Spatial.Objects();
-		let pick = ( objects ?? [] ).find( ( object ) => object.objectId === objectId ) ?? null;
-
-		if ( ! pick ) {
-
-			pick = {
-				objectId,
-				guid: item.guid || undefined,
-				sourceId: item.sourceId,
-				type: item.ifcType,
-				name: item.label,
-			};
-
-		}
-
-		await publishPick( pick );
+		await this.bonsai.run( 'viewer.pick', { pick: {
+			objectId,
+			guid: item.guid || undefined,
+			sourceId: item.sourceId,
+			type: item.ifcType,
+			name: item.label,
+		} } );
 
 	}
 

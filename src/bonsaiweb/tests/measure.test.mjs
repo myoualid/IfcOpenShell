@@ -11,7 +11,7 @@ import {
 	readVolumes,
 	resolvePick,
 	triArea3,
-} from '../src/tool/measure.js';
+} from '../src/services/measure.js';
 
 function canvas( width = 200, height = 200 ) {
 

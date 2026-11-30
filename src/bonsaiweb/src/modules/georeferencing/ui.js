@@ -1,3 +1,5 @@
+// This file was generated with the assistance of an AI coding tool.
+
 import {
 	FloatingDialog,
 	InputDropdown,
@@ -8,9 +10,7 @@ import {
 	Tooltip,
 } from '@aeco-dev/gui';
 
-import ops from '../../ops.js';
-import { store } from '../../context/store.js';
-import { Viewer } from '../../tool/Viewer.js';
+import { Panel } from '../../shell/panel.js';
 
 const RIBBON_BUTTON_ID = 'RB_SurveyPoint';
 
@@ -169,13 +169,13 @@ function writeOrigin( fields, origin ) {
 
 }
 
-class GeoreferencingPanelUI {
+class GeoreferencingPanelUI extends Panel {
 
 	static id = 'georeferencing';
 
-	constructor( { context } ) {
+	constructor( options ) {
 
-		this.context = context;
+		super( options );
 		this._baseline = null;
 		this._applying = false;
 		this._survey = originFields( () => this._applySurvey() );
@@ -243,15 +243,10 @@ class GeoreferencingPanelUI {
 
 		this.dialog.onHide = () => this.syncRibbon();
 
-		context.georeferencing = context.georeferencing || {};
-		context.georeferencing.panel = this;
-
-		const { signals } = context;
-		signals.viewerReady.add( () => this.refresh() );
-		signals.modelLoaded.add( () => this.refresh() );
-		signals.modelLoadedToGPU.add( () => this._paintGeoref() );
-		signals.liveIfcReady.add( () => this.refresh() );
-		signals.modelCleared.add( () => this.refresh() );
+		this.listen( 'viewerReady', () => this.refresh() );
+		this.listen( 'modelLoaded', () => this.refresh() );
+		this.listen( 'liveIfcReady', () => this.refresh() );
+		this.listen( 'modelCleared', () => this.refresh() );
 
 		this.refresh();
 
@@ -285,7 +280,7 @@ class GeoreferencingPanelUI {
 
 	_syncSurvey() {
 
-		const origin = store.scene.falseOrigin;
+		const origin = this.bonsai.viewer.api?.getFalseOrigin();
 		if ( ! origin ) return;
 		if ( ! this._survey.hold ) {
 
@@ -310,20 +305,20 @@ class GeoreferencingPanelUI {
 		const pose = readLive( this._survey );
 		if ( ! pose ) return;
 		this._survey.hold = true;
-		ops.Scene.SetFalseOrigin( pose );
-		this._paintSurvey( { ...pose, explicit: true, unit: store.scene.falseOrigin?.unit } );
+		this.bonsai.run( 'scene.setFalseOrigin', { origin: pose } );
+		this._paintSurvey( { ...pose, explicit: true, unit: this.bonsai.viewer.api?.getFalseOrigin()?.unit } );
 
 	}
 
 	_reset() {
 
-		const origin = this._baseline ?? store.scene.falseOrigin;
+		const origin = this._baseline ?? this.bonsai.viewer.api?.getFalseOrigin();
 		if ( ! origin ) return;
 		this._applying = true;
-		ops.Scene.SetFalseOrigin( {
+		this.bonsai.run( 'scene.setFalseOrigin', { origin: {
 			xyz: origin.xyz,
 			rzDeg: origin.rzDeg,
-		} );
+		} } );
 		this._survey.hold = false;
 		this._survey.seed = '';
 		this._applying = false;
@@ -334,8 +329,8 @@ class GeoreferencingPanelUI {
 	_paintSurvey( origin ) {
 
 		const unit = origin.unit || 'm';
-		const survey = Viewer.get()?.surveyPoint() ?? [ 0, 0, 0 ];
-		const world = Viewer.get()?.worldOrigin() ?? [ 0, 0, 0 ];
+		const survey = this.bonsai.viewer.api?.surveyPoint() ?? [ 0, 0, 0 ];
+		const world = this.bonsai.viewer.api?.worldOrigin() ?? [ 0, 0, 0 ];
 
 		const mag = Math.hypot( origin.xyz[ 0 ], origin.xyz[ 1 ], origin.xyz[ 2 ] );
 		const how = origin.explicit ? 'set by you' :
@@ -350,7 +345,7 @@ class GeoreferencingPanelUI {
 
 	_paintGeoref() {
 
-		const { models } = store;
+		const models = this.bonsai.models.list();
 		if ( ! models.length ) {
 
 			this._georef.setValue( 'Load a model to read its map conversion.' );
@@ -361,8 +356,8 @@ class GeoreferencingPanelUI {
 		const lines = [];
 		for ( const entry of models ) {
 
-			const georef = Viewer.get()?.getModelGeoref( entry.id );
-			const name = entry.name || `Model ${ entry.id }`;
+			const georef = this.bonsai.viewer.api?.getModelGeoref( entry.sourceId );
+			const name = entry.name || `Model ${ entry.sourceId }`;
 			if ( ! georef ) {
 
 				lines.push( `${ name }: still loading` );
@@ -382,7 +377,7 @@ class GeoreferencingPanelUI {
 	_setUnit() {
 
 		const [ name, prefix = '' ] = this._unit.getValue().split( '|' );
-		ops.Scene.SetFederationUnit( { name, prefix } );
+		this.bonsai.run( 'scene.setFederationUnit', { unit: { name, prefix } } );
 		this._syncSurvey();
 
 	}

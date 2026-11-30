@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { formatRunOutput } from '../src/modules/code.scripting/core.js';
+import { formatRunOutput } from '../src/script/core.js';
 
 function ok( value ) {
 	return { success: true, value };

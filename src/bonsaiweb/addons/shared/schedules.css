@@ -1,0 +1,2005 @@
+/* This file was generated with the assistance of an AI coding tool. */
+
+/* Schedule sheets, Gantt, cost sheet, schedule dialogs, the 4D/5D review and
+   the floating plan review: styles of the planning, costing and review
+   addons. Moved out of app/css/main.css; the addons link this file. */
+
+.bonsai-sheet {
+	container-type: inline-size;
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+	font-size: var(--dui-font-size-sm);
+}
+
+.bonsai-sheet-toolbar {
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--dui-space-2);
+	padding: var(--dui-space-2) var(--dui-space-2) var(--dui-space-1);
+}
+
+.bonsai-sheet-toolbar .InputDropdown {
+	max-width: 18rem;
+	min-width: 9rem;
+}
+
+.bonsai-sheet-toolbar .InputSearch {
+	flex: 1 1 10rem;
+	max-width: 20rem;
+	min-width: 7rem;
+}
+
+.bonsai-sheet-toolbar .Operator {
+	border-radius: var(--dui-radius);
+	color: var(--dui-color-text-muted);
+	cursor: pointer;
+	padding: 2px;
+}
+
+.bonsai-sheet-toolbar .Operator:hover {
+	color: var(--dui-color-text);
+}
+
+.bonsai-sheet-toolbar .Operator.is-active {
+	background: var(--dui-color-accent-soft);
+	color: var(--dui-color-accent);
+}
+
+.bonsai-sheet-info {
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: var(--dui-space-1) var(--dui-space-4);
+	padding: 0 var(--dui-space-3) var(--dui-space-2);
+}
+
+.bonsai-sheet-summary {
+	color: var(--dui-color-text-muted);
+	font-size: var(--dui-font-size-xs);
+}
+
+.bonsai-sheet-status {
+	color: var(--dui-color-accent);
+	font-size: var(--dui-font-size-xs);
+}
+
+.bonsai-sheet-grid {
+	border-top: 1px solid var(--dui-color-border);
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	min-height: 0;
+	position: relative;
+}
+
+.bonsai-sheet-body {
+	flex: 1 1 0;
+	min-height: 0;
+	outline: none;
+	overflow-x: hidden;
+	overflow-y: auto;
+}
+
+.bonsai-sheet-body:focus-visible {
+	box-shadow: inset 0 0 0 1px var(--dui-color-focus, var(--dui-color-accent));
+}
+
+.bonsai-sheet-row {
+	align-items: center;
+	border-bottom: 1px solid var(--dui-color-separator, var(--dui-color-border));
+	box-sizing: border-box;
+	cursor: default;
+	display: grid;
+	grid-template-columns: var(--sheet-columns);
+	min-height: 1.75rem;
+}
+
+.bonsai-sheet-body .bonsai-sheet-row:hover {
+	background: var(--dui-color-surface-hover);
+}
+
+.bonsai-sheet-row.is-linked {
+	background: var(--dui-color-accent-soft);
+}
+
+.bonsai-sheet-body .bonsai-sheet-row.is-active {
+	background: var(--dui-color-surface-selected);
+	box-shadow: inset 2px 0 0 var(--dui-color-accent);
+}
+
+.bonsai-sheet-header {
+	background: var(--dui-color-surface-raised);
+	color: var(--dui-color-text-muted);
+	font-size: var(--dui-font-size-xs);
+	font-weight: 600;
+	min-height: 1.6rem;
+	text-transform: uppercase;
+	letter-spacing: 0.03em;
+}
+
+/* gui.css sizes every span; cells and labels follow their row instead. */
+.bonsai-sheet-cell,
+.bonsai-sheet-label,
+.SequenceGantt-tick,
+.SequenceTasks-name {
+	font-size: inherit;
+}
+
+.bonsai-sheet-cell {
+	box-sizing: border-box;
+	min-width: 0;
+	overflow: hidden;
+	padding: 0 var(--dui-space-2);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bonsai-sheet-cell.is-code {
+	color: var(--dui-color-text-muted);
+	font-family: var(--dui-font-mono);
+	font-size: var(--dui-font-size-xs);
+}
+
+.bonsai-sheet-cell.is-name {
+	align-items: center;
+	display: flex;
+	gap: 2px;
+	padding-left: calc(var(--dui-space-1) + var(--depth, 0) * 1rem);
+}
+
+.bonsai-sheet-row.is-summary .bonsai-sheet-label {
+	font-weight: 600;
+}
+
+.bonsai-sheet-label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.bonsai-sheet-toggle {
+	color: var(--dui-color-text-muted);
+	cursor: pointer;
+	flex: 0 0 1.1rem;
+	font-size: 1.1rem;
+	text-align: center;
+	user-select: none;
+}
+
+.bonsai-sheet-toggle:hover {
+	color: var(--dui-color-text);
+}
+
+.bonsai-sheet-cell.is-date,
+.bonsai-sheet-cell.is-duration,
+.bonsai-sheet-cell.is-number {
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+}
+
+.bonsai-sheet-cell.is-derived {
+	color: var(--dui-color-text-muted);
+	font-style: italic;
+}
+
+.bonsai-sheet-empty {
+	color: var(--dui-color-text-muted);
+	padding: var(--dui-space-4);
+	text-align: center;
+}
+
+/* gui.css gives Text and StackPanel a display, which beats the hidden
+   attribute; the schedule panels hide parts of themselves with it. */
+.bonsai-sheet [hidden],
+.SequenceTasks [hidden],
+.bonsai-dialog [hidden] {
+	display: none;
+}
+
+.bonsai-sheet-empty[hidden] {
+	display: none;
+}
+
+/* Gantt: two panes that scroll sideways on their own and up and down
+   together. The table (code, task, start, finish, duration, slip) is as
+   wide as the splitter makes it; the timeline is --chart-width wide (its
+   scale) or the pane's width, whichever is more. */
+.SequenceGantt-split {
+	display: flex;
+	flex: 1 1 0;
+	min-height: 0;
+	outline: none;
+}
+
+.SequenceGantt-split:focus-visible {
+	box-shadow: inset 0 0 0 1px var(--dui-color-focus, var(--dui-color-accent));
+}
+
+.SequenceGantt-pane {
+	min-height: 0;
+	min-width: 0;
+	overflow-x: scroll;
+	overflow-y: auto;
+	position: relative;
+}
+
+/* Both panes keep a sideways scrollbar so their heights stay equal; the
+   table's vertical one is hidden, the timeline's drives both. */
+.SequenceGantt-pane.is-table {
+	--sheet-columns: 6.5rem minmax(14rem, 1fr) 5.25rem 5.25rem 3.5rem;
+	--table-min: 34.5rem;
+	flex: 0 0 var(--table-width, min(46%, 40rem));
+	overflow-y: hidden;
+}
+
+.SequenceGantt.has-variance .SequenceGantt-pane.is-table {
+	--sheet-columns: 6.5rem minmax(14rem, 1fr) 5.25rem 5.25rem 3.5rem 3.25rem;
+	--table-min: 37.75rem;
+}
+
+.SequenceGantt-pane.is-chart {
+	--sheet-columns: minmax(0, 1fr);
+	flex: 1 1 0;
+}
+
+.SequenceGantt-pane.is-table > .bonsai-sheet-row,
+.SequenceGantt-pane.is-table > .SequenceGantt-rows {
+	min-width: var(--table-min);
+}
+
+.SequenceGantt-pane.is-chart > .bonsai-sheet-row,
+.SequenceGantt-pane.is-chart > .SequenceGantt-rows {
+	min-width: var(--chart-width, 100%);
+}
+
+.SequenceGantt-rows.bonsai-sheet-body {
+	flex: none;
+	overflow: visible;
+}
+
+.SequenceGantt-pane > .bonsai-sheet-header {
+	height: 1.6rem;
+	position: sticky;
+	top: 0;
+	z-index: 4;
+}
+
+.SequenceGantt .bonsai-sheet-body .bonsai-sheet-row {
+	height: 1.75rem;
+}
+
+.SequenceGantt .bonsai-sheet-body .bonsai-sheet-row.is-hover:not(.is-active) {
+	background: var(--dui-color-surface-hover);
+}
+
+.SequenceGantt-splitter {
+	background: var(--dui-color-border);
+	cursor: col-resize;
+	flex: 0 0 4px;
+	touch-action: none;
+}
+
+.SequenceGantt-splitter:hover,
+.SequenceGantt-splitter.is-dragging {
+	background: var(--dui-color-accent);
+}
+
+/* The timeline's first column needs no rule of its own: the splitter is one. */
+.SequenceGantt-pane.is-chart .SequenceGantt-track {
+	border-left: none;
+}
+
+.SequenceGantt-track {
+	align-self: stretch;
+	border-left: 1px solid var(--dui-color-border);
+	overflow: visible;
+	padding: 0;
+	position: relative;
+}
+
+.SequenceGantt.has-today .bonsai-sheet-body .SequenceGantt-track::after {
+	border-left: 1px dashed var(--dui-color-danger);
+	bottom: 0;
+	content: '';
+	left: var(--today);
+	opacity: 0.7;
+	position: absolute;
+	top: 0;
+}
+
+.SequenceGantt-tick {
+	border-left: 1px solid var(--dui-color-border);
+	bottom: 0;
+	padding-left: 3px;
+	position: absolute;
+	text-transform: none;
+	top: 0;
+	white-space: nowrap;
+	line-height: 1.6rem;
+	font-weight: 400;
+}
+
+.SequenceGantt-bar {
+	background: var(--dui-color-accent);
+	border-radius: 3px;
+	height: 0.8rem;
+	overflow: hidden;
+	position: absolute;
+	top: 50%;
+	transform: translateY(-50%);
+}
+
+.SequenceGantt-row.is-critical .SequenceGantt-bar {
+	background: var(--dui-color-danger);
+}
+
+.SequenceGantt-bar.is-summary {
+	background: var(--dui-color-text-muted);
+	border-radius: 1px;
+	height: 0.35rem;
+}
+
+.SequenceGantt-progress {
+	background: rgba(0, 0, 0, 0.3);
+	bottom: 0;
+	left: 0;
+	position: absolute;
+	top: 0;
+}
+
+.SequenceGantt-milestone {
+	background: var(--dui-color-warning);
+	height: 0.7rem;
+	position: absolute;
+	top: 50%;
+	transform: translate(-50%, -50%) rotate(45deg);
+	width: 0.7rem;
+}
+
+.SequenceGantt-flag {
+	color: var(--dui-color-warning);
+	flex: 0 0 auto;
+	font-size: 0.95rem;
+}
+
+.SequenceGantt-row.is-unassigned .bonsai-sheet-label {
+	color: var(--dui-color-text-muted);
+}
+
+/* Baseline, progress and dragging on the Gantt. */
+.SequenceGantt .is-variance {
+	color: var(--dui-color-text-muted);
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+}
+
+.SequenceGantt .is-variance.is-late {
+	color: var(--dui-color-danger);
+	font-weight: 600;
+}
+
+.SequenceGantt .is-variance.is-early {
+	color: var(--dui-color-success, #2e9e5b);
+}
+
+.SequenceGantt-compare {
+	max-width: 13rem;
+}
+
+.SequenceGantt-status {
+	align-items: center;
+	display: flex;
+	gap: 0.35rem;
+}
+
+.SequenceGantt-statusLabel {
+	color: var(--dui-color-text-muted);
+	font-size: var(--dui-font-size-xs);
+	font-weight: 600;
+	letter-spacing: 0.03em;
+	text-transform: uppercase;
+}
+
+.SequenceGantt-statusDate.bonsai-sheet-input {
+	height: 1.6rem;
+	width: 8.5rem;
+}
+
+.SequenceGantt-lineLabel {
+	background: var(--dui-color-danger);
+	border-radius: 0 3px 3px 0;
+	color: #fff;
+	font-size: 0.65rem;
+	font-weight: 600;
+	line-height: 1;
+	padding: 2px 4px;
+	position: absolute;
+	top: 2px;
+	white-space: nowrap;
+	z-index: 1;
+}
+
+.SequenceGantt.is-progress .SequenceGantt-lineLabel {
+	background: var(--dui-color-accent);
+}
+
+.SequenceGantt.is-progress.has-today .bonsai-sheet-body .SequenceGantt-track::after {
+	border-left: 2px solid var(--dui-color-accent);
+	opacity: 0.85;
+}
+
+/* With a baseline the bar rides higher, the baseline runs under it. */
+.SequenceGantt.has-baseline .SequenceGantt-bar,
+.SequenceGantt.has-baseline .SequenceGantt-actual,
+.SequenceGantt.has-baseline .SequenceGantt-forecast,
+.SequenceGantt.has-baseline .SequenceGantt-drag {
+	top: 40%;
+}
+
+.SequenceGantt-baseline {
+	background: repeating-linear-gradient(135deg, var(--dui-color-text-muted) 0 3px, transparent 3px 5px);
+	border: 1px solid var(--dui-color-text-muted);
+	border-radius: 2px;
+	box-sizing: border-box;
+	height: 0.32rem;
+	opacity: 0.75;
+	position: absolute;
+	top: 80%;
+	transform: translateY(-50%);
+}
+
+.SequenceGantt-baseline.is-summary {
+	height: 0.2rem;
+}
+
+.SequenceGantt-milestone.is-baseline {
+	background: transparent;
+	border: 1.5px solid var(--dui-color-text-muted);
+	box-sizing: border-box;
+	height: 0.5rem;
+	top: 80%;
+	width: 0.5rem;
+}
+
+/* Progress: the plan turns to an outline, what happened is drawn on it. */
+.SequenceGantt.is-progress .SequenceGantt-bar {
+	background: transparent;
+	border: 1px solid var(--dui-color-accent);
+	box-sizing: border-box;
+	opacity: 0.6;
+}
+
+.SequenceGantt.is-progress .SequenceGantt-row.is-critical .SequenceGantt-bar {
+	border-color: var(--dui-color-danger);
+}
+
+.SequenceGantt.is-progress .SequenceGantt-bar.is-summary {
+	background: var(--dui-color-text-muted);
+	border: none;
+	opacity: 0.35;
+}
+
+.SequenceGantt-actual {
+	border-radius: 3px;
+	height: 0.55rem;
+	position: absolute;
+	top: 50%;
+	transform: translateY(-50%);
+	z-index: 1;
+}
+
+.SequenceGantt-actual.is-done {
+	background: var(--dui-color-success, #2e9e5b);
+}
+
+.SequenceGantt-actual.is-running {
+	background: linear-gradient(90deg, var(--dui-color-success, #2e9e5b), var(--dui-color-warning));
+}
+
+.SequenceGantt-actual.is-summary {
+	border-radius: 1px;
+	height: 0.25rem;
+}
+
+.SequenceGantt-milestone.is-actual {
+	background: var(--dui-color-success, #2e9e5b);
+	z-index: 1;
+}
+
+.SequenceGantt-forecast {
+	border: 1px dashed var(--dui-color-warning);
+	border-left: none;
+	border-radius: 0 3px 3px 0;
+	box-sizing: border-box;
+	height: 0.55rem;
+	position: absolute;
+	top: 50%;
+	transform: translateY(-50%);
+}
+
+.SequenceGantt .is-actual.is-running {
+	color: var(--dui-color-warning);
+	font-style: italic;
+}
+
+.SequenceGantt .is-percent {
+	background: linear-gradient(90deg, color-mix(in srgb, var(--dui-color-success, #2e9e5b) 22%, transparent) var(--done, 0%), transparent var(--done, 0%));
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+}
+
+.SequenceGantt .is-percent.is-estimated {
+	color: var(--dui-color-text-muted);
+	font-style: italic;
+}
+
+/* Dragging. */
+.SequenceGantt .bonsai-sheet-body .SequenceGantt-track {
+	touch-action: pan-y;
+	user-select: none;
+}
+
+.SequenceGantt-track.is-dragging [data-drag] {
+	opacity: 0.25;
+}
+
+.SequenceGantt-drag {
+	background: color-mix(in srgb, var(--dui-color-accent) 35%, transparent);
+	border: 1.5px solid var(--dui-color-accent);
+	border-radius: 3px;
+	box-sizing: border-box;
+	height: 0.9rem;
+	pointer-events: none;
+	position: absolute;
+	top: 50%;
+	transform: translateY(-50%);
+	z-index: 2;
+}
+
+.SequenceGantt-drag.is-actual {
+	background: color-mix(in srgb, var(--dui-color-success, #2e9e5b) 40%, transparent);
+	border-color: var(--dui-color-success, #2e9e5b);
+}
+
+.SequenceGantt-drag.is-running {
+	border-right-style: dashed;
+}
+
+.SequenceGantt-dragLabel {
+	background: var(--dui-color-surface-raised);
+	border: 1px solid var(--dui-color-border);
+	border-radius: 4px;
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+	font-size: 0.7rem;
+	padding: 1px 6px;
+	pointer-events: none;
+	position: absolute;
+	top: -1.2rem;
+	white-space: nowrap;
+	z-index: 3;
+}
+
+/* Sequence links over the chart, and the ports that create them. The SVG
+   scrolls with the rows it annotates; only its hit paths take pointers. */
+.SequenceGantt-pane.is-chart .SequenceGantt-rows {
+	position: relative;
+}
+
+/* Not inset: 0 — stretching the viewport would rescale the viewBox and
+   detach the links from the bars on every resize. The element gets an
+   explicit pixel size from the sheet, matching its viewBox. */
+.SequenceGantt-links {
+	left: 0;
+	overflow: visible;
+	pointer-events: none;
+	position: absolute;
+	top: 0;
+	z-index: 2;
+}
+
+.SequenceGantt-linkPath {
+	fill: none;
+	opacity: 0.75;
+	stroke: var(--dui-color-accent);
+	stroke-width: 1.5;
+}
+
+.SequenceGantt-linkHead {
+	fill: var(--dui-color-accent);
+}
+
+.SequenceGantt-linkHit {
+	cursor: pointer;
+	fill: none;
+	pointer-events: stroke;
+	stroke: transparent;
+	stroke-width: 12;
+}
+
+.SequenceGantt-linkHit:hover + .SequenceGantt-linkPath {
+	opacity: 1;
+}
+
+.SequenceGantt-linkLag {
+	fill: var(--dui-color-text-muted);
+	font-size: 0.62rem;
+	text-anchor: middle;
+}
+
+.SequenceGantt-linkPreview {
+	fill: none;
+	stroke: var(--dui-color-warning);
+	stroke-dasharray: 5 4;
+	stroke-width: 2;
+}
+
+.SequenceGantt-port {
+	background: var(--dui-color-accent);
+	border: 2px solid var(--dui-color-bg);
+	border-radius: 50%;
+	box-sizing: border-box;
+	cursor: crosshair;
+	height: 13px;
+	margin: -6.5px 0 0 -6.5px;
+	opacity: 0;
+	position: absolute;
+	top: 50%;
+	touch-action: none;
+	width: 13px;
+	z-index: 3;
+}
+
+.SequenceGantt-port.is-in {
+	background: var(--dui-color-bg);
+	border-color: var(--dui-color-accent);
+	cursor: default;
+}
+
+.SequenceGantt-row:hover .SequenceGantt-port,
+.SequenceGantt-row.is-active .SequenceGantt-port {
+	opacity: 0.9;
+}
+
+.SequenceGantt-port.is-out:hover {
+	opacity: 1;
+	transform: scale(1.25);
+}
+
+/* Extra schema columns (Columns… in the toolbar). */
+.bonsai-sheet-cell.is-attr {
+	color: var(--dui-color-text-muted);
+}
+
+.SequenceColumns.bonsai-dialog-list {
+	max-height: 16rem;
+}
+
+/* The review playhead on the Gantt: the one timeline, played here. */
+.SequenceGantt.has-review .bonsai-sheet-body .SequenceGantt-track::before {
+	border-left: 2px solid #d6e632;
+	bottom: 0;
+	content: '';
+	left: var(--review);
+	position: absolute;
+	top: 0;
+	z-index: 1;
+}
+
+.SequenceGantt-lineLabel.is-review {
+	background: #d6e632;
+	color: #17190c;
+	left: var(--review);
+	transform: translateX(-50%);
+	z-index: 2;
+}
+
+.bonsai-sheet-toolbar .bonsai-sheet-button.is-active {
+	background: var(--dui-color-accent-soft);
+	color: var(--dui-color-accent);
+}
+
+.bonsai-sheet-button.is-disabled {
+	opacity: 0.45;
+	pointer-events: none;
+}
+
+/* The review on the right: moments and checks only. */
+.ReviewSide {
+	gap: 10px;
+	height: auto;
+	overflow: visible;
+	padding: 10px;
+}
+
+.ReviewSide-toolbar {
+	align-items: center;
+	display: flex;
+	gap: 6px;
+}
+
+.ReviewSide-head {
+	align-items: center;
+	display: flex;
+	justify-content: space-between;
+}
+
+.ReviewMoments.is-side {
+	flex-wrap: wrap;
+	max-height: none;
+	overflow: visible;
+}
+
+.ReviewMoments.is-side .ReviewMoment {
+	flex: 1 1 150px;
+}
+
+.Review.ReviewSide.is-empty .ReviewBox,
+.Review.ReviewSide.is-empty .ReviewSide-toolbar {
+	display: none;
+}
+
+.Review.ReviewSide.is-empty .ReviewEmpty {
+	align-items: center;
+	display: flex;
+	justify-content: center;
+	padding: 12px 4px;
+}
+
+.ReviewCompare-head.is-baseline {
+	grid-template-columns: 1fr auto auto 1fr auto;
+}
+
+.ReviewCompare-line.is-behind .material-symbols-outlined {
+	color: #f2555a;
+}
+
+.ReviewCompare-line.is-ahead .material-symbols-outlined {
+	color: #34d399;
+}
+
+@container (max-width: 44rem) {
+	.SequenceGantt-pane.is-table {
+		flex-basis: var(--table-width, 45%);
+	}
+}
+
+/* Element tasks (right): the tasks that build or use the picked element. */
+.SequenceTasks-title {
+	color: var(--dui-color-text-muted);
+	font-size: var(--dui-font-size-xs);
+	font-weight: 600;
+	letter-spacing: 0.03em;
+	text-transform: uppercase;
+}
+
+.SequenceTasks-list {
+	gap: 2px;
+}
+
+.SequenceTasks-item {
+	border-radius: var(--dui-radius);
+	cursor: pointer;
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	padding: var(--dui-space-1) var(--dui-space-2);
+}
+
+.SequenceTasks-item:hover,
+.SequenceTasks-item:focus-visible {
+	background: var(--dui-color-surface-hover);
+	outline: none;
+}
+
+.SequenceTasks-schedule,
+.SequenceTasks-empty {
+	color: var(--dui-color-text-muted);
+	font-size: var(--dui-font-size-xs);
+}
+
+
+/* Cost sheet (bim.cost): code, description, quantity, unit, rate, total,
+   and the item's share of the schedule total. */
+.CostSheet {
+	--sheet-columns: 6.5rem minmax(12rem, 2.5fr) 5.5rem 3rem 7.5rem 8.5rem minmax(7rem, 1fr);
+}
+
+.CostSheet .is-unit {
+	color: var(--dui-color-text-muted);
+}
+
+.CostSheet .is-total {
+	font-weight: 600;
+}
+
+.CostSheet-row.is-summary .is-total {
+	color: var(--dui-color-text);
+}
+
+.CostSheet-row.is-unpriced .bonsai-sheet-label,
+.CostSheet-row.is-unpriced .is-number {
+	color: var(--dui-color-text-muted);
+}
+
+.CostSheet-row.is-unpriced .bonsai-sheet-label {
+	font-style: italic;
+}
+
+.bonsai-sheet-header .is-sortable {
+	align-items: center;
+	cursor: pointer;
+	display: flex;
+	gap: 2px;
+	user-select: none;
+}
+
+.bonsai-sheet-header .is-sortable.is-number {
+	justify-content: flex-end;
+}
+
+.bonsai-sheet-header .is-sortable:hover,
+.bonsai-sheet-header .is-sorted {
+	color: var(--dui-color-text);
+}
+
+.CostSheet-arrow {
+	font-size: 0.85rem;
+}
+
+.CostSheet-linked,
+.CostSheet-rate {
+	color: var(--dui-color-text-muted);
+	flex: 0 0 auto;
+	font-size: 0.9rem;
+	margin-left: 4px;
+}
+
+.CostSheet .is-share {
+	align-items: center;
+	display: flex;
+	gap: var(--dui-space-2);
+}
+
+.CostSheet-bar {
+	background: var(--dui-color-accent);
+	border-radius: 2px;
+	flex: 0 0 auto;
+	height: 0.55rem;
+	max-width: 60%;
+	min-width: 1px;
+	opacity: 0.8;
+}
+
+.CostSheet-percent {
+	color: var(--dui-color-text-muted);
+	font-size: inherit;
+	font-variant-numeric: tabular-nums;
+}
+
+@container (max-width: 44rem) {
+	.CostSheet {
+		--sheet-columns: minmax(9rem, 2fr) 5rem 7.5rem;
+	}
+
+	.CostSheet .is-code,
+	.CostSheet .is-unit,
+	.CostSheet .bonsai-sheet-cell.is-number:nth-child(5),
+	.CostSheet .is-share {
+		display: none;
+	}
+}
+
+/* Element cost (right): the cost items that price the picked element. */
+.CostElement-list {
+	gap: 2px;
+}
+
+.CostElement-item {
+	border-radius: var(--dui-radius);
+	cursor: pointer;
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	padding: var(--dui-space-1) var(--dui-space-2);
+}
+
+.CostElement-item:hover,
+.CostElement-item:focus-visible {
+	background: var(--dui-color-surface-hover);
+	outline: none;
+}
+
+.CostElement-name,
+.CostElement-figures {
+	font-size: inherit;
+}
+
+.CostElement-figures {
+	font-variant-numeric: tabular-nums;
+}
+
+.CostElement-schedule,
+.CostElement-empty {
+	color: var(--dui-color-text-muted);
+	font-size: var(--dui-font-size-xs);
+}
+
+
+/* Schedule forms: labelled fields, small buttons, a checkbox row. */
+.bonsai-sheet-divider {
+	align-self: stretch;
+	border-left: 1px solid var(--dui-color-border);
+	margin: 2px var(--dui-space-1);
+}
+
+.bonsai-sheet-field {
+	flex: 1 1 0;
+	gap: 2px;
+	min-width: 0;
+}
+
+.bonsai-sheet-field-label {
+	color: var(--dui-color-text-muted);
+	font-size: var(--dui-font-size-xs);
+}
+
+.bonsai-sheet-field .InputText,
+.bonsai-sheet-field .InputDropdown {
+	box-sizing: border-box;
+	min-width: 0;
+	width: 100%;
+}
+
+.bonsai-sheet-button.Button {
+	align-items: center;
+	display: inline-flex;
+	font-size: var(--dui-font-size-xs);
+	gap: 4px;
+	padding: 2px var(--dui-space-2);
+}
+
+.bonsai-sheet-button .Icon {
+	font-size: 1rem;
+}
+
+.bonsai-sheet-check {
+	align-items: center;
+	cursor: pointer;
+	display: flex;
+	font-size: var(--dui-font-size-sm);
+	gap: var(--dui-space-2);
+}
+
+/* Sheet toolbar: labelled task buttons, greyed out without a schedule. */
+.bonsai-sheet-toolbar .bonsai-sheet-button.is-disabled,
+.bonsai-sheet-toolbar .Operator.is-disabled {
+	opacity: 0.45;
+	pointer-events: none;
+}
+
+.bonsai-sheet-toolbar .Operator[aria-label^='Delete']:hover {
+	color: var(--dui-color-danger);
+}
+
+.bonsai-sheet-hint {
+	color: var(--dui-color-text-muted);
+	font-size: var(--dui-font-size-xs);
+	margin-left: auto;
+	opacity: 0.75;
+}
+
+@container (max-width: 44rem) {
+	.bonsai-sheet-hint {
+		display: none;
+	}
+}
+
+/* The empty sheet: why it is empty, and the next step. */
+.bonsai-sheet-empty {
+	align-items: center;
+	display: flex;
+	flex-direction: column;
+	gap: var(--dui-space-2);
+	padding: var(--dui-space-5, 1.5rem) var(--dui-space-4);
+}
+
+.bonsai-sheet-empty-icon {
+	font-size: 2rem;
+	opacity: 0.5;
+}
+
+.bonsai-sheet-empty-text {
+	font-size: var(--dui-font-size-sm);
+	margin: 0;
+	max-width: 32rem;
+}
+
+/* In-place cell editing, and the row's open button. */
+.bonsai-sheet-body [data-key] {
+	cursor: text;
+}
+
+.bonsai-sheet-cell.is-editing {
+	overflow: visible;
+	padding: 0 2px;
+}
+
+.bonsai-sheet-input {
+	background: var(--dui-input-bg, var(--dui-surface-bg));
+	border: 1px solid var(--dui-color-accent);
+	border-radius: 3px;
+	box-sizing: border-box;
+	color: var(--dui-color-text);
+	font: inherit;
+	height: 1.45rem;
+	min-width: 0;
+	outline: none;
+	padding: 0 4px;
+	width: 100%;
+}
+
+.bonsai-sheet-input[type='number'],
+.bonsai-sheet-input[type='date'] {
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+}
+
+.bonsai-sheet-label:has(.bonsai-sheet-input) {
+	flex: 1 1 auto;
+	overflow: visible;
+}
+
+.bonsai-sheet-open {
+	color: var(--dui-color-text-muted);
+	cursor: pointer;
+	flex: 0 0 auto;
+	font-size: 0.95rem;
+	margin-left: auto;
+	opacity: 0;
+	padding: 0 2px;
+}
+
+.bonsai-sheet-row:hover .bonsai-sheet-open,
+.bonsai-sheet-row.is-active .bonsai-sheet-open {
+	opacity: 1;
+}
+
+.bonsai-sheet-open:hover {
+	color: var(--dui-color-accent);
+}
+
+/* Schedule dialogs (bim.sequence, bim.cost): sections of labelled fields,
+   lists of staged changes, Save and Cancel. */
+.bonsai-dialog > .PanelContent {
+	overflow-y: auto;
+}
+
+.bonsai-dialog-body {
+	gap: var(--dui-space-3);
+	padding: var(--dui-space-3);
+}
+
+.bonsai-dialog-section {
+	gap: var(--dui-space-2);
+}
+
+.bonsai-dialog-section + .bonsai-dialog-section {
+	border-top: 1px solid var(--dui-color-border);
+	padding-top: var(--dui-space-3);
+}
+
+.bonsai-dialog-heading {
+	font-size: var(--dui-font-size-sm);
+	font-weight: 600;
+}
+
+.bonsai-dialog-subheading {
+	color: var(--dui-color-text-muted);
+	font-size: var(--dui-font-size-xs);
+	font-weight: 600;
+}
+
+.bonsai-dialog-row {
+	align-items: flex-end;
+	flex-wrap: wrap;
+	gap: var(--dui-space-2);
+}
+
+.bonsai-dialog-row > .InputDropdown {
+	flex: 1 1 8rem;
+	min-width: 0;
+}
+
+.bonsai-dialog-row > .InputText {
+	box-sizing: border-box;
+	flex: 1 1 8rem;
+	min-width: 0;
+}
+
+.bonsai-dialog .bonsai-sheet-field {
+	flex: 0 0 auto;
+}
+
+.bonsai-dialog-row > .bonsai-sheet-field {
+	flex: 1 1 8rem;
+}
+
+.bonsai-dialog-row > .bonsai-sheet-field.is-narrow {
+	flex: 0 1 7rem;
+}
+
+.bonsai-dialog-list {
+	gap: 1px;
+	max-height: 9.5rem;
+	overflow-y: auto;
+}
+
+.bonsai-dialog-line {
+	align-items: center;
+	border-radius: var(--dui-radius);
+	display: flex;
+	gap: var(--dui-space-2);
+	min-height: 1.6rem;
+	padding: 0 var(--dui-space-1);
+}
+
+.bonsai-dialog-line:hover {
+	background: var(--dui-color-surface-hover);
+}
+
+.bonsai-dialog-line-label {
+	flex: 1 1 auto;
+	font-size: var(--dui-font-size-sm);
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bonsai-dialog-line-detail {
+	color: var(--dui-color-text-muted);
+	flex: 0 0 auto;
+	font-size: var(--dui-font-size-xs);
+}
+
+.bonsai-dialog-line .Operator {
+	color: var(--dui-color-text-muted);
+	cursor: pointer;
+	font-size: 1rem;
+}
+
+.bonsai-dialog-line.is-added .bonsai-dialog-line-label {
+	color: var(--dui-color-accent);
+}
+
+.bonsai-dialog-line.is-added .bonsai-dialog-line-label::before {
+	content: '+ ';
+}
+
+.bonsai-dialog-line.is-removed .bonsai-dialog-line-label {
+	color: var(--dui-color-text-muted);
+	text-decoration: line-through;
+}
+
+.bonsai-dialog-empty,
+.bonsai-dialog-note {
+	color: var(--dui-color-text-muted);
+	font-size: var(--dui-font-size-xs);
+}
+
+.bonsai-dialog-question {
+	font-size: var(--dui-font-size-md);
+}
+
+.bonsai-dialog-message {
+	color: var(--dui-color-accent);
+	font-size: var(--dui-font-size-xs);
+	padding: 0 var(--dui-space-3) var(--dui-space-2);
+}
+
+.bonsai-dialog-message:empty {
+	display: none;
+}
+
+.bonsai-dialog-message.is-error {
+	color: var(--dui-color-danger);
+}
+
+.bonsai-dialog .RibbonBar {
+	align-items: center;
+	border-top: 1px solid var(--dui-color-border);
+	gap: var(--dui-space-2);
+	padding: var(--dui-space-2) var(--dui-space-3);
+}
+
+.bonsai-dialog-spacer {
+	flex: 1 1 auto;
+}
+
+.Button.bonsai-dialog-danger {
+	background: transparent;
+	border-color: var(--dui-color-danger);
+	color: var(--dui-color-danger);
+}
+
+.Button.bonsai-dialog-danger:hover {
+	background: var(--dui-color-danger);
+	color: var(--dui-color-on-accent);
+}
+
+/* Cost item dialog: quantity and rate lines with an input, the total. */
+.bonsai-dialog-total {
+	color: var(--dui-color-text-muted);
+	font-size: var(--dui-font-size-sm);
+	font-variant-numeric: tabular-nums;
+}
+
+.bonsai-dialog-line.is-input {
+	padding: 1px var(--dui-space-1);
+}
+
+.bonsai-dialog-line.is-input .InputText {
+	box-sizing: border-box;
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.bonsai-dialog-line-detail.is-label {
+	flex: 0 0 6.5rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bonsai-dialog-line.is-added .bonsai-dialog-line-detail.is-label {
+	color: var(--dui-color-accent);
+}
+
+.bonsai-dialog-line.is-removed .bonsai-dialog-line-detail.is-label,
+.bonsai-dialog-line.is-removed .InputText {
+	opacity: 0.55;
+	text-decoration: line-through;
+}
+
+.bonsai-dialog .InputText.is-invalid {
+	border-color: var(--dui-color-danger);
+	box-shadow: 0 0 0 1px var(--dui-color-danger);
+}
+
+/* 4D review. Moments and checks live in the floating plan review; the HUD
+   and the legend sit over the viewport. Accent matches that window: lime
+   on a dark plate. */
+
+.Review {
+	--rv-cyan: #d6e632;
+	--rv-violet: #8fd19a;
+	box-sizing: border-box;
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: 6px;
+	height: 100%;
+	min-height: 0;
+	outline: none;
+	padding: 6px 8px 4px;
+}
+
+.Review .material-symbols-outlined {
+	font-size: 18px;
+	line-height: 1;
+}
+
+.ReviewToolbar {
+	align-items: center;
+	display: flex;
+	flex: 0 0 auto;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.ReviewGroup {
+	align-items: center;
+	display: inline-flex;
+	gap: 4px;
+}
+
+.ReviewDivider {
+	align-self: stretch;
+	background: var(--dui-color-border, #333);
+	margin: 2px;
+	width: 1px;
+}
+
+.ReviewSpacer { flex: 1 1 auto; }
+
+.ReviewLabelled {
+	align-items: center;
+	color: var(--dui-color-text-muted);
+	display: inline-flex;
+	gap: 4px;
+}
+
+.ReviewSelect,
+.ReviewDate {
+	background: var(--dui-input-bg, var(--dui-color-surface));
+	border: 1px solid var(--dui-color-border);
+	border-radius: var(--dui-radius, 6px);
+	color: var(--dui-color-text);
+	font: inherit;
+	font-size: var(--dui-font-size-sm);
+	height: 28px;
+	max-width: 15rem;
+	padding: 0 6px;
+}
+
+.ReviewDate { color-scheme: dark; font-family: var(--dui-font-mono); }
+
+.ReviewButton {
+	align-items: center;
+	background: var(--dui-color-surface-raised, #1e222b);
+	border: 1px solid var(--dui-color-border);
+	border-radius: 8px;
+	color: var(--dui-color-text);
+	cursor: pointer;
+	display: inline-flex;
+	font: inherit;
+	font-size: var(--dui-font-size-sm);
+	font-weight: 500;
+	gap: 5px;
+	height: 28px;
+	padding: 0 8px;
+	transition: background 0.15s, border-color 0.15s, box-shadow 0.2s, transform 0.1s;
+	white-space: nowrap;
+}
+
+.ReviewButton:hover { background: var(--dui-color-surface-hover); border-color: var(--dui-color-border-strong); }
+.ReviewButton:active { transform: translateY(1px); }
+.ReviewButton:disabled { cursor: default; opacity: 0.45; }
+.ReviewButton:focus-visible { outline: 2px solid var(--rv-cyan); outline-offset: 1px; }
+
+.ReviewButton.is-round {
+	border-radius: 50%;
+	height: 34px;
+	justify-content: center;
+	padding: 0;
+	width: 34px;
+}
+
+.ReviewButton.is-primary {
+	background: var(--rv-cyan, #d6e632);
+	border-color: transparent;
+	color: #17190c;
+}
+
+.ReviewButton.is-primary .material-symbols-outlined { font-size: 22px; }
+.ReviewButton.is-primary.is-playing { animation: review-pulse 1.6s ease-out infinite; }
+
+@keyframes review-pulse {
+	0% { box-shadow: 0 0 0 0 rgba(214, 230, 50, 0.55); }
+	100% { box-shadow: 0 0 0 12px rgba(214, 230, 50, 0); }
+}
+
+.ReviewButton.is-accent { border-color: color-mix(in srgb, var(--rv-cyan) 60%, transparent); color: var(--rv-cyan); }
+.ReviewButton.is-big { font-size: var(--dui-font-size-md, 14px); height: 38px; padding: 0 16px; }
+.ReviewButton.is-big.is-primary .material-symbols-outlined { font-size: 20px; }
+
+.ReviewChip.is-on {
+	background: color-mix(in srgb, var(--rv-cyan) 18%, var(--dui-color-surface-raised, #1e222b));
+	border-color: color-mix(in srgb, var(--rv-cyan) 70%, transparent);
+	color: var(--rv-cyan);
+}
+
+.ReviewTod {
+	align-items: center;
+	color: #fbbf24;
+	display: inline-flex;
+	gap: 4px;
+}
+
+.ReviewTod[hidden] { display: none; }
+.ReviewTod input { accent-color: #fbbf24; width: 84px; }
+.ReviewTod-text { font-family: var(--dui-font-mono); font-size: var(--dui-font-size-xs); }
+
+/* Timeline */
+
+.ReviewTrack {
+	background:
+		radial-gradient(120% 140% at 0% 0%, rgba(34, 211, 238, 0.06), transparent 60%),
+		var(--dui-color-surface, #161a22);
+	border: 1px solid var(--dui-color-border);
+	border-radius: 10px;
+	flex: 1 1 140px;
+	min-height: 110px;
+	outline: none;
+	overflow-x: hidden;
+	overflow-y: auto;
+	position: relative;
+}
+
+.ReviewTrack:focus-visible { border-color: var(--rv-cyan); }
+.ReviewTrack.is-scrubbing { cursor: ew-resize; }
+
+.ReviewTimeline { display: block; touch-action: none; user-select: none; }
+.ReviewTimeline text { font-family: var(--dui-font-ui); }
+
+.ReviewLane { fill: transparent; }
+.ReviewLane.is-odd { fill: rgba(255, 255, 255, 0.025); }
+.ReviewLane-label { fill: var(--dui-color-text-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.02em; }
+
+.ReviewAxis text { fill: var(--dui-color-text-subtle, #8a8f9a); font-size: 10px; }
+.ReviewAxis-grid { stroke: rgba(255, 255, 255, 0.06); }
+
+.ReviewSpend-line { fill: none; stroke: var(--rv-cyan); stroke-dasharray: 3 3; stroke-opacity: 0.7; stroke-width: 1.5; }
+.ReviewSpend-label { fill: var(--rv-cyan); font-size: 10px; font-weight: 600; opacity: 0.8; }
+.ReviewSpend-dot { fill: var(--rv-cyan); stroke: #06121a; stroke-width: 1.5; }
+
+.ReviewBar { cursor: pointer; }
+.ReviewBar-base { fill: color-mix(in srgb, var(--bar) 14%, transparent); stroke: color-mix(in srgb, var(--bar) 55%, transparent); stroke-width: 1; transition: fill 0.2s; }
+.ReviewBar-fill { fill: color-mix(in srgb, var(--bar) 60%, transparent); }
+.ReviewBar-label { fill: var(--dui-color-text); font-size: 10px; pointer-events: none; }
+.ReviewBar-critical { fill: #ff3b6b; }
+.ReviewBar:hover .ReviewBar-base { stroke-width: 2; }
+.ReviewBar.is-done .ReviewBar-base { fill: color-mix(in srgb, var(--bar) 30%, transparent); stroke-opacity: 0.4; }
+.ReviewBar.is-done .ReviewBar-fill { fill-opacity: 0.35; }
+.ReviewBar.is-done .ReviewBar-label { fill: var(--dui-color-text-muted); }
+.ReviewBar.is-active .ReviewBar-base { filter: url(#review-glow); stroke: var(--bar); stroke-width: 1.5; }
+.ReviewBar.is-active .ReviewBar-fill { fill: var(--bar); fill-opacity: 0.85; }
+.ReviewBar.is-active .ReviewBar-label { fill: #fff; font-weight: 600; }
+
+.ReviewMilestone { cursor: pointer; fill: transparent; stroke: #fbbf24; stroke-width: 1.5; }
+.ReviewMilestone.is-done { fill: #fbbf24; }
+
+.ReviewPin { cursor: pointer; }
+.ReviewPin circle { fill: var(--rv-violet); stroke: #06121a; stroke-width: 1.5; }
+.ReviewPin text { fill: #06121a; font-size: 9px; font-weight: 700; pointer-events: none; }
+.ReviewPin:hover circle { fill: #fff; }
+
+.ReviewPlayhead { pointer-events: none; }
+.ReviewPlayhead-line { filter: drop-shadow(0 0 4px rgba(34, 211, 238, 0.8)); stroke: var(--rv-cyan); stroke-width: 1.5; }
+.ReviewPlayhead-badge { fill: var(--rv-cyan); }
+.ReviewPlayhead-text { fill: #06121a; font-family: var(--dui-font-mono); font-size: 10.5px; font-weight: 700; }
+.ReviewPlayhead-knob { fill: #fff; stroke: var(--rv-cyan); stroke-width: 2; }
+
+.ReviewTooltip {
+	backdrop-filter: blur(10px);
+	background: rgba(10, 14, 22, 0.92);
+	border: 1px solid rgba(34, 211, 238, 0.35);
+	border-radius: 8px;
+	box-shadow: var(--dui-shadow-overlay, 0 8px 24px rgba(0, 0, 0, 0.4));
+	color: #e8edf5;
+	display: grid;
+	font-size: var(--dui-font-size-xs);
+	gap: 2px;
+	max-width: 320px;
+	padding: 8px 10px;
+	pointer-events: none;
+	position: absolute;
+	z-index: 3;
+}
+
+.ReviewTooltip[hidden] { display: none; }
+.ReviewTooltip-title { color: #fff; font-size: var(--dui-font-size-sm); font-weight: 600; }
+.ReviewTooltip-hint { color: var(--rv-cyan); margin-top: 3px; opacity: 0.8; }
+
+/* Moments and checks */
+
+.ReviewLower {
+	display: grid;
+	flex: 0 0 auto;
+	gap: 8px;
+	grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+	max-height: 168px;
+	min-height: 0;
+}
+
+.ReviewBox { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+
+.ReviewBox-title {
+	color: var(--dui-color-text-muted);
+	font-size: var(--dui-font-size-xs);
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	margin: 0 0 4px;
+	text-transform: uppercase;
+}
+
+.ReviewMoments {
+	display: flex;
+	gap: 8px;
+	min-height: 0;
+	overflow-x: auto;
+	overflow-y: hidden;
+	padding-bottom: 4px;
+	scroll-snap-type: x proximity;
+}
+
+.ReviewHint { color: var(--dui-color-text-muted); font-size: var(--dui-font-size-sm); margin: 6px 0; }
+
+.ReviewMoment {
+	background: var(--dui-color-surface-raised, #1e222b);
+	border: 1px solid var(--dui-color-border);
+	border-radius: 10px;
+	cursor: pointer;
+	flex: 0 0 168px;
+	overflow: hidden;
+	position: relative;
+	scroll-snap-align: start;
+	transition: transform 0.15s, border-color 0.15s, box-shadow 0.2s;
+}
+
+.ReviewMoment:hover { border-color: var(--rv-cyan); box-shadow: 0 6px 18px rgba(34, 211, 238, 0.15); transform: translateY(-2px); }
+.ReviewMoment.is-selected { border-color: var(--rv-violet); box-shadow: 0 0 0 1px var(--rv-violet); }
+.ReviewMoment img { aspect-ratio: 16 / 9; display: block; object-fit: cover; width: 100%; }
+.ReviewMoment-label { font-size: var(--dui-font-size-sm); font-weight: 600; overflow: hidden; padding: 4px 8px 0; text-overflow: ellipsis; white-space: nowrap; }
+.ReviewMoment-meta { color: var(--dui-color-text-muted); font-family: var(--dui-font-mono); font-size: 10px; padding: 0 8px 6px; }
+.ReviewMoment-pick { accent-color: var(--rv-violet); left: 6px; position: absolute; top: 6px; }
+.ReviewButton.ReviewMoment-remove { background: rgba(0, 0, 0, 0.55); border: 0; height: 22px; opacity: 0; padding: 0 2px; position: absolute; right: 4px; top: 4px; }
+.ReviewMoment:hover .ReviewMoment-remove { opacity: 1; }
+
+.ReviewInsights { display: grid; align-content: start; gap: 4px; min-height: 0; overflow-y: auto; padding-right: 2px; }
+
+.ReviewInsight {
+	align-items: center;
+	background: var(--dui-color-surface-raised, #1e222b);
+	border: 1px solid var(--dui-color-border);
+	border-left: 3px solid var(--lvl);
+	border-radius: 8px;
+	display: grid;
+	gap: 8px;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	padding: 5px 6px 5px 8px;
+}
+
+.ReviewInsight.is-risk { --lvl: #f2555a; }
+.ReviewInsight.is-warn { --lvl: #f5a524; }
+.ReviewInsight.is-info { --lvl: #22d3ee; }
+.ReviewInsight.is-good { --lvl: #34d399; }
+.ReviewInsight-icon { color: var(--lvl); }
+.ReviewInsight-title { font-size: var(--dui-font-size-sm); font-weight: 600; }
+.ReviewInsight-detail { color: var(--dui-color-text-muted); font-size: var(--dui-font-size-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ReviewInsight-actions { display: flex; gap: 2px; }
+.ReviewInsight-actions .ReviewButton { height: 24px; padding: 0 4px; }
+
+.ReviewStatus { color: var(--dui-color-text-muted); flex: 0 0 auto; font-family: var(--dui-font-mono); font-size: 10.5px; min-height: 14px; }
+
+/* Not started */
+
+.ReviewEmpty { display: none; }
+.Review.is-empty .ReviewEmpty { align-items: center; display: flex; flex: 1 1 auto; justify-content: center; }
+.Review.is-empty .ReviewTrack,
+.Review.is-empty .ReviewLower,
+.Review.is-empty .ReviewToolbar > :not(.ReviewLabelled:nth-child(-n + 2)) { display: none; }
+
+.ReviewEmpty-box { align-items: center; display: flex; flex-direction: column; gap: 8px; max-width: 520px; text-align: center; }
+.ReviewEmpty-box h3 { font-size: 18px; margin: 0; }
+.ReviewEmpty-box p { color: var(--dui-color-text-muted); margin: 0 0 6px; }
+.Review .ReviewEmpty-icon {
+	background: linear-gradient(135deg, #22d3ee, #a78bfa);
+	-webkit-background-clip: text;
+	background-clip: text;
+	color: transparent;
+	font-size: 44px;
+}
+
+/* HUD over the viewport */
+
+.ReviewHud {
+	backdrop-filter: blur(8px);
+	background: rgba(12, 14, 11, 0.92);
+	border: 1px solid rgba(228, 230, 208, 0.14);
+	border-radius: 12px;
+	box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+	box-sizing: border-box;
+	color: #e8edf5;
+	display: flex;
+	flex-direction: column;
+	font-family: var(--dui-font-ui, system-ui);
+	gap: 6px;
+	left: 12px;
+	max-height: calc(100% - 80px);
+	overflow: hidden auto;
+	padding: 12px 14px;
+	position: absolute;
+	top: 12px;
+	width: min(290px, calc(100% - 24px));
+	z-index: 4;
+}
+
+.ReviewHud[hidden], .ReviewLegend[hidden], .ReviewHud-sun[hidden], .ReviewHud-spark[hidden] { display: none; }
+.ReviewHud .material-symbols-outlined { font-size: 16px; }
+.ReviewHud-kicker { color: #d6e632; font-size: 10px; font-weight: 700; letter-spacing: 0.12em; overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
+.ReviewHud-date { font-size: 22px; font-variant-numeric: tabular-nums; font-weight: 650; letter-spacing: -0.01em; line-height: 1.1; }
+.ReviewHud-day { color: rgba(232, 237, 245, 0.65); font-size: 11.5px; }
+.ReviewHud-bar { background: rgba(255, 255, 255, 0.1); border-radius: 3px; height: 5px; overflow: hidden; }
+.ReviewHud-barFill { background: #d6e632; border-radius: 3px; height: 100%; }
+.ReviewHud-stats { display: grid; gap: 6px; grid-template-columns: repeat(3, 1fr); margin-top: 2px; }
+.ReviewHud-stat { background: rgba(255, 255, 255, 0.05); border-radius: 8px; display: flex; flex-direction: column; padding: 4px 6px; }
+.ReviewHud-stat b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.ReviewHud-stat span { color: rgba(232, 237, 245, 0.55); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; }
+.ReviewHud-money { margin-top: 2px; }
+.ReviewHud-moneyBig { font-size: 17px; font-variant-numeric: tabular-nums; font-weight: 650; }
+.ReviewHud-moneySmall { color: rgba(232, 237, 245, 0.6); font-size: 11.5px; }
+.ReviewHud-burn { color: #d6e632; font-size: 10.5px; }
+.ReviewHud-spark { flex: 0 0 34px; height: 34px; width: 100%; }
+.ReviewHud-sparkArea { fill: rgba(214, 230, 50, 0.16); }
+.ReviewHud-sparkLine { fill: none; stroke: #d6e632; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.ReviewHud-sparkDot { fill: #17190c; stroke: #d6e632; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.ReviewHud-heading { color: rgba(232, 237, 245, 0.55); font-size: 10px; font-weight: 700; letter-spacing: 0.1em; margin-top: 4px; text-transform: uppercase; }
+.ReviewHud-now { display: flex; flex-direction: column; gap: 3px; }
+
+.ReviewHud-task {
+	align-items: center;
+	background: rgba(255, 255, 255, 0.04);
+	border: 1px solid transparent;
+	border-radius: 8px;
+	color: inherit;
+	cursor: pointer;
+	display: grid;
+	font: inherit;
+	font-size: 12px;
+	gap: 2px 8px;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	padding: 4px 8px;
+	text-align: left;
+}
+
+.ReviewHud-task:hover { background: rgba(255, 255, 255, 0.08); border-color: rgba(120, 220, 255, 0.35); }
+.ReviewHud-dot { background: var(--dot); border-radius: 50%; box-shadow: 0 0 8px var(--dot); height: 8px; width: 8px; }
+.ReviewHud-taskName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ReviewHud-taskLeft { color: rgba(232, 237, 245, 0.55); font-family: var(--dui-font-mono); font-size: 10.5px; }
+.ReviewHud-taskBar { background: linear-gradient(90deg, var(--dot) var(--p), rgba(255, 255, 255, 0.08) var(--p)); border-radius: 2px; grid-column: 2 / 4; height: 2px; }
+.ReviewHud-more { color: rgba(232, 237, 245, 0.5); font-size: 11px; padding-left: 8px; }
+.ReviewHud-next, .ReviewHud-sun { align-items: center; color: #fbbf24; display: flex; font-size: 11.5px; gap: 6px; }
+.ReviewHud-next { color: #c4b5fd; }
+
+.ReviewLegend {
+	backdrop-filter: blur(10px);
+	background: rgba(14, 20, 32, 0.66);
+	border: 1px solid rgba(120, 220, 255, 0.18);
+	border-radius: 999px;
+	bottom: 12px;
+	color: #e8edf5;
+	display: flex;
+	flex-wrap: wrap;
+	font-size: 11px;
+	gap: 4px 12px;
+	left: 50%;
+	max-width: calc(100% - 24px);
+	padding: 5px 12px;
+	pointer-events: none;
+	position: absolute;
+	transform: translateX(-50%);
+	z-index: 4;
+}
+
+.ReviewLegend-item { align-items: center; display: inline-flex; gap: 5px; white-space: nowrap; }
+.ReviewLegend-item i { border-radius: 3px; display: inline-block; height: 10px; width: 10px; }
+.ReviewLegend-item.is-ghost i { background: rgba(255, 255, 255, 0.18); outline: 1px dashed rgba(255, 255, 255, 0.5); }
+
+/* Compare */
+
+.ReviewCompare {
+	align-items: center;
+	animation: review-fade 0.18s ease-out;
+	backdrop-filter: blur(6px);
+	background: rgba(4, 7, 12, 0.72);
+	display: flex;
+	inset: 0;
+	justify-content: center;
+	padding: 16px;
+	position: fixed;
+	z-index: 1000;
+}
+
+@keyframes review-fade { from { opacity: 0; } to { opacity: 1; } }
+
+.ReviewCompare .material-symbols-outlined { font-size: 18px; }
+
+.ReviewCompare-dialog {
+	background: #0e131d;
+	border: 1px solid rgba(120, 220, 255, 0.25);
+	border-radius: 16px;
+	box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+	box-sizing: border-box;
+	color: #e8edf5;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	max-height: 100%;
+	max-width: 1100px;
+	overflow: auto;
+	padding: 14px;
+	width: 100%;
+}
+
+.ReviewCompare-head { align-items: center; display: grid; gap: 10px; grid-template-columns: 1fr auto 1fr auto; }
+.ReviewCompare-side { font-size: 13px; font-weight: 600; }
+.ReviewCompare-side.is-right { text-align: right; }
+.ReviewCompare-delta { background: #d6e632; border-radius: 999px; color: #17190c; font-size: 12px; font-weight: 700; padding: 3px 10px; }
+.ReviewCompare-stage { aspect-ratio: 16 / 9; border-radius: 10px; flex: 0 0 auto; overflow: hidden; position: relative; }
+.ReviewCompare-img { display: block; height: 100%; inset: 0; object-fit: cover; position: absolute; width: 100%; }
+.ReviewCompare-handle { align-items: center; background: #fff; bottom: 0; box-shadow: 0 0 12px rgba(34, 211, 238, 0.9); display: flex; justify-content: center; pointer-events: none; position: absolute; top: 0; transform: translateX(-1px); width: 2px; }
+.ReviewCompare-handle .material-symbols-outlined { background: #fff; border-radius: 50%; color: #06121a; padding: 4px; rotate: 90deg; }
+.ReviewCompare-slider { cursor: ew-resize; height: 100%; inset: 0; margin: 0; opacity: 0; position: absolute; width: 100%; }
+.ReviewCompare-facts { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+.ReviewCompare-fact { background: rgba(255, 255, 255, 0.05); border-radius: 10px; display: flex; flex-direction: column; padding: 8px 10px; }
+.ReviewCompare-fact b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.ReviewCompare-fact span { color: rgba(232, 237, 245, 0.55); font-size: 11px; }
+.ReviewCompare-list { display: grid; gap: 4px; max-height: 180px; overflow: auto; }
+.ReviewCompare-line { align-items: center; display: flex; font-size: 12.5px; gap: 8px; }
+.ReviewCompare-line .material-symbols-outlined { color: #d6e632; font-size: 16px; }
+.ReviewButton.ReviewCompare-close { background: transparent; border: 0; color: #e8edf5; }
+
+@media (max-width: 720px) {
+	.ReviewLower { grid-template-columns: 1fr; max-height: 240px; }
+	.ReviewHud { width: min(240px, calc(100% - 24px)); }
+	.ReviewButton-label { display: none; }
+}
+
+/* Plan review: Planning, 4D and 5D in one floating window over the viewport.
+   The plate, lime accent and tab head follow the construction plan-review deck. */
+
+.PlanReview {
+	--rv-plate: rgba(12, 14, 11, 0.96);
+	--rv-row: rgba(255, 255, 255, 0.03);
+	--rv-line: rgba(228, 230, 208, 0.14);
+	--rv-ink: #f3f4ea;
+	--rv-dim: rgba(243, 244, 234, 0.58);
+	--rv-hi: #d6e632;
+	--rv-hi-ink: #17190c;
+	--rv-ok: #8fd19a;
+	--rv-bad: #ff7a5c;
+	--dui-color-accent: var(--rv-hi);
+	--dui-color-accent-soft: rgba(214, 230, 50, 0.16);
+	--dui-color-text: var(--rv-ink);
+	--dui-color-text-muted: var(--rv-dim);
+	--dui-color-text-subtle: var(--rv-dim);
+	--dui-color-bg: transparent;
+	--dui-color-surface: rgba(255, 255, 255, 0.05);
+	--dui-color-surface-raised: #10120f;
+	--dui-color-surface-hover: rgba(255, 255, 255, 0.04);
+	--dui-color-surface-selected: rgba(214, 230, 50, 0.2);
+	--dui-color-border: var(--rv-line);
+	--dui-color-border-strong: rgba(228, 230, 208, 0.28);
+	--dui-color-separator: rgba(255, 255, 255, 0.04);
+	--dui-color-danger: var(--rv-bad);
+	--dui-color-focus: var(--rv-hi);
+
+	position: absolute;
+	left: 14px;
+	right: 14px;
+	bottom: 12px;
+	height: min(52vh, 560px);
+	z-index: 20;
+	display: flex;
+	flex-direction: column;
+	color: var(--rv-ink);
+	background: var(--rv-plate);
+	border: 1px solid var(--rv-line);
+	border-radius: 12px;
+	box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+	backdrop-filter: blur(8px);
+	font: 12px/1.35 system-ui, -apple-system, 'Segoe UI', sans-serif;
+	font-variant-numeric: tabular-nums;
+	overflow: hidden;
+	color-scheme: dark;
+}
+
+.PlanReview[hidden] { display: none !important; }
+.PlanReview.is-max { top: 12px; height: auto !important; }
+
+.PlanReview-grip {
+	height: 8px;
+	cursor: ns-resize;
+	flex: none;
+}
+
+.PlanReview-grip::after {
+	content: '';
+	display: block;
+	width: 44px;
+	height: 3px;
+	margin: 3px auto 0;
+	border-radius: 2px;
+	background: var(--rv-line);
+}
+
+.PlanReview-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+	padding: 0 12px 8px;
+	border-bottom: 1px solid var(--rv-line);
+	flex: none;
+}
+
+.PlanReview-title { font-size: 14px; margin-right: 4px; }
+.PlanReview-spacer { flex: 1; }
+
+.PlanReview-tabs {
+	display: flex;
+	gap: 2px;
+	padding: 2px;
+	border-radius: 8px;
+	background: rgba(255, 255, 255, 0.06);
+}
+
+.PlanReview-tab,
+.PlanReview-icon {
+	border: 0;
+	background: transparent;
+	color: var(--rv-dim);
+	font: inherit;
+	cursor: pointer;
+}
+
+.PlanReview-tab {
+	padding: 4px 10px;
+	border-radius: 6px;
+}
+
+.PlanReview-tab.is-on {
+	background: var(--rv-hi);
+	color: var(--rv-hi-ink);
+	font-weight: 600;
+}
+
+.PlanReview-icon {
+	min-width: 26px;
+	height: 26px;
+	padding: 0 8px;
+	border: 1px solid var(--rv-line);
+	border-radius: 6px;
+}
+
+.PlanReview-icon:hover,
+.PlanReview-tab:hover:not(.is-on) { background: rgba(255, 255, 255, 0.08); }
+
+.PlanReview-body {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+}
+
+.PlanReview-main {
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}
+
+.PlanReview-main[hidden] { display: none !important; }
+
+.PlanReview-main > .PlanReview-sheet {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-height: 0;
+	height: 100%;
+	background: transparent;
+	color: inherit;
+}
+
+.PlanReview .PlanReview-tools {
+	align-items: center;
+	gap: 6px;
+	padding: 8px 12px 4px;
+}
+
+.PlanReview .PlanReview-select,
+.PlanReview .PlanReview-search,
+.PlanReview .InputDropdown,
+.PlanReview .InputSearch,
+.PlanReview .bonsai-sheet-input,
+.PlanReview .ReviewSelect,
+.PlanReview .ReviewDate {
+	height: 26px;
+	border: 1px solid var(--rv-line);
+	border-radius: 6px;
+	background: rgba(255, 255, 255, 0.05);
+	color: var(--rv-ink);
+}
+
+.PlanReview .PlanReview-search,
+.PlanReview .InputSearch { flex: 1 1 10rem; max-width: 240px; min-width: 8rem; }
+
+.PlanReview .bonsai-sheet-button,
+.PlanReview .PlanReview-tools .Operator,
+.PlanReview .ReviewButton {
+	border: 1px solid var(--rv-line);
+	border-radius: 6px;
+	background: transparent;
+	color: var(--rv-dim);
+	min-height: 26px;
+}
+
+.PlanReview .bonsai-sheet-button:hover,
+.PlanReview .PlanReview-tools .Operator:hover,
+.PlanReview .ReviewButton:hover { background: rgba(255, 255, 255, 0.08); color: var(--rv-ink); }
+
+.PlanReview .bonsai-sheet-button.is-active,
+.PlanReview .PlanReview-tools .Operator.is-active,
+.PlanReview .ReviewButton.is-primary {
+	background: var(--rv-hi);
+	border-color: var(--rv-hi);
+	color: var(--rv-hi-ink);
+}
+
+.PlanReview .ReviewButton.is-round { border-radius: 50%; }
+
+.PlanReview .PlanReview-go {
+	border-color: rgba(214, 230, 50, 0.5);
+	background: rgba(214, 230, 50, 0.12);
+	color: var(--rv-ink);
+}
+
+.PlanReview .PlanReview-go:hover,
+.PlanReview .PlanReview-go.is-active { background: rgba(214, 230, 50, 0.25); }
+
+.PlanReview .bonsai-sheet-info { padding: 0 12px 6px; }
+.PlanReview .bonsai-sheet-summary,
+.PlanReview .bonsai-sheet-hint,
+.PlanReview .ReviewStatus { color: var(--rv-dim); }
+.PlanReview .bonsai-sheet-status { color: var(--rv-hi); }
+
+.PlanReview .bonsai-sheet-grid { border-top: 1px solid var(--rv-line); background: transparent; }
+.PlanReview .bonsai-sheet-header {
+	background: #10120f;
+	color: var(--rv-dim);
+	border-bottom: 1px solid var(--rv-line);
+	position: sticky;
+	top: 0;
+	z-index: 3;
+}
+
+.PlanReview .bonsai-sheet-body .bonsai-sheet-row { border-bottom-color: rgba(255, 255, 255, 0.04); }
+.PlanReview .bonsai-sheet-body .bonsai-sheet-row:hover { background: var(--rv-row); }
+.PlanReview .bonsai-sheet-body .bonsai-sheet-row.is-active {
+	background: rgba(214, 230, 50, 0.2);
+	box-shadow: inset 3px 0 0 var(--rv-hi);
+}
+.PlanReview .bonsai-sheet-body .bonsai-sheet-row.is-linked {
+	background: rgba(214, 230, 50, 0.08);
+	box-shadow: inset 3px 0 0 rgba(214, 230, 50, 0.55);
+}
+.PlanReview .bonsai-sheet-row.is-summary .bonsai-sheet-label { font-weight: 650; }
+
+.PlanReview .SequenceGantt-bar { background: #5f88b8; border-radius: 3px; height: 13px; }
+.PlanReview .SequenceGantt-row.is-critical .SequenceGantt-bar { background: #c9603f; }
+.PlanReview .SequenceGantt-bar.is-summary {
+	background: rgba(243, 244, 234, 0.28);
+	border-radius: 2px;
+	height: 8px;
+}
+.PlanReview .SequenceGantt-progress { background: rgba(255, 255, 255, 0.35); }
+.PlanReview .SequenceGantt-actual.is-done { background: #4f8b5c; }
+.PlanReview .SequenceGantt-baseline { background: rgba(243, 244, 234, 0.32); }
+.PlanReview .SequenceGantt-tick { border-left-color: rgba(255, 255, 255, 0.06); color: var(--rv-dim); }
+.PlanReview .SequenceGantt-splitter { background: var(--rv-line); }
+
+.PlanReview .bonsai-sheet-cell.is-number.is-total { font-weight: 650; }
+.PlanReview .CostSheet .is-unpriced .bonsai-sheet-label { color: var(--rv-bad); }
+
+.PlanReview .Review.ReviewSide {
+	height: 100%;
+	overflow: auto;
+	padding: 10px 12px 14px;
+	gap: 10px;
+}
+
+.PlanReview .ReviewBox {
+	background: rgba(255, 255, 255, 0.03);
+	border: 1px solid var(--rv-line);
+	border-radius: 8px;
+	padding: 8px 10px;
+}
+
+.PlanReview .ReviewEmpty { color: var(--rv-dim); padding: 16px; }
+
+@media (max-width: 900px) {
+	.PlanReview { left: 6px; right: 6px; bottom: 6px; }
+}

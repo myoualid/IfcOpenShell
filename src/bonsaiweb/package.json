@@ -1,14 +1,14 @@
 {
   "name": "@aeco-dev/bonsaiweb",
   "version": "0.1.0",
-  "description": "Browser BIM host: IfcOpenShell, a WebGPU viewer, and an optional gui shell.",
+  "description": "Browser BIM library: a session with IfcOpenShell, a WebGPU viewer, commands, a saved project document and plugins; and an optional gui shell. Ships as two bundles, headless and full.",
   "license": "LGPL-3.0-or-later",
   "type": "module",
   "main": "./dist/bonsai.js",
   "module": "./dist/bonsai.js",
   "exports": {
     ".": "./dist/bonsai.js",
-    "./gui": "./dist/gui.js",
+    "./full": "./dist/bonsai-full.js",
     "./package.json": "./package.json"
   },
   "files": [
@@ -17,15 +17,24 @@
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
+    "build:local": "node scripts/build.mjs --local",
     "dev": "node scripts/build.mjs --watch",
+    "build:addons": "node scripts/build-addons.mjs",
+    "build:addons:local": "node scripts/build-addons.mjs --local",
+    "dev:addons": "node scripts/build-addons.mjs --watch",
+    "serve": "node scripts/serve.mjs",
     "prepack": "npm run build",
-    "lint": "eslint src",
-    "lint:fix": "eslint src --fix",
-    "test": "node --test tests/**/*.test.mjs"
+    "docs": "node --import ./tests/url-imports.mjs scripts/docs.mjs",
+    "lint": "eslint src addons",
+    "lint:fix": "eslint src addons --fix",
+    "test": "node --import ./tests/url-imports.mjs --test tests/**/*.test.mjs",
+    "test:addons": "node --import ./tests/url-imports.mjs --test addons/tests/*.test.mjs",
+    "ifclib": "node addons/library/ifclib.mjs"
   },
   "dependencies": {
     "@aeco-dev/gui": "^0.2.4",
     "@aeco-dev/layout": "^0.2.4",
+    "@aeco-dev/viewer": "^0.1.3",
     "@ifcopenshell/wasm": "^0.9.0",
     "ifcopenshell": "file:../ts/ifcopenshell-js"
   },
@@ -34,8 +43,7 @@
     "esbuild": "^0.25.10",
     "eslint": "^10.12.0",
     "eslint-config-mdcs": "^5.0.0",
-    "globals": "^17.13.0",
-    "signals": "1.0.0"
+    "globals": "^17.13.0"
   },
   "publishConfig": {
     "access": "public"

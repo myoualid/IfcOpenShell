@@ -1,6 +1,7 @@
-import ops from '../../ops.js';
-import { measure, projectPoint, resolvePick } from '../../tool/measure.js';
-import { Viewer } from '../../tool/Viewer.js';
+// This file was generated with the assistance of an AI coding tool.
+
+import { projectPoint, resolvePick } from '../../services/measure.js';
+import { Panel } from '../../shell/panel.js';
 
 const BUTTONS = {
 	RB_Section: 'section',
@@ -31,32 +32,32 @@ function ns( name ) {
 
 }
 
-class ViewerToolsUI {
+class ViewerToolsUI extends Panel {
 
 	static id = 'viewer';
 
-	constructor( { context } ) {
+	constructor( options ) {
 
-		this.context = context;
+		super( options );
 		this.tools = null;
-		this.measureState = measure.snapshot();
+		this.measureState = this.bonsai.measure.snapshot();
 		this.hint = document.createElement( 'div' );
 		this.hint.id = 'viewer-tool-hint';
 		this.hint.hidden = true;
-		const viewport = context.viewport;
+		const viewport = this.bonsai.viewport;
 		viewport?.appendChild( this.hint );
 		this.overlay = ns( 'svg' );
 		this.overlay.id = 'measure-overlay';
 		this.overlay.setAttribute( 'aria-hidden', 'true' );
 		this.overlay.hidden = true;
 		viewport?.appendChild( this.overlay );
-		context.signals.viewerToolsChanged.add( ( state ) => this.syncTools( state ) );
-		context.signals.measureChanged.add( ( state ) => this.syncMeasure( state ) );
+		this.listen( 'viewerToolsChanged', ( state ) => this.syncTools( state ) );
+		this.listen( 'measureChanged', ( state ) => this.syncMeasure( state ) );
 		this._down = null;
 		this._raf = 0;
 		this.preview = null;
 		this._hoverSerial = 0;
-		const canvas = () => Viewer.get()?.canvas;
+		const canvas = () => this.bonsai.viewer.api?.canvas;
 		viewport?.addEventListener( 'pointerdown', ( event ) => {
 
 			if ( event.target !== canvas() ) return;
@@ -78,7 +79,9 @@ class ViewerToolsUI {
 			this._click( event, canvas() );
 
 		} );
-		document.addEventListener( 'keydown', ( event ) => this._key( event ) );
+		const onKey = ( event ) => this._key( event );
+		document.addEventListener( 'keydown', onKey );
+		this.cleanups.push( () => document.removeEventListener( 'keydown', onKey ) );
 
 	}
 
@@ -92,11 +95,11 @@ class ViewerToolsUI {
 
 	syncMeasure( state ) {
 
-		this.measureState = state ?? measure.snapshot();
+		this.measureState = state ?? this.bonsai.measure.snapshot();
 		this._paintButtons();
 		this._paintHint();
 		this._paintOverlay();
-		const canvas = Viewer.get()?.canvas;
+		const canvas = this.bonsai.viewer.api?.canvas;
 		if ( canvas ) {
 
 			const placing = this.measureState.mode === 'length' || this.measureState.mode === 'area';
@@ -176,7 +179,7 @@ class ViewerToolsUI {
 		const show = state?.mode === 'length' || state?.mode === 'area';
 		this.overlay.hidden = ! show;
 		this.overlay.replaceChildren();
-		const viewer = Viewer.get();
+		const viewer = this.bonsai.viewer.api;
 		if ( ! show || ! viewer ) return;
 		const last = state.points?.[ state.points.length - 1 ];
 		for ( const seg of state.segments ?? [] ) {
@@ -246,8 +249,8 @@ class ViewerToolsUI {
 
 	_stroke( a, b, color, dashed ) {
 
-		const from = projectPoint( Viewer.get(), a );
-		const to = projectPoint( Viewer.get(), b );
+		const from = projectPoint( this.bonsai.viewer.api, a );
+		const to = projectPoint( this.bonsai.viewer.api, b );
 		if ( ! from || ! to ) return;
 		const line = ns( 'line' );
 		line.setAttribute( 'x1', from.x );
@@ -284,21 +287,21 @@ class ViewerToolsUI {
 
 	_click( event, canvas ) {
 
-		const mode = measure.mode();
+		const mode = this.bonsai.measure.mode();
 		if ( mode !== 'length' && mode !== 'area' ) return;
 		if ( this.tools?.section || this.tools?.fly ) return;
 		const rect = canvas.getBoundingClientRect();
-		void ops.Viewer.AddMeasurePoint( {
+		void this.bonsai.run( 'viewer.addMeasurePoint', { click: {
 			x: event.clientX - rect.left,
 			y: event.clientY - rect.top,
 			alt: event.altKey,
-		} );
+		} } );
 
 	}
 
 	_hover( event, canvas ) {
 
-		const mode = measure.mode();
+		const mode = this.bonsai.measure.mode();
 		if ( mode !== 'length' && mode !== 'area' ) {
 
 			this.preview = null;
@@ -314,7 +317,7 @@ class ViewerToolsUI {
 			y: event.clientY - rect.top,
 			alt: event.altKey,
 		};
-		void resolvePick( Viewer.get(), click, measure.snapshot().points ).then( ( hit ) => {
+		void resolvePick( this.bonsai.viewer.api, click, this.bonsai.measure.snapshot().points ).then( ( hit ) => {
 
 			if ( serial !== this._hoverSerial ) return;
 			this.preview = hit;
@@ -326,18 +329,18 @@ class ViewerToolsUI {
 
 	_key( event ) {
 
-		if ( ! measure.mode() ) return;
+		if ( ! this.bonsai.measure.mode() ) return;
 		const tag = document.activeElement?.tagName;
 		if ( tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement?.isContentEditable ) return;
 		if ( event.key === 'Escape' ) {
 
 			event.preventDefault();
-			ops.Viewer.Measure( measure.mode() );
+			this.bonsai.run( 'viewer.measure', { mode: this.bonsai.measure.mode() } );
 
-		} else if ( event.key === 'Backspace' && ( measure.mode() === 'length' || measure.mode() === 'area' ) ) {
+		} else if ( event.key === 'Backspace' && ( this.bonsai.measure.mode() === 'length' || this.bonsai.measure.mode() === 'area' ) ) {
 
 			event.preventDefault();
-			ops.Viewer.UndoMeasurePoint();
+			this.bonsai.run( 'viewer.undoMeasurePoint' );
 
 		}
 
