@@ -179,10 +179,9 @@ function(ifcopenshell_wasm_main_module_link TARGET)
         return()
     endif()
 
-    set(wrapper "${CMAKE_SOURCE_DIR}/cmake/emscripten-main-module-link.sh")
-    if(EXISTS "${wrapper}")
-        set_property(TARGET ${TARGET} PROPERTY RULE_LAUNCH_LINK "${wrapper}")
-    endif()
+    # Side modules import libc/libc++ symbols from the main module at runtime.
+    # `cmake -E env` sets this on every host, where a shell script needs one.
+    set_property(TARGET ${TARGET} PROPERTY RULE_LAUNCH_LINK "\"${CMAKE_COMMAND}\" -E env EMCC_FORCE_STDLIBS=1")
 endfunction()
 
 function(ifcopenshell_wasm_plugins_dir OUT_VAR)
