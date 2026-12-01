@@ -11,6 +11,13 @@ export interface OpenOptions {
   signal?: AbortSignal;
   /** Open the native file in read-only mode when supported. */
   readonly?: boolean;
+  /**
+   * Index the file with one pass and parse the attributes of each instance on first
+   * access, as Python `ifcopenshell.open(path, lazy=True)`. Experimental. The file is
+   * parsed in full if the index pass finds syntax that it does not handle; see
+   * `File.lazyLoading()`.
+   */
+  lazy?: boolean;
 }
 
 export interface GetInverseOptions {
@@ -197,7 +204,7 @@ export class File extends IfcOpenshellFile {
     if (options.signal?.aborted) {
       throw abortError('Opening IFC file was aborted', options.signal.reason);
     }
-    const handle = nativeModule().parse.openBytes(bytes, filename, options.readonly ?? false);
+    const handle = nativeModule().parse.openBytes(bytes, filename, options.readonly ?? false, options.lazy ?? false);
     if (options.signal?.aborted) {
       handle?.destroy();
       throw abortError('Opening IFC file was aborted', options.signal.reason);

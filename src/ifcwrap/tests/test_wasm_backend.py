@@ -316,3 +316,15 @@ def test_math_llround_returns_bigint(tmp_path: Path) -> None:
         "assert.equal(math.round(-1.5), -2);\n"
     )
     subprocess.run([node, str(script)], check=True, capture_output=True, text=True)
+
+
+def test_wasm_glue_opens_bytes_lazily_when_the_api_has_open_lazy() -> None:
+    metadata = make_metadata()
+    javascript, typescript = render_wasm_bindings(metadata)
+    assert "function openBytes(bytes, filename = 'model.ifc', readonly = false, lazy = false)" in javascript
+    assert "invoke_ifcopenshell_parse_open_lazy" not in javascript
+    assert "readonly?: boolean, lazy?: boolean)" in typescript
+
+    open_lazy = replace(metadata.functions["ifcopenshell_parse_open"], c_name="ifcopenshell_parse_open_lazy")
+    javascript, _ = render_wasm_bindings(replace(metadata, functions={**metadata.functions, open_lazy.c_name: open_lazy}))
+    assert "? invoke_ifcopenshell_parse_open_lazy(module, path, readonly)" in javascript

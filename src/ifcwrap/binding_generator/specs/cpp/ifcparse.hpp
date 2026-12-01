@@ -342,6 +342,17 @@ inline std::unique_ptr<ifcopenshell::file> open(const std::string& path, bool re
     return file;
 }
 
+// Opens with ifcopenshell::file::lazy_loading: one index pass, then each
+// instance's attributes are parsed on first access.
+inline std::unique_ptr<ifcopenshell::file> open_lazy(const std::string& path, bool readonly) {
+    auto file = std::make_unique<ifcopenshell::file>(ifcopenshell::uninitialized_tag{});
+    file->lazy_loading(true);
+    if (!file->initialize(path, ifcopenshell::FT_AUTODETECT, readonly)) {
+        throw std::runtime_error(std::string("Failed to open IFC file: ") + path);
+    }
+    return file;
+}
+
 inline std::unique_ptr<ifcopenshell::file> open_bypass(
     const std::string& path,
     const std::vector<std::string>& type_names
@@ -526,6 +537,11 @@ inline express::base add_entity(
         throw std::runtime_error("Failed to add entity");
     }
     return added;
+}
+
+// False after open_lazy when the index pass fell back to the full parse.
+inline bool lazy_loading(ifcopenshell::file& self) {
+    return self.lazy_loading();
 }
 
 inline std::string schema_name(ifcopenshell::file& self) {

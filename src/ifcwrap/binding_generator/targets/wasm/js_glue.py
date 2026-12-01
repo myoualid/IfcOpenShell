@@ -690,6 +690,13 @@ def _render_module_factory(metadata: BindingABI) -> str:
     for module_name, nested_members in sorted(module_members.items()):
         members.append(f"        {module_name}: Object.freeze({{\n" + "\n".join(nested_members) + "\n        }),")
     joined = "\n".join(members)
+    open_call = "            return invoke_ifcopenshell_parse_open(module, path, readonly);\n"
+    if "ifcopenshell_parse_open_lazy" in metadata.functions:
+        open_call = (
+            "            return lazy\n"
+            "                ? invoke_ifcopenshell_parse_open_lazy(module, path, readonly)\n"
+            "                : invoke_ifcopenshell_parse_open(module, path, readonly);\n"
+        )
     return (
         "export async function createIfcOpenshellModule(initModule, wasmUrl, options = {}) {\n"
         "    const module = await initModule({\n"
@@ -814,11 +821,12 @@ def _render_module_factory(metadata: BindingABI) -> str:
         "        return `/ifcopenshell-${nextVirtualFileId}-${safeName}`;\n"
         "    }\n"
         "\n"
-        "    function openBytes(bytes, filename = 'model.ifc', readonly = false) {\n"
+        "    // A lazy file keeps its virtual file open after the unlink, and reads the\n"
+        "    // attributes of each instance from it on first access.\n"
+        "    function openBytes(bytes, filename = 'model.ifc', readonly = false, lazy = false) {\n"
         "        const path = virtualFilePath(filename);\n"
         "        module.FS.writeFile(path, normalizeVirtualFileBytes(bytes));\n"
-        "        try {\n"
-        "            return invoke_ifcopenshell_parse_open(module, path, readonly);\n"
+        "        try {\n" + open_call +
         "        } finally {\n"
         "            module.FS.unlink(path);\n"
         "        }\n"
