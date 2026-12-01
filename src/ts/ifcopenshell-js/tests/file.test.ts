@@ -41,6 +41,25 @@ describeOrSkip('file and EntityInstance', () => {
     expect(custom.get('RelatingObject')).toBeInstanceOf(Map);
   });
 
+  it('opens asynchronously into a file used synchronously', async () => {
+    // On a worker thread in a WASM_THREADS build, as open() otherwise.
+    const bytes = new TextEncoder().encode(`ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION((''),'2;1');
+FILE_NAME('','',(),(),'','','');
+FILE_SCHEMA(('IFC4'));
+ENDSEC;
+DATA;
+#1=IFCWALL('0abcdefghijklmnopqrst1',$,'A',$,$,$,$,$,$);
+#2=IFCWALL('0abcdefghijklmnopqrst2',$,'B',$,$,$,$,$,$);
+ENDSEC;
+END-ISO-10303-21;`);
+    using file = await ifcopenshell.openAsync(bytes, 'walls.ifc');
+    expect(file.byType('IfcWall').map((wall) => wall.Name)).toEqual(['A', 'B']);
+    expect(file.byGuid('0abcdefghijklmnopqrst2').Name).toBe('B');
+    await expect(ifcopenshell.openAsync(new TextEncoder().encode('not ifc'))).rejects.toThrow();
+  });
+
   it('expands distinct inline typed values independently of their zero ids', () => {
     using file = ifcopenshell.open(new TextEncoder().encode(`ISO-10303-21;
 HEADER;

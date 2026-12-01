@@ -18,6 +18,9 @@ file(WRITE "${IFCOPENSHELL_WASM_ENTRYPOINT}"
 
 target_sources(ifcopenshell_capi PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/binding_generator/targets/wasm/attribute_value.cpp")
 target_sources(ifcopenshell_capi PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/binding_generator/targets/wasm/settings.cpp")
+if(WASM_THREADS)
+    target_sources(ifcopenshell_capi PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/binding_generator/targets/wasm/threads.cpp")
+endif()
 
 function(ifcopenshell_configure_wasm_main TARGET ENVIRONMENT OUTPUT_NAME)
     ifcopenshell_wasm_main_module_link(${TARGET})
@@ -70,6 +73,16 @@ function(ifcopenshell_configure_wasm_main TARGET ENVIRONMENT OUTPUT_NAME)
             "SHELL:-sSUPPORT_LONGJMP=wasm"
             "${IFCOPENSHELL_WASM_LINK_OPTIMIZATION}"
     )
+    if(WASM_THREADS)
+        # Workers started with the module, so a thread created from the main
+        # thread runs without waiting for it to yield.
+        target_link_options(${TARGET} PRIVATE "SHELL:-sPTHREAD_POOL_SIZE=2")
+        add_custom_command(TARGET ${TARGET} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} "-DFILE=${IFCOPENSHELL_WASM_OUTPUT_DIR}/${OUTPUT_NAME}.mjs"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/wasm_threads_fixup.cmake"
+            VERBATIM
+        )
+    endif()
     set_target_properties(${TARGET} PROPERTIES
         OUTPUT_NAME "${OUTPUT_NAME}"
         SUFFIX ".mjs"

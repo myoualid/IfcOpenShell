@@ -93,6 +93,28 @@ export class File extends IfcOpenshellFile {
     return File.open(new TextEncoder().encode(text), undefined, options);
   }
 
+  /**
+   * Parse IFC bytes without blocking the calling thread, in a threaded WASM build (see
+   * `runtime.raw.threaded`): the parse runs on a worker thread, and the file it resolves with
+   * is used synchronously like any other. Without threads it parses at once, as {@link open}.
+   */
+  static async openAsync(
+    bytes: Uint8Array | ArrayBuffer,
+    filename?: string,
+    options: OpenOptions = {},
+  ): Promise<File> {
+    if (options.signal?.aborted) {
+      throw abortError('Opening IFC file was aborted', options.signal.reason);
+    }
+    const handle = await nativeModule().openBytesAsync(bytes, filename, options.readonly ?? false);
+    if (options.signal?.aborted) {
+      handle?.destroy();
+      throw abortError('Opening IFC file was aborted', options.signal.reason);
+    }
+    if (!handle || handle.ptr === 0) throw new IfcOpenShellError('Failed to open IFC file');
+    return new File(handle);
+  }
+
   get maxId(): number {
     return this.getMaxId();
   }
@@ -226,6 +248,11 @@ class EntityInstanceSet extends Set<EntityInstance> {
 /** Parse IFC bytes after explicitly loading their schema plugin. */
 export function open(bytes: Uint8Array | ArrayBuffer, filename?: string, options?: OpenOptions): File {
   return File.open(bytes, filename, options);
+}
+
+/** Parse IFC bytes on a worker thread when the WASM build has threads; see {@link File.openAsync}. */
+export function openAsync(bytes: Uint8Array | ArrayBuffer, filename?: string, options?: OpenOptions): Promise<File> {
+  return File.openAsync(bytes, filename, options);
 }
 
 const resources = new Map<string, Uint8Array>();
