@@ -1,7 +1,7 @@
 
 import { IfcOpenshellFile } from '@ifcopenshell/wasm/api';
 import type { AttributeValueType, EntityInstance } from './entity_instance.js';
-import { IfcOpenShellError, abortError, nativeModule } from './init.js';
+import { IfcOpenShellError, abortError, fs, nativeModule } from './init.js';
 
 /** Options controlling IFC byte-stream loading. */
 export interface OpenOptions {
@@ -9,6 +9,7 @@ export interface OpenOptions {
   signal?: AbortSignal;
   /** Open the native file in read-only mode when supported. */
   readonly?: boolean;
+  lazy?: boolean;
 }
 
 export interface GetInverseOptions {
@@ -18,6 +19,29 @@ export interface GetInverseOptions {
 
 /** Open files by native file pointer, so that an entity can return its File. */
 const openFiles = new Map<number, File>();
+
+let lazyFileCount = 0;
+
+function openLazily(bytes: Uint8Array | ArrayBuffer, filename: string | undefined, readonly: boolean): IfcOpenshellFile {
+  if (!fs) throw new IfcOpenShellError('Opening lazily needs the Emscripten file system');
+  const name = (String(filename || 'model.ifc').split(/[\/]/).pop() || 'model.ifc').replace(/[^A-Za-z0-9._-]/g, '_');
+  const path = `/ifcopenshell-lazy-${++lazyFileCount}-${name}`;
+  fs.writeFile(path, bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
+  try {
+    const handle = nativeModule().parse.createUninitialized();
+    if (!handle) throw new IfcOpenShellError('Failed to create IFC file');
+    try {
+      handle.setLazyLoading(true);
+      if (!handle.initialize(path, 'FT_AUTODETECT', readonly)) throw new IfcOpenShellError('Failed to open IFC file');
+      return handle;
+    } catch (error) {
+      handle.destroy();
+      throw error;
+    }
+  } finally {
+    fs.unlink(path);
+  }
+}
 
 /** High-level wrapper for an IFC file and its entity graph. */
 export class File extends IfcOpenshellFile {
@@ -79,7 +103,9 @@ export class File extends IfcOpenshellFile {
     if (options.signal?.aborted) {
       throw abortError('Opening IFC file was aborted', options.signal.reason);
     }
-    const handle = nativeModule().parse.openBytes(bytes, filename, options.readonly ?? false);
+    const handle = options.lazy
+      ? openLazily(bytes, filename, options.readonly ?? false)
+      : nativeModule().parse.openBytes(bytes, filename, options.readonly ?? false);
     if (options.signal?.aborted) {
       handle?.destroy();
       throw abortError('Opening IFC file was aborted', options.signal.reason);
