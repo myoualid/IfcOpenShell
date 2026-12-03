@@ -17,17 +17,17 @@
 // liveIfcReady.
 //
 // The library never decides where bytes go: options.storage does, with
-// write( { filename, blob } ) and read() (files/storage.js).
+// write( { filename, blob } ) and read() (storage/storage.js).
 
 import { BonsaiError } from '../core/errors.js';
 import { createLogger } from '../core/log.js';
-import { basename, isProjectPath, lookupFile, sidecarPath } from '../files/ifcfed.js';
-import { ifcviewCache } from '../files/ifcview-cache.js';
-import { readProject, writeProject } from '../files/project.js';
-import { listZipEntries, readZipEntry, writeStoredZip } from '../files/zip.js';
+import { basename, isProjectPath, lookupFile, sidecarPath } from '../core/paths.js';
+import { readProject, writeProject } from '../formats/project.js';
+import { listZipEntries, readZipEntry, writeStoredZip } from '../formats/zip.js';
+import { ifcviewCache } from '../storage/ifcview-cache.js';
 import { initIfcOpenShell } from '../runtime.js';
 import { SIDECAR_FORMAT_VERSION } from '../viewer/load.js';
-import { SessionTool } from './base.js';
+import { SessionTool } from '../core/session-tool.js';
 import * as ifcopenshell from 'ifcopenshell';
 
 const log = createLogger( 'files' );

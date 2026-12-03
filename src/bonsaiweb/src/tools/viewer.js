@@ -16,10 +16,9 @@
 // counters that drop a slow lookup of an earlier click.
 
 import { Aggregate } from './aggregate.js';
-import { SessionTool } from './base.js';
-import { fromViewerTransform } from '../files/ifcfed.js';
+import { SessionTool } from '../core/session-tool.js';
 import { createIfcViewer, SNAPSHOT_SIZES } from '../viewer/load.js';
-import { applyModel, applyRender, objectIdsOf, reconcile, setOrigin } from '../viewer/reconcile.js';
+import { applyModel, applyRender, fromViewerTransform, objectIdsOf, reconcile, setOrigin } from '../viewer/reconcile.js';
 import { createLogger } from '../core/log.js';
 
 const log = createLogger( 'viewer' );

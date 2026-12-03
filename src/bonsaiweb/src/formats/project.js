@@ -15,8 +15,9 @@
 
 import { blankDoc, DOC_SCHEMA } from '../core/document.js';
 import {
-	archiveProject, bagFromEntries, basename, bytesOf, lookupFile, parseIfcfed, serializeIfcfed, textOf,
+	archiveProject, bagFromEntries, bytesOf, parseIfcfed, serializeIfcfed, textOf,
 } from './ifcfed.js';
+import { basename, lookupFile } from '../core/paths.js';
 
 const sidecarJsonPath = ( fedPath ) => fedPath.replace( /\.ifcfed$/i, '.bonsaiweb.json' );
 

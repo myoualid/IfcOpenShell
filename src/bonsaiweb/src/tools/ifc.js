@@ -7,7 +7,7 @@
 // (state.session.active) is used.
 
 import { initIfcOpenShell } from '../runtime.js';
-import { SessionTool } from './base.js';
+import { SessionTool } from '../core/session-tool.js';
 import { Element } from './element.js';
 import { Project } from './project.js';
 

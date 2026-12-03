@@ -30,7 +30,7 @@
 // tool.Sequence is undefined when the plugin sequence is not loaded, so an operation
 // can use another plugin when it is there.
 
-import { addTool } from '../tools/base.js';
+import { addTool } from './session-tool.js';
 
 const EMPTY = Object.freeze( {} );
 

@@ -1,116 +1,18 @@
 // The `.ifcfed` file (schema ifcfed/1), the format BonsaiViewer reads and
 // writes, and the relative-path bag a project zip or a dropped folder turns
-// into. Pure functions: no session, no viewer.
+// into. Pure functions: no session, no viewer. The project model it reads
+// into is core/document.js; the path helpers are core/paths.js.
 
-const SCHEMA = 'ifcfed/1';
+import { IFCFED_SCHEMA as SCHEMA, isDefaultTransform, vec3 } from '../core/document.js';
+import { basename, ifcPathFor, isProjectPath, newId, normalizeRelativePath, sidecarPath } from '../core/paths.js';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
-
-export function blankProject() {
-
-	const now = new Date().toISOString();
-	return {
-		schema: SCHEMA,
-		name: 'project',
-		created: now,
-		modified: now,
-		unit: { name: 'METRE', prefix: '' },
-		// null until one is set: the viewer guesses it from the first model
-		origin: null,
-		groups: [],
-		models: [],
-		homeView: null,
-	};
-
-}
 
 // A text value of the file, or the fallback.
 function str( value, fallback = '' ) {
 
 	return typeof value === 'string' && value ? value : fallback;
-
-}
-
-function vec3( value ) {
-
-	if ( ! Array.isArray( value ) || value.length !== 3 ) return [ 0, 0, 0 ];
-	return value.map( ( n ) => Number( n ) || 0 );
-
-}
-
-function sameVec( a, b ) {
-
-	return a.length === b.length && a.every( ( n, i ) => n === b[ i ] );
-
-}
-
-function defaultTransform() {
-
-	return {
-		aFrame: 'ModelGlobal',
-		a: [ 0, 0, 0 ],
-		b: [ 0, 0, 0 ],
-		rxyzDeg: [ 0, 0, 0 ],
-		pivot: [ 0, 0, 0 ],
-	};
-
-}
-
-function isDefaultTransform( xf ) {
-
-	if ( ! xf ) return true;
-	const d = defaultTransform();
-	return xf.aFrame === d.aFrame
-		&& sameVec( xf.a, d.a )
-		&& sameVec( xf.b, d.b )
-		&& sameVec( xf.rxyzDeg, d.rxyzDeg )
-		&& sameVec( xf.pivot, d.pivot );
-
-}
-
-export function newId() {
-
-	if ( globalThis.crypto?.randomUUID ) return globalThis.crypto.randomUUID();
-	return `m-${ Date.now().toString( 36 ) }-${ Math.random().toString( 36 ).slice( 2, 10 ) }`;
-
-}
-
-export function normalizeRelativePath( path ) {
-
-	if ( typeof path !== 'string' ) return '';
-	let name = path.replace( /\\/g, '/' ).replace( /^\.\//, '' );
-	while ( name.startsWith( '/' ) ) name = name.slice( 1 );
-	if ( ! name || name.endsWith( '/' ) ) return '';
-	if ( name.split( '/' ).some( ( part ) => part === '..' ) ) return '';
-	return name;
-
-}
-
-export function basename( path ) {
-
-	const name = normalizeRelativePath( path );
-	const cut = name.lastIndexOf( '/' );
-	return cut === - 1 ? name : name.slice( cut + 1 );
-
-}
-
-// `.ifc` → `.ifcview` with the same directory. Anything else returns ''.
-export function sidecarPath( path ) {
-
-	const name = normalizeRelativePath( path );
-	if ( ! /\.ifc$/i.test( name ) ) return '';
-	return name.replace( /\.ifc$/i, '.ifcview' );
-
-}
-
-// The live file is the model path. A sidecar name is only the path when
-// there is no `.ifc`.
-function ifcPathFor( path ) {
-
-	const name = normalizeRelativePath( path );
-	if ( /\.ifcview$/i.test( name ) ) return name.replace( /\.ifcview$/i, '.ifc' );
-	return name;
 
 }
 
@@ -139,34 +41,10 @@ export function stripSharedRoot( paths ) {
 
 }
 
-export function isProjectPath( path ) {
-
-	const name = String( path ).toLowerCase();
-	return name.endsWith( '.ifcfed' ) && ! name.endsWith( '.ifcfed.manifest' );
-
-}
-
 function ignoredZipPath( path ) {
 
 	const name = String( path ).replace( /\\/g, '/' );
 	return name.includes( '__MACOSX/' ) || name.endsWith( '.DS_Store' );
-
-}
-
-// Case-sensitive, then one case-insensitive match.
-export function lookupFile( files, path ) {
-
-	const name = normalizeRelativePath( path );
-	if ( ! name ) return null;
-	if ( files.has( name ) ) return { path: name, bytes: files.get( name ) };
-	const lower = name.toLowerCase();
-	for ( const [ key, bytes ] of files ) {
-
-		if ( key.toLowerCase() === lower ) return { path: key, bytes };
-
-	}
-
-	return null;
 
 }
 
@@ -452,57 +330,6 @@ export function serializeIfcfed( project, now = new Date().toISOString() ) {
 
 }
 
-function chainVisible( groups, groupId ) {
-
-	if ( ! groupId ) return true;
-
-	function walk( list, ancestorsOpen ) {
-
-		for ( const group of list ) {
-
-			const open = ancestorsOpen && group.visible !== false;
-			if ( group.id === groupId ) return open;
-			const nested = walk( group.children ?? [], open );
-			if ( nested != null ) return nested;
-
-		}
-
-		return null;
-
-	}
-
-	const found = walk( groups, true );
-	return found !== false;
-
-}
-
-export function viewerTransform( xf ) {
-
-	if ( ! xf || isDefaultTransform( xf ) ) return null;
-	return {
-		aFrame: xf.aFrame === 'ModelLocal' ? 'local' : 'global',
-		a: xf.a,
-		b: xf.b,
-		rotationDeg: xf.rxyzDeg,
-		pivot: xf.pivot,
-	};
-
-}
-
-export function fromViewerTransform( xf ) {
-
-	if ( ! xf ) return null;
-	const stored = {
-		aFrame: xf.aFrame === 'local' ? 'ModelLocal' : 'ModelGlobal',
-		a: vec3( xf.a ),
-		b: vec3( xf.b ),
-		rxyzDeg: vec3( xf.rotationDeg ),
-		pivot: vec3( xf.pivot ),
-	};
-	return isDefaultTransform( stored ) ? null : stored;
-
-}
-
 function uniquePath( path, id, used ) {
 
 	const name = normalizeRelativePath( path ) || 'model.ifc';
@@ -564,14 +391,6 @@ export function bagFromEntries( entries ) {
 
 	const projects = [ ...files.keys() ].filter( ( path ) => isProjectPath( path ) );
 	return { files, projects, root: stripped.root, warnings };
-
-}
-
-// A model is drawn when it and every group above it are visible.
-export function isModelVisible( project, model ) {
-
-	if ( ! model || model.visible === false ) return false;
-	return chainVisible( project.groups ?? [], model.groupId );
 
 }
 

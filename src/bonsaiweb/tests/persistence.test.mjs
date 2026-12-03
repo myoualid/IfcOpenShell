@@ -1,18 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { listZipEntries, readZipEntry, writeStoredZip } from '../src/files/zip.js';
+import { listZipEntries, readZipEntry, writeStoredZip } from '../src/formats/zip.js';
 import { blankDoc } from '../src/core/document.js';
-import { readProject, writeProject } from '../src/files/project.js';
+import { readProject, writeProject } from '../src/formats/project.js';
 import {
 	bagFromEntries,
-	lookupFile,
 	parseIfcfed,
 	serializeIfcfed,
-	sidecarPath,
 	stripSharedRoot,
 	textOf,
-} from '../src/files/ifcfed.js';
+} from '../src/formats/ifcfed.js';
+import { lookupFile, sidecarPath } from '../src/core/paths.js';
 
 test( 'stripSharedRoot removes one common folder', () => {
 

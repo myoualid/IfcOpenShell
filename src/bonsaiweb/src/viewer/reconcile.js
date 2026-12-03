@@ -10,8 +10,7 @@
 // (tool.Models.list()) and the element rows (api.getObjects()), so it reads
 // nothing else.
 
-import { isObjectVisible, modelVisible, objectState } from '../core/document.js';
-import { viewerTransform } from '../files/ifcfed.js';
+import { isDefaultTransform, isObjectVisible, modelVisible, objectState, vec3 } from '../core/document.js';
 
 const json = ( value ) => JSON.stringify( value ?? null );
 
@@ -156,5 +155,34 @@ export async function applyModel( api, records, getRows, record, doc ) {
 	}
 
 	if ( state && Object.keys( state.colors ).length ) applyColors( api, await getRows(), records, doc );
+
+}
+
+// A stored model transform in the form the viewer takes, and back. null is
+// the identity.
+export function viewerTransform( xf ) {
+
+	if ( ! xf || isDefaultTransform( xf ) ) return null;
+	return {
+		aFrame: xf.aFrame === 'ModelLocal' ? 'local' : 'global',
+		a: xf.a,
+		b: xf.b,
+		rotationDeg: xf.rxyzDeg,
+		pivot: xf.pivot,
+	};
+
+}
+
+export function fromViewerTransform( xf ) {
+
+	if ( ! xf ) return null;
+	const stored = {
+		aFrame: xf.aFrame === 'local' ? 'ModelLocal' : 'ModelGlobal',
+		a: vec3( xf.a ),
+		b: vec3( xf.b ),
+		rxyzDeg: vec3( xf.rotationDeg ),
+		pivot: vec3( xf.pivot ),
+	};
+	return isDefaultTransform( stored ) ? null : stored;
 
 }

@@ -86,10 +86,10 @@ describe( 'rules', () => {
 
 	} );
 
-	it( 'the core, the tools, the viewer, the geometry and the files import no panel, shell or plugin', () => {
+	it( 'the core, the tools, the viewer, the geometry, the formats and the storage import no panel, shell or plugin', () => {
 
 		const problems = [];
-		for ( const file of sources( 'src', ( path ) => /^src\/(core|tools|viewer|geometry|files|ops)\//.test( path ) || path === 'src/session.js' ) ) {
+		for ( const file of sources( 'src', ( path ) => /^src\/(core|tools|viewer|geometry|formats|storage|ops)\//.test( path ) || path === 'src/session.js' ) ) {
 
 			for ( const spec of specifiers( readFileSync( file, 'utf8' ) ) ) {
 
@@ -103,10 +103,39 @@ describe( 'rules', () => {
 
 	} );
 
+	// modules → tools → viewer, geometry, formats, storage → core. A lower
+	// folder imports only core and formats (bytes in, objects out); core
+	// imports nothing above it. Above the lower layer only the tools, the
+	// package entries and, for the browser storage, the shell reach into it.
+	it( 'the lower layer has one way in and one way out', () => {
+
+		const LOWER = /^src\/(viewer|geometry|formats|storage)\//;
+		const ABOVE = /^src\/(tools|ops|modules|panels|shell|viewer|geometry|formats|storage)\/|^src\/session\.js$/;
+		const problems = [];
+		for ( const file of sources( 'src' ) ) {
+
+			const from = rel( file );
+			for ( const spec of specifiers( readFileSync( file, 'utf8' ) ) ) {
+
+				if ( ! spec.startsWith( '.' ) ) continue;
+				const to = rel( resolve( file, '..', spec ) );
+				if ( from.startsWith( 'src/core/' ) && ABOVE.test( to ) ) problems.push( `${ from } → ${ to }: core imports nothing above it` );
+				if ( LOWER.test( from ) && ! /^src\/(core|formats)\//.test( to ) && from.split( '/' )[ 1 ] !== to.split( '/' )[ 1 ] && to !== 'src/runtime.js' ) problems.push( `${ from } → ${ to }` );
+				const allowed = /^src\/(tools\/|index\.js$)/.test( from ) || LOWER.test( from ) || ( from.startsWith( 'src/shell/' ) && to.startsWith( 'src/storage/' ) );
+				if ( LOWER.test( to ) && ! allowed ) problems.push( `${ from } → ${ to }: go through a tool` );
+
+			}
+
+		}
+
+		assert.deepEqual( problems, [] );
+
+	} );
+
 	it( 'tools keep no module state and touch no browser storage', () => {
 
 		// A pure tool takes what it works on as arguments; a session tool
-		// keeps its resources on its bound class (src/tools/base.js). State
+		// keeps its resources on its bound class (src/core/session-tool.js). State
 		// that a panel shows is in the store.
 		const problems = [];
 		for ( const file of sources( 'src', ( path ) => path.startsWith( 'src/tools/' ) ) ) {

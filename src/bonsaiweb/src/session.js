@@ -53,7 +53,7 @@ export class Bonsai {
 	 * @param {HTMLElement} [options.container] - where the viewport goes; document.body by default
 	 * @param {boolean} [options.viewport] - false for a session with no viewer and no DOM
 	 * @param {object[]} [options.plugins] - from definePlugin or loadPlugins
-	 * @param {object} [options.storage] - where tool.Files.write() saves (files/storage.js)
+	 * @param {object} [options.storage] - where tool.Files.write() saves (storage/storage.js)
 	 * @param {object} [options.viewerApi] - an object with the IfcViewer methods, used in place of it (the tests)
 	 * @param {boolean} [options.debug] - log every event
 	 */

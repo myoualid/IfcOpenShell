@@ -12,7 +12,7 @@
 // row of a cloud file list ( drop.types: [ [ type, parse( text ) → payload ] ] ),
 // and a handler that takes a payload ( drop.handle( payload, bonsai ) → true ).
 
-import { basename, isProjectPath } from '../files/ifcfed.js';
+import { basename, isProjectPath } from '../core/paths.js';
 import { reportFailure } from './report.js';
 
 // Listens for drops on the viewport of a session: a project opens with

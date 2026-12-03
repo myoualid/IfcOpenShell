@@ -3,7 +3,7 @@
 // The document: everything a project saves, as plain JSON.
 //
 //   project    the `.ifcfed` part: models, groups, transforms, unit, origin,
-//              home view. Read and written by files/ifcfed.js, so the
+//              home view. Read and written by formats/ifcfed.js, so the
 //              desktop BonsaiViewer opens the same file.
 //   views      named cameras: [ { id, name, camera } ]
 //   objects    per model id: { base: 'shown' | 'hidden', except: [ guid ],
@@ -15,9 +15,98 @@
 //
 // The helpers below change a draft inside bonsai.state.updateDoc().
 
-import { blankProject, isModelVisible, newId, normalizeRelativePath, basename } from '../files/ifcfed.js';
+import { basename, newId, normalizeRelativePath } from './paths.js';
 
 export const DOC_SCHEMA = 'bonsaiweb/1';
+// The schema of the project part, the .ifcfed file (formats/ifcfed.js).
+export const IFCFED_SCHEMA = 'ifcfed/1';
+
+export function blankProject() {
+
+	const now = new Date().toISOString();
+	return {
+		schema: IFCFED_SCHEMA,
+		name: 'project',
+		created: now,
+		modified: now,
+		unit: { name: 'METRE', prefix: '' },
+		// null until one is set: the viewer guesses it from the first model
+		origin: null,
+		groups: [],
+		models: [],
+		homeView: null,
+	};
+
+}
+
+export function vec3( value ) {
+
+	if ( ! Array.isArray( value ) || value.length !== 3 ) return [ 0, 0, 0 ];
+	return value.map( ( n ) => Number( n ) || 0 );
+
+}
+
+function sameVec( a, b ) {
+
+	return a.length === b.length && a.every( ( n, i ) => n === b[ i ] );
+
+}
+
+function defaultTransform() {
+
+	return {
+		aFrame: 'ModelGlobal',
+		a: [ 0, 0, 0 ],
+		b: [ 0, 0, 0 ],
+		rxyzDeg: [ 0, 0, 0 ],
+		pivot: [ 0, 0, 0 ],
+	};
+
+}
+
+export function isDefaultTransform( xf ) {
+
+	if ( ! xf ) return true;
+	const d = defaultTransform();
+	return xf.aFrame === d.aFrame
+		&& sameVec( xf.a, d.a )
+		&& sameVec( xf.b, d.b )
+		&& sameVec( xf.rxyzDeg, d.rxyzDeg )
+		&& sameVec( xf.pivot, d.pivot );
+
+}
+
+function chainVisible( groups, groupId ) {
+
+	if ( ! groupId ) return true;
+
+	function walk( list, ancestorsOpen ) {
+
+		for ( const group of list ) {
+
+			const open = ancestorsOpen && group.visible !== false;
+			if ( group.id === groupId ) return open;
+			const nested = walk( group.children ?? [], open );
+			if ( nested != null ) return nested;
+
+		}
+
+		return null;
+
+	}
+
+	const found = walk( groups, true );
+	return found !== false;
+
+}
+
+// A model is drawn when it and every group above it are visible.
+export function isModelVisible( project, model ) {
+
+	if ( ! model || model.visible === false ) return false;
+	return chainVisible( project.groups ?? [], model.groupId );
+
+}
 
 export function blankDoc() {
 

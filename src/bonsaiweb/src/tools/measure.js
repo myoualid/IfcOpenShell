@@ -10,7 +10,7 @@
 // Each function reads it, makes the next one and writes it. Nothing else
 // holds a copy.
 
-import { SessionTool } from './base.js';
+import { SessionTool } from '../core/session-tool.js';
 
 const MODES = Object.freeze( [ 'length', 'volume' ] );
 const BLANK = Object.freeze( { mode: null, points: [], normals: [], volume: null } );

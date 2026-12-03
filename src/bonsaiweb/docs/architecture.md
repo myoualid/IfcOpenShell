@@ -33,6 +33,8 @@ src/
     agent.js        the catalog as tools for an agent, with a JSON Schema each
     events.js       bonsai.events.on / emit, and the documented core events
     plugins.js      definePlugin, loadPlugins, the plugin host
+    paths.js        model ids and the relative paths of a project
+    session-tool.js SessionTool, bindTool, addTool: a tool bound to one session
   tools/            bonsai.tool: everything the session does, as classes of static methods
     files.js        Files: open, save, dirty
     models.js       Models: one record per model in state.session.models
@@ -43,16 +45,17 @@ src/
     pure.js         the list of the pure tools: element.js, pset.js, spatial.js,
                     aggregate.js, project.js
     create.js       bonsai.tool: the pure tools, and the session tools bound to the session
-    base.js         SessionTool, the base of a session tool
   ops/              the built-in operations: one file for each domain (file.js, model.js, …)
   viewer/           what the Viewer tool calls: load.js (scripts, the adapter),
                     reconcile.js (document → viewer)
   geometry/         the geometry streamer and its worker; kernel.js: the one kernel and the thread count
-  files/
-    ifcfed.js       the .ifcfed format (BonsaiViewer's), pure functions
+  formats/          bytes in, objects out: no session, no browser
+    ifcfed.js       the .ifcfed format (BonsaiViewer's)
     project.js      readProject / writeProject: .ifcfed + .bonsaiweb.json + model bytes
-    storage.js      where bytes go: download, file handle, browser storage, autosave
     zip.js          zip entries
+  storage/          the browser side of files
+    storage.js      where bytes go: download, file handle, browser storage, autosave
+    ifcview-cache.js  the .ifcview of each IFC, kept in the browser
   panels/           the built-in panels (viewer-tools.js: the tools over the viewport), and panel.js: the Panel class
   shell/            the GUI: layout, ribbon, docking, actions, keyboard, progress, drag and drop
 app/                the example app: configuration and boot
@@ -219,7 +222,7 @@ The `{ ok }` shape exists only in the agent adapter, because a model reads JSON 
   - `Aggregate`: the aggregation tree that the viewer selects by
   - `Project`: a blank file, a summary
   - `Doc`: the recipes that change a project document
-- The session tools: `Files`, `Models`, `Ifc`, `Viewer`, `Geometry`, `Measure`. Each session binds its own subclasses (`src/tools/base.js`), with `static bonsai` that instance.
+- The session tools: `Files`, `Models`, `Ifc`, `Viewer`, `Geometry`, `Measure`. Each session binds its own subclasses (`src/core/session-tool.js`), with `static bonsai` that instance.
 
 A pure tool takes the entity or file that it works on, and holds no state. It reads ifcopenshell directly and lets its errors throw. Thus the operation that called it reports them. A plugin gives its own tools in `tools` (Planning's `Sequence`, Costing's `Cost`), and other plugins use them as `tool.Sequence`.
 
@@ -243,7 +246,7 @@ ARC.ifc, ARC.ifcview  the models
 
 BonsaiViewer opens the `.ifcfed` and ignores the `.json`; it writes a new `.ifcfed` from its own fields, so nothing of ours goes inside it. A project without the `.json` opens with the defaults.
 
-`bonsai.tool.Files.save()` returns the files and writes nothing. `write()` gives a zip to `options.storage`. The storages in `files/storage.js`:
+`bonsai.tool.Files.save()` returns the files and writes nothing. `write()` gives a zip to `options.storage`. The storages in `storage/storage.js`:
 
 | Storage | Gives |
 | --- | --- |

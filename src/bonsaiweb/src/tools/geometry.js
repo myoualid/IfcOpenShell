@@ -12,7 +12,7 @@
 import { createLogger } from '../core/log.js';
 import { createConvertWorker } from '../geometry/worker-host.js';
 import { initIfcOpenShell } from '../runtime.js';
-import { SessionTool } from './base.js';
+import { SessionTool } from '../core/session-tool.js';
 
 const log = createLogger( 'geometry' );
 

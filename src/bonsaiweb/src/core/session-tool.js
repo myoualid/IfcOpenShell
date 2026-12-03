@@ -1,6 +1,6 @@
 // This file was generated with the assistance of an AI coding tool.
 
-// The base of a session tool. The session makes a subclass of each tool for
+// The base of a session tool, and its binding to one session. The session makes a subclass of each tool for
 // itself (bindTool), so `static bonsai` is that session and two sessions on
 // one page share nothing.
 //

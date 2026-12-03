@@ -4,7 +4,7 @@
 // A ribbon button names one with `action`; a plugin adds its own with
 // shell.actions.add( name, fn ).
 
-import { download, pickFile } from '../files/storage.js';
+import { download, pickFile } from '../storage/storage.js';
 import { reportFailure } from './report.js';
 
 const stamp = () => new Date().toISOString().slice( 0, 19 ).replace( /[-:]/g, '' ).replace( 'T', '-' );

@@ -15,8 +15,8 @@
 //   opfsStorage( name )   the browser's private file system: autosave and
 //                         recovery, no dialog
 
-import { writeStoredZip } from './zip.js';
-import { writeProject } from './project.js';
+import { writeStoredZip } from '../formats/zip.js';
+import { writeProject } from '../formats/project.js';
 
 const PROJECT_TYPES = [ {
 	description: 'Bonsai project',

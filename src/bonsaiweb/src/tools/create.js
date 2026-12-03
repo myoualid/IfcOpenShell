@@ -11,7 +11,7 @@
 //
 // A plugin gives its own in `tools` (core/plugins.js).
 
-import { bindTool } from './base.js';
+import { bindTool } from '../core/session-tool.js';
 import { Files } from './files.js';
 import { Geometry } from './geometry.js';
 import { Ifc } from './ifc.js';

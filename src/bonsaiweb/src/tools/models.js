@@ -19,7 +19,7 @@
 // changed, so a panel that watches session.models redraws.
 
 import { addLocalModel } from '../core/document.js';
-import { SessionTool } from './base.js';
+import { SessionTool } from '../core/session-tool.js';
 
 function dispose( file ) {
 
