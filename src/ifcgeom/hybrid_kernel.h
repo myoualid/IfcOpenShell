@@ -52,6 +52,14 @@ namespace ifcopenshell {
 				{
 					auto ops = mapping_->find_openings(item->instance);
 					bool has_openings = ops.size();
+					if (!has_openings && item->kind() == taxonomy::COLLECTION) {
+						// Fall back per child: one child that the first kernel cannot
+						// convert must not send the whole element to the next kernel.
+						// abstract_kernel converts the children through this convert().
+						// With openings, every child has to come from a kernel that
+						// can cut them, which the loop below decides for the whole item.
+						return abstract_kernel::convert(item, rs);
+					}
 					for (auto& k : kernels_) {
 						if (has_openings && !k->supports_boolean_operations()) {
 							// @todo this would fail later on in the find_openings() call, because we have a
@@ -66,12 +74,16 @@ namespace ifcopenshell {
 							continue;
 						}
 						bool success = false;
+						const auto converted_before = rs.size();
 						try {
 							success = k->convert(item, rs);
 						} catch (...) {}
 						if (success) {
 							return true;
 						}
+						// Drop what a failed kernel converted before it gave up, or the
+						// next kernel's result would be added on top of it.
+						rs.erase(rs.begin() + converted_before, rs.end());
 					}
 					return false;
 				}
