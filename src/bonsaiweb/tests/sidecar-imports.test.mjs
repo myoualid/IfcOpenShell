@@ -7,9 +7,9 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join, extname } from 'node:path';
 
-const ROOT = fileURLToPath( new URL( '../src/pipeline/', import.meta.url ) );
+const ROOT = fileURLToPath( new URL( '../src/geometry/', import.meta.url ) );
 const FORBIDDEN = [ 'ifcopenshell', '@ioai/wasm-zstd', 'fzstd' ];
-const SKIP = new Set( [ 'ifcopenshell', 'worker-host.js', 'worker.js', 'main-thread.js' ] );
+const SKIP = new Set( [ 'ifcopenshell', 'worker-host.js', 'worker.js' ] );
 
 async function walk( dir ) {
 	const entries = await readdir( dir, { withFileTypes: true } );

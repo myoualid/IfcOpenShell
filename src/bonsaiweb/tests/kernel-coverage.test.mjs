@@ -24,7 +24,7 @@ const WASM_ROOT = fileURLToPath(
 // rather than fail on a checkout where the wasm has not been built.
 const skip = existsSync( MANIFEST ) ? false : 'ifcopenshell-js wasm not built';
 
-const EXPECTED_KERNELS = [ 'passthrough', 'opencascade', 'manifold', 'cgal', 'cgalsimple' ];
+const EXPECTED_KERNELS = [ 'passthrough', 'opencascade', 'manifold', 'cgal', 'cgal-simple' ];
 
 const WASM_MAGIC = Buffer.from( [ 0x00, 0x61, 0x73, 0x6d ] );
 

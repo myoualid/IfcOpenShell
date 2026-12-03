@@ -1,6 +1,6 @@
 # @aeco-dev/bonsaiweb
 
-Browser BIM library. A session loads IFC models, draws them in a WebGPU viewer, changes them through commands, and saves them as a project that the desktop BonsaiViewer also opens. A gui shell is optional.
+Browser BIM library. A session loads IFC models, draws them in a WebGPU viewer, changes them through operations, and saves them as a project that the desktop BonsaiViewer also opens. A gui shell is optional.
 
 ```sh
 npm install @aeco-dev/bonsaiweb
@@ -20,10 +20,10 @@ The bundles hold only Bonsai Web's own code. They import `ifcopenshell`, `@aeco-
 
 | Import | File | Contents |
 | --- | --- | --- |
-| `@aeco-dev/bonsaiweb` | `dist/bonsai.js` | Headless: `Bonsai`, its commands, the viewer, save and open |
+| `@aeco-dev/bonsaiweb` | `dist/bonsai.js` | Headless: `Bonsai`, its operations, the viewer, save and open |
 | `@aeco-dev/bonsaiweb/full` | `dist/bonsai-full.js` | All of the above, plus the gui `Shell` and `Panel` |
 
-Everything stateful hangs from a `Bonsai` instance, so two sessions on a page share nothing, and a plugin can import classes from the bundle without making a second one. Only the full flavour imports `@aeco-dev/gui` and `@aeco-dev/layout`. Every plugin, Dropbox and the profiler included, is in `addons/` and is not part of the package (see [addons/README.md](addons/README.md)).
+Everything stateful hangs from a `Bonsai` instance, so two sessions on a page share nothing, and a plugin can import classes from the bundle without making a second one. Only the full flavour imports `@aeco-dev/gui` and `@aeco-dev/layout`. ifcopenshell is a dependency, imported as any package. The tools (`Element`, `Pset`, `Spatial`, `Assembly`, `Model`) are stateless functions over IFC that modules, plugins and pages share. The add-ons (planning, costing, review, library, Dropbox, profiler, terminal) are in `../bonsaiweb-addons/`, import `@aeco-dev/bonsaiweb` like any user, and are not part of the package or of the first release.
 
 `dist/` also holds the files the flavours load by URL: `convert-worker.js`, `wasm/ifcview_wasm_bg.wasm`, and `window_wall.ifc` (the sample model). Keep them next to the bundle.
 
@@ -33,12 +33,12 @@ Everything stateful hangs from a `Bonsai` instance, so two sessions on a page sh
 import { createBonsai } from "@aeco-dev/bonsaiweb";
 
 const bonsai = await createBonsai( { container: document.body } );
-await bonsai.run( 'project.load', { source: file } );
-await bonsai.run( 'viewer.setVisible', { on: false } );        // hide the selection; undo with bonsai.undo()
-const { files } = await bonsai.project.save();                 // .ifcfed, .bonsaiweb.json, the models
+await bonsai.ops.run( 'model.load', { source: file } );
+await bonsai.ops.object.setHidden();                           // hide the selection; undo with bonsai.ops.history.undo()
+const { files } = await bonsai.tool.Files.save();              // .ifcfed, .bonsaiweb.json, the models
 ```
 
-`bonsai.commands.describe()` lists every command; `bonsai.commands.tools()` gives them as tools for an agent. See [docs/api-structure.md](docs/api-structure.md) and [docs/reference.md](docs/reference.md).
+`bonsai.ops.describe()` lists every operation. `bonsai.ops.agentTools()` gives them as tools for an agent. See [docs/getting-started.md](docs/getting-started.md) and [docs/reference/](docs/reference/README.md).
 
 ## Full
 
@@ -72,7 +72,7 @@ npm run dev                # build:local on every change, with source maps
 npm run build -- --sourcemap
 ```
 
-A local build uses whatever `node_modules` holds: the npm copies, or local checkouts you link in. `ifcopenshell` is always linked to `../ts/ifcopenshell-js`; build its browser copy there with `npm run build:browser:local`. To also use a local viewer and gui, build them, then link all of them in one command (a second `npm link` drops the first one's links, and `npm install` drops them all):
+A local build uses whatever `node_modules` holds: the npm copies, or local checkouts you link in. `ifcopenshell` is always linked to `../ts/ifcopenshell-js`; build its browser copy there with `npm run build:browser:local`. To also use a local viewer and gui, build them, then link all of them in one operation (a second `npm link` drops the first one's links, and `npm install` drops them all):
 
 ```sh
 npm link ../ifcviewer-web/npm <drawUI>/packages/gui <drawUI>/packages/layout

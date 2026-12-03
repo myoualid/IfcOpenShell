@@ -11,9 +11,9 @@ export default [
 			'dist/**',
 			'**/vendor/**',
 			// wasm-bindgen output of ifcview-rs
-			'src/pipeline/ifcview/wasm/**',
-			'addons/dist/**',
-			'addons/tests/.starter.mjs',
+			'**/wasm/ifcview_wasm*',
+			// written by npm run params from the JSDoc typedefs
+			'**/params.js',
 		]
 	},
 
@@ -59,5 +59,12 @@ export default [
 				caughtErrors: 'none',
 			} ],
 		}
+	},
+
+	// Node scripts and tests: the globals only
+	{
+		name: 'node scripts',
+		files: [ '**/*.mjs' ],
+		languageOptions: { globals: { ...globals.node } },
 	},
 ];

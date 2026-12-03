@@ -1,26 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { resolveNumThreads, resolveThread } from '../src/pipeline/thread.js';
-
-test( 'auto converts in a worker', () => {
-
-	assert.equal( resolveThread( 'auto' ), 'worker' );
-
-} );
-
-test( 'explicit thread wins', () => {
-
-	assert.equal( resolveThread( 'main' ), 'main' );
-	assert.equal( resolveThread( 'worker' ), 'worker' );
-
-} );
-
-test( 'unknown thread throws', () => {
-
-	assert.throws( () => resolveThread( 'pool' ), /unknown convert thread/ );
-
-} );
+import { resolveNumThreads } from '../src/geometry/kernel.js';
 
 test( 'numThreads is 1 when the runtime has no thread support, even if requested', () => {
 

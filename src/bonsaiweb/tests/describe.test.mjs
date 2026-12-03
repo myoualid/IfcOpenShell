@@ -1,7 +1,7 @@
 // This file was generated with the assistance of an AI coding tool.
 
-// The query commands an agent calls first: project.describe and
-// element.summarize. Counts and names only, no property values. And loads
+// The query operations an agent calls first: file.describe and
+// object.summarize. Counts and names only, no property values. And loads
 // asked for before start() wait for the viewer.
 
 import assert from 'node:assert/strict';
@@ -12,19 +12,22 @@ import { fakeElement, fakeViewer, installDom } from './helpers/fake.mjs';
 installDom();
 const { Bonsai } = await import( '../src/index.js' );
 
-function entity( type, attrs, inverses = {} ) {
+const ifcopenshell = await import( 'ifcopenshell' );
+const { initIfcOpenShell } = await import( '../src/runtime.js' );
+const { Pset } = await import( '../src/tools/pure.js' );
+const runtime = await initIfcOpenShell();
+if ( ! runtime.loadedPlugins().includes( 'schema:ifc4' ) ) await runtime.loadPlugin( 'schema', 'ifc4' );
 
-	return { isA: () => type, id: () => 12, get: ( name ) => attrs[ name ], ...inverses };
+// A real IFC4 file: project House, walls W1 (tag A, two property sets) and W2.
+function house() {
 
-}
-
-function fileFor( wall ) {
-
-	return {
-		schema: () => 'IFC4',
-		byType: ( name ) => ( name === 'IfcProject' ? [ { get: () => 'House' } ] : name === 'IfcProduct' || name === 'IfcWall' ? [ wall, wall ] : [] ),
-		byGuid: ( guid ) => ( guid === 'WALL' ? wall : null ),
-	};
+	const file = new ifcopenshell.File( 'IFC4' );
+	file.create( 'IfcProject', { GlobalId: ifcopenshell.guid.new(), Name: 'House' } );
+	const wall = file.create( 'IfcWall', { GlobalId: '0WALL00000000000000000', Name: 'W1', Tag: 'A' } );
+	file.create( 'IfcWall', { GlobalId: ifcopenshell.guid.new(), Name: 'W2' } );
+	Pset.edit( file, wall, 'Pset_WallCommon', { IsExternal: true } );
+	Pset.edit( file, wall, 'Other', { FireRating: 'long value' } );
+	return { file, wall };
 
 }
 
@@ -34,53 +37,59 @@ function session() {
 
 }
 
-test( 'project.describe gives counts and names', () => {
+test( 'file.describe gives counts and names', async () => {
 
 	const bonsai = session();
-	const wall = entity( 'IfcWall', { Name: 'W1' } );
-	bonsai.models.set( 0, { name: 'house.ifc', file: fileFor( wall ), modelId: 'm1' } );
-	bonsai.state.setSession( { active: { guid: 'WALL', type: 'IfcWall', name: 'W1' } } );
+	const { file, wall } = house();
+	const { modelId } = bonsai.tool.Models.add( { name: 'house.ifc', file } );
+	bonsai.state.setSession( { active: { guid: wall.GlobalId, type: 'IfcWall', name: 'W1' } } );
 
-	const { status, result } = bonsai.run( 'project.describe' );
-	assert.equal( status, 'FINISHED' );
-	assert.deepEqual( result.models, [ { sourceId: 0, modelId: 'm1', name: 'house.ifc', schema: 'IFC4', project: 'House', products: 2, types: { IfcWall: 2 } } ] );
+	const result = await bonsai.ops.run( 'file.describe' );
+	assert.deepEqual( result.models, [ { modelId, name: 'house.ifc', schema: 'IFC4', project: 'House', products: 2, types: { IfcWall: 2 } } ] );
 	assert.equal( result.selected, 0 );
-	assert.deepEqual( result.active, { guid: 'WALL', type: 'IfcWall', name: 'W1' } );
+	assert.deepEqual( result.active, { guid: wall.GlobalId, type: 'IfcWall', name: 'W1' } );
 	bonsai.destroy();
 
 } );
 
-test( 'element.summarize keeps attributes and property-set names only', () => {
+test( 'object.summarize keeps attributes and property-set names only', async () => {
 
 	const bonsai = session();
-	const wall = entity( 'IfcWall', { Name: 'W1', Tag: 'A' }, {
-		IsDefinedBy: [
-			{ RelatingPropertyDefinition: { Name: 'Pset_WallCommon' } },
-			{ RelatingPropertyDefinition: { Name: 'Other', HasProperties: [ { Name: 'FireRating', NominalValue: 'long value' } ] } },
-		],
-	} );
-	bonsai.models.set( 0, { name: 'house.ifc', file: fileFor( wall ) } );
+	const { file, wall } = house();
+	bonsai.tool.Models.add( { name: 'house.ifc', file } );
 
-	const { result } = bonsai.run( 'element.summarize', { guid: 'WALL' } );
+	const result = await bonsai.ops.run( 'object.summarize', { guid: wall.GlobalId } );
 	assert.equal( result.class, 'IfcWall' );
 	assert.equal( result.model, 'house.ifc' );
 	assert.deepEqual( result.attrs, { Name: 'W1', Tag: 'A' } );
-	assert.deepEqual( result.psets, [ 'Pset_WallCommon', 'Other' ] );
+	assert.deepEqual( result.psets.sort(), [ 'Other', 'Pset_WallCommon' ] );
 	assert.equal( JSON.stringify( result ).includes( 'FireRating' ), false );
 
-	const missing = bonsai.run( 'element.summarize', { guid: 'missing' } );
-	assert.equal( missing.status, 'CANCELLED' );
-	assert.match( missing.message, /not in a live IFC file/ );
+	await assert.rejects( bonsai.ops.run( 'object.summarize', { guid: 'missing' } ), { code: 'NOT_FOUND', message: /not in a live IFC file/ } );
 	bonsai.destroy();
 
 } );
 
-test( 'viewer.selectByClass needs a class and a viewer', () => {
+test( 'the properties panel reads an element through bonsai.tool.Ifc.describe', () => {
 
 	const bonsai = session();
-	assert.equal( bonsai.ifc.className( 'window' ), 'IfcWindow' );
-	assert.equal( bonsai.ifc.className( 'IfcDoor' ), 'IfcDoor' );
-	assert.equal( bonsai.run( 'viewer.selectByClass', { ifcClass: 'IfcWall' } ).message, 'the viewer is not ready' );
+	const { file, wall } = house();
+	const { modelId } = bonsai.tool.Models.add( { name: 'house.ifc', file } );
+	const state = bonsai.tool.Ifc.describe( { guid: wall.GlobalId, modelId } );
+	assert.equal( state.entity.entity_class, 'IfcWall' );
+	assert.deepEqual( state.attributes.find( ( row ) => row.key === 'Name' ), { key: 'Name', value: 'W1' } );
+	assert.deepEqual( state.property_sets.map( ( set ) => set.title ).sort(), [ 'Other', 'Pset_WallCommon' ] );
+	assert.deepEqual( state.property_sets.find( ( set ) => set.title === 'Other' ).rows, [ { key: 'FireRating', value: 'long value' } ] );
+	bonsai.destroy();
+
+} );
+
+test( 'object.selectByClass needs a class and a viewer', async () => {
+
+	const bonsai = session();
+	assert.equal( bonsai.tool.Ifc.className( 'window' ), 'IfcWindow' );
+	assert.equal( bonsai.tool.Ifc.className( 'IfcDoor' ), 'IfcDoor' );
+	await assert.rejects( bonsai.ops.run( 'object.selectByClass', { ifcClass: 'IfcWall' } ), { code: 'NOT_ALLOWED', message: 'the viewer is not ready' } );
 	bonsai.destroy();
 
 } );
@@ -90,14 +99,14 @@ test( 'a load asked for before start() waits for the viewer', async () => {
 	const viewer = fakeViewer();
 	const bonsai = new Bonsai( { container: fakeElement(), viewerApi: viewer } );
 	let settled = false;
-	const load = bonsai.run( 'project.load', { source: new File( [ new Uint8Array( [ 1 ] ) ], 'early.ifcview' ) } );
+	const load = bonsai.ops.run( 'model.load', { source: new File( [ new Uint8Array( [ 1 ] ) ], 'early.ifcview' ) } );
 	load.then( () => ( settled = true ) );
 	await new Promise( ( resolve ) => setTimeout( resolve, 20 ) );
 	assert.equal( settled, false, 'still waiting for the viewer' );
 	assert.deepEqual( viewer.calls, [], 'nothing reached the viewer' );
 
 	await bonsai.start();
-	assert.equal( ( await load ).status, 'FINISHED' );
+	await load;
 	assert.equal( viewer.calls[ 0 ][ 1 ], 'early.ifcview' );
 	bonsai.destroy();
 

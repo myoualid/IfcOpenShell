@@ -4,19 +4,21 @@
 //
 //   import { createBonsai } from '@aeco-dev/bonsaiweb';
 //   const bonsai = await createBonsai( { container: document.body } );
-//   await bonsai.run( 'project.load', { source: file } );
+//   await bonsai.ops.run( 'model.load', { source: file } );
 //
 // Everything stateful hangs from the session. What is exported here is
 // classes and pure helpers: importing them twice is harmless.
 
 export { Bonsai, createBonsai } from './session.js';
-export { Command, cancelled } from './core/commands.js';
+export { initIfcOpenShell } from './runtime.js';
+// argumentsOf, refusal and toBonsaiError are the steps of bonsai.ops.run that
+// @aeco-dev/bonsaiweb/testing (testOperation) runs without a session.
+export { Operation, argumentsOf, refusal, typed } from './core/operations.js';
+export { BonsaiError, ERROR_CODES, toBonsaiError } from './core/errors.js';
 export { definePlugin, loadPlugins } from './core/plugins.js';
 export { EVENTS } from './core/events.js';
 export { blankDoc, DOC_SCHEMA } from './core/document.js';
-export { readProject, writeProject } from './persistence/project.js';
-export { parseIfcfed, serializeIfcfed } from './persistence/ifcfed.js';
-export { autosave, download, downloadStorage, fileSystemStorage, opfsStorage, pickFile } from './persistence/storage.js';
-export { contentUrl, fetchSharedFile, sharedSrc } from './persistence/remote.js';
-export { Element } from './modules/properties/element.js';
-export { Pset } from './modules/properties/pset.js';
+export { readProject, writeProject } from './files/project.js';
+export { basename, isProjectPath, parseIfcfed, serializeIfcfed, sidecarPath, textOf } from './files/ifcfed.js';
+export { autosave, download, downloadStorage, fileSystemStorage, opfsStorage, pickFile } from './files/storage.js';
+export * as tool from './tools/pure.js';

@@ -9,7 +9,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { listZipEntries, readZipEntry, writeStoredZip } from '../src/pipeline/zip.js';
+import { listZipEntries, readZipEntry, writeStoredZip } from '../src/files/zip.js';
 
 const LOCAL_HEADER_SIG   = 0x04034b50;
 const CENTRAL_HEADER_SIG = 0x02014b50;

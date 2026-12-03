@@ -6,8 +6,7 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1.0">
 		<link rel="apple-touch-icon" href="./files/favicon.png">
 		<link rel="manifest" href="./manifest.json">
-		<link rel="shortcut icon" href="./files/favicon_white.ico" media="(prefers-color-scheme: dark)"/>
-		<link rel="shortcut icon" href="./files/favicon.ico" media="(prefers-color-scheme: light)" />
+		<link rel="shortcut icon" href="./files/favicon.ico">
 		<link rel="stylesheet" href="./css/main.css">
 	</head>
 	<body>
@@ -23,21 +22,7 @@
 		<script type="module" >
 			import { bootBonsai } from './boot-bonsai.js';
 
-			// Bonsai Web and the Family Editor share this page: a switch at the
-			// top flips between them, and the editor (addons/dist/library) loads
-			// only the first time it is opened. Without the addon build, Bonsai
-			// Web starts alone.
-			try {
-
-				const { createStudio } = await import( '../addons/dist/library/studio.js' );
-				createStudio( { start: 'bonsai', bootBonsai } );
-
-			} catch ( error ) {
-
-				console.warn( '[bonsai] no Family Editor (run npm run build:addons):', error );
-				await bootBonsai( document.body );
-
-			}
+			await bootBonsai( document.body );
 
 		</script>
 	</body>

@@ -64,6 +64,8 @@ export function installDom() {
 export function fakeViewer() {
 
 	let nextSource = 0;
+	// Never used twice, as in the viewer.
+	let nextObject = 1;
 	const objects = [];
 	const hidden = new Set();
 	const colors = new Map();
@@ -71,6 +73,7 @@ export function fakeViewer() {
 	let selection = [];
 	let camera = { target: [ 0, 0, 0 ], distance: 50, yaw: 45, pitch: 30, eye: [ 1, 1, 1 ], ortho: false };
 	const calls = [];
+	const canvas = fakeElement( 'canvas' );
 	const resolve = ( ids ) => ( Array.isArray( ids ) ? ids : [ ids ] ).flatMap( ( id ) => ( typeof id === 'string'
 		? objects.filter( ( row ) => row.guid === id ).map( ( row ) => row.objectId )
 		: [ id ] ) );
@@ -99,7 +102,7 @@ export function fakeViewer() {
 		// The element table of a source fills in, and onModelLoaded fires.
 		arrive( sourceId, guids ) {
 
-			for ( const guid of guids ) objects.push( { objectId: objects.length + 1, guid, name: guid, type: 'IfcWall', sourceId } );
+			for ( const guid of guids ) objects.push( { objectId: nextObject ++, guid, name: guid, type: 'IfcWall', sourceId } );
 			for ( const fn of listeners.loaded ) fn( { sourceId } );
 
 		},
@@ -117,6 +120,57 @@ export function fakeViewer() {
 
 		},
 		registerFileSource: () => nextSource ++,
+		// A stream adds one model to a source. Each shape becomes an object
+		// named by its guid when the stream ends, and the source is reported
+		// loaded, as the viewer does.
+		streams: new Map(),
+		nextModel: 1,
+		modelCount: () => api.nextModel - 1 + nextSource,
+		streamBegin( { name, sourceId } = {} ) {
+
+			calls.push( [ 'streamBegin', name ?? sourceId ] );
+			const source = sourceId ?? nextSource ++;
+			const sessionModelId = api.nextModel ++;
+			api.streams.set( sessionModelId, { sourceId: source, shapes: [] } );
+			return { sourceId: source, sessionModelId };
+
+		},
+		streamShapes( sessionModelId, shapes ) {
+
+			api.streams.get( sessionModelId )?.shapes.push( ...shapes );
+
+		},
+		async streamEnd( sessionModelId, options = {} ) {
+
+			const stream = api.streams.get( sessionModelId );
+			api.streams.delete( sessionModelId );
+			for ( const shape of stream.shapes ) {
+
+				objects.push( { objectId: nextObject ++, guid: shape.guid, name: shape.name || shape.guid, type: shape.type || 'IfcWall', sourceId: stream.sourceId } );
+
+			}
+
+			for ( const fn of listeners.loaded ) fn( { sourceId: stream.sourceId, sessionModelId } );
+			// "IFVW": enough of an .ifcview for the caller to keep.
+			return options.sidecar ? new Uint8Array( [ 0x57, 0x56, 0x46, 0x49 ] ) : null;
+
+		},
+		streamCancel( sessionModelId ) {
+
+			api.streams.delete( sessionModelId );
+
+		},
+		// Objects leave the table, the hidden list and the selection.
+		removeObjects( ids ) {
+
+			const gone = new Set( resolve( ids ) );
+			calls.push( [ 'removeObjects', [ ...gone ] ] );
+			for ( let i = objects.length - 1; i >= 0; i -- ) if ( gone.has( objects[ i ].objectId ) ) objects.splice( i, 1 );
+			for ( const id of gone ) hidden.delete( id );
+			if ( selection.some( ( id ) => gone.has( id ) ) ) api.setSelection( selection.filter( ( id ) => ! gone.has( id ) ) );
+			return 0;
+
+		},
 		clearScene() {
 
 			objects.length = 0;
@@ -162,6 +216,7 @@ export function fakeViewer() {
 		hide: ( ids ) => api.setVisible( ids, false ),
 		show: ( ids ) => api.setVisible( ids, true ),
 		showAll: () => hidden.clear(),
+		clearAssemblies() {},
 		hideAll: () => objects.forEach( ( row ) => hidden.add( row.objectId ) ),
 		getHidden: () => [ ...hidden ],
 		setColor( ids, color ) {
@@ -192,6 +247,17 @@ export function fakeViewer() {
 
 		},
 		getCamera: () => ( { ...camera } ),
+		// The measure API. surfaces: the hits pickSurface gives, in order (then
+		// misses). measure() reports the points it was given; each object is
+		// 2 m³.
+		surfaces: [],
+		pickSurface: async () => api.surfaces.shift() ?? null,
+		measure: ( points, normals ) => ( {
+			lines: [ `${ points.length } points, ${ normals.length } normals` ],
+			segments: points.slice( 1 ).map( ( b, i ) => ( { a: points[ i ], b, color: '#ffffff', dashed: false, label: '' } ) ),
+		} ),
+		volumeOf: ( ids ) => 2 * ids.length,
+		projectWorld: ( xyz ) => ( { x: xyz[ 0 ], y: xyz[ 1 ] } ),
 		setCamera( next ) {
 
 			camera = { ...camera, ...next };
@@ -223,6 +289,13 @@ export function fakeViewer() {
 		},
 		getShading: () => api.render.shading ?? { keyDir: [ 0, 0, 1 ] },
 		sectionActive: () => false,
+		fly: false,
+		flyActive: () => api.fly,
+		toggleFly() {
+
+			api.fly = ! api.fly;
+
+		},
 		getSectionPlanes: () => [],
 		setSectionPlanes( planes ) {
 
@@ -232,6 +305,12 @@ export function fakeViewer() {
 		gridVisible: () => true,
 		setGridVisible() {},
 		requestRedraw() {},
+		canvas: () => canvas,
+		destroy() {
+
+			calls.push( [ 'destroy' ] );
+
+		},
 		viewAll() {},
 		frameSelection() {},
 		setStandardView() {},

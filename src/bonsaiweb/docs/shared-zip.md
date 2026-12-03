@@ -1,6 +1,6 @@
 # Shared zip link
 
-A project someone else can open is one zip. **Save project** already writes it: the `.ifcfed` plus the relative files it names. See [ifcfed.md](ifcfed.md). Dropping that zip on the viewport opens it today. The same zip, or a single `.ifc`, `.ifcview`, `.glb`, or `.gltf`, also opens from `src` on the page URL.
+A project someone else can open is one zip. **Save project** already writes it: the `.ifcfed` plus the relative files it names. See [ifcfed.md](ifcfed.md). Dropping that zip on the viewport opens it today. The same zip, or a single `.ifc` or `.ifcview`, also opens from `src` on the page URL.
 
 The Bonsai app reads `src` after the viewer is ready. The playground chooser (`/playground?src=`) forwards that parameter to the Bonsai playground, which opens it instead of the saved sample. A host that opens its own model passes `sharedLink: false`.
 
@@ -66,7 +66,7 @@ Read the body as bytes. Take the filename from `Content-Disposition` when Dropbo
 
 ## What the bytes must be
 
-The body is the zip when it starts with `PK` (`50 4B`). Hand those bytes to `project.load` as a `File` named with the zip's filename. A zip that contains an `.ifcfed` opens through `openProjectBag`. A zip with no `.ifcfed` stays the single `.ifc` / `.ifcview` pair.
+The body is the zip when it starts with `PK` (`50 4B`). Hand those bytes to `model.load` as a `File` named with the zip's filename. A zip that contains an `.ifcfed` opens through `openProjectBag`. A zip with no `.ifcfed` stays the single `.ifc` / `.ifcview` pair.
 
 Stop when the body is not a zip. Dropbox then returned an HTML page: the preview, a login wall, a password prompt, or a "file is too large" interstitial. Show that the link did not return the zip. Do not parse the HTML.
 

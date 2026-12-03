@@ -1,14 +1,14 @@
 // Builds the two flavours of Bonsai Web into dist/:
 //
-//   bonsai.js          headless: the session, its commands and the viewer
+//   bonsai.js          headless: the session, its operations and the viewer
 //   bonsai-full.js     the same plus the gui Shell
+//   testing.js         testOperation and fakeTools; it imports bonsai.js
 //   convert-worker.js  the convert worker both flavours spawn by URL
 //   wasm/              the .ifcview converter's wasm
-//   window_wall.ifc    the sample model project.loadSample opens
+//   window_wall.ifc    the sample model model.loadSample opens
 //
-// The plugins (addons/: Planning, Costing, Review, Library, Dropbox, the
-// profiler) are not part of these bundles: scripts/build-addons.mjs
-// builds them into addons/dist/.
+// Plugins are not part of these bundles. The add-ons build their own
+// (../bonsaiweb-addons/build.mjs).
 //
 // Only our code is bundled. Each package dependency (ifcopenshell,
 // @aeco-dev/gui, @aeco-dev/layout) is imported by URL and fetched when it is
@@ -43,13 +43,6 @@ async function copyAssets() {
 		resolve( root, 'app/files/ifc/window_wall.ifc' ),
 		resolve( root, outdir, 'window_wall.ifc' ),
 	);
-	// The .ifcview converter's wasm, at the URL src/pipeline/ifcview/index.js
-	// resolves from the bundles in this directory.
-	await mkdir( resolve( root, outdir, 'wasm' ), { recursive: true } );
-	await copyFile(
-		resolve( root, 'src/pipeline/ifcview/wasm/ifcview_wasm_bg.wasm' ),
-		resolve( root, outdir, 'wasm/ifcview_wasm_bg.wasm' ),
-	);
 
 }
 
@@ -66,14 +59,27 @@ const copyAssetsPlugin = {
 	},
 };
 
+// testing.js uses the classes of bonsai.js, not copies of them.
+const testingSharesBundle = {
+	name: 'testing-shares-bundle',
+	setup( build ) {
+
+		build.onResolve( { filter: /^\.\/index\.js$/ }, ( args ) => (
+			args.importer === resolve( root, 'src/testing.js' ) ? { path: './bonsai.js', external: true } : undefined
+		) );
+
+	},
+};
+
 // No code splitting: each entry is one file, and a dynamic import() of our
-// own code (the main-thread converter) is inlined into it.
+// own code (the streamer, for redraws on the main thread) is inlined into it.
 const options = {
 	absWorkingDir: root,
 	entryPoints: {
 		'bonsai': 'src/index.js',
 		'bonsai-full': 'src/full.js',
-		'convert-worker': 'src/pipeline/worker.js',
+		'convert-worker': 'src/geometry/worker.js',
+		'testing': 'src/testing.js',
 	},
 	bundle: true,
 	format: 'esm',
@@ -85,6 +91,7 @@ const options = {
 	plugins: [
 		browserImports( { mode: local ? 'local' : 'cdn', packages: Object.keys( dependencies ) } ),
 		copyAssetsPlugin,
+		testingSharesBundle,
 	],
 };
 

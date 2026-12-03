@@ -1,10 +1,11 @@
 // This file was generated with the assistance of an AI coding tool.
 
-// What the shell does that is not a command: dialogs, downloads, undo.
+// What the shell does that is not an operation: dialogs, downloads, undo.
 // A ribbon button names one with `action`; a plugin adds its own with
 // shell.actions.add( name, fn ).
 
-import { download, pickFile } from '../persistence/storage.js';
+import { download, pickFile } from '../files/storage.js';
+import { reportFailure } from './report.js';
 
 const stamp = () => new Date().toISOString().slice( 0, 19 ).replace( /[-:]/g, '' ).replace( 'T', '-' );
 
@@ -14,7 +15,7 @@ export function createActions( shell ) {
 	const actions = new Map();
 
 	// Asks before a change that would drop unsaved work.
-	const confirmDiscard = () => ! bonsai.project.dirty || globalThis.confirm?.( 'The project has unsaved changes. Discard them?' ) !== false;
+	const confirmDiscard = () => ! bonsai.tool.Files.dirty() || globalThis.confirm?.( 'The project has unsaved changes. Discard them?' ) !== false;
 
 	const storage = () => bonsai.options.storage;
 
@@ -22,8 +23,8 @@ export function createActions( shell ) {
 
 		const file = storage()?.read ? await storage().read() : await pickFile();
 		if ( ! file ) return;
-		if ( /\.(zip|ifcfed)$/i.test( file.name ) && bonsai.models.list().length && ! confirmDiscard() ) return;
-		return bonsai.run( 'project.load', { source: file } );
+		if ( /\.(zip|ifcfed)$/i.test( file.name ) && bonsai.tool.Models.list().length && ! confirmDiscard() ) return;
+		return bonsai.ops.run( 'model.load', { source: file } );
 
 	} );
 
@@ -31,13 +32,13 @@ export function createActions( shell ) {
 
 		if ( ! storage() ) {
 
-			const { file } = await bonsai.project.saveZip();
+			const { file } = await bonsai.tool.Files.saveZip();
 			download( file, file.name );
 			return;
 
 		}
 
-		return bonsai.run( 'project.save' );
+		return bonsai.ops.run( 'file.save' );
 
 	} );
 
@@ -52,31 +53,30 @@ export function createActions( shell ) {
 
 		if ( ! confirmDiscard() ) return;
 		storage()?.forget?.();
-		return bonsai.run( 'project.clear' );
+		return bonsai.ops.run( 'file.clear' );
 
 	} );
 
 	actions.set( 'snapshot', async () => {
 
-		const result = await bonsai.run( 'viewer.snapshot' );
-		if ( result.status !== 'FINISHED' ) return result;
-		const blob = result.result;
+		const blob = await bonsai.ops.run( 'view.snapshot' );
 		const ext = ( blob.type.split( '/' )[ 1 ] || 'png' ).replace( 'jpeg', 'jpg' );
 		download( blob, `snapshot-${ stamp() }.${ ext }` );
 
 	} );
 
-	// Downloads one model: { sourceId, format: 'ifc' | 'view' | 'zip' }.
+	// Downloads one model: { modelId, format: 'ifc' | 'view' | 'zip' }.
 	actions.set( 'exportModel', async ( args ) => {
 
-		const result = await bonsai.run( 'project.exportModel', args );
-		if ( result.status === 'FINISHED' ) download( result.result, result.result.name );
-		return result;
+		const file = await bonsai.ops.run( 'model.export', args );
+		download( file, file.name );
+		return file;
 
 	} );
 
-	actions.set( 'undo', () => bonsai.undo() );
-	actions.set( 'redo', () => bonsai.redo() );
+	// Ctrl+Z with nothing to undo does nothing: no failure to report.
+	actions.set( 'undo', () => ( bonsai.ops.poll( 'history.undo' ) ? bonsai.ops.history.undo() : null ) );
+	actions.set( 'redo', () => ( bonsai.ops.poll( 'history.redo' ) ? bonsai.ops.history.redo() : null ) );
 	actions.set( 'panels', () => shell.panelDialog?.toggle() );
 
 	return {
@@ -90,7 +90,7 @@ export function createActions( shell ) {
 
 			const fn = actions.get( name );
 			if ( ! fn ) throw new Error( `shell: unknown action "${ name }"` );
-			return Promise.resolve( fn( args ) ).catch( ( error ) => console.error( `[bonsai] ${ name }:`, error ) );
+			return Promise.resolve().then( () => fn( args ) ).catch( ( error ) => reportFailure( bonsai, name, error ) );
 
 		},
 		confirmDiscard,

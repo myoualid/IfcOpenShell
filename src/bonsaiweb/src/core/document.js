@@ -3,7 +3,7 @@
 // The document: everything a project saves, as plain JSON.
 //
 //   project    the `.ifcfed` part: models, groups, transforms, unit, origin,
-//              home view. Read and written by persistence/ifcfed.js, so the
+//              home view. Read and written by files/ifcfed.js, so the
 //              desktop BonsaiViewer opens the same file.
 //   views      named cameras: [ { id, name, camera } ]
 //   objects    per model id: { base: 'shown' | 'hidden', except: [ guid ],
@@ -15,7 +15,7 @@
 //
 // The helpers below change a draft inside bonsai.state.updateDoc().
 
-import { blankProject, isModelVisible, newId, normalizeRelativePath, basename } from '../persistence/ifcfed.js';
+import { blankProject, isModelVisible, newId, normalizeRelativePath, basename } from '../files/ifcfed.js';
 
 export const DOC_SCHEMA = 'bonsaiweb/1';
 
@@ -32,7 +32,7 @@ export function blankDoc() {
 
 }
 
-export function findModel( doc, modelId ) {
+function findModel( doc, modelId ) {
 
 	return doc.project.models.find( ( model ) => model.id === modelId ) ?? null;
 

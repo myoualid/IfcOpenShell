@@ -1,43 +1,43 @@
 // This file was generated with the assistance of an AI coding tool.
 
-// The session's events: things that happen and are not state. Model loads,
-// picks, progress, errors. State changes are read with bonsai.state.subscribe.
+// bonsai.events: what happens and is not state. A load starting or
+// finishing, the session starting or ending, an error nobody awaited. The UI
+// does not follow events: it watches the state (bonsai.state.subscribe,
+// Panel.watch). An event is for a progress line, a log, a toast.
 //
-//   const off = bonsai.on( 'modelLoaded', ( { sourceId } ) => … );
+//   const off = bonsai.events.on( 'modelLoaded', ( { modelId } ) => … );
 //   off();
 //
-// Every event carries one payload. `describe()` lists the events with what
-// they carry, for docs and agents. A plugin adds its own with define().
+// Every event carries one payload. Each entry is [ payload type, what it
+// means ]: the type is TypeScript, and `npm run docs` writes it into the
+// package types. A plugin adds its own with `events` in definePlugin.
 
-import { createLogger } from '../util/log.js';
+import { createLogger } from './log.js';
 
 const log = createLogger( 'bonsai' );
 
-/** The core events and their payloads. A test keeps this list complete. */
+/** The core events: [ payload type, what it means ]. A test keeps this list complete. */
 export const EVENTS = {
-	viewerReady: '( viewer ): the viewer is created',
-	ready: '(): the viewer and ifcopenshell are up',
-	destroyed: '(): bonsai.destroy() ran; release what you hold',
-	modelLoadStarted: '{ source: file | url | project | convert, name?, phase?, ratio?, message? }',
-	modelLoaded: '{ sourceId }: the geometry of a model is drawn',
-	modelCleared: '(): every model was removed',
-	liveIfcReady: '{ sourceId, name, file }: the live IFC of a model is open',
-	modelEdited: '{ sourceId, revision }: the live IFC of a model was changed',
-	objectPicked: '{ objectId, guid, sourceId, name?, type? } or null: the active object changed',
-	viewerToolsChanged: '{ section, fly, ortho, grid, axes, fog, xray, outline }: a viewer tool flag changed',
-	measureChanged: '{ mode, points, lines, segments, placement }',
-	terminalChanged: '{ action: created | activated | cleared | closed | output, guid, command?, output?, success? }',
-	projectOpened: '{ name, warnings }: a project replaced the scene',
-	projectSaved: '{ name, warnings }',
-	historyChanged: '{ undo, redo }: the number of steps on each stack',
-	error: '{ source, message }: something failed that the caller did not await',
+	viewerReady: [ 'object', 'the viewer is created; the payload is its api' ],
+	ready: [ 'void', 'the viewer and ifcopenshell are up' ],
+	destroyed: [ 'void', 'bonsai.destroy() ran; release what you hold' ],
+	modelLoadStarted: [ '{ source: \'file\' | \'url\' | \'project\' | \'convert\'; name?: string; phase?: string; ratio?: number; message?: string }', 'a model or project started loading, or conversion progressed' ],
+	modelLoaded: [ '{ modelId: string }', 'the geometry of a model is drawn' ],
+	liveIfcReady: [ '{ modelId: string; name: string; file: object }', 'the live IFC of a model is open' ],
+	projectOpened: [ '{ name: string; warnings: string[] }', 'a project replaced the scene' ],
+	projectSaved: [ '{ name: string; warnings: string[] }', 'the project was written' ],
+	error: [ '{ source: string; message: string }', 'something failed with no caller to throw to: an operation that the GUI or a drop started, the viewer that could not show a document change, a live IFC that did not open' ],
+	panelRequested: [ '{ panel: string; show?: boolean; [ key: string ]: unknown }', 'an operation asks the shell, if there is one, to show a panel: shell.panels.request( panel, data )' ],
 };
+
+// [ type, about ] from an entry: a string is a description with no type.
+const entry = ( spec ) => ( Array.isArray( spec ) ? spec : [ 'unknown', String( spec ?? '' ) ] );
 
 export class Events {
 
 	constructor( docs = EVENTS ) {
 
-		this.docs = { ...docs };
+		this.docs = Object.fromEntries( Object.entries( docs ).map( ( [ name, spec ] ) => [ name, entry( spec ) ] ) );
 		this.listeners = new Map();
 
 	}
@@ -92,17 +92,25 @@ export class Events {
 
 	}
 
-	// Documents an event that a plugin emits.
-	define( name, payload = '' ) {
+	// Whether something listens to this event.
+	listens( name ) {
 
-		if ( payload || ! ( name in this.docs ) ) this.docs[ name ] = payload;
+		return Boolean( this.listeners.get( name )?.size );
+
+	}
+
+	// Documents an event that a plugin emits: [ payload type, what it means ].
+	define( name, spec ) {
+
+		if ( spec || ! ( name in this.docs ) ) this.docs[ name ] = entry( spec );
 		return name;
 
 	}
 
+	// [ { name, type, payload } ]: payload is what the event means.
 	describe() {
 
-		return Object.keys( this.docs ).sort().map( ( name ) => ( { name, payload: this.docs[ name ] } ) );
+		return Object.keys( this.docs ).sort().map( ( name ) => ( { name, type: this.docs[ name ][ 0 ], payload: this.docs[ name ][ 1 ] } ) );
 
 	}
 

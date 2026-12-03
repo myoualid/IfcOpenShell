@@ -6,24 +6,47 @@
 //       id: 'review',
 //       name: '4D/5D Review',
 //       description: 'Plays the schedules on the model.',
-//       commands: [ ReviewPlay, ReviewStop ],
-//       events: { reviewState: '{ playing, time }' },
-//       state: { version: 1, initial: { moments: [] } },   // saved in the project
+//       operations: [ ReviewPlay, ReviewPause ],            // ids review.*: the plugin id, in camelCase
+//       events: { reviewExported: [ '{ name: string }', 'a still was written' ] },
+//       doc: { version: 1, initial: { moments: [] } },   // saved in the project
+//       requires: [ 'sequence', 'cost' ],                  // installed first; missing → not installed
+//       tools: { Review },                                 // bonsai.tool.Review: what its operations, its panels and a page call
 //       setup( bonsai ) { …; return () => { /* cleanup */ }; },
 //       ui: () => import( './ui.js' ),                     // only a shell calls it
-//       ribbon: { tab, group, buttons: [ { command, args, icon } ] },
+//       ribbon: { tab, group, buttons: [ { operation, args, icon } ] },
+//       drop: { types: [ [ type, parse ] ], handle( payload, bonsai ) },   // the shell's drop target
 //   } );
 //
 // The session receives the plugins in its options and installs them in
-// order. A plugin gets the session in setup() and in its commands
-// (this.bonsai). There is no global, and no unregistering at runtime: the
-// page chooses its plugins before it creates the session.
+// order, each after the plugins it requires. A plugin gets the session in
+// setup(); its operations get it too (execute( args, { tool, state } )), with
+// the tools of the plugin in `tool`. There is no global, and no
+// unregistering at runtime: the page chooses its plugins before it creates
+// the session.
+//
+// A plugin keeps its working state in bonsai.plugins.session( id ) and what
+// the project saves in bonsai.plugins.doc( id ); its panels watch both.
+// Plugins talk to each other through operations, state and tools:
+// tool.Sequence is undefined when the plugin sequence is not loaded, so an operation
+// can use another plugin when it is there.
+
+import { addTool } from '../tools/base.js';
+
+const EMPTY = Object.freeze( {} );
+
+// The domain of a plugin's operations: its id in camelCase. 'hello-world'
+// gives helloWorld.greet.
+function operationDomain( pluginId ) {
+
+	return String( pluginId ).replace( /-([a-z0-9])/g, ( match, char ) => char.toUpperCase() );
+
+}
 
 export function definePlugin( plugin ) {
 
 	if ( ! plugin || typeof plugin !== 'object' ) throw new Error( 'definePlugin: a plugin is an object' );
 	if ( ! /^[a-z][a-z0-9-]*$/.test( plugin.id ?? '' ) ) throw new Error( `definePlugin: "${ plugin.id }" is not a lower-case id` );
-	return Object.freeze( { commands: [], ...plugin } );
+	return Object.freeze( { operations: [], ...plugin } );
 
 }
 
@@ -65,23 +88,35 @@ export class Plugins {
 
 	install( plugins = [] ) {
 
-		for ( const plugin of plugins ) {
+		for ( const plugin of dependencyOrder( plugins.filter( Boolean ) ) ) {
 
-			if ( ! plugin ) continue;
-			if ( this.get( plugin.id ) || this.bonsai.modules.some( ( module ) => module.id === plugin.id ) ) {
+			const builtIn = this.bonsai.ops.describe().some( ( entry ) => ! entry.plugin && entry.id.startsWith( `${ operationDomain( plugin.id ) }.` ) );
+			if ( this.get( plugin.id ) || builtIn ) {
 
-				throw new Error( `bonsai: plugin "${ plugin.id }" is listed twice or uses a module id` );
+				throw new Error( `bonsai: plugin "${ plugin.id }" is listed twice or uses the domain of built-in operations` );
 
 			}
 
 			const entry = { plugin, error: null };
 			this.installed.push( entry );
+			const missing = ( plugin.requires ?? [] ).filter( ( id ) => ! this.has( id ) );
+			if ( missing.length ) {
+
+				entry.error = `needs ${ missing.join( ', ' ) }`;
+				console.error( `[bonsai] plugin ${ plugin.id }: ${ entry.error }` );
+				continue;
+
+			}
+
 			try {
 
+				for ( const [ name, ToolClass ] of Object.entries( plugin.tools ?? {} ) ) addTool( this.bonsai, name, ToolClass );
+
 				for ( const [ name, payload ] of Object.entries( plugin.events ?? {} ) ) this.bonsai.events.define( name, payload );
-				for ( const CommandClass of plugin.commands ?? [] ) this.bonsai.commands.register( CommandClass, plugin.id );
-				for ( const [ type, parse ] of plugin.drop?.types ?? [] ) this.bonsai.drop.types.set( type, parse );
-				if ( plugin.drop?.handle ) this.bonsai.drop.handlers.push( ( payload ) => plugin.drop.handle( payload, this.bonsai ) );
+				const domain = operationDomain( plugin.id );
+				const stray = ( plugin.operations ?? [] ).find( ( OperationClass ) => OperationClass.id?.split( '.' )[ 0 ] !== domain );
+				if ( stray ) throw new Error( `the operation "${ stray.id }" is not in the domain ${ domain }` );
+				for ( const OperationClass of plugin.operations ?? [] ) this.bonsai.ops.register( OperationClass, plugin.id );
 				const cleanup = plugin.setup?.( this.bonsai );
 				if ( typeof cleanup === 'function' ) this.cleanups.push( cleanup );
 
@@ -99,6 +134,15 @@ export class Plugins {
 	get( id ) {
 
 		return this.installed.find( ( entry ) => entry.plugin.id === id )?.plugin ?? null;
+
+	}
+
+	// Whether a plugin is installed and works. What it gives the others is
+	// its tools (bonsai.tool).
+	has( id ) {
+
+		const entry = this.installed.find( ( item ) => item.plugin.id === id );
+		return Boolean( entry && ! entry.error );
 
 	}
 
@@ -120,36 +164,46 @@ export class Plugins {
 
 	}
 
-	// A plugin's working state for this session: an object it may change,
-	// such as the active schedule. Not saved. The plugin emits its own event
-	// when it changes it.
-	runtime( id ) {
+	// A plugin's working state for this session, such as the active
+	// schedule: state.session.plugins[ id ], not saved. Read it here, change
+	// it with setSession(), and panels watch it like any other state.
+	session( id ) {
 
-		this.runtimes ??= new Map();
-		if ( ! this.runtimes.has( id ) ) this.runtimes.set( id, {} );
-		return this.runtimes.get( id );
+		return this.bonsai.state.get().session.plugins[ id ] ?? EMPTY;
+
+	}
+
+	// Shallow-merges `patch` (or recipe( current ) → patch) into the plugin's
+	// working state.
+	setSession( id, patch ) {
+
+		const current = this.session( id );
+		const changes = typeof patch === 'function' ? patch( current ) : patch;
+		if ( ! changes || Object.keys( changes ).every( ( key ) => current[ key ] === changes[ key ] ) ) return;
+		const plugins = this.bonsai.state.get().session.plugins;
+		this.bonsai.state.setSession( { plugins: { ...plugins, [ id ]: { ...current, ...changes } } } );
 
 	}
 
 	// What a plugin saved in the project, or its initial state.
-	state( id ) {
+	doc( id ) {
 
 		const saved = this.bonsai.state.get().doc.plugins[ id ];
-		return saved ?? structuredClone( this.get( id )?.state?.initial ?? null );
+		return saved ?? structuredClone( this.get( id )?.doc?.initial ?? null );
 
 	}
 
 	// recipe( current ) → next. Saved in the project, and part of undo when
-	// a command with `undoable` calls it.
-	setState( id, recipe ) {
+	// an operation with `undoable` calls it.
+	setDoc( id, recipe ) {
 
 		const plugin = this.get( id );
 		this.bonsai.state.updateDoc( ( doc ) => {
 
-			const current = doc.plugins[ id ] ?? structuredClone( plugin?.state?.initial ?? null );
+			const current = doc.plugins[ id ] ?? structuredClone( plugin?.doc?.initial ?? null );
 			const next = typeof recipe === 'function' ? recipe( current ) : recipe;
 			doc.plugins[ id ] = next === undefined ? current : next;
-			if ( plugin?.state?.version && doc.plugins[ id ] && typeof doc.plugins[ id ] === 'object' ) doc.plugins[ id ].version = plugin.state.version;
+			if ( plugin?.doc?.version && doc.plugins[ id ] && typeof doc.plugins[ id ] === 'object' ) doc.plugins[ id ].version = plugin.doc.version;
 
 		} );
 
@@ -174,5 +228,28 @@ export class Plugins {
 		this.cleanups = [];
 
 	}
+
+}
+
+// The plugins in the order given, each moved after the plugins it requires
+// that are in the list too. Only the order changes: a plugin listed twice
+// stays twice, and install() refuses it.
+function dependencyOrder( plugins ) {
+
+	const byId = new Map();
+	for ( const plugin of plugins ) if ( ! byId.has( plugin.id ) ) byId.set( plugin.id, plugin );
+	const ordered = [];
+	const placed = new Set();
+	const place = ( plugin, path = [] ) => {
+
+		if ( placed.has( plugin ) || path.includes( plugin ) ) return;
+		for ( const id of plugin.requires ?? [] ) if ( byId.has( id ) ) place( byId.get( id ), [ ...path, plugin ] );
+		placed.add( plugin );
+		ordered.push( plugin );
+
+	};
+
+	for ( const plugin of plugins ) place( plugin );
+	return ordered;
 
 }

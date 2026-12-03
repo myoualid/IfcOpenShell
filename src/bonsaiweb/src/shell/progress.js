@@ -89,7 +89,7 @@ export function createProgress( footer ) {
 export function bindModelProgress( bonsai, progress ) {
 
 	const offs = [
-		bonsai.on( 'modelLoadStarted', ( payload ) => {
+		bonsai.events.on( 'modelLoadStarted', ( payload ) => {
 
 			if ( payload?.phase !== undefined ) {
 
@@ -109,15 +109,15 @@ export function bindModelProgress( bonsai, progress ) {
 			progress.show( `Opening ${ name }…`, null );
 
 		} ),
-		bonsai.on( 'modelLoaded', ( { sourceId } ) => {
+		bonsai.events.on( 'modelLoaded', ( { modelId } ) => {
 
-			const name = bonsai.models.bySource( sourceId )?.name ?? 'model';
+			const name = bonsai.tool.Models.get( modelId )?.name ?? 'model';
 			progress.settle( `Model loaded (${ name })`, 1200 );
 
 		} ),
-		bonsai.on( 'liveIfcReady', ( { name } ) => progress.settle( `Ready — ${ name ?? 'model' }`, 700 ) ),
-		bonsai.on( 'projectSaved', ( { name, warnings } ) => progress.settle( warnings.length ? `Saved ${ name } with ${ warnings.length } warning(s)` : `Saved ${ name }`, 1500 ) ),
-		bonsai.on( 'error', ( { message } ) => progress.settle( message, 2500 ) ),
+		bonsai.events.on( 'liveIfcReady', ( { name } ) => progress.settle( `Ready — ${ name ?? 'model' }`, 700 ) ),
+		bonsai.events.on( 'projectSaved', ( { name, warnings } ) => progress.settle( warnings.length ? `Saved ${ name } with ${ warnings.length } warning(s)` : `Saved ${ name }`, 1500 ) ),
+		bonsai.events.on( 'error', ( { message } ) => progress.settle( message, 2500 ) ),
 	];
 	return () => offs.forEach( ( off ) => off() );
 

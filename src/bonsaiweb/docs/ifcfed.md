@@ -2,7 +2,7 @@
 
 An `.ifcfed` file is a project. It does not contain geometry. It records which models belong together, how they sit in one scene, and the camera to restore. BonsaiViewer reads and writes that file in `src/ifcviewer/Federation.cpp` (schema `ifcfed/1`). The WebGPU viewer already applies the same placement; it does not parse the file. Bonsai Web has to own the document and drive the viewer API that already exists.
 
-`app/index.html` only boots the GUI. The work belongs in the project module and a small document object, the same split BonsaiViewer uses between `Federation` and the viewport.
+`app/index.html` only boots the GUI. The work belongs in the `Files` tool and a small document object, the same split BonsaiViewer uses between `Federation` and the viewport.
 
 ## What the viewer already does
 
@@ -25,19 +25,19 @@ The first model loaded into an empty scene guesses the false origin from the cen
 
 `ModelTransformation` means: rotate about `pivot` (degrees, X then Y then Z), then slide so point `a` lands on point `b`. `b` and `pivot` are in the federation unit. `a` is either **global** (after the map conversion, in the model's map unit) or **local** (before it, in the project's length unit). The call is safe before the model has finished streaming.
 
-These are the commands that change each field, in `src/modules/viewer/commands.js`. They change the document; the viewer follows it (`services/viewer.js`):
+These are the operations that change each field, in `src/ops/scene.js`, `src/ops/model.js` and `src/ops/viewpoint.js`. They change the document, and the viewer follows it (`src/tools/viewer.js`, `src/viewer/reconcile.js`):
 
-| Command | Viewer call | `.ifcfed` field |
+| Operation | Viewer call | `.ifcfed` field |
 |----------|-------------|-----------------|
-| `Scene.SetFederationUnit` | `setFederationUnit({ name, prefix })` | `config.unit` |
-| `Scene.SetFalseOrigin` | `setFalseOrigin({ xyz, rzDeg })` | `federated_false_origin` |
-| `Scene.SetModelTransform` | `setModelTransform(sourceId, { a, b, rotationDeg, pivot, aFrame })` | `model_transformation` |
-| `Scene.ClearModelTransform` | `clearModelTransform(sourceId)` | omit the object (identity) |
-| `view.setHome` | `getCamera` | `home_view` |
+| `scene.setUnits` | `setFederationUnit({ name, prefix })` | `config.unit` |
+| `scene.setGeoreference` | `setFalseOrigin({ xyz, rzDeg })` | `federated_false_origin` |
+| `model.setTransform` | `setModelTransform(sourceId, { a, b, rotationDeg, pivot, aFrame })` | `model_transformation` |
+| `model.setTransform`, no `transform` | `clearModelTransform(sourceId)` | omit the object (identity) |
+| `viewpoint.setHome` | `getCamera` | `home_view` |
 
 `aFrame` in the file is `"ModelGlobal"` or `"ModelLocal"`. The viewer wants `'global'` or `'local'`. Rotation in the file is `rxyz_deg`; the viewer wants `rotationDeg`. Grid north in the file is `rz_deg`; the viewer wants `rzDeg`.
 
-The survey panel (`src/modules/georeferencing/ui.js`) edits the unit and the false origin through those commands, so the next save keeps them.
+The survey panel (`src/panels/georeferencing.js`) edits the unit and the false origin through those operations, so the next save keeps them.
 
 ## The file
 
@@ -89,7 +89,7 @@ A sibling file named `<project>.ifcfed.manifest` means the project came from a c
 
 ## How BonsaiViewer opens one
 
-`openProjectAt` in `src/bonsaiviewer/modules/project/Commands.cpp`:
+`openProjectAt` in `src/bonsaiviewer/modules/project/Operations.cpp`:
 
 1. Refuse while a load is in progress. Ask before discarding a dirty project.
 2. `Federation.load`. This replaces the in-memory document and clears the dirty flag inside load.
@@ -116,25 +116,25 @@ structure/STR.ifcview
 
 `source.path` names the model, usually the `.ifc`. The `.ifcview` with the same stem is the sidecar, the pair the per-model download already writes. A directory in the path (`structure/STR.ifc`) keeps two models from sharing a filename.
 
-`src/persistence/ifcfed.js` holds the format and the path rules, and `src/persistence/project.js` reads and writes a whole project. `bonsai.loader.openBag` is the only opener. A zip, a dropped folder, and a future connector all hand it `{ path, bytes }` entries.
+`src/files/ifcfed.js` holds the format and the path rules, and `src/files/project.js` reads and writes a whole project. `bonsai.tool.Files.open`, with the entries of a project is the only opener. A zip, a dropped folder, and a future connector all hand it `{ path, bytes }` entries.
 
 | How the bytes arrive | Code | What it does |
 |----------------------|------|----------------|
-| Zip with an `.ifcfed` | `bonsai.loader.loadFile` | Reads every entry and calls `openBag`. |
-| Zip with no `.ifcfed` | `bonsai.loader._openModelZip` | One `.ifc` / `.ifcview` pair. |
-| Dropped folder or several files, one of them an `.ifcfed` | `bonsai.drop.collect` → `project.openBag` | Walks the drop and calls the same opener. |
-| One dropped file, or several files and no `.ifcfed` | `project.load` | Each file loads on its own and is appended to the document. |
-| Connector, later | not built | Fills the same `{ path, bytes }` list, then `openProjectBag`. |
+| Zip with an `.ifcfed` | `Files.open` | Reads every entry and calls `openProject`. |
+| Zip with no `.ifcfed` | `Files._openModelZip` | One `.ifc` / `.ifcview` pair. |
+| Dropped folder or several files, one of them an `.ifcfed` | `collectDrop` (`src/shell/drop.js`) → `file.open` | Walks the drop and calls the same opener. |
+| One dropped file, or several files and no `.ifcfed` | `model.load` | Each file loads on its own and is appended to the document. |
+| Connector, later | not built | Fills the same `{ path, bytes }` list, then `openProject`. |
 
 `bagFromEntries` builds the map. One shared first folder is removed, so a zip of the `Site` folder (`Site/Site.ifcfed`, `Site/ARC.ifc`) matches `source.path` of `ARC.ifc`. A flat zip is left as it is. Entries under `__MACOSX/` and `.DS_Store` are ignored. Lookup is case-sensitive, then one case-insensitive match. Two `.ifcfed` files after that strip is an error. None means it is not a project.
 
-A sibling `<name>.ifcfed.manifest` in the bag is parsed onto the document and not written into the downloaded zip. It is the pointer a connector will use. Models whose `source.connector` is not `"local"` stay in the JSON and are not drawn.
+A sibling `<name>.ifcfed.manifest` in the bag is not read and not written into the downloaded zip. Models whose `source.connector` is not `"local"` stay in the JSON and are not drawn.
 
 ## Open
 
-The Open action and `project.load` accept `.ifc`, `.ifcview`, `.ifcfed`, and `.zip`. A lone `.ifcfed` opens the document and warns for every missing model. A project zip replaces the scene.
+The Open action and `model.load` accept `.ifc`, `.ifcview`, `.ifcfed`, and `.zip`. A lone `.ifcfed` opens the document and warns for every missing model. A project zip replaces the scene.
 
-`bonsai.loader.openBag`:
+`bonsai.tool.Files.open`, with the entries of a project:
 
 1. Parse the `.ifcfed`. Warnings cover an unknown schema, a missing `source.path`, a nested `.ifcfed`, and an unknown `group_id` (the model moves to the root).
 2. `readProject` builds the document (the `.ifcfed`, and the `.bonsaiweb.json` when there is one), the scene is cleared, and the document replaces the session's, with no undo history. Clearing resets the viewer's false origin.
@@ -144,7 +144,7 @@ The Open action and `project.load` accept `.ifc`, `.ifcview`, `.ifcfed`, and `.z
    - `.ifc` plus the `.ifcview` beside it: stream the sidecar and open the `.ifc` live, the same fast path as a model zip.
    - `.ifc` alone: convert it.
    - Anything missing: warn, and leave the model in the document.
-5. `setModelTransform` for a model that has a `model_transformation`. The federation id and the viewer `sourceId` are different. The model record (`bonsai.models`) holds both.
+5. `setModelTransform` for a model that has a `model_transformation`. The federation id is the `modelId`, the key of the model everywhere. The viewer has its own handle, the `sourceId`. The model record (`bonsai.tool.Models`) holds both. Only the `Viewer` and `Files` tools read the `sourceId`.
 6. A model is hidden when its own `visible` is false or any ancestor group is hidden. When a model has loaded, the viewer applies its part of the document: transform, visibility, hidden objects (by GlobalId) and colours.
 7. `home_view` is applied once, when the last queued model has arrived. That is after the viewer's own frame. An empty project applies it immediately.
 
@@ -152,9 +152,9 @@ Loading a single `.ifc` outside a project appends a local model. `source.path` i
 
 ## Download
 
-**Save** on the Project ribbon, and the save control on the project panel, run `project.save` (the page's storage). `bonsai.project.save()` gives the same files without writing them. Next to the `.ifcfed`, the archive holds `<name>.bonsaiweb.json`: the rest of the document (views, object visibility and colours, render settings, sections, plugin state), which BonsaiViewer ignores.
+**Save** on the Project ribbon, and the save control on the project panel, run `file.save` (the page's storage). `bonsai.tool.Files.save()` gives the same files without writing them. Next to the `.ifcfed`, the archive holds `<name>.bonsaiweb.json`: the rest of the document. That is the views, object visibility and colours, render settings, sections and plugin state. BonsaiViewer ignores it.
 
-It reads the current false origin, camera and section planes into the document (`bonsai.project.capture`), then writes the files (`writeProject`), which `write()` zips for the page's storage:
+It reads the current false origin, camera and section planes into the document (`bonsai.tool.Files.capture`). Then it writes the files (`writeProject`), which `write()` zips for the page's storage:
 
 ```text
 Site.ifcfed
@@ -162,7 +162,9 @@ ARC.ifc
 ARC.ifcview
 ```
 
-`Site` is the project name. Bytes come from `bonsai.models`: the `.ifc` as it was loaded while the model has no edit, else `file.toString()` of the live file, and the `.ifcview` `File`. The `.ifcfed` uses those entry names as `source.path`. Two models with the same filename get a directory prefix (`m2/ARC.ifc`), and that prefix is what the JSON stores. A model with no bytes stays in the JSON, is left out of the archive, and warns. A cloud `source` is copied through unchanged. The manifest is not an entry.
+`Site` is the project name. The bytes come from the model records (`bonsai.tool.Models`). The `.ifc` is the bytes as loaded while the model has no edit, else `file.toString()` of the live file. The `.ifcview` is its `File`.
+
+The `.ifcfed` uses those entry names as `source.path`. Two models with the same filename get a directory prefix (`m2/ARC.ifc`), and that prefix is what the JSON stores. A model with no bytes stays in the JSON, is left out of the archive, and warns. A cloud `source` is copied through unchanged. The manifest is not an entry.
 
 The per-model download dialog is still one `.ifc`, one `.ifcview`, or a zip of that pair. It has no `.ifcfed`.
 
@@ -170,13 +172,13 @@ The per-model download dialog is still one `.ifc`, one `.ifcview`, or a zip of t
 
 Edits go into the document and then the viewer, so the next download matches the screen.
 
-| Edit | Command | Stored field |
+| Edit | Operation | Stored field |
 |------|----------|----------------|
-| Survey unit | `Scene.SetFederationUnit` | `config.unit` |
-| Survey point | `Scene.SetFalseOrigin` | `federated_false_origin` |
-| Position dialog, or any `setModelTransform` | `Scene.SetModelTransform` | `model_transformation` |
-| Reset placement | `Scene.ClearModelTransform` | field omitted (identity) |
-| Model checkbox | `project.setModelVisible` | `visible` |
+| Survey unit | `scene.setUnits` | `config.unit` |
+| Survey point | `scene.setGeoreference` | `federated_false_origin` |
+| Position dialog | `model.setTransform` | `model_transformation` |
+| Reset placement | `model.setTransform` with no `transform` | field omitted (identity) |
+| Model checkbox | `model.setHidden` | `visible` |
 
 The position dialog writes `b` and a Z rotation. Opening a file that has a fuller transform shows that `b` and Z in the dialog and sends the whole transform to the viewer. Group checkboxes are not in the panel. A hidden group still hides its models on open. The checkbox after that sets the model's own flag.
 

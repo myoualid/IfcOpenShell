@@ -27,10 +27,10 @@ async function session( options = {} ) {
 async function load( { bonsai, viewer }, name, guids ) {
 
 	viewer.onAdd = ( file, sourceId ) => queueMicrotask( () => viewer.arrive( sourceId, guids ) );
-	const sourceId = await bonsai.loader.addFile( new File( [ new Uint8Array( [ 1 ] ) ], name ) );
+	const { modelIds: [ modelId ] } = await bonsai.tool.Files.open( new File( [ new Uint8Array( [ 1 ] ) ], name ) );
 	viewer.onAdd = null;
 	await new Promise( ( resolve ) => setTimeout( resolve ) );
-	return sourceId;
+	return modelId;
 
 }
 
@@ -42,25 +42,25 @@ test( 'two sessions share nothing', async () => {
 	const a = await session();
 	const b = await session();
 	await load( a, 'a.ifcview', [ 'g1' ] );
-	assert.equal( a.bonsai.models.list().length, 1 );
-	assert.equal( b.bonsai.models.list().length, 0 );
+	assert.equal( a.bonsai.tool.Models.list().length, 1 );
+	assert.equal( b.bonsai.tool.Models.list().length, 0 );
 	assert.equal( b.bonsai.state.get().doc.project.models.length, 0 );
-	assert.notEqual( a.bonsai.commands, b.bonsai.commands );
+	assert.notEqual( a.bonsai.ops, b.bonsai.ops );
 	a.bonsai.destroy();
 	b.bonsai.destroy();
 
 } );
 
-test( 'arguments are named, and a wrong one cancels with a reason', async () => {
+test( 'arguments are named, and a wrong one rejects with a reason', async () => {
 
 	const { bonsai } = await session();
-	const unknown = bonsai.run( 'viewer.setStandardView', { side: 'TOP' } );
-	assert.equal( unknown.status, 'CANCELLED' );
-	assert.match( unknown.message, /unknown argument: side/ );
-	const positional = bonsai.run( 'viewer.setStandardView', [ 'TOP' ] );
-	assert.equal( positional.status, 'CANCELLED' );
-	assert.equal( bonsai.run( 'viewer.setStandardView', { view: 'TOP' } ).status, 'FINISHED' );
-	assert.equal( bonsai.run( 'viewer_setStandardView', { view: 'TOP' } ).status, 'FINISHED' );
+	await assert.rejects( bonsai.ops.run( 'view.look', { view: 'TOP' } ), { code: 'INVALID_ARGUMENT', message: /unknown argument: view/ } );
+	await assert.rejects( bonsai.ops.run( 'view.look', [ 'TOP' ] ), { code: 'INVALID_ARGUMENT' } );
+	await bonsai.ops.run( 'view.look', { side: 'TOP' } );
+	await bonsai.ops.view.look( { side: 'TOP' } );
+	// The agent tool name is for callTool only: run takes the id.
+	await assert.rejects( bonsai.ops.run( 'view_look', { side: 'TOP' } ), { code: 'UNKNOWN_OPERATION' } );
+	assert.equal( ( await bonsai.ops.callTool( 'view_look', { side: 'TOP' } ) ).ok, true );
 	bonsai.destroy();
 
 } );
@@ -69,27 +69,25 @@ test( 'hiding goes into the document by GlobalId, the viewer follows, undo puts 
 
 	const s = await session();
 	const { bonsai, viewer } = s;
-	const sourceId = await load( s, 'house.ifcview', [ 'wall', 'door', 'roof' ] );
-	const modelId = bonsai.models.modelIdOf( sourceId );
-	assert.ok( modelId, 'the model has a document entry' );
+	const modelId = await load( s, 'house.ifcview', [ 'wall', 'door', 'roof' ] );
+	assert.ok( bonsai.state.get().doc.project.models.some( ( model ) => model.id === modelId ), 'the model has a document entry' );
 
 	viewer.setSelection( [ 2 ] );
-	const result = await bonsai.run( 'viewer.setVisible', { on: false } );
-	assert.equal( result.status, 'FINISHED' );
+	await bonsai.ops.run( 'object.setHidden', { hidden: true } );
 	assert.deepEqual( bonsai.state.get().doc.objects[ modelId ], { base: 'shown', except: [ 'door' ], colors: {} } );
 	assert.deepEqual( viewer.state().hidden, [ 2 ] );
 
-	await bonsai.run( 'viewer.isolate', { ids: [ 'roof' ] } );
+	await bonsai.ops.run( 'object.isolate', { ids: [ 'roof' ] } );
 	assert.deepEqual( viewer.state().hidden, [ 1, 2 ] );
 
-	bonsai.undo();
-	await bonsai.viewer.settled();
+	await bonsai.ops.history.undo();
+	await bonsai.tool.Viewer.settled();
 	assert.deepEqual( viewer.state().hidden, [ 2 ] );
-	bonsai.undo();
-	await bonsai.viewer.settled();
+	await bonsai.ops.history.undo();
+	await bonsai.tool.Viewer.settled();
 	assert.deepEqual( viewer.state().hidden, [] );
-	bonsai.redo();
-	await bonsai.viewer.settled();
+	await bonsai.ops.history.redo();
+	await bonsai.tool.Viewer.settled();
 	assert.deepEqual( viewer.state().hidden, [ 2 ] );
 	bonsai.destroy();
 
@@ -100,9 +98,9 @@ test( 'undo keeps a model that was loaded after the step', async () => {
 	const s = await session();
 	const { bonsai } = s;
 	await load( s, 'a.ifcview', [ 'a1' ] );
-	await bonsai.run( 'scene.setBackground', { color: '#112233' } );
+	await bonsai.ops.run( 'scene.setWorld', { background: '#112233' } );
 	await load( s, 'b.ifcview', [ 'b1' ] );
-	bonsai.undo();
+	await bonsai.ops.history.undo();
 	assert.equal( bonsai.state.get().doc.project.models.length, 2 );
 	assert.equal( bonsai.state.get().doc.render.background, null );
 	bonsai.destroy();
@@ -113,17 +111,17 @@ test( 'a save holds visibility, colours, views and render settings, and opens ag
 
 	const s = await session();
 	const { bonsai } = s;
-	const sourceId = await load( s, 'house.ifcview', [ 'wall', 'door' ] );
-	await bonsai.run( 'viewer.setVisible', { ids: [ 'door' ], on: false } );
-	await bonsai.run( 'viewer.setColor', { ids: [ 'wall' ], color: '#ff0000' } );
-	await bonsai.run( 'scene.setBackground', { color: '#eeeeee' } );
-	await bonsai.run( 'viewer.setRenderMode', { mode: 'clay' } );
-	await bonsai.run( 'scene.setModelTransform', { sourceId, transform: { aFrame: 'global', a: [ 0, 0, 0 ], b: [ 10, 0, 0 ], rotationDeg: [ 0, 0, 90 ], pivot: [ 0, 0, 0 ] } } );
-	bonsai.run( 'view.save', { name: 'Entrance' } );
-	assert.equal( bonsai.project.dirty, true );
+	const modelId = await load( s, 'house.ifcview', [ 'wall', 'door' ] );
+	await bonsai.ops.run( 'object.setHidden', { ids: [ 'door' ], hidden: true } );
+	await bonsai.ops.run( 'object.setColor', { ids: [ 'wall' ], color: '#ff0000' } );
+	await bonsai.ops.run( 'scene.setWorld', { background: '#eeeeee' } );
+	await bonsai.ops.run( 'view.setShading', { mode: 'clay' } );
+	await bonsai.ops.run( 'model.setTransform', { modelId, transform: { aFrame: 'global', a: [ 0, 0, 0 ], b: [ 10, 0, 0 ], rotationDeg: [ 0, 0, 90 ], pivot: [ 0, 0, 0 ] } } );
+	bonsai.ops.run( 'viewpoint.new', { name: 'Entrance' } );
+	assert.equal( bonsai.tool.Files.dirty(), true );
 
-	const { files, warnings } = await bonsai.project.save();
-	assert.equal( bonsai.project.dirty, false );
+	const { files, warnings } = await bonsai.tool.Files.save();
+	assert.equal( bonsai.tool.Files.dirty(), false );
 	assert.deepEqual( warnings, [] );
 	const names = files.map( ( file ) => file.name );
 	assert.deepEqual( names, [ 'project.ifcfed', 'project.bonsaiweb.json', 'house.ifcview' ] );
@@ -134,8 +132,8 @@ test( 'a save holds visibility, colours, views and render settings, and opens ag
 
 	const { doc, warnings: readWarnings } = readProject( entries( files ) );
 	assert.deepEqual( readWarnings, [] );
-	const modelId = doc.project.models[ 0 ].id;
-	assert.deepEqual( doc.objects[ modelId ], { base: 'shown', except: [ 'door' ], colors: { '#ff0000': [ 'wall' ] } } );
+	const savedId = doc.project.models[ 0 ].id;
+	assert.deepEqual( doc.objects[ savedId ], { base: 'shown', except: [ 'door' ], colors: { '#ff0000': [ 'wall' ] } } );
 	assert.equal( doc.render.background, '#eeeeee' );
 	assert.equal( doc.render.mode, 'clay' );
 	assert.equal( doc.views[ 0 ].name, 'Entrance' );
@@ -146,28 +144,80 @@ test( 'a save holds visibility, colours, views and render settings, and opens ag
 test( 'a save writes the live IFC once it was edited (P0)', async () => {
 
 	const { bonsai } = await session();
-	// Conversion needs the browser. With the .ifcview in the scene, the .ifc
-	// only opens the live file beside it, the path a model zip takes.
+	// Conversion needs the browser, so the model comes as a project with the
+	// .ifc and its .ifcview: the .ifcview is drawn, the .ifc is the live file.
 	const bytes = new Uint8Array( await readFile( FIXTURE ) );
-	const viewId = await bonsai.loader.addFile( new File( [ new Uint8Array( [ 1 ] ) ], 'window_wall.ifcview' ) );
-	const sourceId = await bonsai.project.open( new File( [ bytes ], 'window_wall.ifc' ) );
-	assert.equal( sourceId, viewId );
-	const record = bonsai.models.bySource( sourceId );
-	assert.ok( record.file, 'the live file is open' );
+	await bonsai.tool.Files.open( new File( [ new Uint8Array( [ 1 ] ) ], 'window_wall.ifcview' ) );
+	const project = ( await bonsai.tool.Files.save() ).files.find( ( file ) => file.name.endsWith( '.ifcfed' ) );
+	const ifcfed = JSON.parse( text( project.data ) );
+	ifcfed.models[ 0 ].source.path = 'window_wall.ifc';
+	const { modelIds: [ viewId ] } = await bonsai.tool.Files.open( [
+		{ path: project.name, bytes: new TextEncoder().encode( JSON.stringify( ifcfed ) ) },
+		{ path: 'window_wall.ifc', bytes },
+		{ path: 'window_wall.ifcview', bytes: new Uint8Array( [ 1 ] ) },
+	] );
+	const file = bonsai.tool.Ifc.get( viewId );
+	assert.ok( file, 'the live file is open' );
 
-	let saved = await bonsai.project.save();
+	let saved = await bonsai.tool.Files.save();
 	assert.equal( text( saved.files.find( ( file ) => file.name.endsWith( '.ifc' ) ).data ), text( bytes ), 'unedited: the bytes as loaded' );
 
-	bonsai.models.edit( sourceId, ( file ) => {
-
-		file.byType( 'IfcProject' )[ 0 ].set( 'Name', 'Edited in Bonsai Web' );
-
-	} );
-	assert.equal( bonsai.project.dirty, true );
-	saved = await bonsai.project.save();
+	file.byType( 'IfcProject' )[ 0 ].set( 'Name', 'Edited in Bonsai Web' );
+	bonsai.tool.Ifc.changed( viewId );
+	assert.equal( bonsai.tool.Files.dirty(), true );
+	saved = await bonsai.tool.Files.save();
 	const ifc = text( saved.files.find( ( file ) => file.name.endsWith( '.ifc' ) ).data );
 	assert.match( ifc, /Edited in Bonsai Web/ );
-	assert.equal( bonsai.project.dirty, false );
+	assert.equal( bonsai.tool.Files.dirty(), false );
+	bonsai.destroy();
+
+} );
+
+test( 'redraw draws some elements again and removes the old objects', async () => {
+
+	const { bonsai, viewer } = await session();
+	const modelId = await load( { bonsai, viewer }, 'house.ifcview', [ 'wall', 'door', 'roof' ] );
+	// A live file whose entities 1, 2 and 3 are the wall, the door and the roof.
+	const guidOf = { 1: 'wall', 2: 'door', 3: 'roof' };
+	bonsai.tool.Models.set( modelId, { file: { byId: ( id ) => ( { GlobalId: guidOf[ id ] } ), beginTransaction() {} } } );
+	const before = await bonsai.tool.Viewer.objects();
+	const id = ( guid, rows ) => rows.find( ( row ) => row.guid === guid ).objectId;
+	await bonsai.ops.run( 'object.setColor', { ids: [ 'door' ], color: '#ff0000' } );
+	viewer.setSelection( [ id( 'door', before ) ] );
+
+	// The products stream again from the live file, here as their guids.
+	const redrawn = ( guids ) => {
+
+		bonsai.tool.Geometry.streamProducts = async ( file, ids, onShapes ) => {
+
+			const shapes = guids.map( ( guid ) => ( { guid } ) );
+			if ( shapes.length ) onShapes( shapes );
+			return { georef: null, shapeCount: shapes.length };
+
+		};
+
+	};
+
+	redrawn( [ 'wall', 'door' ] );
+	await bonsai.tool.Viewer.redraw( modelId, [ 1, 2 ] );
+	const removed = viewer.calls.filter( ( call ) => call[ 0 ] === 'removeObjects' );
+	assert.deepEqual( removed, [ [ 'removeObjects', [ id( 'wall', before ), id( 'door', before ) ] ] ], 'the viewer removes the old objects' );
+	const after = await bonsai.tool.Viewer.objects();
+	assert.deepEqual( after.map( ( row ) => row.guid ).sort(), [ 'door', 'roof', 'wall' ], 'one object per element' );
+	assert.equal( id( 'roof', after ), id( 'roof', before ), 'the roof is the object it was' );
+	assert.notEqual( id( 'wall', after ), id( 'wall', before ) );
+	assert.deepEqual( viewer.state().hidden, [], 'nothing is hidden' );
+	assert.deepEqual( viewer.getSelection(), [ id( 'door', after ) ], 'the selection follows the element' );
+	assert.equal( viewer.colors.get( id( 'door', after ) ), '#ff0000', 'the document is applied to the new object' );
+
+	// An element that is no longer drawn: nothing streams, the object goes,
+	// and it leaves the selection.
+	viewer.setSelection( [ id( 'roof', after ) ] );
+	assert.deepEqual( bonsai.state.get().session.selection, [ id( 'roof', after ) ] );
+	redrawn( [] );
+	await bonsai.tool.Viewer.redraw( modelId, [], [ 'roof' ] );
+	assert.deepEqual( ( await bonsai.tool.Viewer.objects() ).map( ( row ) => row.guid ).sort(), [ 'door', 'wall' ] );
+	assert.deepEqual( bonsai.state.get().session.selection, [], 'the session selection follows' );
 	bonsai.destroy();
 
 } );
@@ -176,9 +226,9 @@ test( 'opening a project replaces the scene and applies its document', async () 
 
 	const first = await session();
 	await load( first, 'house.ifcview', [ 'wall', 'door' ] );
-	await first.bonsai.run( 'viewer.setVisible', { ids: [ 'door' ], on: false } );
-	await first.bonsai.run( 'scene.setFederationUnit', { unit: { name: 'METRE', prefix: 'MILLI' } } );
-	const saved = await first.bonsai.project.save();
+	await first.bonsai.ops.run( 'object.setHidden', { ids: [ 'door' ], hidden: true } );
+	await first.bonsai.ops.run( 'scene.setUnits', { length: { name: 'METRE', prefix: 'MILLI' } } );
+	const saved = await first.bonsai.tool.Files.save();
 	first.bonsai.destroy();
 
 	// The fake viewer reads no .ifcview: the objects arrive when it is added.
@@ -186,15 +236,24 @@ test( 'opening a project replaces the scene and applies its document', async () 
 	const files = entries( saved.files );
 	second.viewer.onAdd = ( file, sourceId ) => setTimeout( () => second.viewer.arrive( sourceId, [ 'wall', 'door' ] ) );
 
-	const opened = await second.bonsai.project.open( files );
-	assert.equal( opened.sourceIds.length, 1 );
+	const opened = await second.bonsai.tool.Files.open( files );
+	assert.equal( opened.modelIds.length, 1 );
 	assert.equal( second.viewer.unit.prefix, 'MILLI' );
-	assert.equal( second.bonsai.project.dirty, false );
-	assert.deepEqual( second.bonsai.commands.undos, [] );
+	assert.equal( second.bonsai.tool.Files.dirty(), false );
+	assert.deepEqual( second.bonsai.state.get().session.history, { undo: 0, redo: 0 } );
 	await new Promise( ( resolve ) => setTimeout( resolve, 10 ) );
-	await second.bonsai.viewer.settled();
+	await second.bonsai.tool.Viewer.settled();
 	assert.deepEqual( second.viewer.state().hidden, [ 2 ], 'the hidden door is hidden again' );
 	second.bonsai.destroy();
+
+} );
+
+test( 'destroy ends the viewer', async () => {
+
+	const { bonsai, viewer } = await session();
+	bonsai.destroy();
+	assert.deepEqual( viewer.calls.filter( ( [ name ] ) => name === 'destroy' ), [[ 'destroy' ]] );
+	assert.equal( bonsai.tool.Viewer.api(), null );
 
 } );
 
@@ -202,9 +261,9 @@ test( 'destroy releases listeners and state', async () => {
 
 	const { bonsai } = await session();
 	let calls = 0;
-	bonsai.on( 'modelLoaded', () => calls ++ );
+	bonsai.events.on( 'modelLoaded', () => calls ++ );
 	bonsai.destroy();
-	bonsai.emit( 'modelLoaded', {} );
+	bonsai.events.emit( 'modelLoaded', {} );
 	assert.equal( calls, 0 );
 
 } );

@@ -1,94 +1,40 @@
 // This file was generated with the assistance of an AI coding tool.
 
-// The architecture, checked from the source:
+// The architecture of the library, checked from the source. The add-ons
+// have their own rules: ../bonsaiweb-addons/tests/rules.test.mjs.
 //
 //   1. The headless entry and every plugin entry reach no gui code; a
 //      plugin's ui is a lazy import that only a shell makes.
-//   2. Commands touch no DOM, no browser storage and no shell.
-//   3. The core, the services and the persistence never import a panel, the
-//      shell or a plugin.
+//   2. Operations touch no DOM, no browser storage and no shell.
+//   3. The core, the tools, the viewer, the geometry and the files never
+//      import a panel, the shell or a plugin. There is no services/ and no
+//      modules/ folder, and no service on the session: bonsai has state,
+//      ops, tool, plugins and the event methods.
 //   4. Session state lives on the instance: no module-level `let` in the
-//      core, the services or the commands, and no global API object.
+//      core, the tools or the operations, and no global API object.
 //   5. The library does not act like an application: no keyboard, no URL,
 //      no global error handler, no patched fetch outside the shell.
+//   6. The UI follows the state. No panel listens to an event, no state
+//      lives in a mutable plugin object, and no event announces a change of
+//      state (a name ending in Changed).
+//   7. An operation is a function of its arguments and its tools: an
+//      operation file imports only Operation, BonsaiError and src/ops/base.js,
+//      and no operation reads this.bonsai or keeps arguments on this. The
+//      name of a file in src/ops/ is the domain of its operations.
+//   8. One name for each operation: bonsai.ops and the ids of
+//      docs/architecture.md. No old id, no bonsai.run, bonsai.cmd or
+//      bonsai.commands, in the code or the docs. The arguments of an
+//      operation are a JSDoc typedef, and params.js is made from it.
+//   9. One copy of each panel helper: the form pieces are in
+//      src/panels/form.js, the dialog wiring in DialogPanel.
 
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 
-const root = resolve( dirname( fileURLToPath( import.meta.url ) ), '..' );
-const rel = ( file ) => relative( root, file ).split( '\\' ).join( '/' );
-
-// Source without comments: an import or a word in prose is not code.
-const code = ( text ) => text.replace( /\/\*[\s\S]*?\*\//g, '' ).replace( /^\s*\/\/.*$/gm, '' ).replace( /([;,{}()\]])\s*\/\/.*$/gm, '$1' );
-
-function specifiers( text, { dynamic = true } = {} ) {
-
-	text = code( text );
-	const out = [];
-	for ( const match of text.matchAll( /from\s+['"]([^'"]+)['"]/g ) ) out.push( match[ 1 ] );
-	for ( const match of text.matchAll( /import\s+['"]([^'"]+)['"]/g ) ) out.push( match[ 1 ] );
-	if ( dynamic ) for ( const match of text.matchAll( /import\s*\(\s*['"]([^'"]+)['"]\s*\)/g ) ) out.push( match[ 1 ] );
-	return out;
-
-}
-
-// Every file an entry reaches, and the packages it imports.
-function walk( entry, options ) {
-
-	const seen = new Set();
-	const bare = new Set();
-	const visit = ( file ) => {
-
-		if ( seen.has( file ) ) return;
-		seen.add( file );
-		for ( const spec of specifiers( readFileSync( file, 'utf8' ), options ) ) {
-
-			if ( ! spec.startsWith( '.' ) ) {
-
-				bare.add( spec.replace( /\?url$/, '' ) );
-				continue;
-
-			}
-
-			let next = resolve( dirname( file ), spec );
-			if ( ! /\.[cm]?js$/.test( next ) ) next += '.js';
-			visit( next );
-
-		}
-
-	};
-
-	visit( resolve( root, entry ) );
-	return { files: [ ...seen ].map( rel ), bare };
-
-}
-
-function sources( dir, filter = () => true ) {
-
-	const out = [];
-	const visit = ( path ) => {
-
-		for ( const name of readdirSync( path ) ) {
-
-			const full = join( path, name );
-			if ( name === 'node_modules' || name === 'dist' || name === 'wasm' ) continue;
-			if ( statSync( full ).isDirectory() ) visit( full );
-			else if ( name.endsWith( '.js' ) && filter( rel( full ) ) ) out.push( full );
-
-		}
-
-	};
-
-	visit( resolve( root, dir ) );
-	return out;
-
-}
-
-const GUI = [ '@aeco-dev/gui', '@aeco-dev/layout' ];
-const isUi = ( file ) => file.endsWith( '/ui.js' ) || file.startsWith( 'src/shell/' ) || file.endsWith( '/commandbar.js' );
+import { GUI, code, isUi, rel, root, sources, specifiers, texts, walk } from './helpers/scan.mjs';
 
 describe( 'entries', () => {
 
@@ -100,33 +46,16 @@ describe( 'entries', () => {
 
 	} );
 
-	it( 'a plugin entry reaches no gui until its ui is imported', () => {
-
-		const entries = [
-			'addons/dropbox/index.js', 'addons/profiler/index.js', 'addons/planning/index.js', 'addons/costing/index.js', 'addons/review/index.js', 'addons/library/index.js',
-		];
-		for ( const entry of entries ) {
-
-			const { files, bare } = walk( entry, { dynamic: false } );
-			for ( const marker of GUI ) assert.equal( bare.has( marker ), false, `${ entry } → ${ marker }` );
-			assert.deepEqual( files.filter( isUi ), [], entry );
-
-		}
-
-	} );
-
-	it( 'the shell reaches every module panel and the gui packages, and no ifcopenshell before it draws', () => {
+	it( 'the shell reaches every built-in panel and the gui packages', () => {
 
 		const { files, bare } = walk( 'src/shell/index.js' );
-		for ( const panel of [ 'project', 'settings', 'georeferencing', 'properties', 'spatial-hierarchy', 'terminal', 'viewer' ] ) {
+		for ( const panel of [ 'project', 'settings', 'georeferencing', 'properties', 'spatial-hierarchy', 'viewer-tools' ] ) {
 
-			assert.ok( files.includes( `src/modules/${ panel }/ui.js` ), panel );
+			assert.ok( files.includes( `src/panels/${ panel }.js` ), panel );
 
 		}
 
 		for ( const marker of GUI ) assert.ok( bare.has( marker ), marker );
-		const eager = walk( 'src/shell/index.js', { dynamic: false } ).bare;
-		assert.equal( eager.has( 'ifcopenshell' ), false );
 
 	} );
 
@@ -135,11 +64,10 @@ describe( 'entries', () => {
 describe( 'rules', () => {
 
 	const commandFiles = [
-		...sources( 'src', ( file ) => /\/commands\.js$/.test( file ) && ! file.startsWith( 'src/core/' ) && ! file.startsWith( 'src/script/' ) ),
-		...sources( 'addons', ( file ) => /^addons\/[^/]+\/commands\.js$/.test( file ) ),
+		...sources( 'src/ops', ( file ) => ! /\/(index|params)\.js$/.test( file ) ),
 	];
 
-	it( 'commands touch no DOM, no browser storage and no shell', () => {
+	it( 'operations touch no DOM, no browser storage and no shell', () => {
 
 		assert.ok( commandFiles.length >= 10 );
 		const problems = [];
@@ -158,14 +86,41 @@ describe( 'rules', () => {
 
 	} );
 
-	it( 'the core, the services and the persistence import no panel, shell or plugin', () => {
+	it( 'the core, the tools, the viewer, the geometry and the files import no panel, shell or plugin', () => {
 
 		const problems = [];
-		for ( const file of sources( 'src', ( path ) => /^src\/(core|services|persistence)\//.test( path ) || path === 'src/session.js' ) ) {
+		for ( const file of sources( 'src', ( path ) => /^src\/(core|tools|viewer|geometry|files|ops)\//.test( path ) || path === 'src/session.js' ) ) {
 
 			for ( const spec of specifiers( readFileSync( file, 'utf8' ) ) ) {
 
-				if ( /\/(shell|plugins)\/|\/ui\.js$|^@aeco-dev\/(gui|layout)/.test( spec ) ) problems.push( `${ rel( file ) } → ${ spec }` );
+				if ( /\/(shell|panels|plugins)\/|\/ui\.js$|^@aeco-dev\/(gui|layout)/.test( spec ) ) problems.push( `${ rel( file ) } → ${ spec }` );
+
+			}
+
+		}
+
+		assert.deepEqual( problems, [] );
+
+	} );
+
+	it( 'tools keep no module state and touch no browser storage', () => {
+
+		// A pure tool takes what it works on as arguments; a session tool
+		// keeps its resources on its bound class (src/tools/base.js). State
+		// that a panel shows is in the store.
+		const problems = [];
+		for ( const file of sources( 'src', ( path ) => path.startsWith( 'src/tools/' ) ) ) {
+
+			const text = code( readFileSync( file, 'utf8' ) );
+			for ( const spec of specifiers( text ) ) {
+
+				if ( /\/(shell|panels)\/|session\.js$|^@aeco-dev\//.test( spec ) ) problems.push( `${ rel( file ) } → ${ spec }` );
+
+			}
+
+			for ( const pattern of [ /localStorage/, /^let \w+/m ] ) {
+
+				if ( pattern.test( text ) ) problems.push( `${ rel( file ) }: ${ pattern }` );
 
 			}
 
@@ -178,9 +133,9 @@ describe( 'rules', () => {
 	it( 'session state lives on the instance', () => {
 
 		// A page holds one set of viewer scripts; that is page state, not session state.
-		const allowed = new Set( [ 'src/services/viewer.js:scriptsLoading' ] );
+		const allowed = new Set( [ 'src/viewer/load.js:scriptsLoading' ] );
 		const problems = [];
-		for ( const file of [ ...sources( 'src', ( path ) => /^src\/(core|services)\//.test( path ) || path === 'src/session.js' ), ...commandFiles ] ) {
+		for ( const file of [ ...sources( 'src', ( path ) => /^src\/(core|tools|viewer|files)\//.test( path ) || path === 'src/session.js' ), ...commandFiles ] ) {
 
 			for ( const match of readFileSync( file, 'utf8' ).matchAll( /^let (\w+)/gm ) ) {
 
@@ -190,7 +145,7 @@ describe( 'rules', () => {
 
 		}
 
-		for ( const file of [ ...sources( 'src' ), ...sources( 'addons' ), ...sources( 'app' ) ] ) {
+		for ( const file of sources( 'src' ) ) {
 
 			if ( /globalThis\.bonsaiweb/.test( readFileSync( file, 'utf8' ) ) ) problems.push( `${ rel( file ) }: globalThis.bonsaiweb` );
 
@@ -200,11 +155,34 @@ describe( 'rules', () => {
 
 	} );
 
+	it( 'the UI follows the state, and events are not state', async () => {
+
+		const problems = [];
+		const panels = [ ...sources( 'src/panels' ) ];
+		for ( const file of panels ) {
+
+			const text = code( readFileSync( file, 'utf8' ) );
+			if ( /\.listen\(|\.events\.on\(/.test( text ) ) problems.push( `${ rel( file ) }: a panel listens to an event; watch the state` );
+
+		}
+
+		for ( const file of [ ...sources( 'src' ) ] ) {
+
+			if ( /plugins\.runtime\(/.test( code( readFileSync( file, 'utf8' ) ) ) ) problems.push( `${ rel( file ) }: plugins.runtime; use plugins.session` );
+
+		}
+
+		const { EVENTS } = await import( '../src/core/events.js' );
+		for ( const name of Object.keys( EVENTS ) ) if ( /Changed$/.test( name ) ) problems.push( `event ${ name }: a change of state is state` );
+		assert.deepEqual( problems, [] );
+
+	} );
+
 	it( 'the library leaves the page to the page', () => {
 
 		const problems = [];
 		// The worker has its own global scope; the Dropbox file browser is a panel.
-		const pageCode = ( path ) => path.startsWith( 'src/shell/' ) || /\/ui\.js$|commandbar\.js$|explorer\.js$|pipeline\/worker\.js$/.test( path );
+		const pageCode = ( path ) => path.startsWith( 'src/shell/' ) || path.startsWith( 'src/panels/' ) || /\/ui\.js$|explorer\.js$|geometry\/worker\.js$/.test( path );
 		for ( const file of sources( 'src', ( path ) => ! pageCode( path ) ) ) {
 
 			const text = code( readFileSync( file, 'utf8' ) );
@@ -213,6 +191,320 @@ describe( 'rules', () => {
 				if ( pattern.test( text ) ) problems.push( `${ rel( file ) }: ${ pattern }` );
 
 			}
+
+		}
+
+		assert.deepEqual( problems, [] );
+
+	} );
+
+} );
+
+describe( 'one place for each thing', () => {
+
+	it( 'there is no services/ and no modules/ folder', () => {
+
+		for ( const dir of [ 'src/services', 'src/modules', 'src/pipeline', 'src/persistence' ] ) {
+
+			assert.equal( existsSync( resolve( root, dir ) ), false, `${ dir }: a session part is a tool, an operation is in src/ops/` );
+
+		}
+
+	} );
+
+	it( 'the session has no services: the work is in bonsai.tool', () => {
+
+		const pattern = /\bbonsai\??\.(models|viewer|loader|converter|project|drop|measure|terminal|modules)\b(?!\s*:)/g;
+		const problems = [];
+		for ( const file of texts() ) {
+
+			const text = readFileSync( file, 'utf8' );
+			for ( const match of ( /\.m?js$/.test( file ) ? code( text ) : text ).matchAll( pattern ) ) problems.push( `${ rel( file ) }: ${ match[ 0 ] }` );
+
+		}
+
+		assert.deepEqual( problems, [] );
+
+	} );
+
+	it( 'the name of an operation file is the domain of its operations', () => {
+
+		const camel = ( name ) => name.replace( /-(\w)/g, ( _, c ) => c.toUpperCase() );
+		const problems = [];
+		const files = sources( 'src/ops', ( path ) => ! /\/(base|index|params)\.js$/.test( path ) );
+		assert.ok( files.length >= 8 );
+		for ( const file of files ) {
+
+			const domain = camel( rel( file ).replace( /^src\/ops\/|\.js$/g, '' ) );
+			for ( const match of readFileSync( file, 'utf8' ).matchAll( /static id = '([\w]+)\./g ) ) {
+
+				if ( match[ 1 ] !== domain ) problems.push( `${ rel( file ) }: ${ match[ 1 ] }; the file of domain ${ match[ 1 ] }` );
+
+			}
+
+		}
+
+		assert.deepEqual( problems, [] );
+
+	} );
+
+	it( 'a panel reads the viewer through bonsai.tool.Viewer, not src/viewer/', () => {
+
+		const problems = [];
+		for ( const file of sources( 'src/panels' ) ) {
+
+			for ( const spec of specifiers( readFileSync( file, 'utf8' ) ) ) if ( /\/viewer\//.test( spec ) ) problems.push( `${ rel( file ) } → ${ spec }` );
+
+		}
+
+		assert.deepEqual( problems, [] );
+
+	} );
+
+} );
+
+describe( 'errors', () => {
+
+	// One way to fail: a run resolves with its result or rejects with a
+	// BonsaiError (docs/architecture.md, Errors). No result objects, no
+	// cancelled() helper, no status checks on what a run gives.
+	it( 'no operation returns a status object, and no caller checks one', () => {
+
+		const problems = [];
+		const patterns = [
+			/status:\s*'(FINISHED|CANCELLED|ERROR)'/,
+			/\.status\s*[!=]==?\s*'(FINISHED|CANCELLED|ERROR)'/,
+			/\bcancelled\(/,
+			/\brun\([^;]*\)\s*\)?\.result\b/,
+			/\{\s*(status|result)\b[^}]*\}\s*=\s*await\s+[\w.]*\brun\(/,
+		];
+		for ( const file of sources( 'src' ) ) {
+
+			const text = code( readFileSync( file, 'utf8' ) );
+			for ( const pattern of patterns ) if ( pattern.test( text ) ) problems.push( `${ rel( file ) }: ${ pattern }` );
+
+		}
+
+		assert.deepEqual( problems, [] );
+
+	} );
+
+} );
+
+describe( 'operations', () => {
+
+	const ALLOWED = {
+		'@aeco-dev/bonsaiweb': [ 'BonsaiError', 'Operation' ],
+		'../core/operations.js': [ 'Operation' ],
+		'../core/errors.js': [ 'BonsaiError' ],
+		'./base.js': [ 'asList', 'setFlag', 'viewerReady', 'ViewerOperation' ],
+	};
+	const operationFiles = () => [ ...sources( 'src' ) ]
+		.filter( ( file ) => rel( file ) !== 'src/core/operations.js' && /extends (Operation|\w+(Operation|Operator|Base))\b/.test( code( readFileSync( file, 'utf8' ) ) ) );
+
+	it( 'an operation file imports only Operation, BonsaiError and the operation helpers', () => {
+
+		const problems = [];
+		const files = operationFiles().filter( ( file ) => file.endsWith( 'commands.js' ) || ( rel( file ).startsWith( 'src/ops/' ) && ! file.endsWith( 'base.js' ) ) );
+		assert.ok( files.length >= 10, `${ files.length } operation files` );
+		for ( const file of files ) {
+
+			const text = code( readFileSync( file, 'utf8' ) );
+			for ( const match of text.matchAll( /^import\s*(?:\{([^}]*)\}\s*from\s*)?['"]([^'"]+)['"]/gm ) ) {
+
+				const names = ( match[ 1 ] ?? '' ).split( ',' ).map( ( name ) => name.trim() ).filter( Boolean );
+				const allowed = ALLOWED[ match[ 2 ] ];
+				if ( ! allowed || names.some( ( name ) => ! allowed.includes( name ) ) ) problems.push( `${ rel( file ) }: imports ${ names.join( ', ' ) || '*' } from ${ match[ 2 ] }; use the tools` );
+
+			}
+
+			if ( /^import\s+[^{'"]|\bimport\s*\(/m.test( text ) ) problems.push( `${ rel( file ) }: a dynamic import; use the tools` );
+
+		}
+
+		assert.deepEqual( problems, [] );
+
+	} );
+
+	it( 'no operation reads this.bonsai, and none keeps its arguments on this', () => {
+
+		const problems = [];
+		for ( const file of operationFiles() ) {
+
+			const text = code( readFileSync( file, 'utf8' ) );
+			if ( /this\.bonsai\b/.test( text ) ) problems.push( `${ rel( file ) }: this.bonsai; the session is the second argument of execute()` );
+			if ( /^\t\t?constructor\(/m.test( text ) ) problems.push( `${ rel( file ) }: a constructor; an operation keeps nothing` );
+			if ( /^\t\t?get \w+\(\)/m.test( text ) ) problems.push( `${ rel( file ) }: a getter; read the arguments and the tools` );
+
+		}
+
+		assert.deepEqual( problems, [] );
+
+	} );
+
+	it( 'the live files are read through tool.Ifc: there is no bonsai.ifc', () => {
+
+		const problems = [];
+		for ( const file of [ ...sources( 'src' ) ] ) {
+
+			if ( /\bbonsai\??\.ifc\b/.test( code( readFileSync( file, 'utf8' ) ) ) ) problems.push( `${ rel( file ) }: bonsai.ifc; use bonsai.tool.Ifc` );
+
+		}
+
+		assert.deepEqual( problems, [] );
+
+	} );
+
+} );
+
+describe( 'operation ids', () => {
+
+	// The ids before the first API. The design notes that
+	// tell the history of the rename keep them.
+	const OLD = [
+		'element.describe', 'element.summarize', 'hello.greet',
+		'project.addBlankModel', 'project.benchmark', 'project.clear', 'project.describe', 'project.exportModel', 'project.listModels',
+		'project.load', 'project.loadSample', 'project.loadUrl', 'project.openBag', 'project.save', 'project.setModelVisible',
+		'scene.clearModelTransform', 'scene.setBackground', 'scene.setFalseOrigin', 'scene.setFederationUnit', 'scene.setFog', 'scene.setModelTransform', 'scene.toggleFog',
+		'settings.setGeometry', 'settings.setSnapshot',
+		'view.remove', 'view.restore', 'view.save', 'view.setHome',
+		'viewer.addMeasurePoint', 'viewer.addToSelection', 'viewer.clearColors', 'viewer.clearMeasure', 'viewer.clearSection', 'viewer.clearSelection',
+		'viewer.frameSelection', 'viewer.getCamera', 'viewer.hideAll', 'viewer.isolate', 'viewer.listHidden', 'viewer.listObjects', 'viewer.measure', 'viewer.pick',
+		'viewer.removeFromSelection', 'viewer.select', 'viewer.selectByClass', 'viewer.selectGlobalId', 'viewer.setAmbientOcclusion', 'viewer.setCamera',
+		'viewer.setColor', 'viewer.setEdges', 'viewer.setNavPreset', 'viewer.setRenderMode', 'viewer.setShading', 'viewer.setStandardView', 'viewer.setVisible',
+		'viewer.showAll', 'viewer.snapshot', 'viewer.toggleAxes', 'viewer.toggleFly', 'viewer.toggleGrid', 'viewer.toggleProjection', 'viewer.toggleSection',
+		'viewer.toggleSelectionOutline', 'viewer.toggleXray', 'viewer.undoMeasurePoint', 'viewer.viewAll',
+	];
+
+	it( 'no old operation id or agent tool name is left in the code or the docs', () => {
+
+		// 'viewer.select' as an id, or viewer_select as a tool name, or
+		// element.summarize() as a terminal call; not a call on the viewer
+		// api such as viewer.getCamera().
+		const name = ( id ) => id.replace( '.', '[._]' ) + ( id.startsWith( 'viewer.' ) ? '(?![\\w(])' : '(?!\\w)' );
+		const pattern = new RegExp( `(?<![\\w.$/])(${ OLD.map( name ).join( '|' ) })`, 'g' );
+		const problems = [];
+		for ( const file of texts() ) {
+
+			for ( const match of readFileSync( file, 'utf8' ).matchAll( pattern ) ) problems.push( `${ rel( file ) }: ${ match[ 1 ] }` );
+
+		}
+
+		assert.deepEqual( problems, [] );
+
+	} );
+
+	it( 'operations run through bonsai.ops: no bonsai.run, bonsai.cmd or bonsai.commands', () => {
+
+		const problems = [];
+		for ( const file of texts() ) {
+
+			for ( const match of readFileSync( file, 'utf8' ).matchAll( /\bbonsai\.(run|cmd|operations|undo|redo)\b/g ) ) problems.push( `${ rel( file ) }: bonsai.${ match[ 1 ] }` );
+
+		}
+
+		assert.deepEqual( problems, [] );
+
+	} );
+
+	it( 'the arguments are a JSDoc typedef: no static params, and every params.js is up to date', () => {
+
+		const problems = [];
+		for ( const file of texts().filter( ( path ) => /\.(m?js|ts|md)$/.test( path ) && ! rel( path ).startsWith( 'scripts/' ) ) ) {
+
+			if ( /static params\s*=\s*\[/.test( readFileSync( file, 'utf8' ) ) ) problems.push( rel( file ) );
+
+		}
+
+		assert.deepEqual( problems, [] );
+		execFileSync( process.execPath, [ 'scripts/params.mjs', '--check' ], { cwd: root, stdio: 'pipe' } );
+
+	} );
+
+} );
+
+describe( 'one name for each thing', () => {
+
+	const live = () => texts().filter( ( file ) => rel( file ) !== 'tests/layers.test.mjs' );
+
+	it( 'each part of the session is an object, and has one way in', () => {
+
+		// Events are bonsai.events, the undo steps are bonsai.history. The
+		// session has no method that forwards to a part, and no shell. An
+		// operation takes the parts it needs, never the whole session.
+		const problems = [];
+		const gone = /\bbonsai\??\.(on|once|off|emit|listens|addTool|shell)\b|\bops\.(undo|redo|reversible|clearHistory)\(|^\t+(async )?(poll|execute)\(.*, bonsai \) \{$/m;
+		for ( const file of texts() ) {
+
+			const match = readFileSync( file, 'utf8' ).match( gone );
+			if ( match ) problems.push( `${ rel( file ) }: ${ match[ 0 ] }` );
+
+		}
+
+		assert.deepEqual( problems, [] );
+		const session = readFileSync( resolve( root, 'src/session.js' ), 'utf8' );
+		for ( const part of [ 'state', 'events', 'ops', 'history', 'tool', 'plugins' ] ) assert.ok( session.includes( `this.${ part } = ` ), `bonsai.${ part }` );
+		assert.ok( ! /^\t(on|once|off|emit|listens|events|addTool)\(/m.test( session ), 'the session forwards to a part again' );
+
+	} );
+
+	it( 'a step of a tool (_name) is called only by the tool itself', () => {
+
+		const pattern = /(\b[A-Z][A-Za-z]*|\btool\.[A-Za-z]+)\._[a-z][A-Za-z]*\s*\(/g;
+		const problems = [];
+		for ( const file of live().filter( ( path ) => /\.m?js$/.test( path ) ) ) {
+
+			for ( const match of code( readFileSync( file, 'utf8' ) ).matchAll( pattern ) ) problems.push( `${ rel( file ) }: ${ match[ 0 ] }` );
+
+		}
+
+		assert.deepEqual( problems, [] );
+
+	} );
+
+	it( 'the operation registry is a plain object: no Proxy', () => {
+
+		assert.equal( /new Proxy/.test( code( readFileSync( resolve( root, 'src/core/operations.js' ), 'utf8' ) ) ), false );
+
+	} );
+
+	it( 'only the session tools are bound to a session', () => {
+
+		const text = readFileSync( resolve( root, 'src/tools/create.js' ), 'utf8' );
+		assert.match( text, /const tool = \{ \.\.\.PURE \};/ );
+
+	} );
+
+} );
+
+describe( 'helpers', () => {
+
+	it( 'no panel writes its own form helper or dialog wiring', () => {
+
+		const problems = [];
+		for ( const file of sources( 'src/panels', ( path ) => ! path.endsWith( '/form.js' ) && ! path.endsWith( '/panel.js' ) ) ) {
+
+			const text = code( readFileSync( file, 'utf8' ) );
+			const own = text.match( /^function (row|hint|labeled|originFields|readLive|coordInput|angleInput)\b/m );
+			if ( own ) problems.push( `${ rel( file ) }: ${ own[ 1 ] }(); import it from ./form.js` );
+			if ( /^\tsyncRibbon\(\) \{/m.test( text ) ) problems.push( `${ rel( file ) }: syncRibbon(); extend DialogPanel` );
+
+		}
+
+		assert.deepEqual( problems, [] );
+
+	} );
+
+	// The viewer and the panels are this project's own code, at a version the
+	// package states: a missing function is an error, not a case to handle.
+	it( 'no code asks the viewer or a panel if it has a function', () => {
+
+		const problems = [];
+		for ( const file of sources( 'src' ) ) {
+
+			const text = code( readFileSync( file, 'utf8' ) );
+			const asked = text.match( /typeof (api|this\.adapter|panel|instance)(\.\w+|\[[^\]]+\]) [!=]== 'function'|(api|this\.adapter|tool\.Viewer\.api\(\)|panel|instance)\.\w+\?\.\(/ );
+			if ( asked ) problems.push( `${ rel( file ) }: ${ asked[ 0 ] }` );
 
 		}
 

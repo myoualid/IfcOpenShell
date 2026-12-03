@@ -11,17 +11,17 @@ import { pathToFileURL } from 'node:url';
 import { fakeElement, fakeViewer, installDom } from './helpers/fake.mjs';
 
 installDom();
-const { Bonsai, Command, definePlugin, loadPlugins } = await import( '../src/index.js' );
+const { Bonsai, Operation, definePlugin, loadPlugins } = await import( '../src/index.js' );
 
-class Ping extends Command {
+class Ping extends Operation {
 
 	static id = 'ping.ping';
 	static description = 'Answer pong.';
 	static undoable = true;
 
-	execute() {
+	execute( args, { plugins } ) {
 
-		this.bonsai.plugins.setState( 'ping', ( state ) => ( { ...state, count: state.count + 1 } ) );
+		plugins.setDoc( 'ping', ( state ) => ( { ...state, count: state.count + 1 } ) );
 		return 'pong';
 
 	}
@@ -33,14 +33,14 @@ function pingPlugin( log = [] ) {
 	return definePlugin( {
 		id: 'ping',
 		name: 'Ping',
-		commands: [ Ping ],
+		operations: [ Ping ],
 		events: { pinged: '{ count }: a ping happened' },
-		state: { version: 1, initial: { count: 0 } },
+		doc: { version: 1, initial: { count: 0 } },
 		drop: { types: [ [ 'application/x-ping', ( text ) => ( { ping: text } ) ] ], handle: ( payload ) => Boolean( payload.ping ) },
 		setup( bonsai ) {
 
 			log.push( 'setup' );
-			const off = bonsai.on( 'pinged', () => log.push( 'pinged' ) );
+			const off = bonsai.events.on( 'pinged', () => log.push( 'pinged' ) );
 			return () => {
 
 				off();
@@ -59,36 +59,38 @@ test( 'definePlugin wants an object with a lower-case id', () => {
 
 	assert.throws( () => definePlugin( null ), /object/ );
 	assert.throws( () => definePlugin( { id: 'Ping' } ), /lower-case/ );
-	assert.deepEqual( definePlugin( { id: 'ok' } ).commands, [] );
+	assert.deepEqual( definePlugin( { id: 'ok' } ).operations, [] );
 
 } );
 
-test( 'a plugin gives commands, documented events and drop handling, and runs setup', () => {
+test( 'a plugin gives operations, documented events and drop handling, and runs setup', () => {
 
 	const log = [];
 	const bonsai = session( [ pingPlugin( log ) ] );
-	assert.equal( bonsai.commands.describe().find( ( entry ) => entry.id === 'ping.ping' ).module, 'ping' );
+	assert.equal( bonsai.ops.describe().find( ( entry ) => entry.id === 'ping.ping' ).plugin, 'ping' );
 	assert.ok( bonsai.events.describe().some( ( entry ) => entry.name === 'pinged' && entry.payload ) );
-	assert.equal( bonsai.drop.types.has( 'application/x-ping' ), true );
-	assert.equal( bonsai.drop.handlers[ 0 ]( { ping: 'x' } ), true );
+	// The shell's drop reads the plugin's drop types and handler.
+	const [ plugin ] = bonsai.plugins.all();
+	assert.equal( plugin.drop.types[ 0 ][ 0 ], 'application/x-ping' );
+	assert.equal( plugin.drop.handle( { ping: 'x' } ), true );
 	assert.deepEqual( log, [ 'setup' ] );
-	bonsai.emit( 'pinged' );
+	bonsai.events.emit( 'pinged' );
 	bonsai.destroy();
-	bonsai.emit( 'pinged' );
+	bonsai.events.emit( 'pinged' );
 	assert.deepEqual( log, [ 'setup', 'pinged', 'cleanup' ] );
 
 } );
 
-test( 'a plugin state is in the document: saved, and undone with the command', () => {
+test( 'a plugin state is in the document: saved, and undone with the command', async () => {
 
 	const bonsai = session( [ pingPlugin() ] );
-	assert.deepEqual( bonsai.plugins.state( 'ping' ), { count: 0 } );
+	assert.deepEqual( bonsai.plugins.doc( 'ping' ), { count: 0 } );
 	assert.equal( bonsai.state.get().doc.plugins.ping, undefined, 'the initial state is not written' );
-	bonsai.run( 'ping.ping' );
-	bonsai.run( 'ping.ping' );
+	bonsai.ops.run( 'ping.ping' );
+	bonsai.ops.run( 'ping.ping' );
 	assert.deepEqual( bonsai.state.get().doc.plugins.ping, { count: 2, version: 1 } );
-	bonsai.undo();
-	assert.equal( bonsai.plugins.state( 'ping' ).count, 1 );
+	await bonsai.ops.history.undo();
+	assert.equal( bonsai.plugins.doc( 'ping' ).count, 1 );
 	bonsai.destroy();
 
 } );
@@ -97,16 +99,21 @@ test( 'working state is per session', () => {
 
 	const a = session( [ pingPlugin() ] );
 	const b = session( [ pingPlugin() ] );
-	a.plugins.runtime( 'ping' ).active = 7;
-	assert.equal( b.plugins.runtime( 'ping' ).active, undefined );
+	const seen = [];
+	b.state.subscribe( ( state ) => state.session.plugins.ping, ( value ) => seen.push( value ) );
+	a.plugins.setSession( 'ping', { active: 7 } );
+	a.plugins.setSession( 'ping', ( { active } ) => ( { active: active + 1 } ) );
+	assert.equal( a.plugins.session( 'ping' ).active, 8 );
+	assert.equal( b.plugins.session( 'ping' ).active, undefined );
+	assert.deepEqual( seen, [], 'the other session is not told' );
 	a.destroy();
 	b.destroy();
 
 } );
 
-test( 'a plugin may not reuse a module id or come twice; a failing setup is reported', () => {
+test( 'a plugin may not use a built-in domain or come twice; a failing setup is reported', () => {
 
-	assert.throws( () => session( [ definePlugin( { id: 'viewer' } ) ] ), /module id/ );
+	assert.throws( () => session( [ definePlugin( { id: 'view' } ) ] ), /domain of built-in operations/ );
 	assert.throws( () => session( [ pingPlugin(), pingPlugin() ] ), /twice/ );
 	const bonsai = session( [ definePlugin( { id: 'broken', setup() {
 
@@ -119,10 +126,67 @@ test( 'a plugin may not reuse a module id or come twice; a failing setup is repo
 
 } );
 
+test( 'the operations of a plugin are in its domain: its id in camelCase', () => {
+
+	class Stray extends Operation {
+
+		static id = 'other.thing';
+		execute() {}
+
+	}
+
+	class Greet extends Operation {
+
+		static id = 'helloThere.greet';
+		execute() {}
+
+	}
+
+	const bonsai = session( [ definePlugin( { id: 'stray', operations: [ Stray ] } ), definePlugin( { id: 'hello-there', operations: [ Greet ] } ) ] );
+	assert.deepEqual( bonsai.plugins.list().map( ( entry ) => [ entry.id, entry.error ] ), [ [ 'stray', 'the operation "other.thing" is not in the domain stray' ], [ 'hello-there', null ] ] );
+	assert.ok( bonsai.ops.has( 'helloThere.greet' ) );
+	bonsai.destroy();
+
+} );
+
 test( 'loadPlugins imports each URL\'s default export and leaves out what fails', async () => {
 
 	const base = pathToFileURL( `${ process.cwd() }/` ).href;
-	const plugins = await loadPlugins( [ 'addons/profiler/index.js', 'missing/plugin.js', pingPlugin() ], { base } );
-	assert.deepEqual( plugins.map( ( plugin ) => plugin.id ), [ 'profiler', 'ping' ] );
+	const plugins = await loadPlugins( [ 'tests/helpers/plugin.js', 'missing/plugin.js', pingPlugin() ], { base } );
+	assert.deepEqual( plugins.map( ( plugin ) => plugin.id ), [ 'from-file', 'ping' ] );
+
+} );
+
+test( 'a plugin installs after those it requires, gives its tools, and is left out when one is missing', async () => {
+
+	const { Bonsai, definePlugin } = await import( '../src/index.js' );
+	const order = [];
+	class Base {
+
+		static greet( name ) {
+
+			return `hello ${ name }`;
+
+		}
+
+	}
+
+	const base = definePlugin( { id: 'base', tools: { Base }, setup: () => void order.push( 'base' ) } );
+	const user = definePlugin( { id: 'user', requires: [ 'base' ], setup: ( bonsai ) => void order.push( bonsai.tool.Base.greet( 'user' ) ) } );
+	const orphan = definePlugin( { id: 'orphan', requires: [ 'absent' ] } );
+	const bonsai = new Bonsai( { container: fakeElement(), viewerApi: fakeViewer(), plugins: [ user, orphan, base ] } );
+	try {
+
+		assert.deepEqual( order, [ 'base', 'hello user' ] );
+		assert.equal( bonsai.plugins.has( 'absent' ), false );
+		assert.equal( bonsai.plugins.has( 'orphan' ), false );
+		assert.match( bonsai.plugins.list().find( ( plugin ) => plugin.id === 'orphan' ).error, /needs absent/ );
+		assert.equal( bonsai.plugins.has( 'user' ), true );
+
+	} finally {
+
+		bonsai.destroy();
+
+	}
 
 } );

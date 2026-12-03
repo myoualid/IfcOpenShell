@@ -1,14 +1,30 @@
-// bonsai.drop: event handling, how a drop becomes a payload, and handlers a
-// plugin adds. No wasm, no browser: DOM targets and DataTransfer are mocked.
+// Drop in the shell: event handling, how a drop becomes a payload, the
+// operation it runs, and handlers a plugin adds. No wasm, no browser: DOM
+// targets, DataTransfer and the session are mocked.
 
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { Drop } from '../src/services/drop.js';
-import { DROPBOX_DRAG_TYPE, parseDropboxDrag } from '../addons/dropbox/const.js';
+import { collectDrop, enableDrop } from '../src/shell/drop.js';
 
-// A drop service of a session that has no viewer yet.
-const newDrop = () => new Drop( { viewer: { api: null } } );
+// What a plugin gives in `drop.types`: a drag type and its parser.
+const MARKER_TYPE = 'application/x-test-marker';
+const parseMarker = ( text ) => ( { marker: JSON.parse( text ) } );
+
+// A session with these plugins and this viewer adapter. `runs` holds the
+// operations a drop ran.
+function fakeSession( { plugins = [], api = null } = {} ) {
+
+	const runs = [];
+	return {
+		runs,
+		plugins: { all: () => plugins },
+		tool: { Viewer: { api: () => api } },
+		ops: { run: async ( id, args ) => runs.push( [ id, args ] ) },
+		emit: () => {},
+	};
+
+}
 
 // ---- Helpers --------------------------------------------------------
 
@@ -136,7 +152,7 @@ afterEach( () => {
 test( 'dragover and dragenter prevent default so drop can fire', () => {
 
 	const target = createTarget();
-	newDrop().enable( target, () => {} );
+	enableDrop( fakeSession(), target );
 	for ( const evt of [ 'dragover', 'dragenter' ] ) {
 
 		const ev = createEvent();
@@ -149,13 +165,25 @@ test( 'dragover and dragenter prevent default so drop can fire', () => {
 
 test( 'window handlers keep a stray drop from navigating the page', () => {
 
-	newDrop().enable( createTarget(), () => {} );
+	enableDrop( fakeSession(), createTarget() );
 	const over = createEvent();
 	const drop = createEvent();
 	window.listeners.dragover( over );
 	window.listeners.drop( drop );
 	assert.equal( over.prevented, true );
 	assert.equal( drop.prevented, true );
+
+} );
+
+test( 'a file dragged over the window passes through the viewer canvas', () => {
+
+	const canvas = { style: {} };
+	const stop = enableDrop( fakeSession( { api: { canvas: () => canvas } } ), createTarget() );
+	window.listeners.dragover( createEvent() );
+	assert.equal( canvas.style.pointerEvents, 'none' );
+	window.listeners.drop( createEvent() );
+	assert.equal( canvas.style.pointerEvents, '' );
+	stop();
 
 } );
 
@@ -167,7 +195,7 @@ test( 'the function enable returns removes every listener', () => {
 		if ( target.listeners[ evt ] === fn ) delete target.listeners[ evt ];
 
 	};
-	const stop = newDrop().enable( target, () => {} );
+	const stop = enableDrop( fakeSession(), target );
 	stop();
 	assert.deepEqual( Object.keys( target.listeners ), [] );
 	assert.deepEqual( Object.keys( window.listeners ), [] );
@@ -177,60 +205,60 @@ test( 'the function enable returns removes every listener', () => {
 test( 'a handler a plugin adds can take the drop', async () => {
 
 	const target = createTarget();
-	const drop = newDrop();
-	const got = [];
-	drop.handlers.push( ( payload ) => payload.file?.name === 'mine.ifc' );
-	drop.enable( target, ( payload ) => got.push( payload ) );
+	const bonsai = fakeSession( { plugins: [ { drop: { handle: ( payload ) => payload.file?.name === 'mine.ifc' } } ] } );
+	enableDrop( bonsai, target );
 	await target.listeners.drop( createEvent( { getData: () => '', items: [], files: [ fakeFile( 'mine.ifc' ) ] } ) );
 	await target.listeners.drop( createEvent( { getData: () => '', items: [], files: [ fakeFile( 'other.ifc' ) ] } ) );
-	assert.deepEqual( got.map( ( payload ) => payload.file.name ), [ 'other.ifc' ] );
+	assert.deepEqual( bonsai.runs.map( ( [ id, args ] ) => [ id, args.source.name ] ), [ [ 'model.load', 'other.ifc' ] ] );
 
 } );
 
-test( 'drop hands the collected file to the callback', async () => {
+test( 'a dropped file runs model.load, a project runs file.open', async () => {
 
 	const target = createTarget();
-	const got = [];
-	newDrop().enable( target, ( payload ) => got.push( payload ) );
+	const bonsai = fakeSession();
+	enableDrop( bonsai, target );
 	const file = fakeFile( 'model.ifc' );
 	await target.listeners.drop( createEvent( { getData: () => '', items: [], files: [ file ] } ) );
-	assert.deepEqual( got, [ { file } ] );
+	await target.listeners.drop( createEvent( itemsTransfer( [ fileEntry( 'site.ifcfed', '{}' ) ] ) ) );
+	assert.deepEqual( bonsai.runs[ 0 ], [ 'model.load', { source: file } ] );
+	assert.equal( bonsai.runs[ 1 ][ 0 ], 'file.open' );
+	assert.equal( bonsai.runs[ 1 ][ 1 ].label, 'site.ifcfed' );
 
 } );
 
-test( 'drop with nothing in it does not call back', async () => {
+test( 'drop with nothing in it runs nothing', async () => {
 
 	const target = createTarget();
-	const got = [];
-	newDrop().enable( target, ( payload ) => got.push( payload ) );
+	const bonsai = fakeSession();
+	enableDrop( bonsai, target );
 	await target.listeners.drop( createEvent( null ) );
 	await target.listeners.drop( createEvent( { getData: () => '', items: [], files: [] } ) );
-	assert.equal( got.length, 0 );
+	assert.equal( bonsai.runs.length, 0 );
 
 } );
 
 // ---- collect
 
-const collector = newDrop();
-collector.types.set( DROPBOX_DRAG_TYPE, parseDropboxDrag );
+const collector = { collect: ( dataTransfer ) => collectDrop( dataTransfer, [ [ MARKER_TYPE, parseMarker ] ] ) };
 
-test( 'a Dropbox marker becomes a dropbox payload', async () => {
+test( 'a drag type of a plugin becomes its payload', async () => {
 
 	const marker = JSON.stringify( { path: '/a/model.ifc', name: 'model.ifc' } );
 	const payload = await collector.collect( {
-		getData: ( type ) => ( type === DROPBOX_DRAG_TYPE ? marker : '' ),
+		getData: ( type ) => ( type === MARKER_TYPE ? marker : '' ),
 		items: [],
 		files: [],
 	} );
-	assert.deepEqual( payload, { dropbox: { path: '/a/model.ifc', name: 'model.ifc' } } );
+	assert.deepEqual( payload, { marker: { path: '/a/model.ifc', name: 'model.ifc' } } );
 
 } );
 
-test( 'a malformed Dropbox marker falls back to the dropped file', async () => {
+test( 'a malformed marker falls back to the dropped file', async () => {
 
 	const file = fakeFile( 'model.ifc' );
 	const payload = await collector.collect( {
-		getData: ( type ) => ( type === DROPBOX_DRAG_TYPE ? '{not json' : '' ),
+		getData: ( type ) => ( type === MARKER_TYPE ? '{not json' : '' ),
 		items: [],
 		files: [ file ],
 	} );
@@ -248,9 +276,9 @@ test( 'one walked file stays a single model drop', async () => {
 test( 'several files keep only the loadable formats', async () => {
 
 	const payload = await collector.collect( itemsTransfer( [
-		fileEntry( 'a.ifc' ), fileEntry( 'b.ifcview' ), fileEntry( 'notes.txt' ), fileEntry( 'c.glb' ),
+		fileEntry( 'a.ifc' ), fileEntry( 'b.ifcview' ), fileEntry( 'notes.txt' ), fileEntry( 'c.glb' ), fileEntry( 'd.zip' ),
 	] ) );
-	assert.deepEqual( payload.files.map( ( f ) => f.name ), [ 'a.ifc', 'b.ifcview', 'c.glb' ] );
+	assert.deepEqual( payload.files.map( ( f ) => f.name ), [ 'a.ifc', 'b.ifcview', 'd.zip' ] );
 
 } );
 

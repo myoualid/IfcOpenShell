@@ -8,16 +8,20 @@
 //   const shell = new Shell( bonsai, { ui, ribbon } );
 //   await bonsai.start();
 //
+// It mounts the built-in panels (src/panels) and the plugins' panels, and
+// takes the files dropped on the viewport (drop.js).
+//
 // Panels are built with { bonsai, shell }. shell.panels opens them by id,
 // shell.actions runs the ribbon's actions.
 
 import { Layout, World } from '@aeco-dev/layout';
 import guiCss from '@aeco-dev/gui/gui.css?url';
 import layoutCss from '@aeco-dev/layout/layout.css?url';
-import { modulePanels } from '../modules/ui.js';
-import { createLogger } from '../util/log.js';
+import { panels } from '../panels/index.js';
+import { createLogger } from '../core/log.js';
 import { bindKeyboard, createActions } from './actions.js';
-import { createPanelDialog, createWindows, mountPanel, PanelRegistry } from './panels.js';
+import { enableDrop } from './drop.js';
+import { createPanelDialog, createWindows, mountPanel, PanelRegistry } from './docking.js';
 import { bindModelProgress, createProgress } from './progress.js';
 import { bindRibbon, withPluginRibbons } from './ribbon.js';
 
@@ -51,10 +55,9 @@ export class Shell {
 	 */
 	constructor( bonsai, options ) {
 
+		if ( ! bonsai.viewport ) throw new Error( 'Shell: this session has no viewport (viewport: false)' );
 		const t0 = performance.now();
 		this.bonsai = bonsai;
-		// Page code reaches the shell of a session here; the session itself never does.
-		bonsai.shell = this;
 		this.options = options;
 		this.cleanups = [];
 		this.panels = new PanelRegistry();
@@ -77,8 +80,8 @@ export class Shell {
 		this.setWorkMode = bindRibbon( this, ribbon, this.layout );
 
 		this.windows = createWindows( this.viewportRegion, this );
-		const ids = new Set( bonsai.modules.map( ( module ) => module.id ) );
-		for ( const UI of modulePanels ) if ( ids.has( UI.module ?? UI.id ) ) mountPanel( this, this.layout, UI, this.windows );
+		for ( const UI of panels ) mountPanel( this, this.layout, UI, this.windows );
+		this.cleanups.push( enableDrop( bonsai, bonsai.viewport ) );
 		this.panelDialog = createPanelDialog( this.panels );
 		this.ready = this._mountPlugins( plugins );
 
@@ -88,9 +91,11 @@ export class Shell {
 
 		this.progress.show( 'Loading viewer…', null );
 		this.cleanups.push(
-			bonsai.on( 'viewerReady', () => this.progress.show( 'Loading IfcOpenShell…', null ) ),
-			bonsai.on( 'ready', () => this.progress.settle( 'Ready', 400 ) ),
-			bonsai.on( 'destroyed', () => this.destroy() ),
+			bonsai.events.on( 'viewerReady', () => this.progress.show( 'Loading IfcOpenShell…', null ) ),
+			bonsai.events.on( 'ready', () => this.progress.settle( 'Ready', 400 ) ),
+			bonsai.events.on( 'destroyed', () => this.destroy() ),
+			// Operations run headless; one that wants a panel shown asks for it.
+			bonsai.events.on( 'panelRequested', ( { panel, ...data } ) => this.panels.request( panel, data ) ),
 		);
 		log.log( `ready in ${ ( performance.now() - t0 ).toFixed( 0 ) }ms` );
 
@@ -126,7 +131,7 @@ export class Shell {
 
 		const onBeforeUnload = ( event ) => {
 
-			if ( ! this.bonsai.project.dirty ) return;
+			if ( ! this.bonsai.tool.Files.dirty() ) return;
 			event.preventDefault();
 			event.returnValue = '';
 
@@ -142,12 +147,12 @@ export class Shell {
 		const update = () => {
 
 			const { doc } = this.bonsai.state.get();
-			const name = this.bonsai.models.list().length ? doc.project.name : '';
-			document.title = `${ this.bonsai.project.dirty ? '• ' : '' }${ name ? `${ name } — ` : '' }${ base }`;
+			const name = this.bonsai.tool.Models.list().length ? doc.project.name : '';
+			document.title = `${ this.bonsai.tool.Files.dirty() ? '• ' : '' }${ name ? `${ name } — ` : '' }${ base }`;
 
 		};
 
-		this.cleanups.push( this.bonsai.state.subscribe( ( s ) => `${ s.revision }:${ s.session.savedRevision }:${ s.session.modelRevision }:${ s.session.savedModelRevision }`, update ) );
+		this.cleanups.push( this.bonsai.state.subscribe( ( s ) => [ s.revision, s.session.saved, s.session.models ], update ) );
 
 	}
 

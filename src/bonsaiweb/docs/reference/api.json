@@ -1,0 +1,1722 @@
+{
+	"groups": [
+		{
+			"id": "file",
+			"title": "file",
+			"description": "Open, save and clear the project.",
+			"operations": [
+				{
+					"id": "file.clear",
+					"plugin": null,
+					"label": "New Project",
+					"description": "Remove every model and start an empty, untitled project. Forgets the undo history, unless keepHistory: a view that reloads its own model (the library preview) keeps it.",
+					"kind": "action",
+					"undoable": false,
+					"params": [
+						{
+							"name": "keepHistory",
+							"type": "boolean",
+							"description": "keep the undo history",
+							"default": false
+						}
+					],
+					"tool": "file_clear",
+					"call": "await bonsai.ops.run( 'file.clear' );"
+				},
+				{
+					"id": "file.describe",
+					"plugin": null,
+					"label": "Describe Project",
+					"description": "What is loaded, in counts and names: each model with its schema, project name and product classes, the size of the selection, and the active element. Call it first.",
+					"kind": "query",
+					"undoable": false,
+					"params": [],
+					"tool": "file_describe",
+					"call": "await bonsai.ops.run( 'file.describe' );"
+				},
+				{
+					"id": "file.open",
+					"plugin": null,
+					"label": "Open Project Files",
+					"description": "Open a project (.ifcfed) from the files of a dropped folder or an archive. Replaces the scene.",
+					"kind": "action",
+					"undoable": false,
+					"params": [
+						{
+							"name": "entries",
+							"type": "array",
+							"items": {
+								"type": "object"
+							},
+							"description": "the files, as [ { path, bytes } ]"
+						},
+						{
+							"name": "label",
+							"type": "string",
+							"description": "the project name",
+							"optional": true
+						}
+					],
+					"tool": "file_open",
+					"call": "await bonsai.ops.run( 'file.open', { entries: [] } );"
+				},
+				{
+					"id": "file.save",
+					"plugin": null,
+					"label": "Save Project",
+					"description": "Save the project (every model, its placement, visibility, colours and views) as one zip, to the storage the page set. Returns { filename, warnings }.",
+					"kind": "action",
+					"undoable": false,
+					"params": [],
+					"tool": "file_save",
+					"call": "await bonsai.ops.run( 'file.save' );"
+				}
+			]
+		},
+		{
+			"id": "model",
+			"title": "model",
+			"description": "Load, create, list and place the models of the project.",
+			"operations": [
+				{
+					"id": "model.export",
+					"plugin": null,
+					"label": "Export Model",
+					"description": "One model as a File: its .ifc (with every edit), its .ifcview, or both in one zip.",
+					"kind": "action",
+					"undoable": false,
+					"params": [
+						{
+							"name": "modelId",
+							"type": "string",
+							"description": "the model id, as model.list gives it"
+						},
+						{
+							"name": "format",
+							"type": "enum",
+							"options": [
+								"ifc",
+								"view",
+								"zip"
+							],
+							"description": "which file"
+						}
+					],
+					"tool": "model_export",
+					"call": "await bonsai.ops.run( 'model.export', { modelId: 'modelId', format: \"ifc\" } );"
+				},
+				{
+					"id": "model.list",
+					"plugin": null,
+					"label": "List Models",
+					"description": "The loaded models: { modelId, name, visible, live, edited }. visible is the project setting; live means an IFC file is open.",
+					"kind": "query",
+					"undoable": false,
+					"params": [],
+					"tool": "model_list",
+					"call": "await bonsai.ops.run( 'model.list' );"
+				},
+				{
+					"id": "model.load",
+					"plugin": null,
+					"label": "Load Model",
+					"description": "Load a model or a project from a File or a URL: .ifc, .ifcview, .ifcfed or .zip. A model is added to the scene; a project replaces it. Resolves when it is drawn.",
+					"kind": "action",
+					"undoable": false,
+					"params": [
+						{
+							"name": "source",
+							"type": "file",
+							"description": "a File, or an http(s) URL or a path that the page can fetch"
+						}
+					],
+					"tool": "model_load",
+					"call": "await bonsai.ops.run( 'model.load', { source: file } );"
+				},
+				{
+					"id": "model.loadSample",
+					"plugin": null,
+					"label": "Load Sample",
+					"description": "Load the sample model, a small house with a window and a wall.",
+					"kind": "action",
+					"undoable": false,
+					"params": [],
+					"tool": "model_loadSample",
+					"call": "await bonsai.ops.run( 'model.loadSample' );"
+				},
+				{
+					"id": "model.new",
+					"plugin": null,
+					"label": "New Model",
+					"description": "Add an empty IFC4 model (project, site, building, storey) to the project.",
+					"kind": "action",
+					"undoable": false,
+					"params": [],
+					"tool": "model_new",
+					"call": "await bonsai.ops.run( 'model.new' );"
+				},
+				{
+					"id": "model.setHidden",
+					"plugin": null,
+					"label": "Hide Model",
+					"description": "Hide or show one whole model, and remember it in the project.",
+					"kind": "action",
+					"undoable": true,
+					"params": [
+						{
+							"name": "modelId",
+							"type": "string",
+							"description": "the model id, as model.list gives it"
+						},
+						{
+							"name": "hidden",
+							"type": "boolean",
+							"description": "true hides the model, false shows it",
+							"default": true
+						}
+					],
+					"tool": "model_setHidden",
+					"call": "await bonsai.ops.run( 'model.setHidden', { modelId: 'modelId' } );"
+				},
+				{
+					"id": "model.setTransform",
+					"plugin": null,
+					"label": "Set Model Transform",
+					"description": "Move, rotate or re-pivot one model: rotate about pivot, then slide so point a lands on b. Without a transform, the model goes back where its file puts it.",
+					"kind": "action",
+					"undoable": true,
+					"params": [
+						{
+							"name": "modelId",
+							"type": "string",
+							"description": "the model id, as model.list gives it"
+						},
+						{
+							"name": "transform",
+							"type": "object",
+							"properties": {
+								"aFrame": {
+									"type": "string",
+									"enum": [
+										"local",
+										"global"
+									]
+								},
+								"a": {
+									"type": "array",
+									"items": {
+										"type": "number"
+									},
+									"description": "[x, y, z]"
+								},
+								"b": {
+									"type": "array",
+									"items": {
+										"type": "number"
+									},
+									"description": "[x, y, z]"
+								},
+								"rotationDeg": {
+									"type": "array",
+									"items": {
+										"type": "number"
+									},
+									"description": "degrees about X, then Y, then Z"
+								},
+								"pivot": {
+									"type": "array",
+									"items": {
+										"type": "number"
+									},
+									"description": "[x, y, z]"
+								}
+							},
+							"description": "The placement of the model. null puts it back where its file puts it.",
+							"default": null
+						}
+					],
+					"tool": "model_setTransform",
+					"call": "await bonsai.ops.run( 'model.setTransform', { modelId: 'modelId' } );"
+				}
+			]
+		},
+		{
+			"id": "object",
+			"title": "object",
+			"description": "Select, hide, colour and read the elements of the models.",
+			"operations": [
+				{
+					"id": "object.clearStyle",
+					"plugin": null,
+					"label": "Clear Colors",
+					"description": "Remove every colour set with object.setColor.",
+					"kind": "action",
+					"undoable": true,
+					"params": [],
+					"tool": "object_clearStyle",
+					"call": "await bonsai.ops.run( 'object.clearStyle' );"
+				},
+				{
+					"id": "object.describe",
+					"plugin": null,
+					"label": "Describe Element",
+					"description": "Attributes, type, storey, property sets and quantity sets of one element. Without a pick it describes nothing.",
+					"kind": "query",
+					"undoable": false,
+					"params": [
+						{
+							"name": "pick",
+							"type": "object",
+							"properties": {
+								"objectId": {
+									"type": "number"
+								},
+								"guid": {
+									"type": "string",
+									"description": "IFC GlobalId"
+								},
+								"modelId": {
+									"type": "string",
+									"description": "the model id"
+								}
+							},
+							"description": "A pick, as bonsai.state.get().session.active gives it.",
+							"optional": true
+						}
+					],
+					"tool": "object_describe",
+					"call": "await bonsai.ops.run( 'object.describe' );"
+				},
+				{
+					"id": "object.hideAll",
+					"plugin": null,
+					"label": "Hide All",
+					"description": "Hide every object.",
+					"kind": "action",
+					"undoable": true,
+					"params": [],
+					"tool": "object_hideAll",
+					"call": "await bonsai.ops.run( 'object.hideAll' );"
+				},
+				{
+					"id": "object.isolate",
+					"plugin": null,
+					"label": "Isolate",
+					"description": "Hide everything except these objects. Without ids, the selection.",
+					"kind": "action",
+					"undoable": true,
+					"params": [
+						{
+							"name": "ids",
+							"type": "ids",
+							"description": "objectIds, or GlobalIds",
+							"optional": true
+						}
+					],
+					"tool": "object_isolate",
+					"call": "await bonsai.ops.run( 'object.isolate' );"
+				},
+				{
+					"id": "object.list",
+					"plugin": null,
+					"label": "List Objects",
+					"description": "The objects in the viewer: { objectId, guid, name, type, modelId }. hidden: true lists only the hidden ones. Empty until a model is drawn.",
+					"kind": "query",
+					"undoable": false,
+					"params": [
+						{
+							"name": "hidden",
+							"type": "boolean",
+							"description": "true lists only the objects that are hidden now",
+							"default": false
+						}
+					],
+					"tool": "object_list",
+					"call": "await bonsai.ops.run( 'object.list' );"
+				},
+				{
+					"id": "object.reveal",
+					"plugin": null,
+					"label": "Reveal GlobalId",
+					"description": "Show, select and frame the element with this IFC GlobalId.",
+					"kind": "action",
+					"undoable": false,
+					"params": [
+						{
+							"name": "guid",
+							"type": "string",
+							"description": "IFC GlobalId"
+						}
+					],
+					"tool": "object_reveal",
+					"call": "await bonsai.ops.run( 'object.reveal', { guid: 'guid' } );"
+				},
+				{
+					"id": "object.select",
+					"plugin": null,
+					"label": "Select",
+					"description": "Change the selection: set replaces it with these objects (an empty list clears it), add adds them, remove takes them out.",
+					"kind": "action",
+					"undoable": false,
+					"params": [
+						{
+							"name": "ids",
+							"type": "ids",
+							"description": "objectIds, or GlobalIds"
+						},
+						{
+							"name": "mode",
+							"type": "enum",
+							"options": [
+								"set",
+								"add",
+								"remove"
+							],
+							"description": "how the ids change the selection",
+							"default": "set"
+						}
+					],
+					"tool": "object_select",
+					"call": "await bonsai.ops.run( 'object.select', { ids: [ guid ] } );"
+				},
+				{
+					"id": "object.selectAll",
+					"plugin": null,
+					"label": "Select All",
+					"description": "Select every object in the viewer, or deselect everything.",
+					"kind": "action",
+					"undoable": false,
+					"params": [
+						{
+							"name": "action",
+							"type": "enum",
+							"options": [
+								"select",
+								"deselect"
+							],
+							"description": "select or deselect everything",
+							"default": "select"
+						}
+					],
+					"tool": "object_selectAll",
+					"call": "await bonsai.ops.run( 'object.selectAll' );"
+				},
+				{
+					"id": "object.selectByClass",
+					"plugin": null,
+					"label": "Select By Class",
+					"description": "Select every element of one IFC class in the loaded models. Needs a live IFC file. Returns { class, matched, selected }.",
+					"kind": "action",
+					"undoable": false,
+					"params": [
+						{
+							"name": "ifcClass",
+							"type": "string",
+							"description": "IfcWindow, or Window"
+						}
+					],
+					"tool": "object_selectByClass",
+					"call": "await bonsai.ops.run( 'object.selectByClass', { ifcClass: 'ifcClass' } );"
+				},
+				{
+					"id": "object.setActive",
+					"plugin": null,
+					"label": "Set Active Object",
+					"description": "Make an object the active one, as if it had been clicked: panels such as Properties follow it. Does not change the selection.",
+					"kind": "action",
+					"undoable": false,
+					"params": [
+						{
+							"name": "pick",
+							"type": "object",
+							"properties": {
+								"objectId": {
+									"type": "number"
+								},
+								"guid": {
+									"type": "string",
+									"description": "IFC GlobalId"
+								},
+								"modelId": {
+									"type": "string",
+									"description": "the model id"
+								},
+								"type": {
+									"type": "string",
+									"description": "IFC class, used when the viewer has none"
+								},
+								"name": {
+									"type": "string",
+									"description": "used when the viewer has none"
+								}
+							},
+							"description": "objectId, or guid with modelId. The viewer fills in the name and class when it can."
+						}
+					],
+					"tool": "object_setActive",
+					"call": "await bonsai.ops.run( 'object.setActive', { pick: {} } );"
+				},
+				{
+					"id": "object.setColor",
+					"plugin": null,
+					"label": "Set Color",
+					"description": "Paint objects with one colour, and remember it in the project. object.clearStyle removes every colour.",
+					"kind": "action",
+					"undoable": true,
+					"params": [
+						{
+							"name": "ids",
+							"type": "ids",
+							"description": "objectIds, or GlobalIds. Without them, the selection.",
+							"optional": true
+						},
+						{
+							"name": "color",
+							"type": "color",
+							"description": "#rrggbb"
+						}
+					],
+					"tool": "object_setColor",
+					"call": "await bonsai.ops.run( 'object.setColor', { color: '#d04040' } );"
+				},
+				{
+					"id": "object.setHidden",
+					"plugin": null,
+					"label": "Hide Objects",
+					"description": "Hide or show objects, and remember it in the project. Without ids it acts on the selection.",
+					"kind": "action",
+					"undoable": true,
+					"params": [
+						{
+							"name": "ids",
+							"type": "ids",
+							"description": "objectIds, or GlobalIds",
+							"optional": true
+						},
+						{
+							"name": "hidden",
+							"type": "boolean",
+							"description": "true hides, false shows",
+							"default": true
+						}
+					],
+					"tool": "object_setHidden",
+					"call": "await bonsai.ops.run( 'object.setHidden' );"
+				},
+				{
+					"id": "object.showAll",
+					"plugin": null,
+					"label": "Show All",
+					"description": "Make every object visible again. Models hidden in the project stay hidden.",
+					"kind": "action",
+					"undoable": true,
+					"params": [],
+					"tool": "object_showAll",
+					"call": "await bonsai.ops.run( 'object.showAll' );"
+				},
+				{
+					"id": "object.summarize",
+					"plugin": null,
+					"label": "Summarize Element",
+					"description": "One element in names only: class, STEP id, Name, ObjectType, Tag, PredefinedType, and the names of its property sets. object.describe gives the values.",
+					"kind": "query",
+					"undoable": false,
+					"params": [
+						{
+							"name": "guid",
+							"type": "string",
+							"description": "IFC GlobalId. Without it, the active element.",
+							"optional": true
+						}
+					],
+					"tool": "object_summarize",
+					"call": "await bonsai.ops.run( 'object.summarize' );"
+				}
+			]
+		},
+		{
+			"id": "view",
+			"title": "view",
+			"description": "The camera, navigation and the standard views.",
+			"operations": [
+				{
+					"id": "view.fit",
+					"plugin": null,
+					"label": "Fit All",
+					"description": "Move the camera to fit every model.",
+					"kind": "action",
+					"undoable": false,
+					"params": [],
+					"tool": "view_fit",
+					"call": "await bonsai.ops.run( 'view.fit' );"
+				},
+				{
+					"id": "view.frame",
+					"plugin": null,
+					"label": "Frame Selection",
+					"description": "Move the camera to fit the selection.",
+					"kind": "action",
+					"undoable": false,
+					"params": [],
+					"tool": "view_frame",
+					"call": "await bonsai.ops.run( 'view.frame' );"
+				},
+				{
+					"id": "view.getCamera",
+					"plugin": null,
+					"label": "Get Camera",
+					"description": "The camera now: { target, distance, yaw, pitch, eye, ortho }.",
+					"kind": "query",
+					"undoable": false,
+					"params": [],
+					"tool": "view_getCamera",
+					"call": "await bonsai.ops.run( 'view.getCamera' );"
+				},
+				{
+					"id": "view.look",
+					"plugin": null,
+					"label": "Look From Side",
+					"description": "Look at the models from one side.",
+					"kind": "action",
+					"undoable": false,
+					"params": [
+						{
+							"name": "side",
+							"type": "enum",
+							"options": [
+								"FRONT",
+								"BACK",
+								"LEFT",
+								"RIGHT",
+								"TOP",
+								"BOTTOM"
+							],
+							"description": "a side, or its number 0 to 5"
+						}
+					],
+					"tool": "view_look",
+					"call": "await bonsai.ops.run( 'view.look', { side: \"FRONT\" } );"
+				},
+				{
+					"id": "view.setCamera",
+					"plugin": null,
+					"label": "Set Camera",
+					"description": "Move the camera, or switch it between perspective and orthographic. Only the keys given change. view.getCamera gives the current one.",
+					"kind": "action",
+					"undoable": false,
+					"params": [
+						{
+							"name": "target",
+							"type": "array",
+							"items": {
+								"type": "number"
+							},
+							"description": "the point the camera looks at, [x, y, z]",
+							"optional": true
+						},
+						{
+							"name": "distance",
+							"type": "number",
+							"description": "from the target",
+							"optional": true
+						},
+						{
+							"name": "yaw",
+							"type": "number",
+							"description": "degrees",
+							"optional": true
+						},
+						{
+							"name": "pitch",
+							"type": "number",
+							"description": "degrees",
+							"optional": true
+						},
+						{
+							"name": "ortho",
+							"type": "boolean",
+							"description": "true is orthographic, false is perspective",
+							"optional": true
+						}
+					],
+					"tool": "view_setCamera",
+					"call": "await bonsai.ops.run( 'view.setCamera' );"
+				},
+				{
+					"id": "view.setClipping",
+					"plugin": null,
+					"label": "Set Clipping",
+					"description": "Turn the section tool on or off, and set or remove the section cuts. Only the keys given change.",
+					"kind": "action",
+					"undoable": false,
+					"params": [
+						{
+							"name": "enabled",
+							"type": "boolean",
+							"description": "true turns the section tool on",
+							"optional": true
+						},
+						{
+							"name": "planes",
+							"type": "array",
+							"items": {
+								"type": "object"
+							},
+							"description": "the section cuts, as the viewer gives them. [] removes every cut.",
+							"optional": true
+						}
+					],
+					"tool": "view_setClipping",
+					"call": "await bonsai.ops.run( 'view.setClipping' );"
+				},
+				{
+					"id": "view.setOverlay",
+					"plugin": null,
+					"label": "Set Overlays",
+					"description": "Show or hide what the viewport draws over the models. Only the keys given change.",
+					"kind": "action",
+					"undoable": false,
+					"params": [
+						{
+							"name": "grid",
+							"type": "boolean",
+							"description": "the ground grid",
+							"optional": true
+						},
+						{
+							"name": "originAxes",
+							"type": "boolean",
+							"description": "the axes at the origin",
+							"optional": true
+						},
+						{
+							"name": "selectionOutline",
+							"type": "boolean",
+							"description": "the outline around selected objects",
+							"optional": true
+						}
+					],
+					"tool": "view_setOverlay",
+					"call": "await bonsai.ops.run( 'view.setOverlay' );"
+				},
+				{
+					"id": "view.setShading",
+					"plugin": null,
+					"label": "Set Shading",
+					"description": "Choose how surfaces are drawn, and change the shading, feature-line and ambient occlusion settings. Only the keys given change. The project remembers all but xray.",
+					"kind": "action",
+					"undoable": true,
+					"params": [
+						{
+							"name": "mode",
+							"type": "enum",
+							"options": [
+								"shaded",
+								"shadedEdges",
+								"technical",
+								"clay",
+								"xray"
+							],
+							"description": "how surfaces are drawn",
+							"optional": true
+						},
+						{
+							"name": "shading",
+							"type": "object",
+							"description": "partial settings, as the setShading() of the viewer takes them",
+							"optional": true
+						},
+						{
+							"name": "edges",
+							"type": "object",
+							"description": "partial feature-line settings. { antialias } smooths the lines.",
+							"optional": true
+						},
+						{
+							"name": "ambientOcclusion",
+							"type": "object",
+							"description": "partial ambient occlusion settings",
+							"optional": true
+						},
+						{
+							"name": "xray",
+							"type": "boolean",
+							"description": "x-ray display, for this session",
+							"optional": true
+						}
+					],
+					"tool": "view_setShading",
+					"call": "await bonsai.ops.run( 'view.setShading' );"
+				},
+				{
+					"id": "view.snapshot",
+					"plugin": null,
+					"label": "Snapshot",
+					"description": "Render the view offscreen and return the image Blob. Without options, the size and background chosen in Settings apply.",
+					"kind": "action",
+					"undoable": false,
+					"params": [
+						{
+							"name": "options",
+							"type": "object",
+							"properties": {
+								"width": {
+									"type": "number"
+								},
+								"height": {
+									"type": "number"
+								},
+								"scale": {
+									"type": "number"
+								},
+								"transparent": {
+									"type": "boolean"
+								},
+								"background": {
+									"type": "string",
+									"description": "#rrggbb"
+								},
+								"type": {
+									"type": "string",
+									"description": "image MIME type"
+								},
+								"quality": {
+									"type": "number"
+								}
+							},
+							"description": "The image to render.",
+							"optional": true
+						}
+					],
+					"tool": "view_snapshot",
+					"call": "await bonsai.ops.run( 'view.snapshot' );"
+				}
+			]
+		},
+		{
+			"id": "viewpoint",
+			"title": "viewpoint",
+			"description": "The named views of the project.",
+			"operations": [
+				{
+					"id": "viewpoint.new",
+					"plugin": null,
+					"label": "Save View",
+					"description": "Remember the camera as a named view in the project. Returns the view.",
+					"kind": "action",
+					"undoable": true,
+					"params": [
+						{
+							"name": "name",
+							"type": "string",
+							"description": "the view name",
+							"optional": true
+						}
+					],
+					"tool": "viewpoint_new",
+					"call": "await bonsai.ops.run( 'viewpoint.new' );"
+				},
+				{
+					"id": "viewpoint.remove",
+					"plugin": null,
+					"label": "Remove View",
+					"description": "Forget a named view.",
+					"kind": "action",
+					"undoable": true,
+					"params": [
+						{
+							"name": "id",
+							"type": "string",
+							"description": "the view id"
+						}
+					],
+					"tool": "viewpoint_remove",
+					"call": "await bonsai.ops.run( 'viewpoint.remove', { id: 'id' } );"
+				},
+				{
+					"id": "viewpoint.restore",
+					"plugin": null,
+					"label": "Restore View",
+					"description": "Move the camera to a named view, or to the home view with \"home\".",
+					"kind": "action",
+					"undoable": false,
+					"params": [
+						{
+							"name": "id",
+							"type": "string",
+							"description": "a view id, or home"
+						}
+					],
+					"tool": "viewpoint_restore",
+					"call": "await bonsai.ops.run( 'viewpoint.restore', { id: 'id' } );"
+				},
+				{
+					"id": "viewpoint.setHome",
+					"plugin": null,
+					"label": "Set Home View",
+					"description": "Make the camera the home view of the project, the one it opens with.",
+					"kind": "action",
+					"undoable": true,
+					"params": [],
+					"tool": "viewpoint_setHome",
+					"call": "await bonsai.ops.run( 'viewpoint.setHome' );"
+				}
+			]
+		},
+		{
+			"id": "scene",
+			"title": "scene",
+			"description": "The unit, the false origin, the section and the render settings.",
+			"operations": [
+				{
+					"id": "scene.setGeoreference",
+					"plugin": null,
+					"label": "Set False Origin",
+					"description": "Move the false origin that large coordinates are drawn relative to.",
+					"kind": "action",
+					"undoable": true,
+					"params": [
+						{
+							"name": "origin",
+							"type": "object",
+							"properties": {
+								"xyz": {
+									"type": "array",
+									"items": {
+										"type": "number"
+									},
+									"description": "[x, y, z]"
+								},
+								"rzDeg": {
+									"type": "number",
+									"description": "rotation about Z, in degrees"
+								}
+							},
+							"description": "The new false origin."
+						}
+					],
+					"tool": "scene_setGeoreference",
+					"call": "await bonsai.ops.run( 'scene.setGeoreference', { origin: {} } );"
+				},
+				{
+					"id": "scene.setUnits",
+					"plugin": null,
+					"label": "Set Units",
+					"description": "Set the length unit of the federation.",
+					"kind": "action",
+					"undoable": true,
+					"params": [
+						{
+							"name": "length",
+							"type": "object",
+							"properties": {
+								"name": {
+									"type": "string",
+									"description": "for example METRE"
+								},
+								"prefix": {
+									"type": "string",
+									"description": "for example MILLI, or empty"
+								}
+							},
+							"description": "The IFC length unit."
+						}
+					],
+					"tool": "scene_setUnits",
+					"call": "await bonsai.ops.run( 'scene.setUnits', { length: {} } );"
+				},
+				{
+					"id": "scene.setWorld",
+					"plugin": null,
+					"label": "Set World",
+					"description": "Set the viewport background and the fog. The fog changes only the keys given. Returns { background, fog }.",
+					"kind": "action",
+					"undoable": true,
+					"params": [
+						{
+							"name": "background",
+							"type": "color",
+							"description": "#rrggbb",
+							"optional": true
+						},
+						{
+							"name": "fog",
+							"type": "object",
+							"properties": {
+								"enabled": {
+									"type": "boolean"
+								},
+								"mode": {
+									"type": "string"
+								},
+								"near": {
+									"type": "number"
+								},
+								"far": {
+									"type": "number"
+								},
+								"density": {
+									"type": "number"
+								}
+							},
+							"description": "The fog keys to change.",
+							"optional": true
+						}
+					],
+					"tool": "scene_setWorld",
+					"call": "await bonsai.ops.run( 'scene.setWorld' );"
+				}
+			]
+		},
+		{
+			"id": "pointer",
+			"title": "pointer",
+			"description": "What a click in the viewport does: select, fly or measure.",
+			"operations": [
+				{
+					"id": "pointer.set",
+					"plugin": null,
+					"label": "Set Pointer Mode",
+					"description": "Choose what a click in the viewport does: select, fly, measure (lengths, angles and areas from the points clicked) or the volume of the selection. Returns the measure readout.",
+					"kind": "action",
+					"undoable": false,
+					"params": [
+						{
+							"name": "mode",
+							"type": "enum",
+							"options": [
+								"select",
+								"fly",
+								"measure.length",
+								"measure.volume"
+							],
+							"description": "what a click does"
+						}
+					],
+					"tool": "pointer_set",
+					"call": "await bonsai.ops.run( 'pointer.set', { mode: \"select\" } );"
+				}
+			]
+		},
+		{
+			"id": "measure",
+			"title": "measure",
+			"description": "The points of the measurement.",
+			"operations": [
+				{
+					"id": "measure.addPoint",
+					"plugin": null,
+					"label": "Measure Click",
+					"description": "Add a length measure point on the surface where the user clicked on the canvas.",
+					"kind": "action",
+					"undoable": false,
+					"params": [
+						{
+							"name": "click",
+							"type": "object",
+							"properties": {
+								"x": {
+									"type": "number"
+								},
+								"y": {
+									"type": "number"
+								}
+							},
+							"description": "A click in canvas pixels."
+						}
+					],
+					"tool": "measure_addPoint",
+					"call": "await bonsai.ops.run( 'measure.addPoint', { click: {} } );"
+				},
+				{
+					"id": "measure.clear",
+					"plugin": null,
+					"label": "Clear Measure",
+					"description": "Remove every measure point.",
+					"kind": "action",
+					"undoable": false,
+					"params": [],
+					"tool": "measure_clear",
+					"call": "await bonsai.ops.run( 'measure.clear' );"
+				},
+				{
+					"id": "measure.undoPoint",
+					"plugin": null,
+					"label": "Undo Measure Point",
+					"description": "Remove the last measure point.",
+					"kind": "action",
+					"undoable": false,
+					"params": [],
+					"tool": "measure_undoPoint",
+					"call": "await bonsai.ops.run( 'measure.undoPoint' );"
+				}
+			]
+		},
+		{
+			"id": "preferences",
+			"title": "preferences",
+			"description": "Geometry and snapshot settings of the session.",
+			"operations": [
+				{
+					"id": "preferences.set",
+					"plugin": null,
+					"label": "Set Preferences",
+					"description": "Change the preferences of this session. Only the keys given change. Returns { navPreset, snapshot }.",
+					"kind": "action",
+					"undoable": false,
+					"params": [
+						{
+							"name": "navPreset",
+							"type": "enum",
+							"options": [
+								"blender",
+								"rhino",
+								"revit",
+								"web"
+							],
+							"description": "which mouse buttons orbit, pan and select: the program whose controls to copy",
+							"optional": true
+						},
+						{
+							"name": "snapshot",
+							"type": "object",
+							"properties": {
+								"size": {
+									"type": "string",
+									"enum": [
+										"viewport",
+										"viewport2x",
+										"hd",
+										"uhd",
+										"uhd8k"
+									],
+									"description": "viewport is the size on screen; the others are in pixels"
+								},
+								"transparent": {
+									"type": "boolean",
+									"description": "true leaves the background clear"
+								}
+							},
+							"description": "The size and background that view.snapshot uses when it is called without options.",
+							"optional": true
+						}
+					],
+					"tool": "preferences_set",
+					"call": "await bonsai.ops.run( 'preferences.set' );"
+				}
+			]
+		},
+		{
+			"id": "history",
+			"title": "history",
+			"description": "Undo and redo the steps of the session.",
+			"operations": [
+				{
+					"id": "history.redo",
+					"plugin": null,
+					"label": "Redo",
+					"description": "Make the last undone step again. Returns the id of the operation done again.",
+					"kind": "action",
+					"undoable": false,
+					"params": [],
+					"tool": "history_redo",
+					"call": "await bonsai.ops.run( 'history.redo' );"
+				},
+				{
+					"id": "history.undo",
+					"plugin": null,
+					"label": "Undo",
+					"description": "Undo the last step: a change of the document, of an IFC file or of a plugin. Returns the id of the operation undone.",
+					"kind": "action",
+					"undoable": false,
+					"params": [],
+					"tool": "history_undo",
+					"call": "await bonsai.ops.run( 'history.undo' );"
+				}
+			]
+		}
+	],
+	"events": [
+		{
+			"name": "destroyed",
+			"type": "void",
+			"payload": "bonsai.destroy() ran; release what you hold"
+		},
+		{
+			"name": "error",
+			"type": "{ source: string; message: string }",
+			"payload": "something failed with no caller to throw to: an operation that the GUI or a drop started, the viewer that could not show a document change, a live IFC that did not open"
+		},
+		{
+			"name": "liveIfcReady",
+			"type": "{ modelId: string; name: string; file: object }",
+			"payload": "the live IFC of a model is open"
+		},
+		{
+			"name": "modelLoadStarted",
+			"type": "{ source: 'file' | 'url' | 'project' | 'convert'; name?: string; phase?: string; ratio?: number; message?: string }",
+			"payload": "a model or project started loading, or conversion progressed"
+		},
+		{
+			"name": "modelLoaded",
+			"type": "{ modelId: string }",
+			"payload": "the geometry of a model is drawn"
+		},
+		{
+			"name": "panelRequested",
+			"type": "{ panel: string; show?: boolean; [ key: string ]: unknown }",
+			"payload": "an operation asks the shell, if there is one, to show a panel: shell.panels.request( panel, data )"
+		},
+		{
+			"name": "projectOpened",
+			"type": "{ name: string; warnings: string[] }",
+			"payload": "a project replaced the scene"
+		},
+		{
+			"name": "projectSaved",
+			"type": "{ name: string; warnings: string[] }",
+			"payload": "the project was written"
+		},
+		{
+			"name": "ready",
+			"type": "void",
+			"payload": "the viewer and ifcopenshell are up"
+		},
+		{
+			"name": "viewerReady",
+			"type": "object",
+			"payload": "the viewer is created; the payload is its api"
+		}
+	],
+	"tools": [
+		{
+			"name": "Aggregate",
+			"kind": "pure",
+			"methods": [
+				{
+					"name": "tree",
+					"signature": "tree( file )"
+				}
+			]
+		},
+		{
+			"name": "Doc",
+			"kind": "pure",
+			"methods": [
+				{
+					"name": "addView",
+					"signature": "addView( doc, name, camera )"
+				},
+				{
+					"name": "blank",
+					"signature": "blank()"
+				},
+				{
+					"name": "clearColors",
+					"signature": "clearColors( doc )"
+				},
+				{
+					"name": "isolateObjects",
+					"signature": "isolateObjects( doc, modelIds, guids )"
+				},
+				{
+					"name": "setAllObjectsVisible",
+					"signature": "setAllObjectsVisible( doc, modelIds, on )"
+				},
+				{
+					"name": "setObjectsColor",
+					"signature": "setObjectsColor( doc, guids, color )"
+				},
+				{
+					"name": "setObjectsVisible",
+					"signature": "setObjectsVisible( doc, guids, on )"
+				}
+			]
+		},
+		{
+			"name": "Element",
+			"kind": "pure",
+			"methods": [
+				{
+					"name": "describe",
+					"signature": "describe( element )"
+				},
+				{
+					"name": "displayName",
+					"signature": "displayName( entity )"
+				},
+				{
+					"name": "formatScalar",
+					"signature": "formatScalar( value )"
+				},
+				{
+					"name": "getAttributes",
+					"signature": "getAttributes( entity )"
+				},
+				{
+					"name": "storey",
+					"signature": "storey( element )"
+				},
+				{
+					"name": "summary",
+					"signature": "summary( element )"
+				}
+			]
+		},
+		{
+			"name": "Files",
+			"kind": "session",
+			"methods": [
+				{
+					"name": "attachLive",
+					"signature": "async attachLive( modelId, bytes, name, liveTask )"
+				},
+				{
+					"name": "clear",
+					"signature": "clear()"
+				},
+				{
+					"name": "dirty",
+					"signature": "dirty()"
+				},
+				{
+					"name": "hasStorage",
+					"signature": "hasStorage()"
+				},
+				{
+					"name": "markSaved",
+					"signature": "markSaved()"
+				},
+				{
+					"name": "modelFiles",
+					"signature": "async modelFiles()"
+				},
+				{
+					"name": "open",
+					"signature": "async open( source, options = {} )"
+				},
+				{
+					"name": "read",
+					"signature": "async read( storage = this.bonsai.options.storage )"
+				},
+				{
+					"name": "save",
+					"signature": "async save()"
+				},
+				{
+					"name": "saveZip",
+					"signature": "async saveZip()"
+				},
+				{
+					"name": "write",
+					"signature": "async write( storage = this.bonsai.options.storage )"
+				},
+				{
+					"name": "zip",
+					"signature": "zip( entries )"
+				}
+			]
+		},
+		{
+			"name": "Geometry",
+			"kind": "session",
+			"methods": [
+				{
+					"name": "destroy",
+					"signature": "destroy()"
+				},
+				{
+					"name": "stream",
+					"signature": "async stream( bytes, filename, { onShapes, onProgress } = {} )"
+				},
+				{
+					"name": "streamProducts",
+					"signature": "async streamProducts( file, ids, onShapes )"
+				},
+				{
+					"name": "warm",
+					"signature": "warm()"
+				}
+			]
+		},
+		{
+			"name": "Ifc",
+			"kind": "session",
+			"methods": [
+				{
+					"name": "activePick",
+					"signature": "activePick()"
+				},
+				{
+					"name": "byGuid",
+					"signature": "byGuid( modelId, guid )"
+				},
+				{
+					"name": "byId",
+					"signature": "byId( modelId, id, ifcClass )"
+				},
+				{
+					"name": "byType",
+					"signature": "byType( modelId, ifcClass )"
+				},
+				{
+					"name": "changed",
+					"signature": "changed( modelId )"
+				},
+				{
+					"name": "className",
+					"signature": "className( value )"
+				},
+				{
+					"name": "createBlank",
+					"signature": "async createBlank( name = 'Project' )"
+				},
+				{
+					"name": "describe",
+					"signature": "describe( pick = this.activePick( )"
+				},
+				{
+					"name": "entity",
+					"signature": "entity( pick = this.activePick( )"
+				},
+				{
+					"name": "find",
+					"signature": "find( guid )"
+				},
+				{
+					"name": "get",
+					"signature": "get( modelId )"
+				},
+				{
+					"name": "globalId",
+					"signature": "globalId( pick = this.activePick( )"
+				},
+				{
+					"name": "only",
+					"signature": "only()"
+				},
+				{
+					"name": "summary",
+					"signature": "summary( record )"
+				}
+			]
+		},
+		{
+			"name": "Measure",
+			"kind": "session",
+			"methods": [
+				{
+					"name": "addPoint",
+					"signature": "async addPoint( x, y )"
+				},
+				{
+					"name": "clear",
+					"signature": "clear()"
+				},
+				{
+					"name": "get",
+					"signature": "get()"
+				},
+				{
+					"name": "mode",
+					"signature": "mode()"
+				},
+				{
+					"name": "pick",
+					"signature": "pick( x, y )"
+				},
+				{
+					"name": "readout",
+					"signature": "readout()"
+				},
+				{
+					"name": "set",
+					"signature": "set( measurement )"
+				},
+				{
+					"name": "setMode",
+					"signature": "setMode( mode )"
+				},
+				{
+					"name": "syncVolume",
+					"signature": "syncVolume( ids )"
+				},
+				{
+					"name": "undo",
+					"signature": "undo()"
+				}
+			]
+		},
+		{
+			"name": "Models",
+			"kind": "session",
+			"methods": [
+				{
+					"name": "add",
+					"signature": "add( { name, modelId = null, sourceId = null, file = null, ifc = null, view = null } )"
+				},
+				{
+					"name": "byName",
+					"signature": "byName( name )"
+				},
+				{
+					"name": "bySource",
+					"signature": "bySource( sourceId )"
+				},
+				{
+					"name": "clear",
+					"signature": "clear()"
+				},
+				{
+					"name": "get",
+					"signature": "get( modelId )"
+				},
+				{
+					"name": "ifcBytes",
+					"signature": "ifcBytes( record )"
+				},
+				{
+					"name": "list",
+					"signature": "list()"
+				},
+				{
+					"name": "modelIdOf",
+					"signature": "modelIdOf( sourceId )"
+				},
+				{
+					"name": "set",
+					"signature": "set( modelId, changes = {} )"
+				},
+				{
+					"name": "view",
+					"signature": "view( record )"
+				},
+				{
+					"name": "write",
+					"signature": "write( models )"
+				}
+			]
+		},
+		{
+			"name": "Project",
+			"kind": "pure",
+			"methods": [
+				{
+					"name": "blank",
+					"signature": "blank( name = 'Project' )"
+				},
+				{
+					"name": "summary",
+					"signature": "summary( file )"
+				}
+			]
+		},
+		{
+			"name": "Pset",
+			"kind": "pure",
+			"methods": [
+				{
+					"name": "edit",
+					"signature": "edit( file, entity, name, properties )"
+				},
+				{
+					"name": "getPsets",
+					"signature": "getPsets( entity, { psetsOnly = false, qtosOnly = false, shouldInherit = true } = {} )"
+				},
+				{
+					"name": "values",
+					"signature": "values( entity )"
+				}
+			]
+		},
+		{
+			"name": "Spatial",
+			"kind": "pure",
+			"methods": [
+				{
+					"name": "expand",
+					"signature": "expand( node )"
+				},
+				{
+					"name": "isSpatial",
+					"signature": "isSpatial( entity )"
+				},
+				{
+					"name": "tree",
+					"signature": "tree( file )"
+				}
+			]
+		},
+		{
+			"name": "Viewer",
+			"kind": "session",
+			"methods": [
+				{
+					"name": "addMeshes",
+					"signature": "async addMeshes( meshes, { name = 'meshes', metadata = new Map( )"
+				},
+				{
+					"name": "adopt",
+					"signature": "adopt( sourceId )"
+				},
+				{
+					"name": "api",
+					"signature": "api()"
+				},
+				{
+					"name": "applyDocument",
+					"signature": "async applyDocument()"
+				},
+				{
+					"name": "applyPlacement",
+					"signature": "applyPlacement()"
+				},
+				{
+					"name": "capture",
+					"signature": "capture()"
+				},
+				{
+					"name": "clear",
+					"signature": "clear()"
+				},
+				{
+					"name": "create",
+					"signature": "async create( viewport )"
+				},
+				{
+					"name": "destroy",
+					"signature": "destroy()"
+				},
+				{
+					"name": "drawn",
+					"signature": "drawn( modelId, timeoutMs = 10000 )"
+				},
+				{
+					"name": "failed",
+					"signature": "failed( source, error )"
+				},
+				{
+					"name": "fromViewerTransform",
+					"signature": "fromViewerTransform( transform )"
+				},
+				{
+					"name": "georef",
+					"signature": "georef( modelId )"
+				},
+				{
+					"name": "guidsByModel",
+					"signature": "async guidsByModel( ids )"
+				},
+				{
+					"name": "loadedModelIds",
+					"signature": "loadedModelIds()"
+				},
+				{
+					"name": "none",
+					"signature": "none()"
+				},
+				{
+					"name": "objectIds",
+					"signature": "async objectIds( modelId, guids )"
+				},
+				{
+					"name": "objects",
+					"signature": "async objects()"
+				},
+				{
+					"name": "projectPoint",
+					"signature": "projectPoint( xyz )"
+				},
+				{
+					"name": "publishPick",
+					"signature": "async publishPick( pick )"
+				},
+				{
+					"name": "ready",
+					"signature": "ready()"
+				},
+				{
+					"name": "reconcile",
+					"signature": "reconcile( previous, next )"
+				},
+				{
+					"name": "redraw",
+					"signature": "async redraw( modelId, ids, removed = [] )"
+				},
+				{
+					"name": "removeSource",
+					"signature": "async removeSource( sourceId )"
+				},
+				{
+					"name": "selectedGuids",
+					"signature": "async selectedGuids( modelId )"
+				},
+				{
+					"name": "setActive",
+					"signature": "setActive( pick )"
+				},
+				{
+					"name": "settled",
+					"signature": "async settled()"
+				},
+				{
+					"name": "snapshotSize",
+					"signature": "snapshotSize( name )"
+				},
+				{
+					"name": "useIfcAssemblies",
+					"signature": "async useIfcAssemblies( modelId )"
+				}
+			]
+		}
+	],
+	"state": {
+		"doc": {
+			"project": {
+				"schema": "ifcfed/1",
+				"name": "project",
+				"created": "an ISO date",
+				"modified": "an ISO date",
+				"unit": {
+					"name": "METRE",
+					"prefix": ""
+				},
+				"origin": null,
+				"groups": [],
+				"models": [],
+				"homeView": null
+			},
+			"views": [],
+			"objects": {},
+			"render": {
+				"background": null,
+				"mode": null,
+				"fog": null,
+				"shading": null,
+				"edges": null,
+				"ambientOcclusion": null
+			},
+			"sections": null,
+			"plugins": {}
+		},
+		"session": {
+			"ready": false,
+			"selection": [],
+			"active": null,
+			"viewerFlags": null,
+			"navPreset": null,
+			"models": [],
+			"history": {
+				"undo": 0,
+				"redo": 0
+			},
+			"measure": null,
+			"plugins": {},
+			"saved": {
+				"revision": 0,
+				"models": {}
+			}
+		},
+		"revision": 0
+	}
+}

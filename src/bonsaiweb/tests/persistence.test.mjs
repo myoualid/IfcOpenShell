@@ -1,19 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { listZipEntries, readZipEntry, writeStoredZip } from '../src/pipeline/zip.js';
+import { listZipEntries, readZipEntry, writeStoredZip } from '../src/files/zip.js';
 import { blankDoc } from '../src/core/document.js';
-import { readProject, writeProject } from '../src/persistence/project.js';
+import { readProject, writeProject } from '../src/files/project.js';
 import {
 	bagFromEntries,
-	isStepBytes,
 	lookupFile,
 	parseIfcfed,
 	serializeIfcfed,
 	sidecarPath,
 	stripSharedRoot,
 	textOf,
-} from '../src/persistence/ifcfed.js';
+} from '../src/files/ifcfed.js';
 
 test( 'stripSharedRoot removes one common folder', () => {
 
@@ -229,8 +228,6 @@ test( 'an .ifcview path does not receive the .ifc bytes', () => {
 	const saved = JSON.parse( textOf( archive.files[ 0 ].data ) );
 	assert.equal( saved.models[ 0 ].source.path, 'Walls.ifc' );
 	assert.equal( saved.models[ 0 ].display_name, 'Walls.ifc' );
-	assert.equal( isStepBytes( new globalThis.TextEncoder().encode( 'ISO-10303-21;' ) ), true );
-	assert.equal( isStepBytes( new Uint8Array( [ 1, 2, 3, 4 ] ) ), false );
 
 } );
 

@@ -1,35 +1,46 @@
 {
   "name": "@aeco-dev/bonsaiweb",
   "version": "0.1.0",
-  "description": "Browser BIM library: a session with IfcOpenShell, a WebGPU viewer, commands, a saved project document and plugins; and an optional gui shell. Ships as two bundles, headless and full.",
+  "description": "Browser BIM library: a session with IfcOpenShell, a WebGPU viewer, operations, a saved project document and plugins; and an optional gui shell. Ships as two bundles, headless and full.",
   "license": "LGPL-3.0-or-later",
   "type": "module",
   "main": "./dist/bonsai.js",
   "module": "./dist/bonsai.js",
+  "types": "./types/index.d.ts",
   "exports": {
-    ".": "./dist/bonsai.js",
-    "./full": "./dist/bonsai-full.js",
+    ".": {
+      "types": "./types/index.d.ts",
+      "default": "./dist/bonsai.js"
+    },
+    "./full": {
+      "types": "./types/full.d.ts",
+      "default": "./dist/bonsai-full.js"
+    },
+    "./testing": {
+      "types": "./types/testing.d.ts",
+      "default": "./dist/testing.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
     "dist",
+    "types",
     "README.md"
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
     "build:local": "node scripts/build.mjs --local",
     "dev": "node scripts/build.mjs --watch",
-    "build:addons": "node scripts/build-addons.mjs",
-    "build:addons:local": "node scripts/build-addons.mjs --local",
-    "dev:addons": "node scripts/build-addons.mjs --watch",
     "serve": "node scripts/serve.mjs",
     "prepack": "npm run build",
-    "docs": "node --import ./tests/url-imports.mjs scripts/docs.mjs",
-    "lint": "eslint src addons",
-    "lint:fix": "eslint src addons --fix",
+    "params": "node scripts/params.mjs",
+    "docs": "node scripts/params.mjs && node --import ./tests/url-imports.mjs scripts/docs.mjs",
+    "lint": "eslint src app",
+    "lint:fix": "eslint src app --fix",
     "test": "node --import ./tests/url-imports.mjs --test tests/**/*.test.mjs",
-    "test:addons": "node --import ./tests/url-imports.mjs --test addons/tests/*.test.mjs",
-    "ifclib": "node addons/library/ifclib.mjs"
+    "test:ui": "playwright test -c tests/ui/playwright.config.mjs",
+    "check": "npm test && npm run typecheck && npm run lint && npm run test:ui",
+    "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "@aeco-dev/gui": "^0.2.4",
@@ -40,10 +51,12 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.64.1",
     "esbuild": "^0.25.10",
     "eslint": "^10.12.0",
     "eslint-config-mdcs": "^5.0.0",
-    "globals": "^17.13.0"
+    "globals": "^17.13.0",
+    "typescript": "^5.9.3"
   },
   "publishConfig": {
     "access": "public"

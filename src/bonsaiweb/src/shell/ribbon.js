@@ -1,43 +1,48 @@
 // This file was generated with the assistance of an AI coding tool.
 
-// The shell's ribbon. A control does one of three things:
+// The shell's ribbon. A control does one of four things:
 //
-//   { command: 'viewer.viewAll', args: { … } }   runs a command
-//   { action: 'save' }                          runs a shell action (shell/actions.js)
-//   { panel: 'settings' }                       shows or hides a panel
+//   { operation: 'view.fit', args: { … } }   runs an operation
+//   { pointer: 'measure.length' }          sets what a click does (pointer.set)
+//   { action: 'save' }                     runs a shell action (shell/actions.js)
+//   { panel: 'settings' }                  shows or hides a panel
 //
-// A Dropdown, Checkbox or Search passes its value as the command's first
-// parameter. A button with no `name` takes the command's label. Work modes
-// swap which groups are shown.
+// A Dropdown, Checkbox or Search passes its value as the operation's first
+// parameter, or as `param`. A button with `param` and `state` shows a viewer
+// flag and passes its opposite. A pointer button shows whether its mode is
+// on, and a click on one that is on goes back to select. A button with no
+// `name` takes the operation's label. Work modes swap which groups are shown.
 
 import { TabView } from '@aeco-dev/gui';
+import { reportFailure, runFromUi } from './report.js';
 
 // The arguments of a control that carries a value.
 function valueArgs( bonsai, spec, value ) {
 
-	const param = spec.param ?? bonsai.commands.get( spec.command )?.params[ 0 ]?.name;
-	return param ? { ...spec.args, [ param ]: value } : { ...spec.args };
+	const param = spec.param ?? bonsai.ops.get( spec.operation )?.params[ 0 ]?.name;
+	const given = spec.value ? spec.value( value ) : value;
+	return param ? { ...spec.args, [ param ]: given } : { ...spec.args };
 
 }
 
-function report( id, result ) {
+// What a click does, from the session: a measure mode, fly, or select.
+function pointerMode( session ) {
 
-	return Promise.resolve( result ).then( ( value ) => {
-
-		if ( value?.status === 'ERROR' ) console.error( `[bonsai] ${ id }: ${ value.message }` );
-		return value;
-
-	} );
+	if ( session.measure?.mode ) return `measure.${ session.measure.mode }`;
+	return session.viewerFlags?.fly ? 'fly' : 'select';
 
 }
 
 // What a click on a plain button does.
-export function trigger( shell, spec ) {
+function trigger( shell, spec ) {
 
 	const { bonsai } = shell;
 	if ( spec.panel ) return shell.panels.toggle( spec.panel );
 	if ( spec.action ) return shell.actions.run( spec.action, spec.args );
-	if ( spec.command ) return report( spec.command, bonsai.run( spec.command, spec.args ?? {} ) );
+	const session = bonsai.state.get().session;
+	if ( spec.pointer ) return runFromUi( bonsai, 'pointer.set', { mode: pointerMode( session ) === spec.pointer ? 'select' : spec.pointer } );
+	if ( spec.operation && spec.param && spec.state ) return runFromUi( bonsai, spec.operation, valueArgs( bonsai, spec, ! session.viewerFlags?.[ spec.state ] ) );
+	if ( spec.operation ) return runFromUi( bonsai, spec.operation, spec.args ?? {} );
 
 }
 
@@ -75,14 +80,16 @@ export function bindRibbon( shell, ribbon, layout ) {
 		if ( spec.type === 'Checkbox' ) return bindRibbonCheckbox( shell, el, spec );
 		if ( spec.type === 'Dropdown' ) {
 
-			el.addEventListener( 'change', () => report( spec.command, bonsai.run( spec.command, valueArgs( bonsai, spec, el.value ) ) ) );
+			el.addEventListener( 'change', () => runFromUi( bonsai, spec.operation, valueArgs( bonsai, spec, el.value ) ) );
 			return;
 
 		}
 
-		if ( ! spec.command && ! spec.action && ! spec.panel ) return;
+		if ( ! spec.operation && ! spec.action && ! spec.panel && ! spec.pointer ) return;
 		el.type = 'button';
 		el.addEventListener( 'click', () => trigger( shell, spec ) );
+		const pressed = spec.pointer ? ( s ) => pointerMode( s.session ) === spec.pointer : spec.param && spec.state ? ( s ) => Boolean( s.session.viewerFlags?.[ spec.state ] ) : null;
+		if ( pressed ) bonsai.state.subscribe( pressed, ( on ) => el.classList.toggle( 'is-active', on ), { immediate: true } );
 
 	}
 
@@ -128,8 +135,8 @@ export function bindRibbon( shell, ribbon, layout ) {
 
 }
 
-/** A Search node arrives as an empty element; this fills it with a field. Enter runs the command. */
-export function bindRibbonSearch( shell, el, spec ) {
+/** A Search node arrives as an empty element; this fills it with a field. Enter runs the operation. */
+function bindRibbonSearch( shell, el, spec ) {
 
 	const input = el instanceof HTMLInputElement ? el : document.createElement( 'input' );
 	if ( input.parentElement !== el ) {
@@ -151,11 +158,12 @@ export function bindRibbonSearch( shell, el, spec ) {
 	const submit = () => {
 
 		const value = input.value.trim();
-		if ( ! value || ! spec.command ) return;
-		report( spec.command, shell.bonsai.run( spec.command, valueArgs( shell.bonsai, spec, value ) ) ).then( ( result ) => {
+		if ( ! value || ! spec.operation ) return;
+		shell.bonsai.ops.run( spec.operation, valueArgs( shell.bonsai, spec, value ) ).then( () => input.setCustomValidity( '' ), ( error ) => {
 
-			input.setCustomValidity( result?.status === 'CANCELLED' ? result.message || 'Not found' : '' );
-			if ( result?.status === 'CANCELLED' ) input.reportValidity();
+			if ( error?.name === 'AbortError' ) return;
+			input.setCustomValidity( error?.message || 'Not found' );
+			input.reportValidity();
 
 		} );
 
@@ -175,7 +183,7 @@ export function bindRibbonSearch( shell, el, spec ) {
 }
 
 /** Checkboxes in one group share a grid: two rows, then the next column. */
-export function packRibbonChecks( group ) {
+function packRibbonChecks( group ) {
 
 	const items = group.querySelector( ':scope > .RibbonGroup-items' ) ?? group;
 	const checks = [ ...items.children ].filter( ( el ) => el.classList.contains( 'RibbonCheck' ) );
@@ -188,7 +196,7 @@ export function packRibbonChecks( group ) {
 }
 
 /** A Checkbox node arrives as an empty element; this fills it. A change passes the checked value. */
-export function bindRibbonCheckbox( shell, el, spec ) {
+function bindRibbonCheckbox( shell, el, spec ) {
 
 	const input = document.createElement( 'input' );
 	input.type = 'checkbox';
@@ -204,9 +212,10 @@ export function bindRibbonCheckbox( shell, el, spec ) {
 	input.addEventListener( 'change', () => {
 
 		const want = input.checked;
-		report( spec.command, shell.bonsai.run( spec.command, valueArgs( shell.bonsai, spec, want ) ) ).then( ( result ) => {
+		shell.bonsai.ops.run( spec.operation, valueArgs( shell.bonsai, spec, want ) ).catch( ( error ) => {
 
-			if ( result?.status === 'CANCELLED' ) input.checked = ! want;
+			input.checked = ! want;
+			reportFailure( shell.bonsai, spec.operation, error );
 
 		} );
 
@@ -217,7 +226,7 @@ export function bindRibbonCheckbox( shell, el, spec ) {
 	// Keep the box in step with the viewer when a key press changes it.
 	if ( spec.state ) {
 
-		shell.bonsai.state.subscribe( ( s ) => s.session.tools?.[ spec.state ], ( on ) => {
+		shell.bonsai.state.subscribe( ( s ) => s.session.viewerFlags?.[ spec.state ], ( on ) => {
 
 			input.checked = Boolean( on );
 
@@ -233,9 +242,9 @@ export function bindRibbonCheckbox( shell, el, spec ) {
  * A plugin's ribbon as shell groups: `{ tab, group, buttons }` is one group;
  * `{ tab, tabName, groups: [ { name, tab?, buttons } ] }` is several, and a
  * group may go to another work mode. A button is
- * { command, args, icon, label } or { panel } or { action }.
+ * { operation, args, icon, label } or { panel } or { action }.
  */
-export function pluginRibbon( plugin, bonsai ) {
+function pluginRibbon( plugin, bonsai ) {
 
 	const ribbon = plugin.ribbon;
 	if ( ! ribbon?.tab ) return { workModes: [], buttons: [] };
@@ -251,7 +260,7 @@ export function pluginRibbon( plugin, bonsai ) {
 			children: ( group.buttons ?? [] ).map( ( item, index ) => ( {
 				...item,
 				id: item.id ?? `RB_plugin_${ plugin.id }_${ g }_${ index }`,
-				name: item.label ?? item.name ?? ( item.command ? bonsai.commands.get( item.command )?.label : null ) ?? item.panel ?? item.action,
+				name: item.label ?? item.name ?? ( item.operation ? bonsai.ops.get( item.operation )?.label : null ) ?? item.panel ?? item.action,
 				type: item.type ?? 'Button',
 				icon: item.icon ?? 'extension',
 			} ) ),
