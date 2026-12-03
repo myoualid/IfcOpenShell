@@ -159,9 +159,8 @@ class SettingsPanelUI extends DialogPanel {
 		this.dialog = new FloatingDialog( {
 			title: 'Settings',
 			icon: 'settings',
-			panelStyles: { width: 'min(24rem, calc(100% - 1rem))' },
+			panelStyles: { width: 'min(24rem, calc(100% - 1rem))', maxHeight: 'min(32rem, calc(100% - 2rem))' },
 		} );
-		this.dialog.addClass( 'SettingsDialog' );
 		this.dialog.content( tabs );
 		this.useDialog( this.dialog );
 

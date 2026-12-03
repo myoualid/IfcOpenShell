@@ -695,3 +695,30 @@
 		display: none;
 	}
 }
+
+/* The Plan Review ribbon button while the plan window is open. */
+#RibbonBar #RB_PlanReview.is-on {
+	background: #d6e632;
+	color: #17190c;
+}
+
+#Footer .ProfilerFooter {
+	align-items: center;
+	flex: 0 0 auto;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	margin-left: auto;
+	order: 2;
+}
+
+.World.is-compact .Footer .ProfilerFooter {
+	background: var(--dui-surface-raised-bg);
+	border: 1px solid var(--dui-color-border-strong);
+	border-radius: 999px;
+	bottom: var(--dui-space-4);
+	margin-left: 0;
+	padding: 0 var(--dui-space-3);
+	pointer-events: auto;
+	position: absolute;
+	right: var(--dui-space-4);
+}

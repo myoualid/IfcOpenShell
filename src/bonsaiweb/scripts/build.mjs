@@ -3,6 +3,8 @@
 //   bonsai.js          headless: the session, its operations and the viewer
 //   bonsai-full.js     the same plus the gui Shell
 //   testing.js         testOperation and fakeTools; it imports bonsai.js
+//   bonsai.css         the styles of the shell, the viewer overlays and the
+//                      built-in panels (src/bonsai.css); a page links it
 //   convert-worker.js  the convert worker both flavours spawn by URL
 //   wasm/              the .ifcview converter's wasm
 //   window_wall.ifc    the sample model model.loadSample opens
@@ -96,15 +98,27 @@ const options = {
 };
 
 
+// The stylesheet: each module's ui.css, bundled from src/bonsai.css.
+const styles = {
+	absWorkingDir: root,
+	entryPoints: { 'bonsai': 'src/bonsai.css' },
+	bundle: true,
+	outdir,
+	entryNames: '[name]',
+	logLevel: 'info',
+};
+
 console.log( `dependencies: ${ local ? 'local' : 'jsDelivr' }` );
 
 if ( watch ) {
 
 	await ( await esbuild.context( options ) ).watch();
+	await ( await esbuild.context( styles ) ).watch();
 
 } else {
 
 	await rm( resolve( root, outdir ), { recursive: true, force: true } );
 	await esbuild.build( options );
+	await esbuild.build( styles );
 
 }

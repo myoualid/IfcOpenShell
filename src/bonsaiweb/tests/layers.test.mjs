@@ -32,7 +32,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it } from 'node:test';
 
@@ -260,6 +260,45 @@ describe( 'rules', () => {
 } );
 
 describe( 'one place for each thing', () => {
+
+	it( 'each module keeps its styles, and no stylesheet overrides the gui', () => {
+
+		// A fault of the gui is fixed in the gui (@aeco-dev/gui, @aeco-dev/layout),
+		// not overridden here: no !important and no rule on a region of the
+		// gui's page (#RibbonBar, #WorkspaceLeft, #Footer, …). The styles of a
+		// module are its ui.css, and src/bonsai.css imports every stylesheet.
+		const css = [];
+		const find = ( dir ) => {
+
+			for ( const entry of readdirSync( resolve( root, dir ), { withFileTypes: true } ) ) {
+
+				const path = `${ dir }/${ entry.name }`;
+				if ( entry.isDirectory() ) find( path );
+				else if ( entry.name.endsWith( '.css' ) ) css.push( path );
+
+			}
+
+		};
+
+		find( 'src' );
+		find( 'app/css' );
+		const imported = [ ...readFileSync( resolve( root, 'src/bonsai.css' ), 'utf8' ).matchAll( /@import "\.\/([^"]+)"/g ) ].map( ( m ) => `src/${ m[ 1 ] }` );
+		const problems = [];
+		for ( const file of css ) {
+
+			const text = readFileSync( resolve( root, file ), 'utf8' ).replace( /\/\*[\s\S]*?\*\//g, '' );
+			if ( /!important/.test( text ) ) problems.push( `${ file }: !important` );
+			const region = text.match( /#(World|RibbonMenu|RibbonBar|HeaderBar|Workspace\w+|Viewport|Footer|Windows)\b/ );
+			if ( region ) problems.push( `${ file }: ${ region[ 0 ] }` );
+			if ( file.startsWith( 'src/' ) && file !== 'src/bonsai.css' && ! imported.includes( file ) ) problems.push( `${ file }: not imported by src/bonsai.css` );
+			if ( file.startsWith( 'src/modules/' ) && ! file.endsWith( '/ui.css' ) ) problems.push( `${ file }: a module's styles are its ui.css` );
+
+		}
+
+		assert.ok( css.length >= 6 );
+		assert.deepEqual( problems, [] );
+
+	} );
 
 	it( 'there is no services/ folder, and no ops/ or panels/ beside the modules', () => {
 

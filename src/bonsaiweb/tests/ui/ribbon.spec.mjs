@@ -56,10 +56,10 @@ test( 'the ribbon sets overlays, the camera and the pointer mode, and shows what
 
 	await page.locator( '#RB_MeasureLength' ).click();
 	await expect.poll( async () => ( await session() ).mode ).toBe( 'length' );
-	await expect( page.locator( '#RB_MeasureLength' ) ).toHaveClass( /is-active/ );
+	await expect( page.locator( '#RB_MeasureLength' ) ).toHaveClass( /(^| )selected( |$)/ );
 	await page.locator( '#RB_MeasureLength' ).click();
 	await expect.poll( async () => ( await session() ).mode ).toBe( null );
-	await expect( page.locator( '#RB_MeasureLength' ) ).not.toHaveClass( /is-active/ );
+	await expect( page.locator( '#RB_MeasureLength' ) ).not.toHaveClass( /(^| )selected( |$)/ );
 
 	await workMode( page, 'Navigate' );
 	const ortho = ( await session() ).ortho;

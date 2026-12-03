@@ -1,0 +1,19 @@
+/* This file was generated with the assistance of an AI coding tool. */
+
+/* The settings dialog (ui.js). */
+
+/* Controls tab: action on the left, its keys on the right. */
+.SettingsShortcut {
+	justify-content: space-between;
+	min-height: 1.6rem;
+}
+
+.SettingsShortcut-keys {
+	align-items: center;
+	color: var(--dui-color-text-muted);
+	display: inline-flex;
+	flex-wrap: wrap;
+	font-size: 0.7rem;
+	gap: 0.25rem;
+	justify-content: flex-end;
+}

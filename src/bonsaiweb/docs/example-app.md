@@ -16,7 +16,7 @@
 
 A parent frame can also talk to it with `postMessage( { channel: 'bim', id, op, ... } )`. `op: 'tools'` returns `bonsai.ops.agentTools()`, the operations as agent tools with a JSON Schema each. `op: 'call'` with `name` and `args` runs one (`bonsai.ops.run`) and returns its result as JSON of at most 700 characters. `context`, `element` (`guid`) and `select` (`class`) are short forms of `file.describe`, `object.summarize` and `object.selectByClass`.
 
-A bundler imports the same names and does not need that map. Styles for the shell come from `gui.css`, `layout.css`, and `app/css/main.css`. See [distribution.md](distribution.md).
+A bundler imports the same names and does not need that map. The shell adds `gui.css` and `layout.css` to the page. The page links `dist/bonsai.css` (the shell, the viewer overlays and the built-in panels: `@aeco-dev/bonsaiweb/bonsai.css`) and its own `app/css/main.css`. See [distribution.md](distribution.md).
 
 `window.bonsai` is the live session: `bonsai.ops`, `bonsai.state`, `bonsai.events.on`, and `bonsai.tool` (`Files`, `Models`, and `Viewer.api()`, the viewer). `bootBonsai()` returns `{ bonsai, shell }`: the page keeps the shell. The `ready` event fires once the viewer and ifcopenshell are up. `app/boot-bonsai.js` is where the page chooses its plugins and storage, opens a `?src=` link, offers to recover an autosave, and turns on autosave.
 

@@ -1,0 +1,12 @@
+/* This file was generated with the assistance of an AI coding tool. */
+
+/* The styles of Bonsai Web: the shell, the viewer overlays and the built-in
+   panels. scripts/build.mjs bundles them into dist/bonsai.css; a page links
+   it after the gui and layout stylesheets. Each module keeps its own next to
+   its ui.js. */
+
+@import "./shell/shell.css";
+@import "./viewer/viewer.css";
+@import "./modules/preferences/ui.css";
+@import "./modules/spatial/ui.css";
+@import "./modules/view/ui.css";

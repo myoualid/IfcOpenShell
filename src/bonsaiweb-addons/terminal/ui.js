@@ -90,7 +90,6 @@ class TerminalPanelUI extends Panel {
 		icon: 'terminal',
 		title: 'Terminal',
 		autoShow: false,
-		panelStyles: { height: '100%', maxHeight: '100%', display: 'flex', flexDirection: 'column' },
 	};
 
 	constructor( options ) {

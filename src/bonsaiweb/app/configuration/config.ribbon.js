@@ -37,7 +37,7 @@ const group = ( id, name, workMode, children ) => ( { id, name, type: 'RibbonGro
 
 const checkbox = ( id, name, operation, state, param, value ) => ( { id, name, type: 'Checkbox', operation, state, param, value } );
 
-const search = ( id, placeholder, operation ) => ( { id, type: 'Search', placeholder, operation } );
+const search = ( id, placeholder, operation, title ) => ( { id, type: 'Search', placeholder, operation, title } );
 
 export const ribbonButtons = [
 	group( 'RG_ProjectActions', 'Project', 'Project', [
@@ -112,7 +112,7 @@ export const ribbonButtons = [
 		button( 'RB_HideAll', 'Hide all', 'visibility_off', { operation: 'object.hideAll' } ),
 		button( 'RB_Isolate', 'Isolate', 'filter_center_focus', { operation: 'object.isolate' } ),
 		button( 'RB_ClearSelection', 'Clear selection', 'deselect', { operation: 'object.selectAll', args: { action: 'deselect' } } ),
-		search( 'RB_SelectGlobalId', 'GlobalId', 'object.reveal' ),
+		search( 'RB_SelectGlobalId', 'GlobalId', 'object.reveal', 'Select by GlobalId' ),
 	] ),
 	group( 'RG_Workspace', 'Workspace', 'View', [
 		button( 'RB_Panels', 'Panels', 'view_sidebar', { action: 'panels' } ),

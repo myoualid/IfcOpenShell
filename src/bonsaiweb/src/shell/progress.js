@@ -5,83 +5,16 @@
 
 import { StatusBar } from '@aeco-dev/gui';
 
+// show( message, ratio ): ratio 0 to 1, or null while the end is not known.
+// settle( message, ms ): a last message, then the bar hides.
 export function createProgress( footer ) {
 
-	const bar = new StatusBar( { initialText: 'Starting Bonsai Web…', zIndex: 5 } );
+	const bar = new StatusBar( { initialText: 'Starting Bonsai Web…' } );
 	bar.parentContainer = footer;
-
-	let timer = null;
-	let message = '';
-
-	function clearTimer() {
-
-		if ( ! timer ) return;
-		clearTimeout( timer );
-		timer = null;
-
-	}
-
-	function goIdle() {
-
-		clearTimer();
-		message = 'Ready';
-		bar.dom.classList.add( 'is-idle' );
-		bar.dom.classList.remove( 'is-indeterminate' );
-		bar.hide();
-
-	}
-
-	const progress = {
-		show( nextMessage, ratio ) {
-
-			clearTimer();
-			if ( nextMessage !== undefined ) message = nextMessage;
-			if ( message === 'Ready' ) {
-
-				goIdle();
-				return;
-
-			}
-
-			bar.dom.classList.remove( 'is-idle' );
-			const indeterminate = ratio === undefined || ratio === null || Number.isNaN( ratio );
-			bar.dom.classList.toggle( 'is-indeterminate', indeterminate );
-			if ( indeterminate ) {
-
-				bar.update( 0, message );
-				if ( bar.percentageElement ) bar.percentageElement.textContent = '';
-
-			} else {
-
-				bar.update( Math.max( 0, Math.min( 1, ratio ) ), message );
-
-			}
-
-		},
-
-		settle( nextMessage, delay = 700 ) {
-
-			if ( ! nextMessage || nextMessage === 'Ready' ) {
-
-				goIdle();
-				return;
-
-			}
-
-			this.show( nextMessage, 1 );
-			timer = setTimeout( goIdle, delay );
-
-		},
-
-		settleIfCurrent( nextMessage, delay = 250 ) {
-
-			if ( message !== nextMessage ) return;
-			this.settle( nextMessage, delay );
-
-		},
+	return {
+		show: ( message, ratio = null ) => bar.update( ratio, message ),
+		settle: ( message, delay = 700 ) => ( message ? bar.settle( message, delay ) : bar.hide() ),
 	};
-
-	return progress;
 
 }
 

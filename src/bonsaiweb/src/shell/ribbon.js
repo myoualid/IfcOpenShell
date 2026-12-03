@@ -12,6 +12,8 @@
 // flag and passes its opposite. A pointer button shows whether its mode is
 // on, and a click on one that is on goes back to select. A button with no
 // `name` takes the operation's label. Work modes swap which groups are shown.
+// The gui builds the controls (a Search or Checkbox node has its input
+// inside the element of its id); this file only wires them.
 
 import { TabView } from '@aeco-dev/gui';
 import { reportFailure, runFromUi } from './report.js';
@@ -63,7 +65,6 @@ export function bindRibbon( shell, ribbon, layout ) {
 			if ( el && spec.workMode ) el.dataset.workMode = spec.workMode;
 			if ( el ) toggles.push( { el, workMode: spec.workMode } );
 			for ( const child of spec.children ?? [] ) bindNode( child );
-			if ( el ) packRibbonChecks( el );
 			return;
 
 		}
@@ -89,7 +90,7 @@ export function bindRibbon( shell, ribbon, layout ) {
 		el.type = 'button';
 		el.addEventListener( 'click', () => trigger( shell, spec ) );
 		const pressed = spec.pointer ? ( s ) => pointerMode( s.session ) === spec.pointer : spec.param && spec.state ? ( s ) => Boolean( s.session.viewerFlags?.[ spec.state ] ) : null;
-		if ( pressed ) bonsai.state.subscribe( pressed, ( on ) => el.classList.toggle( 'is-active', on ), { immediate: true } );
+		if ( pressed ) bonsai.state.subscribe( pressed, ( on ) => el.classList.toggle( 'selected', on ), { immediate: true } );
 
 	}
 
@@ -125,7 +126,7 @@ export function bindRibbon( shell, ribbon, layout ) {
 	function setWorkMode( id ) {
 
 		shell.workMode = id;
-		for ( const item of toggles ) item.el.classList.toggle( 'is-work-mode-hidden', Boolean( item.workMode ) && item.workMode !== id );
+		for ( const item of toggles ) item.el.hidden = Boolean( item.workMode ) && item.workMode !== id;
 		if ( workModes.selected !== id ) workModes.select( id );
 
 	}
@@ -135,26 +136,10 @@ export function bindRibbon( shell, ribbon, layout ) {
 
 }
 
-/** A Search node arrives as an empty element; this fills it with a field. Enter runs the operation. */
+/** Enter in a Search runs the operation with the text. */
 function bindRibbonSearch( shell, el, spec ) {
 
-	const input = el instanceof HTMLInputElement ? el : document.createElement( 'input' );
-	if ( input.parentElement !== el ) {
-
-		input.type = 'search';
-		input.className = 'InputSearch';
-		input.autocomplete = 'off';
-		input.spellcheck = false;
-		el.classList.add( 'RibbonSearch' );
-		el.replaceChildren( input );
-
-	}
-
-	const placeholder = spec.placeholder || 'GlobalId';
-	input.placeholder = placeholder;
-	input.setAttribute( 'aria-label', placeholder );
-	input.title = spec.title ?? 'Select by GlobalId';
-
+	const input = el.querySelector( 'input' );
 	const submit = () => {
 
 		const value = input.value.trim();
@@ -171,44 +156,19 @@ function bindRibbonSearch( shell, el, spec ) {
 
 	input.addEventListener( 'keydown', ( event ) => {
 
-		event.stopPropagation();
 		if ( event.key !== 'Enter' ) return;
 		event.preventDefault();
 		submit();
 
 	} );
 	input.addEventListener( 'input', () => input.setCustomValidity( '' ) );
-	input.addEventListener( 'pointerdown', ( event ) => event.stopPropagation() );
 
 }
 
-/** Checkboxes in one group share a grid: two rows, then the next column. */
-function packRibbonChecks( group ) {
-
-	const items = group.querySelector( ':scope > .RibbonGroup-items' ) ?? group;
-	const checks = [ ...items.children ].filter( ( el ) => el.classList.contains( 'RibbonCheck' ) );
-	if ( checks.length === 0 ) return;
-	const pack = document.createElement( 'div' );
-	pack.className = 'RibbonChecks';
-	checks[ 0 ].before( pack );
-	for ( const check of checks ) pack.append( check );
-
-}
-
-/** A Checkbox node arrives as an empty element; this fills it. A change passes the checked value. */
+/** A change of a Checkbox passes the checked value. */
 function bindRibbonCheckbox( shell, el, spec ) {
 
-	const input = document.createElement( 'input' );
-	input.type = 'checkbox';
-	input.className = 'Checkbox';
-	input.setAttribute( 'aria-label', spec.name || '' );
-	const text = document.createElement( 'span' );
-	text.textContent = spec.name || '';
-	const label = document.createElement( 'label' );
-	label.append( input, text );
-	el.classList.add( 'RibbonCheck' );
-	el.replaceChildren( label );
-
+	const input = el.querySelector( 'input' );
 	input.addEventListener( 'change', () => {
 
 		const want = input.checked;
@@ -220,8 +180,6 @@ function bindRibbonCheckbox( shell, el, spec ) {
 		} );
 
 	} );
-	label.addEventListener( 'pointerdown', ( event ) => event.stopPropagation() );
-	input.addEventListener( 'keydown', ( event ) => event.stopPropagation() );
 
 	// Keep the box in step with the viewer when a key press changes it.
 	if ( spec.state ) {

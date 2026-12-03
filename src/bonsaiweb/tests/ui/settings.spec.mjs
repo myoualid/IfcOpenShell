@@ -11,7 +11,7 @@ test( 'Settings opens from the ribbon and sets the mouse preset', async ( { page
 
 	const app = await openApp( page );
 	await page.locator( '#RB_Settings' ).click();
-	const dialog = page.locator( '.SettingsDialog' );
+	const dialog = page.locator( '.FloatingDialog' ).filter( { has: page.locator( '.Tab', { hasText: 'Controls' } ) } );
 	await expect( dialog ).toBeVisible();
 	await expect( dialog.locator( '.Tab', { hasText: 'View' } ) ).toBeVisible();
 

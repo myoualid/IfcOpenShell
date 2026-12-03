@@ -46,14 +46,14 @@ src/
     pure.js         the list of the pure tools: element.js, pset.js, spatial.js,
                     aggregate.js, project.js
     create.js       bonsai.tool: the pure tools, and the session tools bound to the session
-  modules/          one folder for each domain: ops.js (its operations) and ui.js (its panel)
+  modules/          one folder for each domain: ops.js (its operations), ui.js (its panel), ui.css (its styles)
     file/ history/ measure/ object/ scene/ viewpoint/   ops.js only
     model/ preferences/ view/ pointer/                  ops.js and ui.js (pointer/ui.js: the tools over the viewport)
     georeferencing/ properties/ spatial/                ui.js only
     index.js        the list of the built-in operations; params.js: generated from their JSDoc
     panels.js       the list of the built-in panels, for the full flavour
   viewer/           what the Viewer tool calls: load.js (scripts, the adapter),
-                    reconcile.js (document → viewer)
+                    reconcile.js (document → viewer); viewer.css: the overlays
   geometry/         the geometry streamer and its worker; kernel.js: the one kernel and the thread count
   formats/          bytes in, objects out: no session, no browser
     ifcfed.js       the .ifcfed format (BonsaiViewer's)
@@ -63,7 +63,8 @@ src/
     storage.js      where bytes go: download, file handle, browser storage, autosave
     ifcview-cache.js  the .ifcview of each IFC, kept in the browser
   shell/            the GUI: layout, ribbon, docking, actions, keyboard, progress, drag and drop;
-                    panel.js: the Panel class; form.js: the form helpers of the panels
+                    panel.js: the Panel class; form.js: the form helpers of the panels; shell.css
+  bonsai.css        imports every stylesheet; the build writes dist/bonsai.css, which a page links
 app/                the example app: configuration and boot
 ../bonsaiweb-addons/  the add-ons (sequence, cost, review, library, dropbox, profiler,
                     terminal, hello-world): not in the package; each imports
@@ -303,6 +304,7 @@ The page chooses its plugins before it creates the session: `bootBonsai( contain
 | `dist/bonsai.js` | `src/index.js` | headless: the session, the operations, the files. No gui |
 | `dist/bonsai-full.js` | `src/full.js` | the same plus the shell and every built-in panel |
 | `dist/convert-worker.js` | `src/geometry/worker.js` | the geometry streaming worker |
+| `dist/bonsai.css` | `src/bonsai.css` | the styles of the shell, the viewer overlays and the built-in panels |
 
 Package dependencies are imported by URL (see [distribution.md](distribution.md)).
 
@@ -310,7 +312,7 @@ Package dependencies are imported by URL (see [distribution.md](distribution.md)
 
 | Test | Keeps |
 | --- | --- |
-| `tests/layers.test.mjs` | entries reach no gui; operations touch no DOM; the core imports no panel; no module-level session state; the library leaves the page alone; panels follow the state and no event announces a change of state; no `services/` or `modules/` folder and no service on the session; an operation file is named for its domain |
+| `tests/layers.test.mjs` | entries reach no gui; operations touch no DOM; the core imports no panel; no module-level session state; the library leaves the page alone; panels follow the state and no event announces a change of state; no `services/`, `ops/` or `panels/` folder and no service on the session; the folder of an operation file is its domain; a module imports no other module and no tool imports a module; no stylesheet overrides the gui, and each module keeps its styles in its ui.css |
 | `tests/operations.test.mjs` | the operation contract, undo, and that every operation describes itself and builds with all its arguments |
 | `tests/session.test.mjs` | two sessions share nothing; hiding by GlobalId; undo; save, open, and a save that keeps IFC edits |
 | `tests/persistence.test.mjs` | `.ifcfed` and `.bonsaiweb.json` read and write |
