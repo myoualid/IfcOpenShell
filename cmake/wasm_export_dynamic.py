@@ -35,15 +35,33 @@ def find_nm() -> str:
     return found
 
 
-def defined_globals(nm: str, obj: Path) -> list[str]:
-    result = subprocess.run(
-        [nm, "--extern-only", "--defined-only", str(obj)],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
+def run_nm(nm: str, flags: list[str], objects: list[Path], output: Path) -> list[str]:
+    """Symbol lines of all `objects`, in their order, from one llvm-nm run.
+
+    One run per list instead of one per object: starting llvm-nm costs more
+    than reading an object, and a kernel has dozens of them. The paths go in a
+    response file so a long list stays under the command-line length limit.
+    llvm-nm prints a "<path>:" line before each object's symbols when it reads
+    more than one; those lines carry no symbol.
+    """
+    rsp = output.with_name(output.name + ".nm-objects.rsp")
+    rsp.parent.mkdir(parents=True, exist_ok=True)
+    rsp.write_text("".join(f'"{obj.as_posix()}"\n' for obj in objects), encoding="utf-8")
+    try:
+        result = subprocess.run(
+            [nm, *flags, f"@{rsp}"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    finally:
+        rsp.unlink(missing_ok=True)
+    return [line for line in result.stdout.splitlines() if line.strip() and not line.endswith(":")]
+
+
+def defined_globals(nm: str, objects: list[Path], output: Path) -> list[str]:
     symbols: list[str] = []
-    for line in result.stdout.splitlines():
+    for line in run_nm(nm, ["--extern-only", "--defined-only"], objects, output):
         parts = line.split()
         if len(parts) >= 3 and parts[1].isupper():
             symbols.append(parts[-1])
@@ -52,15 +70,9 @@ def defined_globals(nm: str, obj: Path) -> list[str]:
     return symbols
 
 
-def undefined_globals(nm: str, obj: Path) -> list[str]:
-    result = subprocess.run(
-        [nm, "--undefined-only", str(obj)],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
+def undefined_globals(nm: str, objects: list[Path], output: Path) -> list[str]:
     symbols: list[str] = []
-    for line in result.stdout.splitlines():
+    for line in run_nm(nm, ["--undefined-only"], objects, output):
         parts = line.split()
         if len(parts) >= 2 and parts[-2] == "U":
             symbols.append(parts[-1])
@@ -86,28 +98,29 @@ def main() -> None:
         objects = sorted(args.objects_dir.rglob("*.o"))
         if not objects:
             raise SystemExit(f"No object files to export in {args.objects_dir}")
-        for obj in objects:
-            for symbol in defined_globals(nm, obj):
-                if symbol in seen:
-                    continue
-                seen.add(symbol)
-                lines.append(f"--export-if-defined={symbol}\n")
+        for symbol in defined_globals(nm, objects, args.output):
+            if symbol in seen:
+                continue
+            seen.add(symbol)
+            lines.append(f"--export-if-defined={symbol}\n")
 
     # Symbols referenced by other side modules. --undefined pulls the defining
     # archive member into this module; --export-if-defined publishes it when
     # this module actually defines it. Symbols satisfied by the main module
     # stay imports.
+    consumer_objects: list[Path] = []
     for directory in args.undefined_objects_dir:
         objects = sorted(directory.rglob("*.o")) if directory.is_dir() else []
         if not objects:
             raise SystemExit(f"No object files to import from {directory}")
-        for obj in objects:
-            for symbol in undefined_globals(nm, obj):
-                if symbol in seen:
-                    continue
-                seen.add(symbol)
-                lines.append(f"--undefined={symbol}\n")
-                lines.append(f"--export-if-defined={symbol}\n")
+        consumer_objects += objects
+    if consumer_objects:
+        for symbol in undefined_globals(nm, consumer_objects, args.output):
+            if symbol in seen:
+                continue
+            seen.add(symbol)
+            lines.append(f"--undefined={symbol}\n")
+            lines.append(f"--export-if-defined={symbol}\n")
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     if args.append and args.output.is_file():
