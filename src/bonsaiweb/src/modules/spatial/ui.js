@@ -10,131 +10,12 @@ import {
 
 import { Spatial } from '../../tools/pure.js';
 import { Panel } from '../../shell/panel.js';
+import { assignObjectIds, findNode, hiddenCount, modelNode, navigationRoot, pathToNode, spatialNode } from './tree.js';
 
-function decompositionNodeToHierarchy( node, modelId ) {
-
-	const item = {
-		nodeId: `spatial:${ modelId }:${ node.id }`,
-		kind: 'spatial',
-		label: node.name,
-		subtitle: node.type,
-		children: node.children.map( ( child ) => decompositionNodeToHierarchy( child, modelId ) ),
-		modelId,
-		guid: node.guid || undefined,
-		ifcId: node.id,
-		ifcType: node.type,
-		isContainer: node.isContainer,
-		_lazySource: node._lazySource,
-	};
-	return item;
-
-}
-
-function buildModelHierarchyRoot( modelId, label, spatialDecomposition ) {
-
-	const children = spatialDecomposition.map( ( node ) => decompositionNodeToHierarchy( node, modelId ) );
-	return {
-		nodeId: `model:${ modelId }`,
-		kind: 'model',
-		label,
-		subtitle: children.length ? undefined : 'Waiting for live IFC…',
-		children,
-		modelId,
-	};
-
-}
-
-// A row click selects that entity and shows its properties, the same as a
-// scene pick. Expand, drill-down, hide, and isolate stay on their controls.
-// NavigationList shows one node's children. One model is that root; several
-// models share a synthetic parent so the first screen is the model list.
-function navigationRoot( roots ) {
-
-	if ( roots.length === 1 ) return roots[ 0 ];
-	return {
-		nodeId: 'spatial:models',
-		kind: 'models',
-		label: 'Models',
-		children: roots,
-	};
-
-}
-
-function pathToNode( root, nodeId ) {
-
-	if ( ! root || ! nodeId ) return null;
-	const path = [];
-	return walk( root ) ? path : null;
-
-	function walk( node ) {
-
-		path.push( node );
-		if ( node.nodeId === nodeId ) return true;
-		for ( const child of node.children ?? [] ) {
-
-			if ( walk( child ) ) return true;
-
-		}
-
-		path.pop();
-		return false;
-
-	}
-
-}
-
-function assignObjectIds( node, guidToObjectId ) {
-
-	const ids = new Set();
-	const own = node.guid ? guidToObjectId.get( node.guid ) : undefined;
-	node.objectId = own;
-	if ( own ) ids.add( own );
-	for ( const child of node.children ) {
-
-		for ( const id of assignObjectIds( child, guidToObjectId ) ) ids.add( id );
-
-	}
-
-	node.objectIds = [ ...ids ];
-	return node.objectIds;
-
-}
-
-function hiddenCount( objectIds, hidden ) {
-
-	let count = 0;
-	for ( const id of objectIds ) if ( hidden.has( id ) ) count += 1;
-	return count;
-
-}
-
-function findNodeByGuid( roots, guid ) {
-
-	if ( ! guid ) return null;
-	for ( const root of roots ) {
-
-		const found = walkFind( root, ( node ) => node.guid === guid );
-		if ( found ) return found;
-
-	}
-
-	return null;
-
-}
-
-function walkFind( node, predicate ) {
-
-	if ( predicate( node ) ) return node;
-	for ( const child of node.children ?? [] ) {
-
-		const found = walkFind( child, predicate );
-		if ( found ) return found;
-
-	}
-
-	return null;
-
-}
+// The spatial panel: the decomposition of each model as a tree or as a
+// drill-down list. A row click selects that entity and shows its
+// properties, as a pick in the viewer does; Shift adds, Ctrl removes.
+// Hide, show and isolate act on every object under the row.
 
 function actionsRow( ...children ) {
 
@@ -192,17 +73,15 @@ class SpatialHierarchyPanelUI extends Panel {
 		this._viewMode = 'tree';
 		/** @type {'panel' | 'viewport' | null} */
 		this._selectionOrigin = null;
-		/** @type {MouseEvent | null} */
-		this._lastPointerEvent = null;
 
 		const hierarchyOptions = {
 			getLabel: ( item ) => item.label,
 			getChildren: ( item ) => this._childrenOf( item ),
 			emptyMessage: '',
-			onItemClick: ( item ) => {
+			onItemClick: ( item, view, event ) => {
 
 				if ( item.kind === 'model' || item.kind === 'models' || item.kind === 'pending' ) return;
-				void this._selectFromPanel( item, this._modsFromEvent( this._lastPointerEvent ) );
+				void this._selectFromPanel( item, event?.shiftKey ? 'add' : event?.ctrlKey || event?.metaKey ? 'remove' : 'set' );
 
 			},
 		};
@@ -283,7 +162,7 @@ class SpatialHierarchyPanelUI extends Panel {
 			this._selectionOrigin = null;
 			this._updateSummary();
 			this._tree.setData( null );
-			this._clearList();
+			this._list.setData( null );
 			return;
 
 		}
@@ -308,8 +187,8 @@ class SpatialHierarchyPanelUI extends Panel {
 		}
 
 		for ( const root of this._roots ) assignObjectIds( root, this._guidToObjectId );
-		this._tree.refresh?.();
-		if ( this._list.currentData ) this._list.refresh();
+		this._tree.refresh();
+		this._list.refresh();
 
 	}
 
@@ -326,11 +205,7 @@ class SpatialHierarchyPanelUI extends Panel {
 
 			}
 
-			const root = buildModelHierarchyRoot(
-				entry.modelId,
-				entry.name || `Model ${ entry.modelId }`,
-				entry.file ? Spatial.tree( entry.file ) : [],
-			);
+			const root = modelNode( entry.modelId, entry.name || `Model ${ entry.modelId }`, entry.file ? Spatial.tree( entry.file ) : [] );
 			assignObjectIds( root, this._guidToObjectId );
 			this._rootByModelId.set( entry.modelId, root );
 			return root;
@@ -374,7 +249,7 @@ class SpatialHierarchyPanelUI extends Panel {
 
 			Spatial.expand( item );
 			item.children = ( item.children ?? [] ).map( ( child ) =>
-				child.kind ? child : decompositionNodeToHierarchy( child, item.modelId ),
+				child.kind ? child : spatialNode( child, item.modelId ),
 			);
 			assignObjectIds( item, this._guidToObjectId );
 
@@ -401,7 +276,7 @@ class SpatialHierarchyPanelUI extends Panel {
 
 		await this._loadHidden();
 		this._tree.refresh();
-		if ( this._list.currentData ) this._list.refresh();
+		this._list.refresh();
 
 	}
 
@@ -457,7 +332,7 @@ class SpatialHierarchyPanelUI extends Panel {
 
 		}
 
-		const node = findNodeByGuid( this._roots, pick.guid );
+		const node = findNode( this._roots, ( row ) => row.guid === pick.guid );
 		if ( ! node ) return;
 		this._selectionOrigin = 'viewport';
 		this._selectedNodeId = node.nodeId;
@@ -465,7 +340,7 @@ class SpatialHierarchyPanelUI extends Panel {
 
 	}
 
-	async _selectFromPanel( item, mods ) {
+	async _selectFromPanel( item, mode ) {
 
 		this._selectionOrigin = 'panel';
 		this._selectedNodeId = item.nodeId;
@@ -474,7 +349,7 @@ class SpatialHierarchyPanelUI extends Panel {
 		// The row is one entity. Subtree ids stay with hide, show, and isolate.
 		if ( item.objectId ) {
 
-			this.run( 'object.select', { ids: [ item.objectId ], mode: mods === 'add' || mods === 'remove' ? mods : 'set' } );
+			this.run( 'object.select', { ids: [ item.objectId ], mode } );
 			await this._publishActivePick( item.objectId, item );
 			return;
 
@@ -540,7 +415,7 @@ class SpatialHierarchyPanelUI extends Panel {
 		if ( this._roots.length === 0 ) {
 
 			this._tree.setData( null );
-			this._clearList();
+			this._list.setData( null );
 			return;
 
 		}
@@ -553,38 +428,14 @@ class SpatialHierarchyPanelUI extends Panel {
 
 	}
 
-	_clearList() {
-
-		this._list.rootData = null;
-		this._list.currentData = null;
-		this._list.history = [];
-		this._list.content.clear();
-		this._list.header.setTitle( '' );
-		this._list.header.setLeadingActions( [] );
-
-	}
-
 	// Open the parent of the selected row so that row is on screen.
 	_showSelectionInList() {
 
 		const root = this._list.rootData;
 		if ( ! root ) return;
-
-		const path = pathToNode( root, this._selectedNodeId );
-		if ( ! path || path.length < 2 ) {
-
-			this._list.history = [];
-			this._list.currentData = root;
-
-		} else {
-
-			this._list.history = path.slice( 0, - 2 );
-			this._list.currentData = path[ path.length - 2 ];
-
-		}
-
-		this._list.emptyMessage = this._list.currentData?.subtitle || '';
-		this._list.refresh();
+		const parents = pathToNode( root, this._selectedNodeId )?.slice( 0, - 1 ) ?? [];
+		this._list.emptyMessage = ( parents.at( - 1 ) ?? root ).subtitle || '';
+		this._list.showPath( parents );
 
 	}
 
@@ -597,7 +448,7 @@ class SpatialHierarchyPanelUI extends Panel {
 		} else {
 
 			const roots = Array.isArray( this._tree.rootData ) ? this._tree.rootData : [ this._tree.rootData ];
-			this._tree.setSelected( findById( roots, nodeId ) );
+			this._tree.setSelected( findNode( roots, ( row ) => row.nodeId === nodeId ) );
 
 		}
 
@@ -605,23 +456,9 @@ class SpatialHierarchyPanelUI extends Panel {
 
 	}
 
-	_modsFromEvent( event ) {
-
-		if ( event?.shiftKey ) return 'add';
-		if ( event?.ctrlKey || event?.metaKey ) return 'remove';
-		return 'replace';
-
-	}
-
 	_renderItem( item, view, depth ) {
 
 		const row = view.defaultRenderItem( item, view, depth );
-		row.dom.addEventListener( 'mousedown', ( event ) => {
-
-			this._lastPointerEvent = event;
-
-		} );
-
 		if ( item.nodeId && item.nodeId === this._selectedNodeId ) row.addClass( 'is-selected' );
 
 		if ( item.kind === 'spatial' ) {
@@ -640,30 +477,6 @@ class SpatialHierarchyPanelUI extends Panel {
 		}
 
 		const chevron = row.dom.querySelector( '.NavigationList-chevron' );
-		if ( chevron && typeof view.navigateTo === 'function' ) {
-
-			chevron.setAttribute( 'role', 'button' );
-			chevron.setAttribute( 'aria-label', 'Open' );
-			chevron.removeAttribute( 'aria-hidden' );
-			chevron.tabIndex = 0;
-			const open = ( event ) => {
-
-				event.preventDefault();
-				event.stopPropagation();
-				view.navigateTo( item );
-
-			};
-
-			chevron.addEventListener( 'click', open );
-			chevron.addEventListener( 'keydown', ( event ) => {
-
-				if ( event.key !== 'Enter' && event.key !== ' ' && event.code !== 'Space' ) return;
-				open( event );
-
-			} );
-
-		}
-
 		const objectIds = item.objectIds ?? [];
 		if ( objectIds.length === 0 ) return row;
 
@@ -694,33 +507,6 @@ class SpatialHierarchyPanelUI extends Panel {
 		else row.add( actions );
 
 		return row;
-
-	}
-
-}
-
-function findById( roots, nodeId ) {
-
-	for ( const root of roots ) {
-
-		const found = walk( root );
-		if ( found ) return found;
-
-	}
-
-	return null;
-
-	function walk( node ) {
-
-		if ( node.nodeId === nodeId ) return node;
-		for ( const child of node.children ?? [] ) {
-
-			const hit = walk( child );
-			if ( hit ) return hit;
-
-		}
-
-		return null;
 
 	}
 

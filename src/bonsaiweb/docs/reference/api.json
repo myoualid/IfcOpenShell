@@ -1472,6 +1472,10 @@
 					"signature": "get( modelId )"
 				},
 				{
+					"name": "ids",
+					"signature": "ids()"
+				},
+				{
 					"name": "ifcBytes",
 					"signature": "ifcBytes( record )"
 				},
@@ -1606,10 +1610,6 @@
 				{
 					"name": "guidsByModel",
 					"signature": "async guidsByModel( ids )"
-				},
-				{
-					"name": "loadedModelIds",
-					"signature": "loadedModelIds()"
 				},
 				{
 					"name": "none",

@@ -90,7 +90,7 @@ class ObjectShowAll extends ViewerOperation {
 
 	async execute( args, { tool, state } ) {
 
-		state.updateDoc( ( doc ) => tool.Doc.setAllObjectsVisible( doc, tool.Viewer.loadedModelIds(), true ) );
+		state.updateDoc( ( doc ) => tool.Doc.setAllObjectsVisible( doc, tool.Models.ids(), true ) );
 		await tool.Viewer.settled();
 
 	}
@@ -106,7 +106,7 @@ class ObjectHideAll extends ViewerOperation {
 
 	async execute( args, { tool, state } ) {
 
-		state.updateDoc( ( doc ) => tool.Doc.setAllObjectsVisible( doc, tool.Viewer.loadedModelIds(), false ) );
+		state.updateDoc( ( doc ) => tool.Doc.setAllObjectsVisible( doc, tool.Models.ids(), false ) );
 		await tool.Viewer.settled();
 
 	}
@@ -130,7 +130,7 @@ class ObjectIsolate extends ViewerOperation {
 		const targets = this.targets( tool, ids );
 		if ( ! targets.length ) throw new BonsaiError( 'INVALID_ARGUMENT', 'no ids and nothing selected' );
 		const guids = await tool.Viewer.guidsByModel( targets );
-		state.updateDoc( ( doc ) => tool.Doc.isolateObjects( doc, tool.Viewer.loadedModelIds(), guids ) );
+		state.updateDoc( ( doc ) => tool.Doc.isolateObjects( doc, tool.Models.ids(), guids ) );
 		await tool.Viewer.settled();
 
 	}

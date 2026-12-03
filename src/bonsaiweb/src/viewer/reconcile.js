@@ -11,6 +11,7 @@
 // nothing else.
 
 import { isDefaultTransform, isObjectVisible, modelVisible, objectState, vec3 } from '../core/document.js';
+import { objectIdsOf } from './objects.js';
 
 const json = ( value ) => JSON.stringify( value ?? null );
 
@@ -22,17 +23,6 @@ const RENDER_SETTERS = {
 	edges: 'setEdges',
 	ambientOcclusion: 'setAmbientOcclusion',
 };
-
-// Viewer objectIds of a source, all of them or those with these GlobalIds.
-// One product can be drawn as several objects that share its GlobalId.
-export function objectIdsOf( rows, sourceId, guids = null ) {
-
-	const want = guids ? new Set( guids ) : null;
-	return rows
-		.filter( ( row ) => row.sourceId === sourceId && row.objectId > 0 && ( ! want || want.has( row.guid ) ) )
-		.map( ( row ) => row.objectId );
-
-}
 
 // The viewer guesses a false origin from the first model until one is set,
 // and cannot go back to guessing. The guess is kept, so a document with no

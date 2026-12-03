@@ -18,7 +18,8 @@
 import { Aggregate } from './aggregate.js';
 import { SessionTool } from '../core/session-tool.js';
 import { createIfcViewer, SNAPSHOT_SIZES } from '../viewer/load.js';
-import { applyModel, applyRender, fromViewerTransform, objectIdsOf, reconcile, setOrigin } from '../viewer/reconcile.js';
+import { guidsByModel, guidsOf, objectIdsOf } from '../viewer/objects.js';
+import { applyModel, applyRender, fromViewerTransform, reconcile, setOrigin } from '../viewer/reconcile.js';
 import { createLogger } from '../core/log.js';
 
 const log = createLogger( 'viewer' );
@@ -270,50 +271,21 @@ export class Viewer extends SessionTool {
 
 	}
 
-	// GlobalIds of the selected objects in one model.
+	// GlobalIds of the selected objects in one model. The selected rows
+	// carry guids once the element table is built (objects()).
 	static async selectedGuids( modelId ) {
 
 		if ( ! this.adapter ) return [];
 		await this.objects();
-		const sourceId = this._sourceOf( modelId );
-		return [ ...new Set( this.adapter.getSelectedObjects()
-			.filter( ( row ) => row.sourceId === sourceId && row.guid )
-			.map( ( row ) => row.guid ) ) ];
+		return guidsOf( this.adapter.getSelectedObjects(), this._sourceOf( modelId ) );
 
 	}
 
-	// objectIds or GlobalIds → Map of model id → GlobalIds. Objects of a
-	// source with no model (meshes) are left out.
+	// objectIds, GlobalIds or picks → Map of model id → GlobalIds
+	// (viewer/objects.js).
 	static async guidsByModel( ids ) {
 
-		const rows = await this.objects();
-		const byId = new Map( rows.map( ( row ) => [ row.objectId, row ] ) );
-		const out = new Map();
-		const add = ( row ) => {
-
-			const modelId = this.bonsai.tool.Models.modelIdOf( row?.sourceId );
-			if ( ! modelId || ! row.guid ) return;
-			if ( ! out.has( modelId ) ) out.set( modelId, new Set() );
-			out.get( modelId ).add( row.guid );
-
-		};
-
-		for ( const id of ids ?? [] ) {
-
-			if ( typeof id === 'number' ) add( byId.get( id ) );
-			else if ( typeof id === 'string' ) for ( const row of rows ) if ( row.guid === id ) add( row );
-			else if ( id && typeof id === 'object' ) add( id.objectId ? byId.get( id.objectId ) : rows.find( ( row ) => row.guid === id.guid ) );
-
-		}
-
-		return new Map( [ ...out ].map( ( [ modelId, guids ] ) => [ modelId, [ ...guids ]] ) );
-
-	}
-
-	// The model ids of every loaded model.
-	static loadedModelIds() {
-
-		return this.bonsai.tool.Models.list().map( ( record ) => record.modelId );
+		return guidsByModel( await this.objects(), ids, ( sourceId ) => this.bonsai.tool.Models.modelIdOf( sourceId ) );
 
 	}
 

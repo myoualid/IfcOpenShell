@@ -47,6 +47,8 @@ export interface IfcTool extends SessionTool {
 /** The model records, in state.session.models. Each change writes a new list. */
 export interface ModelsTool extends SessionTool {
 	list(): ModelRecord[];
+	/** The id of every model, in load order. */
+	ids(): string[];
 	get( modelId: string | null | undefined ): ModelRecord | null;
 	byName( name: string ): ModelRecord | null;
 	/** A model with a live file and no viewer source, such as a blank or a test model. */
@@ -73,7 +75,6 @@ export interface ViewerTool extends SessionTool {
 	selectedGuids( modelId: string ): Promise<string[]>;
 	/** Document model id → GlobalIds, for objectIds or GlobalIds. */
 	guidsByModel( ids: Array<number | string> ): Promise<Map<string, string[]>>;
-	loadedModelIds(): string[];
 	publishPick( pick: Pick | null ): Promise<void>;
 	/** Draws again the products of a live file with these entity ids, and removes these GlobalIds. */
 	redraw( modelId: string, ids: number[], removed?: string[] ): Promise<void>;

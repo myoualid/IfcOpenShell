@@ -40,6 +40,13 @@ export class Models extends SessionTool {
 
 	}
 
+	// The id of every model, in load order.
+	static ids() {
+
+		return this.list().map( ( record ) => record.modelId );
+
+	}
+
 	// The record of a model, or null.
 	static get( modelId ) {
 
