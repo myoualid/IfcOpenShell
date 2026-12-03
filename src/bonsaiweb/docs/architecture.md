@@ -49,11 +49,12 @@ src/
   modules/          one folder for each domain: ops.js (its operations), ui.js (its panel), ui.css (its styles)
     file/ history/ measure/ object/ scene/ viewpoint/   ops.js only
     model/ preferences/ view/ pointer/                  ops.js and ui.js (pointer/ui.js: the tools over the viewport)
-    georeferencing/ properties/ spatial/                ui.js only
+    georeferencing/ properties/ spatial/                ui.js only (spatial/tree.js: the tree nodes, pure)
     index.js        the list of the built-in operations; params.js: generated from their JSDoc
     panels.js       the list of the built-in panels, for the full flavour
   viewer/           what the Viewer tool calls: load.js (scripts, the adapter),
-                    reconcile.js (document → viewer); viewer.css: the overlays
+                    reconcile.js (document → viewer), objects.js (viewer object ids ↔ GlobalIds);
+                    viewer.css: the overlays
   geometry/         the geometry streamer and its worker; kernel.js: the one kernel and the thread count
   formats/          bytes in, objects out: no session, no browser
     ifcfed.js       the .ifcfed format (BonsaiViewer's)
@@ -68,7 +69,8 @@ src/
 app/                the example app: configuration and boot
 ../bonsaiweb-addons/  the add-ons (sequence, cost, review, library, dropbox, profiler,
                     terminal, hello-world): not in the package; each imports
-                    @aeco-dev/bonsaiweb like any user
+                    @aeco-dev/bonsaiweb like any user. shared/schedule-panel.js: the base of
+                    the sequence and cost sheets
 ```
 
 ## The session
@@ -223,13 +225,13 @@ The `{ ok }` shape exists only in the agent adapter, because a model reads JSON 
 `bonsai.tool` is what an operation gets, and it is where the session does its work. `src/tools/` holds two kinds:
 
 - The pure tools, which the operations and the plugins share:
-  - `Element`: display, attributes, storey, `describe`, `summary`
+  - `Element`: display, attributes, storey, `describe`, `summary`. `has`, `get` and `scalars` read an attribute that the class may not have: `get` gives `undefined` and does not throw. No add-on catches the error of an attribute read (a rule test)
   - `Pset`: read and write property sets
   - `Spatial`: the spatial tree
   - `Aggregate`: the aggregation tree that the viewer selects by
   - `Project`: a blank file, a summary
   - `Doc`: the recipes that change a project document
-- The session tools: `Files`, `Models`, `Ifc`, `Viewer`, `Geometry`, `Measure`. Each session binds its own subclasses (`src/core/session-tool.js`), with `static bonsai` that instance.
+- The session tools: `Files`, `Models` (`ids()`: the loaded models), `Ifc`, `Viewer`, `Geometry`, `Measure`. Each session binds its own subclasses (`src/core/session-tool.js`), with `static bonsai` that instance.
 
 A pure tool takes the entity or file that it works on, and holds no state. It reads ifcopenshell directly and lets its errors throw. Thus the operation that called it reports them. A plugin gives its own tools in `tools` (Planning's `Sequence`, Costing's `Cost`), and other plugins use them as `tool.Sequence`.
 
@@ -319,5 +321,8 @@ Package dependencies are imported by URL (see [distribution.md](distribution.md)
 | `tests/plugins.test.mjs` | what a plugin gives, saves and cleans up |
 | `../bonsaiweb-addons/tests/ifc-undo.test.mjs` | IFC undo: an operation is one transaction; undo, redo, a failed operation rolls back; a whole authoring session undone gives back the file as loaded |
 | `tests/docs.test.mjs` | `docs/reference/` is current, with one page for each domain |
+| `tests/element.test.mjs` | `Element.has`, `get` and `scalars` on attributes that a class has and does not have |
+| `tests/spatial-tree.test.mjs`, `tests/viewer-objects.test.mjs` | the spatial tree nodes, and viewer object ids ↔ GlobalIds |
+| `../bonsaiweb-addons/tests/rules.test.mjs` | the add-on rules, among them: no add-on catches the error of an IFC attribute read |
 
 `tests/helpers/fake.mjs` is a fake page and a fake viewer: `new Bonsai( { viewerApi: fakeViewer() } )` runs a whole session in Node.
