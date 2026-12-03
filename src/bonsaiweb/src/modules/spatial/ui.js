@@ -8,8 +8,8 @@ import {
 	TreeView,
 } from '@aeco-dev/gui';
 
-import { Spatial } from '../tools/pure.js';
-import { Panel } from './panel.js';
+import { Spatial } from '../../tools/pure.js';
+import { Panel } from '../../shell/panel.js';
 
 function decompositionNodeToHierarchy( node, modelId ) {
 

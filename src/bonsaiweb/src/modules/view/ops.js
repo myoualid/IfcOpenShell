@@ -2,8 +2,8 @@
 
 // The view.* operations.
 
-import { BonsaiError } from '../core/errors.js';
-import { viewerReady, ViewerOperation, setFlag } from './base.js';
+import { BonsaiError } from '../../core/errors.js';
+import { viewerReady, ViewerOperation, setFlag } from '../../core/viewer-operation.js';
 
 const VIEWS = Object.freeze( { FRONT: 0, BACK: 1, LEFT: 2, RIGHT: 3, TOP: 4, BOTTOM: 5 } );
 

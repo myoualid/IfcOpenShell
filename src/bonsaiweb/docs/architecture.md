@@ -35,6 +35,7 @@ src/
     plugins.js      definePlugin, loadPlugins, the plugin host
     paths.js        model ids and the relative paths of a project
     session-tool.js SessionTool, bindTool, addTool: a tool bound to one session
+    viewer-operation.js ViewerOperation and the helpers that operations share
   tools/            bonsai.tool: everything the session does, as classes of static methods
     files.js        Files: open, save, dirty
     models.js       Models: one record per model in state.session.models
@@ -45,7 +46,12 @@ src/
     pure.js         the list of the pure tools: element.js, pset.js, spatial.js,
                     aggregate.js, project.js
     create.js       bonsai.tool: the pure tools, and the session tools bound to the session
-  ops/              the built-in operations: one file for each domain (file.js, model.js, …)
+  modules/          one folder for each domain: ops.js (its operations) and ui.js (its panel)
+    file/ history/ measure/ object/ scene/ viewpoint/   ops.js only
+    model/ preferences/ view/ pointer/                  ops.js and ui.js (pointer/ui.js: the tools over the viewport)
+    georeferencing/ properties/ spatial/                ui.js only
+    index.js        the list of the built-in operations; params.js: generated from their JSDoc
+    panels.js       the list of the built-in panels, for the full flavour
   viewer/           what the Viewer tool calls: load.js (scripts, the adapter),
                     reconcile.js (document → viewer)
   geometry/         the geometry streamer and its worker; kernel.js: the one kernel and the thread count
@@ -56,8 +62,8 @@ src/
   storage/          the browser side of files
     storage.js      where bytes go: download, file handle, browser storage, autosave
     ifcview-cache.js  the .ifcview of each IFC, kept in the browser
-  panels/           the built-in panels (viewer-tools.js: the tools over the viewport), and panel.js: the Panel class
-  shell/            the GUI: layout, ribbon, docking, actions, keyboard, progress, drag and drop
+  shell/            the GUI: layout, ribbon, docking, actions, keyboard, progress, drag and drop;
+                    panel.js: the Panel class; form.js: the form helpers of the panels
 app/                the example app: configuration and boot
 ../bonsaiweb-addons/  the add-ons (sequence, cost, review, library, dropbox, profiler,
                     terminal, hello-world): not in the package; each imports
@@ -150,8 +156,8 @@ class ObjectSetColor extends Operation {
 ```
 
 - Arguments are named: `bonsai.ops.run( 'object.setColor', { ids, color } )`. They are the JSDoc typedef `<ClassName>Args`. `npm run params` writes them to `params.js`, and `typed( operations, params )` gives them to the classes. `poll` and `execute` destructure them from their first argument, with the default for a missing one. `poll` and `execute` get the session as their second argument. An operation takes the parts that it needs: `execute( args, { tool, state, ops, history, plugins, events } )`. The names are the same as on a page: `state.get()`, `ops.run( id, args )`, `plugins.session( id )`, `events.emit( name, payload )`. An unknown or a missing argument rejects with `INVALID_ARGUMENT` and the reason.
-- An id is `domain.verb`. The built-in domains are `file`, `model`, `viewpoint`, `object`, `view`, `scene`, `pointer`, `measure`, `preferences` and `history`, one file of `src/ops/` each. A plugin's domain is its id in camel case. `run` takes the id only. The tool name of an agent (`object_setColor`) is for `callTool`. There are no toggles: each group of settings has one `set` operation that changes only the keys it gets.
-- An operation keeps nothing on `this`, and it reads IFC data and the viewer only through `tool`. Its file imports only `Operation`, `BonsaiError` and `src/ops/base.js` (`tests/layers.test.mjs`). Thus `testOperation` and `fakeTools` (`@aeco-dev/bonsaiweb/testing`) run it without a session. `tests/operations.test.mjs` runs every operation in this way.
+- An id is `domain.verb`. The built-in domains are `file`, `model`, `viewpoint`, `object`, `view`, `scene`, `pointer`, `measure`, `preferences` and `history`, one folder of `src/modules/` each. A plugin's domain is its id in camel case. `run` takes the id only. The tool name of an agent (`object_setColor`) is for `callTool`. There are no toggles: each group of settings has one `set` operation that changes only the keys it gets.
+- An operation keeps nothing on `this`, and it reads IFC data and the viewer only through `tool`. Its file imports only `Operation`, `BonsaiError` and `src/core/viewer-operation.js`, and a module imports no other module (`tests/layers.test.mjs`). Thus `testOperation` and `fakeTools` (`@aeco-dev/bonsaiweb/testing`) run it without a session. `tests/operations.test.mjs` runs every operation in this way.
 - A run resolves with what `execute` returns, or rejects with a `BonsaiError` (`code`, `message`, `operation`). Only the GUI, terminal and agent edges catch: `src/shell/report.js` and `bonsai.ops.callTool`.
 - `undoable` operations that changed the document are recorded with the document before and after. Undo (the operation `history.undo`) puts the earlier document back. Models loaded since stay. The size of each stack is `session.history`.
 - Each run is also an ifcopenshell transaction on every live IFC file (`file.beginTransaction()`). A run that changed a file is an undo step, also when it is not `undoable`. Undo and redo call `file.undo()` and `file.redo()` with the document. A run that fails or cancels calls `file.discardTransaction()`, so it leaves no half edit. An operation run by another operation joins the outer transaction. Undo waits while an operation is recording. Undoing an IFC change raises that model's revision in `session.models`, so the panels showing it read it again. IFC changes made outside an operation are not recorded. An operation that changes a plugin's working copy adds `history.add( { undo, redo } )` to its step. Thus the session has one history: Ctrl+Z undoes the edits of the Library editor. Transactions need the local ifcopenshell-js build (`file:../ts/ifcopenshell-js`): the published package has none.
@@ -259,7 +265,7 @@ BonsaiViewer opens the `.ifcfed` and ignores the `.json`; it writes a new `.ifcf
 
 ## Plugins
 
-The built-in operations are in `src/ops/`, one file for each domain. The built-in panels are in `src/panels/`, and only the full flavour imports them. A plugin adds operations, tools and panels from outside the core:
+The built-in operations and panels are in `src/modules/<domain>/`: `ops.js` and `ui.js`. Only the full flavour imports the panels (`src/modules/panels.js`). A plugin adds operations, tools and panels from outside the core:
 
 ```js
 export default definePlugin( {

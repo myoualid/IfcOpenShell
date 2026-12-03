@@ -2,9 +2,9 @@
 
 // The object.* operations.
 
-import { Operation } from '../core/operations.js';
-import { BonsaiError } from '../core/errors.js';
-import { asList, viewerReady, ViewerOperation } from './base.js';
+import { Operation } from '../../core/operations.js';
+import { BonsaiError } from '../../core/errors.js';
+import { asList, viewerReady, ViewerOperation } from '../../core/viewer-operation.js';
 
 /**
  * @typedef {object} ObjectDescribeArgs

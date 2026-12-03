@@ -4,8 +4,8 @@
 // measurement is session state, not saved: each operation returns its readout.
 // The viewer picks the points and makes the readout (tools/measure.js).
 
-import { BonsaiError } from '../core/errors.js';
-import { ViewerOperation } from './base.js';
+import { BonsaiError } from '../../core/errors.js';
+import { ViewerOperation } from '../../core/viewer-operation.js';
 
 /**
  * @typedef {object} MeasureAddPointArgs

@@ -10,8 +10,8 @@ import {
 	Text,
 } from '@aeco-dev/gui';
 
-import { labeled, originFields, readLive, row } from './form.js';
-import { Panel } from './panel.js';
+import { labeled, originFields, readLive, row } from '../../shell/form.js';
+import { Panel } from '../../shell/panel.js';
 
 function formatBytes( bytes ) {
 

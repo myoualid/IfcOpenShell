@@ -31,7 +31,7 @@ import { History } from './core/history.js';
 import { createLogger } from './core/log.js';
 import { Plugins } from './core/plugins.js';
 import { Store } from './core/store.js';
-import { operations } from './ops/index.js';
+import { operations } from './modules/index.js';
 import { initIfcOpenShell } from './runtime.js';
 import { createTools } from './tools/create.js';
 

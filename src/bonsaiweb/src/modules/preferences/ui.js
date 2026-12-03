@@ -17,8 +17,8 @@ import {
 	Text,
 } from '@aeco-dev/gui';
 
-import { hint, labeled, row } from './form.js';
-import { DialogPanel } from './panel.js';
+import { hint, labeled, row } from '../../shell/form.js';
+import { DialogPanel } from '../../shell/panel.js';
 
 const DEFAULT_BACKGROUND = '#202329';
 

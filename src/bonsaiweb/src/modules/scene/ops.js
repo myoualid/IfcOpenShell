@@ -2,7 +2,7 @@
 
 // The scene.* operations.
 
-import { ViewerOperation } from './base.js';
+import { ViewerOperation } from '../../core/viewer-operation.js';
 
 // SCENE: saved
 

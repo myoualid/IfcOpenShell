@@ -27,8 +27,8 @@
 // onRequest( data ). A docked panel has them from this class; a panel that
 // shows itself in another way (a dialog, a footer) gives its own.
 
-import { setPanelMounted } from '../shell/docking.js';
-import { runFromUi } from '../shell/report.js';
+import { setPanelMounted } from './docking.js';
+import { runFromUi } from './report.js';
 
 export class Panel {
 

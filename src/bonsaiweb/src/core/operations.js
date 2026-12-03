@@ -79,6 +79,7 @@ export class Operation {
 
 	// true to run. false or a string (the reason) makes the run reject with
 	// NOT_ALLOWED.
+	/** @returns {boolean | string} */
 	poll( args, bonsai ) { // eslint-disable-line no-unused-vars
 
 		return true;
@@ -94,7 +95,7 @@ const copy = ( value ) => ( Array.isArray( value ) ? [ ...value ] : value && typ
 
 // Gives each operation its params, from the table that scripts/params.mjs
 // generates from the JSDoc types (params.js, keyed by id, or by class name
-// when the id is not a literal). src/ops/index.js or a plugin calls it on its
+// when the id is not a literal). src/modules/index.js or a plugin calls it on its
 // operations: operations: typed( operations, params ). Returns the operations.
 export function typed( operations, params ) {
 

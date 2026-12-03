@@ -2,8 +2,8 @@
 
 // The file.* operations.
 
-import { Operation } from '../core/operations.js';
-import { BonsaiError } from '../core/errors.js';
+import { Operation } from '../../core/operations.js';
+import { BonsaiError } from '../../core/errors.js';
 
 /**
  * @typedef {object} FileOpenArgs

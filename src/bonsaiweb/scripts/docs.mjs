@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve( path.dirname( fileURLToPath( import.meta.url ) ), '..' );
 
-// The domains of the built-in operations: one file of src/ops for each.
+// The domains of the built-in operations: one folder of src/modules for each.
 const DOMAINS = {
 	file: 'Open, save and clear the project.',
 	model: 'Load, create, list and place the models of the project.',

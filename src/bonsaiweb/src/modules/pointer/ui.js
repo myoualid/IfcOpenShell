@@ -1,6 +1,6 @@
 // This file was generated with the assistance of an AI coding tool.
 
-import { Panel } from './panel.js';
+import { Panel } from '../../shell/panel.js';
 
 const BUTTONS = {
 	RB_Section: 'section',

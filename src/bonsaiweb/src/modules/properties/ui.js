@@ -8,7 +8,7 @@ import {
 	StackPanel,
 	SummaryCard,
 } from '@aeco-dev/gui';
-import { Panel } from './panel.js';
+import { Panel } from '../../shell/panel.js';
 
 
 function rowsObject( rows ) {

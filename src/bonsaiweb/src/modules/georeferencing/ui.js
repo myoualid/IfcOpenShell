@@ -8,8 +8,8 @@ import {
 	Text,
 } from '@aeco-dev/gui';
 
-import { hint, labeled, originFields, readLive, row } from './form.js';
-import { DialogPanel } from './panel.js';
+import { hint, labeled, originFields, readLive, row } from '../../shell/form.js';
+import { DialogPanel } from '../../shell/panel.js';
 
 
 const FEDERATION_UNITS = {

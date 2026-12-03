@@ -2,7 +2,7 @@
 
 // The history.* operations.
 
-import { Operation } from '../core/operations.js';
+import { Operation } from '../../core/operations.js';
 
 class HistoryUndo extends Operation {
 

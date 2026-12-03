@@ -50,7 +50,7 @@ World
 
 `layoutConfig` opens the left, right, and bottom regions and sets their starting sizes: top bar 86px, left 320px, right 340px, bottom 260px, minimum panel 160px.
 
-The built-in panels are in `src/panels/`, and the shell mounts all of them. The page chooses its plugins in `options.plugins`. The headless page has no panels.
+The built-in panels are the `ui.js` files of `src/modules/`, and the shell mounts all of them. The page chooses its plugins in `options.plugins`.
 
 ## Ribbon
 
@@ -114,7 +114,7 @@ Pressing **Front**:
 
 1. The Navigate tab has left `#RB_ViewFront` visible.
 2. The click handler calls `bonsai.ops.run( 'view.look', { side: 'FRONT' } )`.
-3. The session registers that operation (`src/ops/view.js`) when it starts. `poll()` refuses the run when there is no viewer.
+3. The session registers that operation (`src/modules/view/ops.js`) when it starts. `poll()` refuses the run when there is no viewer.
 4. The operation maps `"FRONT"` to the viewer's view id and calls `setStandardView` on the viewer. The camera is not part of the document, so nothing is recorded for undo.
 
 Pressing **Hide** is the path that records history. `object.setHidden` writes the GlobalIds of the selection into the document, the viewer follows, and Ctrl+Z puts the earlier document back. The next save keeps it.
@@ -123,7 +123,7 @@ Pressing **Hide** is the path that records history. `object.setHidden` writes th
 
 1. Add a `button(...)` row in `config.ribbon.js`, in the work mode where it should appear.
 2. Give it a `operation` and its `args`. If the operation exists (`object.hideAll`, `object.setColor`, and the rest of [reference/](reference/README.md)), that is enough.
-3. For a new operation, add a `Operation` subclass to the file of its domain (`src/ops/<domain>.js`), or to a plugin.
+3. For a new operation, add a `Operation` subclass to the file of its domain (`src/modules/<domain>/ops.js`), or to a plugin.
 4. Rebuild (`npm run build` or `npm run dev`) and reload.
 
 The button id must be unique. gui2 uses it as the DOM id, and `bindRibbon` looks the element up with `getElementById`.

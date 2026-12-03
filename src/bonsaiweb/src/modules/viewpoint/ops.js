@@ -2,7 +2,7 @@
 
 // The viewpoint.* operations.
 
-import { Operation } from '../core/operations.js';
+import { Operation } from '../../core/operations.js';
 
 // VIEWPOINTS: the named views of the project.
 

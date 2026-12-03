@@ -25,7 +25,7 @@ The first model loaded into an empty scene guesses the false origin from the cen
 
 `ModelTransformation` means: rotate about `pivot` (degrees, X then Y then Z), then slide so point `a` lands on point `b`. `b` and `pivot` are in the federation unit. `a` is either **global** (after the map conversion, in the model's map unit) or **local** (before it, in the project's length unit). The call is safe before the model has finished streaming.
 
-These are the operations that change each field, in `src/ops/scene.js`, `src/ops/model.js` and `src/ops/viewpoint.js`. They change the document, and the viewer follows it (`src/tools/viewer.js`, `src/viewer/reconcile.js`):
+These are the operations that change each field, in `src/modules/scene/ops.js`, `src/modules/model/ops.js` and `src/modules/viewpoint/ops.js`. They change the document, and the viewer follows it (`src/tools/viewer.js`, `src/viewer/reconcile.js`):
 
 | Operation | Viewer call | `.ifcfed` field |
 |----------|-------------|-----------------|
@@ -37,7 +37,7 @@ These are the operations that change each field, in `src/ops/scene.js`, `src/ops
 
 `aFrame` in the file is `"ModelGlobal"` or `"ModelLocal"`. The viewer wants `'global'` or `'local'`. Rotation in the file is `rxyz_deg`; the viewer wants `rotationDeg`. Grid north in the file is `rz_deg`; the viewer wants `rzDeg`.
 
-The survey panel (`src/panels/georeferencing.js`) edits the unit and the false origin through those operations, so the next save keeps them.
+The survey panel (`src/modules/georeferencing/ui.js`) edits the unit and the false origin through those operations, so the next save keeps them.
 
 ## The file
 
@@ -116,7 +116,7 @@ structure/STR.ifcview
 
 `source.path` names the model, usually the `.ifc`. The `.ifcview` with the same stem is the sidecar, the pair the per-model download already writes. A directory in the path (`structure/STR.ifc`) keeps two models from sharing a filename.
 
-`src/files/ifcfed.js` holds the format and the path rules, and `src/files/project.js` reads and writes a whole project. `bonsai.tool.Files.open`, with the entries of a project is the only opener. A zip, a dropped folder, and a future connector all hand it `{ path, bytes }` entries.
+`src/formats/ifcfed.js` holds the format, `src/core/paths.js` the path rules, and `src/formats/project.js` reads and writes a whole project. `bonsai.tool.Files.open`, with the entries of a project is the only opener. A zip, a dropped folder, and a future connector all hand it `{ path, bytes }` entries.
 
 | How the bytes arrive | Code | What it does |
 |----------------------|------|----------------|

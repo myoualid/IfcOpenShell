@@ -4,6 +4,6 @@
 
 export * from './index.js';
 export { Shell } from './shell/index.js';
-export { Panel } from './panels/panel.js';
+export { Panel } from './shell/panel.js';
 export { reportFailure, runFromUi } from './shell/report.js';
 export * as gui from '@aeco-dev/gui';

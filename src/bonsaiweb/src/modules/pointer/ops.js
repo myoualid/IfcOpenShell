@@ -2,7 +2,7 @@
 
 // The pointer.* operations: what a click in the viewport does.
 
-import { viewerReady, ViewerOperation, setFlag } from './base.js';
+import { viewerReady, ViewerOperation, setFlag } from '../../core/viewer-operation.js';
 
 const MODES = Object.freeze( [ 'select', 'fly', 'measure.length', 'measure.volume' ] );
 

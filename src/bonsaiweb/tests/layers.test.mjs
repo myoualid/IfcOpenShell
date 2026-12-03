@@ -18,15 +18,17 @@
 //      lives in a mutable plugin object, and no event announces a change of
 //      state (a name ending in Changed).
 //   7. An operation is a function of its arguments and its tools: an
-//      operation file imports only Operation, BonsaiError and src/ops/base.js,
-//      and no operation reads this.bonsai or keeps arguments on this. The
-//      name of a file in src/ops/ is the domain of its operations.
+//      operation file imports only Operation, BonsaiError and
+//      src/core/viewer-operation.js, and no operation reads this.bonsai or
+//      keeps arguments on this. The folder of src/modules/<domain>/ops.js is
+//      the domain of its operations. No module imports another module, and
+//      no ops.js imports a ui.js.
 //   8. One name for each operation: bonsai.ops and the ids of
 //      docs/architecture.md. No old id, no bonsai.run, bonsai.cmd or
 //      bonsai.commands, in the code or the docs. The arguments of an
 //      operation are a JSDoc typedef, and params.js is made from it.
 //   9. One copy of each panel helper: the form pieces are in
-//      src/panels/form.js, the dialog wiring in DialogPanel.
+//      src/shell/form.js, the dialog wiring in DialogPanel.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -49,9 +51,9 @@ describe( 'entries', () => {
 	it( 'the shell reaches every built-in panel and the gui packages', () => {
 
 		const { files, bare } = walk( 'src/shell/index.js' );
-		for ( const panel of [ 'project', 'settings', 'georeferencing', 'properties', 'spatial-hierarchy', 'viewer-tools' ] ) {
+		for ( const module of [ 'model', 'preferences', 'georeferencing', 'properties', 'spatial', 'pointer', 'view' ] ) {
 
-			assert.ok( files.includes( `src/panels/${ panel }.js` ), panel );
+			assert.ok( files.includes( `src/modules/${ module }/ui.js` ), module );
 
 		}
 
@@ -64,7 +66,7 @@ describe( 'entries', () => {
 describe( 'rules', () => {
 
 	const commandFiles = [
-		...sources( 'src/ops', ( file ) => ! /\/(index|params)\.js$/.test( file ) ),
+		...sources( 'src/modules', ( file ) => file.endsWith( '/ops.js' ) ),
 	];
 
 	it( 'operations touch no DOM, no browser storage and no shell', () => {
@@ -110,7 +112,7 @@ describe( 'rules', () => {
 	it( 'the lower layer has one way in and one way out', () => {
 
 		const LOWER = /^src\/(viewer|geometry|formats|storage)\//;
-		const ABOVE = /^src\/(tools|ops|modules|panels|shell|viewer|geometry|formats|storage)\/|^src\/session\.js$/;
+		const ABOVE = /^src\/(tools|modules|shell|viewer|geometry|formats|storage)\/|^src\/session\.js$/;
 		const problems = [];
 		for ( const file of sources( 'src' ) ) {
 
@@ -123,6 +125,34 @@ describe( 'rules', () => {
 				if ( LOWER.test( from ) && ! /^src\/(core|formats)\//.test( to ) && from.split( '/' )[ 1 ] !== to.split( '/' )[ 1 ] && to !== 'src/runtime.js' ) problems.push( `${ from } → ${ to }` );
 				const allowed = /^src\/(tools\/|index\.js$)/.test( from ) || LOWER.test( from ) || ( from.startsWith( 'src/shell/' ) && to.startsWith( 'src/storage/' ) );
 				if ( LOWER.test( to ) && ! allowed ) problems.push( `${ from } → ${ to }: go through a tool` );
+
+			}
+
+		}
+
+		assert.deepEqual( problems, [] );
+
+	} );
+
+	it( 'a module imports no other module, and no tool imports a module', () => {
+
+		// src/modules/<domain>/ is one domain: its operations (ops.js) and its
+		// panel (ui.js). Shared code is in core/, tools/ or shell/; only the
+		// lists (modules/index.js, modules/panels.js) gather the modules.
+		const problems = [];
+		for ( const file of sources( 'src' ) ) {
+
+			const from = rel( file );
+			const fromModule = from.match( /^src\/modules\/([^/]+)\// )?.[ 1 ];
+			for ( const spec of specifiers( readFileSync( file, 'utf8' ) ) ) {
+
+				if ( ! spec.startsWith( '.' ) ) continue;
+				const to = rel( resolve( file, '..', spec ) );
+				const toModule = to.match( /^src\/modules\/([^/]+)\// )?.[ 1 ];
+				if ( ! toModule ) continue;
+				if ( fromModule && fromModule !== toModule ) problems.push( `${ from } → ${ to }: one module does not import another` );
+				if ( fromModule && from.endsWith( '/ops.js' ) && to.endsWith( '/ui.js' ) ) problems.push( `${ from } → ${ to }: operations do not import a panel` );
+				if ( from.startsWith( 'src/tools/' ) || from.startsWith( 'src/core/' ) ) problems.push( `${ from } → ${ to }: a tool does not import a module` );
 
 			}
 
@@ -187,7 +217,7 @@ describe( 'rules', () => {
 	it( 'the UI follows the state, and events are not state', async () => {
 
 		const problems = [];
-		const panels = [ ...sources( 'src/panels' ) ];
+		const panels = sources( 'src/modules', ( path ) => path.endsWith( '/ui.js' ) );
 		for ( const file of panels ) {
 
 			const text = code( readFileSync( file, 'utf8' ) );
@@ -211,7 +241,7 @@ describe( 'rules', () => {
 
 		const problems = [];
 		// The worker has its own global scope; the Dropbox file browser is a panel.
-		const pageCode = ( path ) => path.startsWith( 'src/shell/' ) || path.startsWith( 'src/panels/' ) || /\/ui\.js$|explorer\.js$|geometry\/worker\.js$/.test( path );
+		const pageCode = ( path ) => path.startsWith( 'src/shell/' ) || path === 'src/modules/panels.js' || /\/ui\.js$|explorer\.js$|geometry\/worker\.js$/.test( path );
 		for ( const file of sources( 'src', ( path ) => ! pageCode( path ) ) ) {
 
 			const text = code( readFileSync( file, 'utf8' ) );
@@ -231,11 +261,11 @@ describe( 'rules', () => {
 
 describe( 'one place for each thing', () => {
 
-	it( 'there is no services/ and no modules/ folder', () => {
+	it( 'there is no services/ folder, and no ops/ or panels/ beside the modules', () => {
 
-		for ( const dir of [ 'src/services', 'src/modules', 'src/pipeline', 'src/persistence' ] ) {
+		for ( const dir of [ 'src/services', 'src/pipeline', 'src/persistence', 'src/ops', 'src/panels' ] ) {
 
-			assert.equal( existsSync( resolve( root, dir ) ), false, `${ dir }: a session part is a tool, an operation is in src/ops/` );
+			assert.equal( existsSync( resolve( root, dir ) ), false, `${ dir }: a session part is a tool, an operation and its panel are in src/modules/<domain>/` );
 
 		}
 
@@ -260,11 +290,11 @@ describe( 'one place for each thing', () => {
 
 		const camel = ( name ) => name.replace( /-(\w)/g, ( _, c ) => c.toUpperCase() );
 		const problems = [];
-		const files = sources( 'src/ops', ( path ) => ! /\/(base|index|params)\.js$/.test( path ) );
+		const files = sources( 'src/modules', ( path ) => path.endsWith( '/ops.js' ) );
 		assert.ok( files.length >= 8 );
 		for ( const file of files ) {
 
-			const domain = camel( rel( file ).replace( /^src\/ops\/|\.js$/g, '' ) );
+			const domain = camel( rel( file ).split( '/' )[ 2 ] );
 			for ( const match of readFileSync( file, 'utf8' ).matchAll( /static id = '([\w]+)\./g ) ) {
 
 				if ( match[ 1 ] !== domain ) problems.push( `${ rel( file ) }: ${ match[ 1 ] }; the file of domain ${ match[ 1 ] }` );
@@ -280,7 +310,7 @@ describe( 'one place for each thing', () => {
 	it( 'a panel reads the viewer through bonsai.tool.Viewer, not src/viewer/', () => {
 
 		const problems = [];
-		for ( const file of sources( 'src/panels' ) ) {
+		for ( const file of sources( 'src/modules', ( path ) => path.endsWith( '/ui.js' ) ) ) {
 
 			for ( const spec of specifiers( readFileSync( file, 'utf8' ) ) ) if ( /\/viewer\//.test( spec ) ) problems.push( `${ rel( file ) } → ${ spec }` );
 
@@ -324,9 +354,9 @@ describe( 'operations', () => {
 
 	const ALLOWED = {
 		'@aeco-dev/bonsaiweb': [ 'BonsaiError', 'Operation' ],
-		'../core/operations.js': [ 'Operation' ],
-		'../core/errors.js': [ 'BonsaiError' ],
-		'./base.js': [ 'asList', 'setFlag', 'viewerReady', 'ViewerOperation' ],
+		'../../core/operations.js': [ 'Operation' ],
+		'../../core/errors.js': [ 'BonsaiError' ],
+		'../../core/viewer-operation.js': [ 'asList', 'setFlag', 'viewerReady', 'ViewerOperation' ],
 	};
 	const operationFiles = () => [ ...sources( 'src' ) ]
 		.filter( ( file ) => rel( file ) !== 'src/core/operations.js' && /extends (Operation|\w+(Operation|Operator|Base))\b/.test( code( readFileSync( file, 'utf8' ) ) ) );
@@ -334,7 +364,7 @@ describe( 'operations', () => {
 	it( 'an operation file imports only Operation, BonsaiError and the operation helpers', () => {
 
 		const problems = [];
-		const files = operationFiles().filter( ( file ) => file.endsWith( 'commands.js' ) || ( rel( file ).startsWith( 'src/ops/' ) && ! file.endsWith( 'base.js' ) ) );
+		const files = operationFiles().filter( ( file ) => file.endsWith( 'commands.js' ) || rel( file ).startsWith( 'src/modules/' ) );
 		assert.ok( files.length >= 10, `${ files.length } operation files` );
 		for ( const file of files ) {
 
@@ -511,11 +541,11 @@ describe( 'helpers', () => {
 	it( 'no panel writes its own form helper or dialog wiring', () => {
 
 		const problems = [];
-		for ( const file of sources( 'src/panels', ( path ) => ! path.endsWith( '/form.js' ) && ! path.endsWith( '/panel.js' ) ) ) {
+		for ( const file of sources( 'src/modules', ( path ) => path.endsWith( '/ui.js' ) ) ) {
 
 			const text = code( readFileSync( file, 'utf8' ) );
 			const own = text.match( /^function (row|hint|labeled|originFields|readLive|coordInput|angleInput)\b/m );
-			if ( own ) problems.push( `${ rel( file ) }: ${ own[ 1 ] }(); import it from ./form.js` );
+			if ( own ) problems.push( `${ rel( file ) }: ${ own[ 1 ] }(); import it from src/shell/form.js` );
 			if ( /^\tsyncRibbon\(\) \{/m.test( text ) ) problems.push( `${ rel( file ) }: syncRibbon(); extend DialogPanel` );
 
 		}
@@ -532,7 +562,7 @@ describe( 'helpers', () => {
 		for ( const file of sources( 'src' ) ) {
 
 			const text = code( readFileSync( file, 'utf8' ) );
-			const asked = text.match( /typeof (api|this\.adapter|panel|instance)(\.\w+|\[[^\]]+\]) [!=]== 'function'|(api|this\.adapter|tool\.Viewer\.api\(\)|panel|instance)\.\w+\?\.\(/ );
+			const asked = text.match( /typeof (api|this\.adapter|panel|instance)(\.\w+|\[[^\]]+\]) [!=]== 'function'|\b(api|this\.adapter|tool\.Viewer\.api\(\)|panel|instance)\.\w+\?\.\(/ );
 			if ( asked ) problems.push( `${ rel( file ) }: ${ asked[ 0 ] }` );
 
 		}

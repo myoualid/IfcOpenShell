@@ -2,9 +2,9 @@
 
 // The model.* operations.
 
-import { Operation } from '../core/operations.js';
-import { BonsaiError } from '../core/errors.js';
-import { viewerReady, ViewerOperation } from './base.js';
+import { Operation } from '../../core/operations.js';
+import { BonsaiError } from '../../core/errors.js';
+import { viewerReady, ViewerOperation } from '../../core/viewer-operation.js';
 
 const SAMPLE_IFC_URL = new URL( './window_wall.' + 'ifc', import.meta.url ).href;
 

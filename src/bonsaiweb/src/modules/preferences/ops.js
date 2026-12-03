@@ -2,8 +2,8 @@
 
 // The preferences.* operations.
 
-import { Operation } from '../core/operations.js';
-import { BonsaiError } from '../core/errors.js';
+import { Operation } from '../../core/operations.js';
+import { BonsaiError } from '../../core/errors.js';
 
 const NAV_PRESETS = Object.freeze( [ 'blender', 'rhino', 'revit', 'web' ] );
 

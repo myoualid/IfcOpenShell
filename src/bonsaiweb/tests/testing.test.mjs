@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 const { BonsaiError, Operation, typed } = await import( '../src/index.js' );
 const { default: params } = await import( './params.js' );
 const { anything, fakeTools, testOperation } = await import( '../src/testing.js' );
-const { operations } = await import( '../src/ops/index.js' );
+const { operations } = await import( '../src/modules/index.js' );
 
 const SetHidden = operations.find( ( C ) => C.id === 'object.setHidden' );
 

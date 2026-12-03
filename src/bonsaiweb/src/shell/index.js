@@ -17,7 +17,7 @@
 import { Layout, World } from '@aeco-dev/layout';
 import guiCss from '@aeco-dev/gui/gui.css?url';
 import layoutCss from '@aeco-dev/layout/layout.css?url';
-import { panels } from '../panels/index.js';
+import { panels } from '../modules/panels.js';
 import { createLogger } from '../core/log.js';
 import { bindKeyboard, createActions } from './actions.js';
 import { enableDrop } from './drop.js';
@@ -162,7 +162,7 @@ export class Shell {
 		for ( const entry of this.panels.entries.splice( 0 ) ) {
 
 			entry.panel?.destroy?.();
-			entry.instance.destroy?.();
+			entry.instance.destroy();
 
 		}
 

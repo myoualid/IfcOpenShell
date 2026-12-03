@@ -2,7 +2,7 @@
 
 // What the operations of several domains share.
 
-import { Operation } from '../core/operations.js';
+import { Operation } from './operations.js';
 
 export const asList = ( value ) => ( value == null ? [] : Array.isArray( value ) ? [ ...value ] : [ value ] );
 

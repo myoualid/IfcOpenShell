@@ -6,8 +6,8 @@
 
 import { Operator } from '@aeco-dev/gui';
 
-import { Panel } from './panel.js';
-import { runFromUi } from '../shell/report.js';
+import { Panel } from '../../shell/panel.js';
+import { runFromUi } from '../../shell/report.js';
 
 const SHADING_GLYPH = {
 	technical: '<svg viewBox="0 0 18 18" aria-hidden="true"><rect x="2.7" y="2.7" width="12.6" height="12.6" rx="1.15" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M9 3.05v11.9M3.05 9h11.9" stroke="currentColor" stroke-width="1.2"/></svg>',

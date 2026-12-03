@@ -114,4 +114,4 @@ export const texts = ( dirs = [ 'src', 'tests', 'scripts', 'types', 'docs' ] ) =
 };
 
 export const GUI = [ '@aeco-dev/gui', '@aeco-dev/layout' ];
-export const isUi = ( file ) => file.endsWith( '/ui.js' ) || file.startsWith( 'src/shell/' ) || file.startsWith( 'src/panels/' );
+export const isUi = ( file ) => file.endsWith( '/ui.js' ) || file.startsWith( 'src/shell/' ) || file === 'src/modules/panels.js';
