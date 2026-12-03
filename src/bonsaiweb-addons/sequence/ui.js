@@ -15,7 +15,6 @@ import {
 	element,
 	iconButton,
 	plural,
-	setButtonLabel,
 	setDropdown,
 	textButton,
 } from '../shared/sheet.js';
@@ -36,6 +35,7 @@ import {
 	varianceDays,
 } from './progress.js';
 import { Panel } from '@aeco-dev/bonsaiweb/full';
+import { SchedulePanel } from '../shared/schedule-panel.js';
 
 // Large schedules open with their top two levels expanded.
 const EXPAND_ALL_LIMIT = 300;
@@ -200,7 +200,11 @@ function signedDays( days ) {
 
 }
 
-class SequencePanelUI extends Panel {
+class SequencePanelUI extends SchedulePanel {
+
+	static domain = 'sequence';
+	static rowKey = 'task';
+	static selectOperation = 'sequence.selectTask';
 
 	static id = 'sequence';
 
@@ -398,7 +402,7 @@ class SequencePanelUI extends Panel {
 		this._editing = [
 			textButton( 'Task', 'add', () => this._addTask( 'sibling' ), { title: 'Add a task below the active one (Insert)' } ),
 			textButton( 'Subtask', 'subdirectory_arrow_right', () => this._addTask( 'child' ), { title: 'Add a task inside the active one' } ),
-			textButton( 'Open', 'edit_note', () => this._openTask(), { title: 'Everything about the active task: dates, elements, links (Enter)' } ),
+			textButton( 'Open', 'edit_note', () => this._openRow(), { title: 'Everything about the active task: dates, elements, links (Enter)' } ),
 			iconButton( 'delete', 'Delete the active task (Delete)', () => this._removeTask() ),
 		];
 		for ( const control of this._editing ) control.addClass( 'is-authoring' );
@@ -514,30 +518,6 @@ class SequencePanelUI extends Panel {
 		this.root = new StackPanel( { isVertical: true } )
 			.addClass( 'bonsai-sheet' );
 		this.root.dom.append( toolbar.dom, zoom, this._view );
-
-	}
-
-	// The empty sheet says why, and offers the next step when there is one.
-	_setEmpty( message, action = null ) {
-
-		this._emptyText.textContent = message;
-		this._emptyAction.setHidden( ! action );
-		if ( action ) setButtonLabel( this._emptyAction, action.label );
-		this._emptyRun = action?.run ?? null;
-		this._empty.hidden = false;
-
-	}
-
-	_keyOf( schedule ) {
-
-		return `${ schedule.modelId }:${ schedule.id }`;
-
-	}
-
-	_parseKey( key ) {
-
-		const [ modelId, scheduleId ] = String( key ).split( ':' ).map( Number );
-		return { modelId, scheduleId };
 
 	}
 
@@ -674,13 +654,6 @@ class SequencePanelUI extends Panel {
 
 	}
 
-	// Task buttons work only on an open schedule.
-	_setAuthoring( enabled ) {
-
-		for ( const control of this._editing ) control.dom.classList.toggle( 'is-disabled', ! enabled );
-
-	}
-
 	// The timeline spans the plan, the baseline compared with, and in
 	// progress mode the actual dates, forecasts and status date.
 	_range( rows ) {
@@ -766,32 +739,6 @@ class SequencePanelUI extends Panel {
 	}
 
 	// RENDER
-
-	_render() {
-
-		if ( ! this.key ) return;
-		if ( this._view ) {
-
-			renderSchedule( this._view, {
-				rows: this.rows,
-				collapsed: this.collapsed,
-				activeId: this.activeId,
-				filter: this.filter,
-				zoom: this.zoom,
-				onToggle: ( id ) => {
-
-					if ( this.collapsed.has( id ) ) this.collapsed.delete( id );
-					else this.collapsed.add( id );
-					this._render();
-
-				},
-				onSelect: ( id ) => this.run( 'sequence.activate', { options: { task: id } } ),
-			} );
-			return;
-
-		}
-
-	}
 
 	_renderHeader() {
 
@@ -2183,52 +2130,6 @@ class SequencePanelUI extends Panel {
 
 	// INTERACTION
 
-	_rowId( event ) {
-
-		return Number( event.target.closest( '.bonsai-sheet-row' )?.dataset.id ) || 0;
-
-	}
-
-	_onClick( event ) {
-
-		const toggle = event.target.closest( '[data-toggle]' );
-		if ( toggle ) {
-
-			const id = Number( toggle.dataset.toggle );
-			if ( this.collapsed.has( id ) ) this.collapsed.delete( id );
-			else this.collapsed.add( id );
-			this._render();
-			return;
-
-		}
-
-		const open = event.target.closest( '[data-open]' );
-		if ( open ) {
-
-			this._setActive( Number( open.dataset.open ) );
-			this._openTask();
-			return;
-
-		}
-
-		const id = this._rowId( event );
-		if ( id && id !== this.activeId ) this._setActive( id, { select: true } );
-
-	}
-
-	// Double-click types into a cell; elsewhere on the row it opens the task.
-	_onDoubleClick( event ) {
-
-		if ( event.target.closest( '[data-toggle], [data-open], .bonsai-sheet-input' ) ) return;
-		const id = this._rowId( event );
-		if ( ! id ) return;
-		this._setActive( id );
-		const key = event.target.closest( '[data-key]' )?.dataset.key;
-		if ( key ) this._editCell( id, key );
-		else this._openTask();
-
-	}
-
 	_onKey( event ) {
 
 		const rows = this._visible ?? [];
@@ -2278,7 +2179,7 @@ class SequencePanelUI extends Panel {
 
 				break;
 			case 'Enter':
-				this._openTask();
+				this._openRow();
 				break;
 			case 'F2':
 				if ( row ) this._editCell( row.id, 'name' );
@@ -2316,13 +2217,6 @@ class SequencePanelUI extends Panel {
 			event.stopPropagation();
 
 		}
-
-	}
-
-	_setActive( id, { select = false } = {} ) {
-
-		this.run( 'sequence.activate', { options: { task: id } } );
-		if ( select ) this._selectActive();
 
 	}
 
@@ -2398,33 +2292,6 @@ class SequencePanelUI extends Panel {
 
 	}
 
-	async _selectActive( { isolate = false } = {} ) {
-
-		const row = this.byId.get( this.activeId );
-		if ( ! row ) return;
-		const { modelId } = this._parseKey( this.key );
-		let result;
-		try {
-
-			result = await this.bonsai.ops.run( 'sequence.selectTask', { options: { model: modelId, task: row.id, isolate } } );
-
-		} catch ( error ) {
-
-			if ( row.id === this.activeId ) this._status.setValue( error.message );
-			return;
-
-		}
-
-		if ( row.id !== this.activeId ) return;
-		const { ids = [], products = 0 } = result ?? {};
-		const label = row.identification || row.name;
-		let message = `${ label }: no elements assigned`;
-		if ( products && ids.length ) message = `${ label }: ${ plural( products, 'element' ) } ${ isolate ? 'isolated' : 'selected' }`;
-		else if ( products ) message = `${ label }: ${ plural( products, 'element' ) } assigned, none drawn in the viewer`;
-		this._status.setValue( message );
-
-	}
-
 	async _onPick( pick ) {
 
 		if ( ! this.key ) return;
@@ -2463,35 +2330,7 @@ class SequencePanelUI extends Panel {
 
 	}
 
-	_expandAll() {
-
-		this.collapsed.clear();
-		this._render();
-
-	}
-
 	// AUTHORING
-
-	// Run an authoring operator; report a refusal or an error on the status line.
-	// Resolves { value } when it ran, null when it was refused.
-	async _run( run, done ) {
-
-		let value;
-		try {
-
-			value = await run();
-
-		} catch ( error ) {
-
-			this._status.setValue( error?.message || 'The change could not be made.' );
-			return null;
-
-		}
-
-		if ( done ) this._status.setValue( done );
-		return { value };
-
-	}
 
 	// Sequence.AddTask places it below or inside the active task and makes
 	// it active; the reload that follows shows it, with its name ready to type.
@@ -2526,7 +2365,7 @@ class SequencePanelUI extends Panel {
 
 	}
 
-	_openTask() {
+	_openRow() {
 
 		if ( ! this.activeId ) {
 
@@ -2536,27 +2375,6 @@ class SequencePanelUI extends Panel {
 		}
 
 		this.taskDialog.open( this.activeId );
-
-	}
-
-	_addSchedule() {
-
-		if ( ! this.bonsai.tool.Models.list().some( ( entry ) => entry.file ) ) {
-
-			this._status.setValue( 'Open an IFC model first.' );
-			return;
-
-		}
-
-		this.scheduleDialog.open( null );
-
-	}
-
-	_editSchedule() {
-
-		const schedule = this.schedules.find( ( entry ) => this._keyOf( entry ) === this.key );
-		if ( schedule ) this.scheduleDialog.open( schedule );
-		else this._addSchedule();
 
 	}
 
@@ -2647,18 +2465,6 @@ class SequencePanelUI extends Panel {
 			}
 
 		}
-
-	}
-
-	// After the reload a change causes, carry on where the edit left off.
-	_resume() {
-
-		const next = this._resumeEdit;
-		if ( ! next || ! this.byId.has( next.id ) ) return;
-		if ( ! this._body.querySelector( `[data-id="${ next.id }"]` ) ) return;
-		this._resumeEdit = null;
-		if ( next.move ) this._moveEdit( next.id, next.key, next.move );
-		else this._editCell( next.id, next.key );
 
 	}
 
@@ -2792,12 +2598,9 @@ class SequencePanelUI extends Panel {
 
 	}
 
-	_collapseAll() {
+	_renderReview( view, props ) {
 
-		this.collapsed = new Set( this.rows.filter( ( row ) => row.hasChildren ).map( ( row ) => row.id ) );
-		this._render();
-		const row = this.byId.get( this.activeId );
-		if ( row?.parentId ) this.run( 'sequence.activate', { options: { task: [ row.id, ...ancestorIds( this.byId, row.id ) ].pop() } } );
+		renderSchedule( view, { ...props, zoom: this.zoom } );
 
 	}
 

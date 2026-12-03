@@ -15,7 +15,6 @@ import {
 	element,
 	iconButton,
 	plural,
-	setButtonLabel,
 	setDropdown,
 	textButton,
 } from '../shared/sheet.js';
@@ -23,6 +22,7 @@ import { renderCost } from '../shared/review-sheet.js';
 import { ancestorIds } from '../shared/tree-rows.js';
 import { confirmItemRemoval, CostItemDialog, CostScheduleDialog, itemLabel } from './dialogs.js';
 import { Panel } from '@aeco-dev/bonsaiweb/full';
+import { SchedulePanel } from '../shared/schedule-panel.js';
 
 // Large schedules open with their top two levels expanded.
 const EXPAND_ALL_LIMIT = 300;
@@ -86,7 +86,11 @@ const EDITABLE = [ 'identification', 'name', 'quantity', 'rate' ];
 
 const HINT = 'Double-click a cell to type in it  ·  Enter opens the item  ·  Insert adds an item';
 
-class CostPanelUI extends Panel {
+class CostPanelUI extends SchedulePanel {
+
+	static domain = 'cost';
+	static rowKey = 'item';
+	static selectOperation = 'cost.selectItem';
 
 	static id = 'cost';
 
@@ -188,7 +192,7 @@ class CostPanelUI extends Panel {
 		this._editing = [
 			textButton( 'Item', 'add', () => this._addItem( 'sibling' ), { title: 'Add an item below the active one (Insert)' } ),
 			textButton( 'Nested', 'subdirectory_arrow_right', () => this._addItem( 'child' ), { title: 'Add an item inside the active one' } ),
-			textButton( 'Open', 'edit_note', () => this._openItem(), { title: 'Everything about the active item: quantities, rates, elements (Enter)' } ),
+			textButton( 'Open', 'edit_note', () => this._openRow(), { title: 'Everything about the active item: quantities, rates, elements (Enter)' } ),
 			iconButton( 'delete', 'Delete the active item (Delete)', () => this._removeItem() ),
 		];
 
@@ -240,37 +244,6 @@ class CostPanelUI extends Panel {
 		this.root = new StackPanel( { isVertical: true } )
 			.addClass( 'bonsai-sheet' );
 		this.root.dom.append( toolbar.dom, this._view );
-
-	}
-
-	// The empty sheet says why, and offers the next step when there is one.
-	_setEmpty( message, action = null ) {
-
-		this._emptyText.textContent = message;
-		this._emptyAction.setHidden( ! action );
-		if ( action ) setButtonLabel( this._emptyAction, action.label );
-		this._emptyRun = action?.run ?? null;
-		this._empty.hidden = false;
-
-	}
-
-	// Item buttons work only on an open schedule.
-	_setAuthoring( enabled ) {
-
-		for ( const control of this._editing ) control.dom.classList.toggle( 'is-disabled', ! enabled );
-
-	}
-
-	_keyOf( schedule ) {
-
-		return `${ schedule.modelId }:${ schedule.id }`;
-
-	}
-
-	_parseKey( key ) {
-
-		const [ modelId, scheduleId ] = String( key ).split( ':' ).map( Number );
-		return { modelId, scheduleId };
 
 	}
 
@@ -446,32 +419,6 @@ class CostPanelUI extends Panel {
 
 	// RENDER
 
-	_render() {
-
-		if ( ! this.key ) return;
-		if ( this._view ) {
-
-			renderCost( this._view, {
-				rows: this.rows,
-				collapsed: this.collapsed,
-				activeId: this.activeId,
-				filter: this.filter,
-				money: this.money,
-				onToggle: ( id ) => {
-
-					if ( this.collapsed.has( id ) ) this.collapsed.delete( id );
-					else this.collapsed.add( id );
-					this._render();
-
-				},
-				onSelect: ( id ) => this.run( 'cost.activate', { options: { item: id } } ),
-			} );
-			return;
-
-		}
-
-	}
-
 	_renderHeader() {
 
 		const { key, descending } = this.sort;
@@ -594,12 +541,6 @@ class CostPanelUI extends Panel {
 
 	// INTERACTION
 
-	_rowId( event ) {
-
-		return Number( event.target.closest( '.bonsai-sheet-row' )?.dataset.id ) || 0;
-
-	}
-
 	_onSort( event ) {
 
 		const key = event.target.closest( '[data-sort]' )?.dataset.sort;
@@ -609,46 +550,6 @@ class CostPanelUI extends Panel {
 		else if ( this.sort.descending === numeric ) this.sort = { key, descending: ! numeric };
 		else this.sort = { key: '', descending: false };
 		this._render();
-
-	}
-
-	_onClick( event ) {
-
-		const toggle = event.target.closest( '[data-toggle]' );
-		if ( toggle ) {
-
-			const id = Number( toggle.dataset.toggle );
-			if ( this.collapsed.has( id ) ) this.collapsed.delete( id );
-			else this.collapsed.add( id );
-			this._render();
-			return;
-
-		}
-
-		const open = event.target.closest( '[data-open]' );
-		if ( open ) {
-
-			this._setActive( Number( open.dataset.open ) );
-			this._openItem();
-			return;
-
-		}
-
-		const id = this._rowId( event );
-		if ( id && id !== this.activeId ) this._setActive( id, { select: true } );
-
-	}
-
-	// Double-click types into a cell; elsewhere on the row it opens the item.
-	_onDoubleClick( event ) {
-
-		if ( event.target.closest( '[data-toggle], [data-open], .bonsai-sheet-input' ) ) return;
-		const id = this._rowId( event );
-		if ( ! id ) return;
-		this._setActive( id );
-		const key = event.target.closest( '[data-key]' )?.dataset.key;
-		if ( key ) this._editCell( id, key );
-		else this._openItem();
 
 	}
 
@@ -701,7 +602,7 @@ class CostPanelUI extends Panel {
 
 				break;
 			case 'Enter':
-				this._openItem();
+				this._openRow();
 				break;
 			case 'F2':
 				if ( row ) this._editCell( row.id, 'name' );
@@ -723,13 +624,6 @@ class CostPanelUI extends Panel {
 			event.stopPropagation();
 
 		}
-
-	}
-
-	_setActive( id, { select = false } = {} ) {
-
-		this.run( 'cost.activate', { options: { item: id } } );
-		if ( select ) this._selectActive();
 
 	}
 
@@ -797,33 +691,6 @@ class CostPanelUI extends Panel {
 
 	}
 
-	async _selectActive( { isolate = false } = {} ) {
-
-		const row = this.byId.get( this.activeId );
-		if ( ! row ) return;
-		const { modelId } = this._parseKey( this.key );
-		let result;
-		try {
-
-			result = await this.bonsai.ops.run( 'cost.selectItem', { options: { model: modelId, item: row.id, isolate } } );
-
-		} catch ( error ) {
-
-			if ( row.id === this.activeId ) this._status.setValue( error.message );
-			return;
-
-		}
-
-		if ( row.id !== this.activeId ) return;
-		const { ids = [], products = 0 } = result ?? {};
-		const label = row.identification || row.name;
-		let message = `${ label }: no elements assigned`;
-		if ( products && ids.length ) message = `${ label }: ${ plural( products, 'element' ) } ${ isolate ? 'isolated' : 'selected' }`;
-		else if ( products ) message = `${ label }: ${ plural( products, 'element' ) } assigned, none drawn in the viewer`;
-		this._status.setValue( message );
-
-	}
-
 	async _onPick( pick ) {
 
 		if ( ! this.key ) return;
@@ -861,44 +728,7 @@ class CostPanelUI extends Panel {
 
 	}
 
-	_expandAll() {
-
-		this.collapsed.clear();
-		this._render();
-
-	}
-
-	_collapseAll() {
-
-		this.collapsed = new Set( this.rows.filter( ( row ) => row.hasChildren ).map( ( row ) => row.id ) );
-		this._render();
-		const row = this.byId.get( this.activeId );
-		if ( row?.parentId ) this.run( 'cost.activate', { options: { item: [ row.id, ...ancestorIds( this.byId, row.id ) ].pop() } } );
-
-	}
-
 	// AUTHORING
-
-	// Run an authoring operator; report a refusal or an error on the status line.
-	// Resolves { value } when it ran, null when it was refused.
-	async _run( run, done ) {
-
-		let value;
-		try {
-
-			value = await run();
-
-		} catch ( error ) {
-
-			this._status.setValue( error?.message || 'The change could not be made.' );
-			return null;
-
-		}
-
-		if ( done ) this._status.setValue( done );
-		return { value };
-
-	}
 
 	// Cost.AddCostItem places it below or inside the active item and makes
 	// it active; the reload that follows shows it, with its description
@@ -934,7 +764,7 @@ class CostPanelUI extends Panel {
 
 	}
 
-	_openItem() {
+	_openRow() {
 
 		if ( ! this.activeId ) {
 
@@ -944,27 +774,6 @@ class CostPanelUI extends Panel {
 		}
 
 		this.itemDialog.open( this.activeId, this.money );
-
-	}
-
-	_addSchedule() {
-
-		if ( ! this.bonsai.tool.Models.list().some( ( entry ) => entry.file ) ) {
-
-			this._status.setValue( 'Open an IFC model first.' );
-			return;
-
-		}
-
-		this.scheduleDialog.open( null );
-
-	}
-
-	_editSchedule() {
-
-		const schedule = this.schedules.find( ( entry ) => this._keyOf( entry ) === this.key );
-		if ( schedule ) this.scheduleDialog.open( schedule );
-		else this._addSchedule();
 
 	}
 
@@ -988,7 +797,7 @@ class CostPanelUI extends Panel {
 			if ( parts.length > 1 ) {
 
 				this._status.setValue( `This item has ${ parts.length } ${ key === 'quantity' ? 'quantities' : 'rates' }: change them here.` );
-				this._openItem();
+				this._openRow();
 				return;
 
 			}
@@ -1040,18 +849,6 @@ class CostPanelUI extends Panel {
 			}
 
 		}
-
-	}
-
-	// After the reload a change causes, carry on where the edit left off.
-	_resume() {
-
-		const next = this._resumeEdit;
-		if ( ! next || ! this.byId.has( next.id ) ) return;
-		if ( ! this._body.querySelector( `[data-id="${ next.id }"]` ) ) return;
-		this._resumeEdit = null;
-		if ( next.move ) this._moveEdit( next.id, next.key, next.move );
-		else this._editCell( next.id, next.key );
 
 	}
 
@@ -1177,6 +974,12 @@ class CostPanelUI extends Panel {
 		link.remove();
 		setTimeout( () => URL.revokeObjectURL( url ), 0 );
 		this._status.setValue( `Exported ${ plural( this.rows.length, 'item' ) } to ${ link.download }` );
+
+	}
+
+	_renderReview( view, props ) {
+
+		renderCost( view, { ...props, money: this.money } );
 
 	}
 
