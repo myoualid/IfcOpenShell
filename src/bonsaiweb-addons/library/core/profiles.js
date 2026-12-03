@@ -8,10 +8,13 @@
 
 import * as ProfileAPI from 'ifcopenshell/api/profile';
 import * as ElementUtil from 'ifcopenshell/util/element';
+import { tool } from '@aeco-dev/bonsaiweb';
 
-import { attr, byType, inverse, need, ref } from './graph.js';
+import { byType, inverse, need, ref } from './graph.js';
 import { schemaOf } from './runtime.js';
 import { unitScale } from './units.js';
+
+const { Element } = tool;
 
 /** Parameterized profile classes and their dimension attributes, required first. */
 export const PROFILE_CLASSES = {
@@ -64,7 +67,7 @@ function parametersOf( profile ) {
 	const spec = Object.entries( PROFILE_CLASSES ).find( ( [ cls ] ) => profile.isA() === cls )?.[ 1 ];
 	if ( ! spec ) return null;
 	const values = {};
-	for ( const name of [ ...spec.required, ...spec.optional ] ) values[ name ] = attr( profile, name ) ?? null;
+	for ( const name of [ ...spec.required, ...spec.optional ] ) values[ name ] = Element.get( profile, name ) ?? null;
 	return values;
 
 }
@@ -118,7 +121,7 @@ function circlePoints( r, n = 24, cx = 0, cy = 0 ) {
  */
 export function profileOutline( profile ) {
 
-	const v = ( name ) => Number( attr( profile, name ) ?? 0 );
+	const v = ( name ) => Number( Element.get( profile, name ) ?? 0 );
 	const rect = ( w, h, cx = 0, cy = 0 ) => [[ cx - w / 2, cy - h / 2 ], [ cx + w / 2, cy - h / 2 ], [ cx + w / 2, cy + h / 2 ], [ cx - w / 2, cy + h / 2 ]];
 	const type = profile.isA();
 	switch ( type ) {
@@ -243,7 +246,7 @@ export function describeProfile( file, profile ) {
 
 	return {
 		...ref( profile ),
-		profileType: attr( profile, 'ProfileType' ),
+		profileType: Element.get( profile, 'ProfileType' ),
 		parameters: parametersOf( profile ),
 		outline: profileOutline( profile ),
 		users: profileUsers( file, profile ),
@@ -255,7 +258,7 @@ export function listProfiles( file ) {
 
 	return byType( file, 'IfcProfileDef' ).map( ( p ) => ( {
 		...ref( p ),
-		profileType: attr( p, 'ProfileType' ),
+		profileType: Element.get( p, 'ProfileType' ),
 		parameters: parametersOf( p ),
 		users: inverse( file, p ).length,
 	} ) );

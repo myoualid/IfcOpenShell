@@ -14,6 +14,9 @@
 //   6. No old name is left, and every params.js is up to date.
 //   7. One DOM helper: shared/dom.js gives h(), and the package gives
 //      download(). No add-on writes its own.
+//   8. No add-on catches the error of an IFC attribute read. A name the
+//      entity lists (entity.attributes()) can be read; a name its class may
+//      not have is read with tool.Element.get.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -107,6 +110,20 @@ test( 'one DOM helper: no add-on writes its own h, el or download', () => {
 
 		const match = read( file ).match( /^(export )?(function|const) (h|el|download)\b/m );
 		if ( match ) problems.push( `${ rel( file ) }: ${ match[ 3 ] }(); import h from shared/dom.js, download from @aeco-dev/bonsaiweb` );
+
+	}
+
+	assert.deepEqual( problems, [] );
+
+} );
+
+test( 'no add-on catches the error of an IFC attribute read', () => {
+
+	const problems = [];
+	const guarded = /try \{\s*(?:return |[\w.]+ = )?[\w.]+(?:\.get\( |\.attributeType\( |\[ name \])[^;]*;\s*\} catch/;
+	for ( const file of sources( HERE, inAddons ) ) {
+
+		if ( guarded.test( read( file ) ) ) problems.push( `${ rel( file ) }: use tool.Element.get, or read a name the entity lists` );
 
 	}
 

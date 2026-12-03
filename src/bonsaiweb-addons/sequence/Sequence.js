@@ -12,6 +12,7 @@ import * as SequenceAPI from 'ifcopenshell/api/sequence';
 import * as AttributeUtil from 'ifcopenshell/util/attribute';
 import * as DateUtil from 'ifcopenshell/util/date';
 import * as SequenceUtil from 'ifcopenshell/util/sequence';
+import { tool } from '@aeco-dev/bonsaiweb';
 
 
 function text( value ) {
@@ -30,41 +31,7 @@ function iso( value ) {
 // { [attributeName]: string | number | boolean }. Entity references,
 // aggregates and IFC nulls are left out — a sheet cell cannot hold them.
 // The attribute names come from the entity itself, never a fixed list.
-function scalarAttrs( entity ) {
-
-	const out = {};
-	if ( ! entity ) return out;
-	let names;
-	try {
-
-		names = entity.attributes();
-
-	} catch {
-
-		return out;
-
-	}
-
-	for ( const name of names ) {
-
-		let value;
-		try {
-
-			value = entity.get( name );
-
-		} catch {
-
-			continue;
-
-		}
-
-		if ( typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ) out[ name ] = value;
-
-	}
-
-	return out;
-
-}
+const scalarAttrs = ( entity ) => ( entity ? tool.Element.scalars( entity ) : {} );
 
 // Whole days of a lag duration ('P3D', 'P1W', '-P2D', 'PT8H'), or null.
 function lagDays( value ) {
@@ -273,90 +240,30 @@ export class Sequence {
 	// per class, in declaration order.
 	static taskColumns( schedule ) {
 
-		const result = { task: [], taskTime: [] };
-		if ( ! schedule ) return result;
-		let schema = null;
-		try {
+		if ( ! schedule ) return { task: [], taskTime: [] };
+		const schema = schedule.declaration().schema();
+		// A class the schema does not have (IFC2X3 has no IfcTaskTime) has no
+		// columns.
+		const columns = ( className ) => {
 
-			schema = schedule.declaration().schema();
-
-		} catch { /* fall back to sampling below */ }
-
-		const fromSchema = ( className ) => {
-
-			try {
-
-				const entity = schema?.declarationByName( className )?.asEntity();
-				if ( ! entity ) return null;
-				return entity.allAttributes().map( ( attribute ) => {
-
-					let primitive = '';
-					let enumItems = [];
-					try {
-
-						primitive = AttributeUtil.getPrimitiveType( attribute ) || '';
-
-					} catch { /* not a simple attribute */ }
-
-					if ( primitive === 'enum' ) {
-
-						try {
-
-							enumItems = AttributeUtil.getEnumItems( attribute ) ?? [];
-
-						} catch { /* keep empty */ }
-
-					}
-
-					return {
-						name: attribute.name(),
-						primitive,
-						type: String( attribute.typeOfAttribute?.() ?? '' ),
-						optional: Boolean( attribute.optional?.() ),
-						enumItems: [ ...enumItems ],
-					};
-
-				} ).filter( ( column ) => [ 'string', 'integer', 'float', 'boolean', 'enum' ].includes( column.primitive ) );
-
-			} catch {
-
-				return null;
-
-			}
-
-		};
-
-		// No schema handle (older build): sample the first task instead.
-		const fromSample = ( entity ) => {
-
+			const entity = schema.declarations().find( ( declaration ) => declaration.name() === className )?.asEntity();
 			if ( ! entity ) return [];
-			const kinds = { STRING: 'string', INT: 'integer', INTEGER: 'integer', DOUBLE: 'float', REAL: 'float', BOOL: 'boolean', BOOLEAN: 'boolean', ENUMERATION: 'enum' };
-			return entity.attributes().map( ( name ) => {
+			return entity.allAttributes().map( ( attribute ) => {
 
-				let kind = '';
-				try {
+				const primitive = AttributeUtil.getPrimitiveType( attribute ) || '';
+				return {
+					name: attribute.name(),
+					primitive,
+					type: String( attribute.typeOfAttribute?.() ?? '' ),
+					optional: Boolean( attribute.optional?.() ),
+					enumItems: primitive === 'enum' ? [ ...( AttributeUtil.getEnumItems( attribute ) ?? [] ) ] : [],
+				};
 
-					kind = entity.attributeType( name );
-
-				} catch { /* skip */ }
-
-				return { name, primitive: kinds[ kind ] ?? '', type: kind, optional: true, enumItems: [] };
-
-			} ).filter( ( column ) => column.primitive && typeof entity.get( column.name ) !== 'object' );
+			} ).filter( ( column ) => [ 'string', 'integer', 'float', 'boolean', 'enum' ].includes( column.primitive ) );
 
 		};
 
-		result.task = fromSchema( 'IfcTask' );
-		result.taskTime = fromSchema( 'IfcTaskTime' );
-		if ( ! result.task || ! result.taskTime ) {
-
-			const first = SequenceUtil.getWorkScheduleTasks( schedule )[ 0 ];
-			if ( ! result.task ) result.task = fromSample( first );
-			if ( ! result.taskTime ) result.taskTime = fromSample( first?.TaskTime );
-
-		}
-
-		return result;
+		return { task: columns( 'IfcTask' ), taskTime: columns( 'IfcTaskTime' ) };
 
 	}
 

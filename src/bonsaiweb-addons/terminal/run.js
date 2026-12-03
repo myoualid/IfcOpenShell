@@ -124,6 +124,7 @@ function entityLabel( entity ) {
 // chain or an inverse cycle cannot blow the serializer.
 function entitySnapshot( entity ) {
 
+	// A removed entity (a variable kept in the terminal) throws on any call.
 	const info = {};
 	try {
 
@@ -136,31 +137,8 @@ function entitySnapshot( entity ) {
 
 	}
 
-	let names;
-	try {
-
-		names = entity.attributes?.() ?? [];
-
-	} catch {
-
-		return info;
-
-	}
-
-	for ( const name of names ) {
-
-		try {
-
-			info[ name ] = previewValue( entity.get( name ) );
-
-		} catch {
-
-			info[ name ] = null;
-
-		}
-
-	}
-
+	// A name the entity itself lists can be read.
+	for ( const name of entity.attributes() ) info[ name ] = previewValue( entity.get( name ) );
 	return info;
 
 }

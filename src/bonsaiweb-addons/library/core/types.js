@@ -11,10 +11,13 @@ import * as PsetTemplateAPI from 'ifcopenshell/api/pset_template';
 import * as RootAPI from 'ifcopenshell/api/root';
 import * as TypeAPI from 'ifcopenshell/api/type';
 import * as ElementUtil from 'ifcopenshell/util/element';
+import { tool } from '@aeco-dev/bonsaiweb';
 
-import { attr, byType, inverse, need, plain, ref } from './graph.js';
+import { byType, inverse, need, plain, ref } from './graph.js';
 import { describeGeometry } from './geometry.js';
 import { materialOf } from './materials.js';
+
+const { Element } = tool;
 
 // Attributes the editor never writes directly.
 const RESERVED = new Set( [ 'GlobalId', 'OwnerHistory', 'HasPropertySets', 'RepresentationMaps', 'HasContext' ] );
@@ -33,7 +36,7 @@ function attributesOf( entity ) {
 	for ( const name of entity.getAttributeNames?.() ?? [] ) {
 
 		if ( RESERVED.has( name ) ) continue;
-		const value = attr( entity, name );
+		const value = Element.get( entity, name );
 		if ( value !== null && typeof value === 'object' && typeof value.isA === 'function' && value.id() !== 0 ) continue;
 		if ( Array.isArray( value ) && value.some( ( v ) => v && typeof v.isA === 'function' && v.id() !== 0 ) ) continue;
 		out[ name ] = plain( value );
@@ -63,8 +66,8 @@ function classificationsOf( file, entity ) {
 		.map( ( rel ) => rel.RelatingClassification )
 		.map( ( reference ) => ( {
 			...ref( reference ),
-			identification: attr( reference, 'Identification' ) ?? attr( reference, 'ItemReference' ) ?? null,
-			source: attr( reference, 'ReferencedSource' )?.Name ?? null,
+			identification: Element.get( reference, 'Identification' ) ?? Element.get( reference, 'ItemReference' ) ?? null,
+			source: Element.get( reference, 'ReferencedSource' )?.Name ?? null,
 		} ) );
 
 }
@@ -76,9 +79,9 @@ export function listTypes( file, { ifcClass = 'IfcTypeProduct' } = {} ) {
 		const definition = ElementUtil.getPset( type, 'ACG_Parametric', { prop: 'Definition' } );
 		return {
 			...ref( type ),
-			predefinedType: attr( type, 'PredefinedType' ) ?? null,
+			predefinedType: Element.get( type, 'PredefinedType' ) ?? null,
 			occurrences: occurrencesOf( type ).length,
-			hasGeometry: ( attr( type, 'RepresentationMaps' ) ?? [] ).length > 0,
+			hasGeometry: ( Element.get( type, 'RepresentationMaps' ) ?? [] ).length > 0,
 			parametric: Boolean( definition ),
 			// The group of an imported ConstructionProtocol thing (lifting, plant…),
 			// read from its recipe's source without parsing the whole recipe.
@@ -223,9 +226,9 @@ export function listPsetTemplates( file ) {
 
 	return byType( file, 'IfcPropertySetTemplate' ).map( ( t ) => ( {
 		...ref( t ),
-		templateType: attr( t, 'TemplateType' ),
-		applicableEntity: attr( t, 'ApplicableEntity' ),
-		properties: ( t.HasPropertyTemplates ?? [] ).map( ( p ) => ( { ...ref( p ), measure: attr( p, 'PrimaryMeasureType' ) ?? null, templateType: attr( p, 'TemplateType' ) ?? null } ) ),
+		templateType: Element.get( t, 'TemplateType' ),
+		applicableEntity: Element.get( t, 'ApplicableEntity' ),
+		properties: ( t.HasPropertyTemplates ?? [] ).map( ( p ) => ( { ...ref( p ), measure: Element.get( p, 'PrimaryMeasureType' ) ?? null, templateType: Element.get( p, 'TemplateType' ) ?? null } ) ),
 	} ) );
 
 }
@@ -257,7 +260,7 @@ export function applyPsetTemplate( file, entity, template ) {
 	const properties = {};
 	for ( const p of template.HasPropertyTemplates ?? [] ) {
 
-		const measure = attr( p, 'PrimaryMeasureType' ) ?? 'IfcLabel';
+		const measure = Element.get( p, 'PrimaryMeasureType' ) ?? 'IfcLabel';
 		properties[ p.Name ] = /Boolean|Logical/.test( measure ) ? false : /Label|Text|Identifier/.test( measure ) ? '' : 0;
 
 	}
@@ -273,8 +276,8 @@ export function listClassifications( file ) {
 
 	return byType( file, 'IfcClassification' ).map( ( c ) => ( {
 		...ref( c ),
-		edition: attr( c, 'Edition' ) ?? null,
-		references: byType( file, 'IfcClassificationReference' ).filter( ( r ) => attr( r, 'ReferencedSource' )?.id() === c.id() ).map( ( r ) => ( { ...ref( r ), identification: attr( r, 'Identification' ) ?? attr( r, 'ItemReference' ) ?? null } ) ),
+		edition: Element.get( c, 'Edition' ) ?? null,
+		references: byType( file, 'IfcClassificationReference' ).filter( ( r ) => Element.get( r, 'ReferencedSource' )?.id() === c.id() ).map( ( r ) => ( { ...ref( r ), identification: Element.get( r, 'Identification' ) ?? Element.get( r, 'ItemReference' ) ?? null } ) ),
 	} ) );
 
 }

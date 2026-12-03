@@ -16,7 +16,11 @@
 // elements, an opening to its wall). Property sets, the owner history and the
 // other relationships draw nothing, and the walk stops there.
 
-import { attr, isEntity } from './graph.js';
+import { tool } from '@aeco-dev/bonsaiweb';
+
+import { isEntity } from './graph.js';
+
+const { Element } = tool;
 
 const LINE = /^#(\d+)\s*=\s*(.+?);?\s*$/;
 const GUID = /^[A-Z0-9_]+\s*\(\s*'([0-9A-Za-z_$]{22})'/;
@@ -35,20 +39,6 @@ const CARRIER_LINE = new RegExp( `^(${ Object.keys( CARRIERS ).join( '|' ) })\\s
 
 // Entities that draw nothing: a change that reaches one goes no further.
 const INERT = [ 'IfcOwnerHistory', 'IfcPropertyDefinition', 'IfcPropertyAbstraction', 'IfcProperty', 'IfcPhysicalQuantity', 'IfcPresentationLayerAssignment' ];
-
-function isA( entity, name ) {
-
-	try {
-
-		return entity.isA( name );
-
-	} catch {
-
-		return false;
-
-	}
-
-}
 
 function entityLines( text ) {
 
@@ -81,7 +71,7 @@ export function changedProducts( file, before, after = file.toString() ) {
 	const seeds = new Set(), removed = new Set();
 	// A type draws by its representation maps and its material, which are
 	// entities of their own: its own line (name, property sets) draws nothing.
-	for ( const [ id, line ] of now ) if ( was.get( id ) !== line && ! isA( file.byId( id ), 'IfcTypeObject' ) ) seeds.add( id );
+	for ( const [ id, line ] of now ) if ( was.get( id ) !== line && ! file.byId( id ).isA( 'IfcTypeObject' ) ) seeds.add( id );
 	for ( const [ id, line ] of was ) {
 
 		const current = now.get( id );
@@ -93,7 +83,7 @@ export function changedProducts( file, before, after = file.toString() ) {
 		if ( target ) {
 
 			const kept = refs( current );
-			for ( const ref of refs( line ) ) if ( ! kept.has( ref ) && now.has( ref ) && isA( file.byId( ref ), target ) ) seeds.add( ref );
+			for ( const ref of refs( line ) ) if ( ! kept.has( ref ) && now.has( ref ) && file.byId( ref ).isA( target ) ) seeds.add( ref );
 
 		}
 
@@ -107,22 +97,22 @@ export function changedProducts( file, before, after = file.toString() ) {
 		const entity = stack.pop();
 		if ( ! isEntity( entity ) || seen.has( entity.id() ) ) continue;
 		seen.add( entity.id() );
-		if ( isA( entity, 'IfcProject' ) ) return null;
-		if ( INERT.some( ( name ) => isA( entity, name ) ) ) continue;
-		if ( isA( entity, 'IfcProduct' ) ) {
+		if ( entity.isA( 'IfcProject' ) ) return null;
+		if ( INERT.some( ( name ) => entity.isA( name ) ) ) continue;
+		if ( entity.isA( 'IfcProduct' ) ) {
 
 			products.add( entity.id() );
 			// An opening or a projection changes the element it is cut from.
-			for ( const rel of file.getInverse( entity ) ) if ( isA( rel, 'IfcRelVoidsElement' ) || isA( rel, 'IfcRelProjectsElement' ) ) stack.push( rel );
+			for ( const rel of file.getInverse( entity ) ) if ( rel.isA( 'IfcRelVoidsElement' ) || rel.isA( 'IfcRelProjectsElement' ) ) stack.push( rel );
 			continue;
 
 		}
 
-		const carrier = Object.keys( CARRIERS ).find( ( name ) => isA( entity, name ) );
-		if ( carrier ) stack.push( ...[ attr( entity, CARRIERS[ carrier ][ 0 ] ) ?? [] ].flat() );
-		if ( isA( entity, 'IfcRelationship' ) ) continue;
+		const carrier = Object.keys( CARRIERS ).find( ( name ) => entity.isA( name ) );
+		if ( carrier ) stack.push( ...[ Element.get( entity, CARRIERS[ carrier ][ 0 ] ) ?? [] ].flat() );
+		if ( entity.isA( 'IfcRelationship' ) ) continue;
 		// Groups, libraries and processes are not drawn; a type is, by its occurrences.
-		if ( isA( entity, 'IfcObjectDefinition' ) && ! isA( entity, 'IfcTypeObject' ) ) continue;
+		if ( entity.isA( 'IfcObjectDefinition' ) && ! entity.isA( 'IfcTypeObject' ) ) continue;
 		inverses( entity );
 
 	}

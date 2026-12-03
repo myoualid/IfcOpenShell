@@ -7,6 +7,8 @@
 //   Element.describe( wall )   → { entity, attributes, relationships, property_sets, quantity_sets }
 //   Element.summary( wall )    → { class, step, attrs, psets }: names only
 //   Element.storey( wall )     → the IfcBuildingStorey it is in, or null
+//   Element.get( wall, 'Depth' ) → the value, or undefined: IfcWall has no Depth
+//   Element.scalars( wall )    → { GlobalId, Name, … }: the text, number and boolean attributes
 
 import { getContainer, getPredefinedType, getType } from 'ifcopenshell/util/element';
 
@@ -33,6 +35,41 @@ export class Element {
 		if ( typeof value === 'number' ) return String( value );
 		if ( typeof value === 'bigint' ) return value.toString();
 		return null;
+
+	}
+
+	// true when the class of `entity` has attribute `name`, direct or inverse.
+	static has( entity, name ) {
+
+		const declaration = entity.declaration().asEntity();
+		return declaration.allAttributes().some( ( attribute ) => attribute.name() === name )
+			|| declaration.allInverseAttributes().some( ( attribute ) => attribute.name() === name );
+
+	}
+
+	// The value of attribute `name`, direct or inverse, or undefined when the
+	// class has no such attribute: IfcOpenShell throws for a name its class
+	// does not have. For code that reads one name across classes (Depth of a
+	// profile, Declares of a project or a library).
+	static get( entity, name ) {
+
+		return Element.has( entity, name ) ? entity[ name ] : undefined;
+
+	}
+
+	// The direct attributes whose value is a text, a number or a boolean:
+	// { name: value }. References, lists and unset attributes are left out.
+	static scalars( entity ) {
+
+		const info = entity.getInfo( { recursive: false, scalarOnly: true, includeIdentifier: false } );
+		const out = {};
+		for ( const [ key, value ] of Object.entries( info ) ) {
+
+			if ( key !== 'type' && ( typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ) ) out[ key ] = value;
+
+		}
+
+		return out;
 
 	}
 

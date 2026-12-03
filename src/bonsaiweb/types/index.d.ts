@@ -472,6 +472,12 @@ export declare namespace tool {
 
 	export class Element {
 		static formatScalar( value: unknown ): string | null;
+		/** true when the class has the attribute, direct or inverse. */
+		static has( entity: any, name: string ): boolean;
+		/** The attribute's value, or undefined when the class has no such attribute. */
+		static get( entity: any, name: string ): any;
+		/** The direct attributes whose value is a text, a number or a boolean. */
+		static scalars( entity: any ): Record<string, string | number | boolean>;
 		static getAttributes( entity: any ): Array<[ string, string ]>;
 		static displayName( entity: any ): string;
 		static storey( element: any ): any | null;

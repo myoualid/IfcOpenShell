@@ -1250,8 +1250,20 @@
 					"signature": "formatScalar( value )"
 				},
 				{
+					"name": "get",
+					"signature": "get( entity, name )"
+				},
+				{
 					"name": "getAttributes",
 					"signature": "getAttributes( entity )"
+				},
+				{
+					"name": "has",
+					"signature": "has( entity, name )"
+				},
+				{
+					"name": "scalars",
+					"signature": "scalars( entity )"
 				},
 				{
 					"name": "storey",

@@ -25,12 +25,15 @@ import * as SpatialAPI from 'ifcopenshell/api/spatial';
 import * as TypeAPI from 'ifcopenshell/api/type';
 import * as GeometryAPI from 'ifcopenshell/api/geometry';
 import * as ElementUtil from 'ifcopenshell/util/element';
+import { tool } from '@aeco-dev/bonsaiweb';
 
-import { attr, byType, inverse, mergeInto, need, ref } from './graph.js';
+import { byType, inverse, mergeInto, need, ref } from './graph.js';
 import { contextKey } from './contexts.js';
 import { createLibraryFile, openIfc, schemaOf } from './runtime.js';
 import { unitScale } from './units.js';
 import { occurrencesOf, removeType, setPset } from './types.js';
+
+const { Element } = tool;
 
 const COPIED_RELATIONS = [ 'IfcRelAssociatesMaterial', 'IfcRelAssociatesClassification', 'IfcRelAssociatesDocument', 'IfcRelAssociatesLibrary' ];
 
@@ -56,14 +59,14 @@ function representationItems( type ) {
 
 	};
 
-	for ( const map of attr( type, 'RepresentationMaps' ) ?? [] ) for ( const item of map.MappedRepresentation.Items ) walk( item );
+	for ( const map of Element.get( type, 'RepresentationMaps' ) ?? [] ) for ( const item of map.MappedRepresentation.Items ) walk( item );
 	return out;
 
 }
 
 function sameContext( a, b ) {
 
-	return contextKey( a ) === contextKey( b ) && attr( a, 'TargetView' ) === attr( b, 'TargetView' );
+	return contextKey( a ) === contextKey( b ) && Element.get( a, 'TargetView' ) === Element.get( b, 'TargetView' );
 
 }
 
@@ -100,7 +103,7 @@ function reuseShared( dst, before, { reuseMaterials = true } = {} ) {
 			if ( match ) {
 
 				// The copy's own style representation goes; the project's material keeps its look.
-				for ( const definition of attr( material, 'HasRepresentation' ) ?? [] ) ElementUtil.removeDeep2( dst, definition );
+				for ( const definition of Element.get( material, 'HasRepresentation' ) ?? [] ) ElementUtil.removeDeep2( dst, definition );
 				mergeInto( dst, material, match );
 
 			}
@@ -155,7 +158,7 @@ export function copyAsset( dst, src, element, { reuseMaterials = true, newGuid =
 		const relating = rel.RelatingMaterial ?? rel.RelatingClassification ?? rel.RelatingDocument ?? rel.RelatingLibrary;
 		dst.create( rel.isA(), {
 			GlobalId: ifcopenshell.guid.new(),
-			OwnerHistory: attr( rel, 'OwnerHistory' ) ? dst.add( rel.OwnerHistory ) : null,
+			OwnerHistory: Element.get( rel, 'OwnerHistory' ) ? dst.add( rel.OwnerHistory ) : null,
 			RelatedObjects: [ copy ],
 			[ rel.isA( 'IfcRelAssociatesMaterial' ) ? 'RelatingMaterial' : rel.isA( 'IfcRelAssociatesClassification' ) ? 'RelatingClassification' : rel.isA( 'IfcRelAssociatesDocument' ) ? 'RelatingDocument' : 'RelatingLibrary' ]: dst.add( relating ),
 		} );
@@ -165,11 +168,11 @@ export function copyAsset( dst, src, element, { reuseMaterials = true, newGuid =
 	// Styles hang off items and materials by inverse references: copy them too.
 	for ( const item of representationItems( element ) ) {
 
-		for ( const styled of attr( item, 'StyledByItem' ) ?? [] ) dst.add( styled );
+		for ( const styled of Element.get( item, 'StyledByItem' ) ?? [] ) dst.add( styled );
 		if ( item.isA( 'IfcMappedItem' ) ) {
 
 			// A nested type: bring the type that owns the mapped representation.
-			const nested = byType( src, 'IfcTypeProduct' ).find( ( t ) => ( attr( t, 'RepresentationMaps' ) ?? [] ).some( ( m ) => m.id() === item.MappingSource.id() ) );
+			const nested = byType( src, 'IfcTypeProduct' ).find( ( t ) => ( Element.get( t, 'RepresentationMaps' ) ?? [] ).some( ( m ) => m.id() === item.MappingSource.id() ) );
 			if ( nested && nested.id() !== element.id() ) copyAsset( dst, src, nested, { reuseMaterials, _before: before, _seen: seen } );
 
 		}
@@ -178,7 +181,7 @@ export function copyAsset( dst, src, element, { reuseMaterials = true, newGuid =
 
 	for ( const material of ElementUtil.getMaterials?.( element ) ?? [] ) {
 
-		for ( const definition of attr( material, 'HasRepresentation' ) ?? [] ) dst.add( definition );
+		for ( const definition of Element.get( material, 'HasRepresentation' ) ?? [] ) dst.add( definition );
 
 	}
 
@@ -230,7 +233,7 @@ function byGuid( file, guid ) {
 export async function browseLibrary( library ) {
 
 	const src = typeof library === 'string' || library instanceof Uint8Array ? await openIfc( library, 'library.ifc' ) : library;
-	return byType( src, 'IfcTypeProduct' ).map( ( t ) => ( { ...ref( t ), globalId: t.GlobalId, predefinedType: attr( t, 'PredefinedType' ) ?? null } ) );
+	return byType( src, 'IfcTypeProduct' ).map( ( t ) => ( { ...ref( t ), globalId: t.GlobalId, predefinedType: Element.get( t, 'PredefinedType' ) ?? null } ) );
 
 }
 
@@ -240,10 +243,10 @@ export function listLibraries( file ) {
 
 	return byType( file, 'IfcProjectLibrary' ).map( ( library ) => ( {
 		...ref( library ),
-		description: attr( library, 'Description' ) ?? null,
-		phase: attr( library, 'Phase' ) ?? null,
-		assets: ( attr( library, 'Declares' ) ?? [] ).flatMap( ( rel ) => rel.RelatedDefinitions.map( ref ) ),
-		information: byType( file, 'IfcLibraryInformation' ).map( ( info ) => ( { ...ref( info ), version: attr( info, 'Version' ) ?? null, publisher: attr( info, 'Publisher' )?.Name ?? null } ) ),
+		description: Element.get( library, 'Description' ) ?? null,
+		phase: Element.get( library, 'Phase' ) ?? null,
+		assets: ( Element.get( library, 'Declares' ) ?? [] ).flatMap( ( rel ) => rel.RelatedDefinitions.map( ref ) ),
+		information: byType( file, 'IfcLibraryInformation' ).map( ( info ) => ( { ...ref( info ), version: Element.get( info, 'Version' ) ?? null, publisher: Element.get( info, 'Publisher' )?.Name ?? null } ) ),
 	} ) );
 
 }
@@ -265,8 +268,8 @@ export function declareAssets( file, elements, { library = null } = {} ) {
 
 	const target = library ? need( file, library, 'IfcProjectLibrary' ) : ensureLibrary( file );
 	if ( ! target ) return null;
-	const declared = new Set( ( attr( target, 'Declares' ) ?? [] ).flatMap( ( rel ) => rel.RelatedDefinitions.map( ( d ) => d.id() ) ) );
-	const fresh = elements.filter( ( e ) => ! declared.has( e.id() ) && ! ( attr( e, 'HasContext' ) ?? [] ).length );
+	const declared = new Set( ( Element.get( target, 'Declares' ) ?? [] ).flatMap( ( rel ) => rel.RelatedDefinitions.map( ( d ) => d.id() ) ) );
+	const fresh = elements.filter( ( e ) => ! declared.has( e.id() ) && ! ( Element.get( e, 'HasContext' ) ?? [] ).length );
 	if ( fresh.length ) ProjectAPI.assignDeclaration( file, fresh, target );
 	return target;
 
@@ -387,17 +390,17 @@ function roughSize( type ) {
 
 		}
 
-		const p = attr( item, 'Position' )?.Location?.Coordinates ?? [ 0, 0, 0 ];
-		const profile = attr( item, 'SweptArea' );
-		const r = profile ? Math.max( ...[ 'XDim', 'YDim', 'Radius', 'OverallWidth', 'OverallDepth', 'Depth', 'Width' ].map( ( n ) => ( attr( profile, n ) ?? 0 ) * ( n === 'Radius' ? 2 : 1 ) ), 0.0001 ) / 2 : 0;
-		const d = attr( item, 'Depth' ) ?? 0;
+		const p = Element.get( item, 'Position' )?.Location?.Coordinates ?? [ 0, 0, 0 ];
+		const profile = Element.get( item, 'SweptArea' );
+		const r = profile ? Math.max( ...[ 'XDim', 'YDim', 'Radius', 'OverallWidth', 'OverallDepth', 'Depth', 'Width' ].map( ( n ) => ( Element.get( profile, n ) ?? 0 ) * ( n === 'Radius' ? 2 : 1 ) ), 0.0001 ) / 2 : 0;
+		const d = Element.get( item, 'Depth' ) ?? 0;
 		pts.push( [ origin[ 0 ] + p[ 0 ] - r - d, origin[ 1 ] + p[ 1 ] - r - d ], [ origin[ 0 ] + p[ 0 ] + r + d, origin[ 1 ] + p[ 1 ] + r + d ] );
-		for ( const c of attr( item, 'Directrix' )?.Points?.CoordList ?? [] ) pts.push( [ origin[ 0 ] + c[ 0 ], origin[ 1 ] + c[ 1 ] ] );
+		for ( const c of Element.get( item, 'Directrix' )?.Points?.CoordList ?? [] ) pts.push( [ origin[ 0 ] + c[ 0 ], origin[ 1 ] + c[ 1 ] ] );
 		return null;
 
 	};
 
-	for ( const map of attr( type, 'RepresentationMaps' ) ?? [] ) {
+	for ( const map of Element.get( type, 'RepresentationMaps' ) ?? [] ) {
 
 		if ( map.MappedRepresentation.RepresentationIdentifier !== 'Body' ) continue;
 		for ( const item of map.MappedRepresentation.Items ) walk( item );
@@ -418,7 +421,7 @@ function roughSize( type ) {
 export async function showroom( file, { gap = null } = {} ) {
 
 	const copy = await fresh( file );
-	const types = byType( copy, 'IfcTypeProduct' ).filter( ( t ) => ( attr( t, 'RepresentationMaps' ) ?? [] ).length );
+	const types = byType( copy, 'IfcTypeProduct' ).filter( ( t ) => ( Element.get( t, 'RepresentationMaps' ) ?? [] ).length );
 	const sizes = types.map( roughSize );
 	const metre = 1 / ( unitScale( copy ) || 1 );
 	const space = gap ?? metre;
@@ -456,7 +459,7 @@ export function refreshPreview( file, type ) {
 
 		}
 
-		if ( ( attr( type, 'RepresentationMaps' ) ?? [] ).length ) TypeAPI.mapTypeRepresentations( file, occurrence, type );
+		if ( ( Element.get( type, 'RepresentationMaps' ) ?? [] ).length ) TypeAPI.mapTypeRepresentations( file, occurrence, type );
 
 	}
 
@@ -494,9 +497,9 @@ export async function commitSandbox( project, sandboxFile, { type, guid = null, 
 export function swapType( project, original, copy ) {
 
 	const occurrences = occurrencesOf( original );
-	const libraries = ( attr( original, 'HasContext' ) ?? [] ).map( ( rel ) => rel.RelatingContext );
+	const libraries = ( Element.get( original, 'HasContext' ) ?? [] ).map( ( rel ) => rel.RelatingContext );
 	// Drop the occurrences' mapped representations of the old type before its maps go.
-	const oldMaps = new Set( ( attr( original, 'RepresentationMaps' ) ?? [] ).map( ( m ) => m.id() ) );
+	const oldMaps = new Set( ( Element.get( original, 'RepresentationMaps' ) ?? [] ).map( ( m ) => m.id() ) );
 	for ( const occurrence of occurrences ) {
 
 		for ( const representation of [ ...( occurrence.Representation?.Representations ?? [] ) ] ) {

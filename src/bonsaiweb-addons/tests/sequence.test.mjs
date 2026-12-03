@@ -235,6 +235,18 @@ test( 'activate and addTask placement change the working state', () => {
 
 } );
 
+test( 'an IFC2X3 schedule has task columns and no task time columns', async () => {
+
+	const runtime = await ( await import( '@aeco-dev/bonsaiweb' ) ).initIfcOpenShell();
+	if ( ! runtime.loadedPlugins().includes( 'schema:ifc2x3' ) ) await runtime.loadPlugin( 'schema', 'ifc2x3' );
+	const old = new ifcopenshell.File( 'IFC2X3' );
+	const plan = old.create( 'IfcWorkSchedule', { GlobalId: ifcopenshell.guid.new(), Name: 'Plan' } );
+	const columns = Sequence.taskColumns( plan );
+	assert.ok( columns.task.some( ( column ) => column.name === 'Name' ) );
+	assert.deepEqual( columns.taskTime, [] );
+
+} );
+
 test( 'taskColumns reads IfcTask / IfcTaskTime attributes from the schema, not a fixed list', () => {
 
 	const columns = Sequence.taskColumns( schedule( expected.schedules[ 0 ].id ) );

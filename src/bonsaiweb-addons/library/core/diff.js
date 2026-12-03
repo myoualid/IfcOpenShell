@@ -4,9 +4,13 @@
 // Comparing two libraries type by type (matched by GlobalId, then by class
 // and name), and merging chosen differences from one into the other.
 
-import { attr, byType } from './graph.js';
+import { tool } from '@aeco-dev/bonsaiweb';
+
+import { byType } from './graph.js';
 import { describeType } from './types.js';
 import { copyAsset, declareAssets, fresh, swapType } from './assets.js';
+
+const { Element } = tool;
 
 const round = ( v ) => ( typeof v === 'number' ? Math.round( v * 1e6 ) / 1e6 : v );
 
@@ -113,7 +117,7 @@ export async function mergeLibraries( ours, theirs, { guids = null } = {} ) {
 
 		}
 
-		merged.push( { guid: entry.guid, name: attr( copy, 'Name' ), replaced: Boolean( entry.ours ) } );
+		merged.push( { guid: entry.guid, name: Element.get( copy, 'Name' ), replaced: Boolean( entry.ours ) } );
 
 	}
 

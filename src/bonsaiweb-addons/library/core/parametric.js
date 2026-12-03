@@ -24,14 +24,17 @@
 // definition did not build (hand-made geometry) are kept on regeneration.
 
 import * as ElementUtil from 'ifcopenshell/util/element';
+import { tool } from '@aeco-dev/bonsaiweb';
 
 import { resolve } from './expression.js';
 import { mat } from './geometry2d.js';
-import { attr, byType, need, ref } from './graph.js';
+import { byType, need, ref } from './graph.js';
 import { addItem, removeItem, describeItem, typeRepresentation } from './geometry.js';
 import { addLayer, assignMaterial, createMaterial, createSet, editLayer, setMaterialColour } from './materials.js';
 import { createArbitrary } from './profiles.js';
 import { duplicateType, setPset } from './types.js';
+
+const { Element } = tool;
 
 export const DEFINITION_PSET = 'ACG_Parametric';
 export const VALUES_PSET = 'ACG_Parameters';
@@ -948,7 +951,7 @@ export function applyCatalogue( file, type, { catalogue = null } = {} ) {
 			target = duplicateType( file, type, { name } );
 			// The copy points at the source's generated items; rebuild from nothing.
 			setPset( file, target, DEFINITION_PSET, { Definition: JSON.stringify( def ), Generated: '[]' } );
-			for ( const map of [ ...( attr( target, 'RepresentationMaps' ) ?? [] ) ] ) for ( const item of [ ...map.MappedRepresentation.Items ] ) removeItem( file, target, item );
+			for ( const map of [ ...( Element.get( target, 'RepresentationMaps' ) ?? [] ) ] ) for ( const item of [ ...map.MappedRepresentation.Items ] ) removeItem( file, target, item );
 
 		}
 
@@ -1085,7 +1088,7 @@ export function liftType( file, type ) {
 		const d = describeItem( item );
 		if ( d.kind !== 'extrusion' ) return;
 		const profile = item.SweptArea;
-		const dims = Object.fromEntries( ( profile.getAttributeNames?.() ?? [] ).filter( ( n ) => /Dim|Width|Depth|Thickness|Radius|Girth|SemiAxis|Offset/.test( n ) && typeof attr( profile, n ) === 'number' ).map( ( n ) => [ n, attr( profile, n ) ] ) );
+		const dims = Object.fromEntries( ( profile.getAttributeNames?.() ?? [] ).filter( ( n ) => /Dim|Width|Depth|Thickness|Radius|Girth|SemiAxis|Offset/.test( n ) && typeof Element.get( profile, n ) === 'number' ).map( ( n ) => [ n, Element.get( profile, n ) ] ) );
 		if ( ! Object.keys( dims ).length ) return;
 		const prefix = `i${ i }`;
 		definition.parameters[ `${ prefix }_depth` ] = { type: 'length', default: d.depth, min: 0 };
@@ -1102,7 +1105,7 @@ export function liftType( file, type ) {
 
 		definition.items.push( {
 			kind: 'extrusion',
-			profile: { ifcClass: profile.isA(), name: attr( profile, 'ProfileName' ) ?? null, values: profileValues },
+			profile: { ifcClass: profile.isA(), name: Element.get( profile, 'ProfileName' ) ?? null, values: profileValues },
 			depth: `=${ prefix }_depth`,
 			direction: d.direction,
 			position: d.position,
@@ -1119,7 +1122,7 @@ export function liftType( file, type ) {
 			const name = `layer${ i }`;
 			definition.parameters[ name ] = { type: 'length', default: layer.LayerThickness, min: 0 };
 			values[ name ] = layer.LayerThickness;
-			definition.layers.push( { material: layer.Material?.Name ?? null, thickness: `=${ name }`, name: attr( layer, 'Name' ) ?? null } );
+			definition.layers.push( { material: layer.Material?.Name ?? null, thickness: `=${ name }`, name: Element.get( layer, 'Name' ) ?? null } );
 
 		} );
 

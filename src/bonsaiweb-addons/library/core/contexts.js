@@ -9,8 +9,11 @@
 //                                         like Revit's detail levels
 
 import * as ContextAPI from 'ifcopenshell/api/context';
+import { tool } from '@aeco-dev/bonsaiweb';
 
-import { attr, byType } from './graph.js';
+import { byType } from './graph.js';
+
+const { Element } = tool;
 
 export const CONTEXT_KEYS = {
 	Body: { type: 'Model', identifier: 'Body', view: 'MODEL_VIEW' },
@@ -44,7 +47,7 @@ export function findContext( file, key = 'Body' ) {
 	const spec = CONTEXT_KEYS[ key ];
 	if ( ! spec ) throw new Error( `Unknown context ${ key }` );
 	const subs = byType( file, 'IfcGeometricRepresentationSubContext' ).filter( ( c ) =>
-		c.ContextIdentifier === spec.identifier && c.ParentContext?.ContextType === spec.type && same( attr( c, 'TargetScale' ), spec.scale ) );
+		c.ContextIdentifier === spec.identifier && c.ParentContext?.ContextType === spec.type && same( Element.get( c, 'TargetScale' ), spec.scale ) );
 	return subs.find( ( c ) => c.TargetView === spec.view ) ?? subs[ 0 ] ?? null;
 
 }
@@ -72,10 +75,10 @@ export function contextKey( context ) {
 	for ( const [ key, spec ] of Object.entries( CONTEXT_KEYS ) ) {
 
 		const type = context.isA( 'IfcGeometricRepresentationSubContext' ) ? context.ParentContext?.ContextType : context.ContextType;
-		if ( type === spec.type && attr( context, 'ContextIdentifier' ) === spec.identifier && same( attr( context, 'TargetScale' ), spec.scale ) ) return key;
+		if ( type === spec.type && Element.get( context, 'ContextIdentifier' ) === spec.identifier && same( Element.get( context, 'TargetScale' ), spec.scale ) ) return key;
 
 	}
 
-	return `${ attr( context, 'ContextType' ) ?? '' }/${ attr( context, 'ContextIdentifier' ) ?? '' }/${ attr( context, 'TargetView' ) ?? '' }`;
+	return `${ Element.get( context, 'ContextType' ) ?? '' }/${ Element.get( context, 'ContextIdentifier' ) ?? '' }/${ Element.get( context, 'TargetView' ) ?? '' }`;
 
 }

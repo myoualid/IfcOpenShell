@@ -22,12 +22,15 @@
 import * as GeometryAPI from 'ifcopenshell/api/geometry';
 import * as StyleAPI from 'ifcopenshell/api/style';
 import * as ElementUtil from 'ifcopenshell/util/element';
+import { tool } from '@aeco-dev/bonsaiweb';
 
-import { attr, inverse, need, ref } from './graph.js';
+import { inverse, need, ref } from './graph.js';
 import { contextKey, ensureContext, findContext } from './contexts.js';
 import { copyProfile, createArbitrary, createParameterized, editArbitrary, editProfile, polyCurve } from './profiles.js';
 import { schemaOf } from './runtime.js';
 import { materialColour, setMaterialColour } from './materials.js';
+
+const { Element } = tool;
 
 // --- Placements -----------------------------------------------------------------
 
@@ -68,7 +71,7 @@ function replaceAttribute( file, entity, name, value ) {
 
 function representationMaps( type ) {
 
-	return attr( type, 'RepresentationMaps' ) ?? [];
+	return Element.get( type, 'RepresentationMaps' ) ?? [];
 
 }
 
@@ -149,16 +152,16 @@ function owner( file, type, item ) {
 
 function styleOfItem( item ) {
 
-	for ( const styled of attr( item, 'StyledByItem' ) ?? [] ) {
+	for ( const styled of Element.get( item, 'StyledByItem' ) ?? [] ) {
 
 		for ( const style of styled.Styles ?? [] ) {
 
 			const surface = style.isA( 'IfcPresentationStyleAssignment' ) ? style.Styles?.find( ( s ) => s.isA( 'IfcSurfaceStyle' ) ) : style;
 			if ( surface ) {
 
-				const shading = ( attr( surface, 'Styles' ) ?? [] ).find( ( s ) => s.isA( 'IfcSurfaceStyleShading' ) );
+				const shading = ( Element.get( surface, 'Styles' ) ?? [] ).find( ( s ) => s.isA( 'IfcSurfaceStyleShading' ) );
 				const c = shading?.SurfaceColour;
-				return { ...ref( surface ), colour: c ? [ c.Red, c.Green, c.Blue ] : null, transparency: shading ? attr( shading, 'Transparency' ) ?? 0 : 0 };
+				return { ...ref( surface ), colour: c ? [ c.Red, c.Green, c.Blue ] : null, transparency: shading ? Element.get( shading, 'Transparency' ) ?? 0 : 0 };
 
 			}
 
@@ -189,7 +192,7 @@ export function describeItem( item ) {
 		case item.isA( 'IfcRevolvedAreaSolid' ):
 			return { ...base, kind: 'revolution', profile: ref( item.SweptArea ), angle: item.Angle, axis: { origin: [ ...item.Axis.Location.Coordinates ], direction: item.Axis.Axis ? [ ...item.Axis.Axis.DirectionRatios ] : [ 0, 0, 1 ] }, position: readPlacement( item.Position ) };
 		case item.isA( 'IfcSweptDiskSolid' ):
-			return { ...base, kind: 'sweptDisk', radius: item.Radius, innerRadius: attr( item, 'InnerRadius' ) ?? null, path: polylinePoints( item.Directrix ) };
+			return { ...base, kind: 'sweptDisk', radius: item.Radius, innerRadius: Element.get( item, 'InnerRadius' ) ?? null, path: polylinePoints( item.Directrix ) };
 		case item.isA( 'IfcFixedReferenceSweptAreaSolid' ):
 			return { ...base, kind: 'sweep', profile: ref( item.SweptArea ), path: polylinePoints( item.Directrix ), position: readPlacement( item.Position ) };
 		case item.isA( 'IfcTriangulatedFaceSet' ):
@@ -201,9 +204,9 @@ export function describeItem( item ) {
 		case item.isA( 'IfcMappedItem' ): {
 
 			const source = item.MappingSource;
-			const ownerType = ( attr( source, 'MapUsage' ) ?? [] )[ 0 ] ?? null;
+			const ownerType = ( Element.get( source, 'MapUsage' ) ?? [] )[ 0 ] ?? null;
 			const target = item.MappingTarget;
-			return { ...base, kind: 'mapped', source: ref( source ), sourceType: ref( ownerType ), origin: [ ...( target.LocalOrigin?.Coordinates ?? [ 0, 0, 0 ] ) ], scale: attr( target, 'Scale' ) ?? 1 };
+			return { ...base, kind: 'mapped', source: ref( source ), sourceType: ref( ownerType ), origin: [ ...( target.LocalOrigin?.Coordinates ?? [ 0, 0, 0 ] ) ], scale: Element.get( target, 'Scale' ) ?? 1 };
 
 		}
 
@@ -232,7 +235,7 @@ export function describeGeometry( file, type ) {
 			representation: representation.id(),
 			representationType: representation.RepresentationType,
 			items: representation.Items.map( describeItem ),
-			aspects: ( attr( representation, 'OfShapeAspect' ) ?? [] ).map( ( a ) => ( { id: a.id(), name: a.Name, items: a.ShapeRepresentations.flatMap( ( r ) => r.Items.map( ( i ) => i.id() ) ) } ) ),
+			aspects: ( Element.get( representation, 'OfShapeAspect' ) ?? [] ).map( ( a ) => ( { id: a.id(), name: a.Name, items: a.ShapeRepresentations.flatMap( ( r ) => r.Items.map( ( i ) => i.id() ) ) } ) ),
 		};
 
 	} );
@@ -373,8 +376,8 @@ export function addItem( file, type, spec ) {
 /** Change an item's values in place. */
 export function editItem( file, item, changes = {} ) {
 
-	if ( changes.position && attr( item, 'Position' ) !== undefined ) replaceAttribute( file, item, 'Position', placement3d( file, { ...readPlacement( item.Position ), ...changes.position } ) );
-	if ( changes.profile != null && attr( item, 'SweptArea' ) !== undefined ) item.SweptArea = profileFor( file, changes.profile );
+	if ( changes.position && Element.get( item, 'Position' ) !== undefined ) replaceAttribute( file, item, 'Position', placement3d( file, { ...readPlacement( item.Position ), ...changes.position } ) );
+	if ( changes.profile != null && Element.get( item, 'SweptArea' ) !== undefined ) item.SweptArea = profileFor( file, changes.profile );
 	if ( item.isA( 'IfcExtrudedAreaSolid' ) ) {
 
 		if ( changes.depth != null ) item.Depth = Number( changes.depth );
@@ -390,7 +393,7 @@ export function editItem( file, item, changes = {} ) {
 
 	}
 
-	if ( changes.path && attr( item, 'Directrix' ) !== undefined ) replaceAttribute( file, item, 'Directrix', directrix( file, changes.path ) );
+	if ( changes.path && Element.get( item, 'Directrix' ) !== undefined ) replaceAttribute( file, item, 'Directrix', directrix( file, changes.path ) );
 	if ( item.isA( 'IfcMappedItem' ) && ( changes.origin || changes.scale != null ) ) {
 
 		const target = item.MappingTarget;
@@ -423,7 +426,7 @@ export function transformItem( file, item, { translate = [ 0, 0, 0 ], rotate = 0
 
 	}
 
-	const current = readPlacement( attr( item, 'Position' ) ) ?? { origin: [ 0, 0, 0 ] };
+	const current = readPlacement( Element.get( item, 'Position' ) ) ?? { origin: [ 0, 0, 0 ] };
 	const origin = current.origin.map( ( c, i ) => c + ( translate[ i ] ?? 0 ) );
 	let refDirection = current.refDirection;
 	if ( rotate ) {
@@ -434,7 +437,7 @@ export function transformItem( file, item, { translate = [ 0, 0, 0 ], rotate = 0
 
 	}
 
-	if ( attr( item, 'Position' ) === undefined ) throw new Error( `${ item.isA() } cannot be moved` );
+	if ( Element.get( item, 'Position' ) === undefined ) throw new Error( `${ item.isA() } cannot be moved` );
 	replaceAttribute( file, item, 'Position', placement3d( file, { ...current, origin, refDirection } ) );
 	return item;
 
@@ -446,7 +449,7 @@ function boxAxes( item ) {
 
 	const area = item.isA( 'IfcExtrudedAreaSolid' ) ? item.SweptArea : null;
 	if ( ! area?.isA( 'IfcRectangleProfileDef' ) || Math.abs( item.ExtrudedDirection.DirectionRatios[ 2 ] ) < 0.999 ) return null;
-	const p = readPlacement( attr( item, 'Position' ) ) ?? { origin: [ 0, 0, 0 ] };
+	const p = readPlacement( Element.get( item, 'Position' ) ) ?? { origin: [ 0, 0, 0 ] };
 	const z = p.axis ?? [ 0, 0, 1 ], x = p.refDirection ?? [ 1, 0, 0 ];
 	const y = [ z[ 1 ] * x[ 2 ] - z[ 2 ] * x[ 1 ], z[ 2 ] * x[ 0 ] - z[ 0 ] * x[ 2 ], z[ 0 ] * x[ 1 ] - z[ 1 ] * x[ 0 ] ];
 	return { area, placement: p, local: [ x, y, z ] };
@@ -507,7 +510,7 @@ export function stretchItem( file, item, { axis, side, delta } ) {
  */
 export function reshapeItem( file, item, { points = null, values = null } = {} ) {
 
-	let area = attr( item, 'SweptArea' );
+	let area = Element.get( item, 'SweptArea' );
 	if ( ! area ) throw new Error( `${ item.isA() } has no profile to reshape` );
 	const shared = inverse( file, area ).length > 1;
 	if ( points ) {

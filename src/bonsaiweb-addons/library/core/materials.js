@@ -8,9 +8,12 @@
 import * as MaterialAPI from 'ifcopenshell/api/material';
 import * as StyleAPI from 'ifcopenshell/api/style';
 import * as ElementUtil from 'ifcopenshell/util/element';
+import { tool } from '@aeco-dev/bonsaiweb';
 
-import { attr, byType, inverse, need, ref } from './graph.js';
+import { byType, inverse, need, ref } from './graph.js';
 import { bodyContext } from './contexts.js';
+
+const { Element } = tool;
 
 const SET_ITEMS = {
 	IfcMaterialLayerSet: 'MaterialLayers',
@@ -23,7 +26,7 @@ const SET_ITEMS = {
 
 function surfaceStyleOf( file, material ) {
 
-	for ( const definition of attr( material, 'HasRepresentation' ) ?? [] ) {
+	for ( const definition of Element.get( material, 'HasRepresentation' ) ?? [] ) {
 
 		for ( const representation of definition.Representations ?? [] ) {
 
@@ -58,7 +61,7 @@ export function materialColour( file, material ) {
 	const shading = shadingOf( surfaceStyleOf( file, material ) );
 	if ( ! shading ) return null;
 	const c = shading.SurfaceColour;
-	return { colour: [ c.Red, c.Green, c.Blue ], transparency: attr( shading, 'Transparency' ) ?? 0, style: shading.id() };
+	return { colour: [ c.Red, c.Green, c.Blue ], transparency: Element.get( shading, 'Transparency' ) ?? 0, style: shading.id() };
 
 }
 
@@ -108,8 +111,8 @@ export function listMaterials( file ) {
 
 	return byType( file, 'IfcMaterial' ).map( ( m ) => ( {
 		...ref( m ),
-		category: attr( m, 'Category' ) ?? null,
-		description: attr( m, 'Description' ) ?? null,
+		category: Element.get( m, 'Category' ) ?? null,
+		description: Element.get( m, 'Description' ) ?? null,
 		colour: materialColour( file, m ),
 		users: ElementUtil.getElementsByMaterial( file, m )?.length ?? 0,
 	} ) );
@@ -155,23 +158,23 @@ export function removeMaterial( file, material, { force = false } = {} ) {
 
 function describeItem( file, item ) {
 
-	const out = { ...ref( item ), material: ref( attr( item, 'Material' ) ) };
+	const out = { ...ref( item ), material: ref( Element.get( item, 'Material' ) ) };
 	if ( item.isA( 'IfcMaterialLayer' ) ) {
 
 		Object.assign( out, {
 			thickness: item.LayerThickness,
-			isVentilated: attr( item, 'IsVentilated' ) ?? null,
-			category: attr( item, 'Category' ) ?? null,
-			priority: attr( item, 'Priority' ) ?? null,
+			isVentilated: Element.get( item, 'IsVentilated' ) ?? null,
+			category: Element.get( item, 'Category' ) ?? null,
+			priority: Element.get( item, 'Priority' ) ?? null,
 		} );
 
 	} else if ( item.isA( 'IfcMaterialProfile' ) ) {
 
-		Object.assign( out, { profile: ref( item.Profile ), category: attr( item, 'Category' ) ?? null, priority: attr( item, 'Priority' ) ?? null } );
+		Object.assign( out, { profile: ref( item.Profile ), category: Element.get( item, 'Category' ) ?? null, priority: Element.get( item, 'Priority' ) ?? null } );
 
 	} else if ( item.isA( 'IfcMaterialConstituent' ) ) {
 
-		Object.assign( out, { fraction: attr( item, 'Fraction' ) ?? null, category: attr( item, 'Category' ) ?? null } );
+		Object.assign( out, { fraction: Element.get( item, 'Fraction' ) ?? null, category: Element.get( item, 'Category' ) ?? null } );
 
 	}
 
@@ -184,7 +187,7 @@ export function describeSet( file, set ) {
 	const items = ( set[ SET_ITEMS[ set.isA() ] ] ?? [] );
 	const out = {
 		...ref( set ),
-		name: attr( set, 'LayerSetName' ) ?? attr( set, 'Name' ) ?? null,
+		name: Element.get( set, 'LayerSetName' ) ?? Element.get( set, 'Name' ) ?? null,
 		items: items.map( ( item ) => ( item.isA( 'IfcMaterial' ) ? { material: ref( item ) } : describeItem( file, item ) ) ),
 		users: inverse( file, set ).filter( ( e ) => e.isA( 'IfcRelAssociatesMaterial' ) || e.isA( 'IfcMaterialUsageDefinition' ) || e.isA( 'IfcMaterialLayerSetUsage' ) ).length,
 	};
@@ -343,7 +346,7 @@ export function materialOf( file, product ) {
 
 	}
 
-	if ( material.isA( 'IfcMaterialProfileSetUsage' ) ) return { kind: 'usage', ...ref( material ), cardinalPoint: attr( material, 'CardinalPoint' ), set: describeSet( file, material.ForProfileSet ) };
+	if ( material.isA( 'IfcMaterialProfileSetUsage' ) ) return { kind: 'usage', ...ref( material ), cardinalPoint: Element.get( material, 'CardinalPoint' ), set: describeSet( file, material.ForProfileSet ) };
 	return { kind: 'set', ...describeSet( file, material ) };
 
 }

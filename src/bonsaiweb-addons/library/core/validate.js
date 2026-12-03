@@ -5,12 +5,15 @@
 // { severity: 'error' | 'warning' | 'info', code, message, entity }.
 
 import * as ElementUtil from 'ifcopenshell/util/element';
+import { tool } from '@aeco-dev/bonsaiweb';
 
-import { attr, byType, inverse, ref } from './graph.js';
+import { byType, inverse, ref } from './graph.js';
 import { describeItem } from './geometry.js';
 import { flexTest, parameterValues, readDefinition, storedValues } from './parametric.js';
 import { PROFILE_CLASSES } from './profiles.js';
 import { occurrencesOf } from './types.js';
+
+const { Element } = tool;
 
 function issue( severity, code, message, entity = null ) {
 
@@ -42,7 +45,7 @@ export function validate( file, { flex = true } = {} ) {
 		const key = `${ type.isA() }:${ type.Name }`;
 		if ( names.has( key ) ) issues.push( issue( 'warning', 'type.duplicate', `Two ${ type.isA() } are named ${ label }`, type ) );
 		names.set( key, type );
-		const maps = attr( type, 'RepresentationMaps' ) ?? [];
+		const maps = Element.get( type, 'RepresentationMaps' ) ?? [];
 		if ( ! maps.length ) issues.push( issue( 'info', 'type.geometry', `${ label } has no geometry`, type ) );
 		for ( const map of maps ) {
 
@@ -92,7 +95,7 @@ export function validate( file, { flex = true } = {} ) {
 
 	for ( const layer of byType( file, 'IfcMaterialLayer' ) ) {
 
-		if ( ! ( layer.LayerThickness > 0 ) && ! attr( layer, 'IsVentilated' ) ) issues.push( issue( 'error', 'layer.thickness', `Layer #${ layer.id() } (${ layer.Material?.Name ?? 'no material' }) has thickness ${ layer.LayerThickness }`, layer ) );
+		if ( ! ( layer.LayerThickness > 0 ) && ! Element.get( layer, 'IsVentilated' ) ) issues.push( issue( 'error', 'layer.thickness', `Layer #${ layer.id() } (${ layer.Material?.Name ?? 'no material' }) has thickness ${ layer.LayerThickness }`, layer ) );
 		if ( ! layer.Material ) issues.push( issue( 'warning', 'layer.material', `Layer #${ layer.id() } has no material`, layer ) );
 
 	}
@@ -102,7 +105,7 @@ export function validate( file, { flex = true } = {} ) {
 		const spec = PROFILE_CLASSES[ profile.isA() ];
 		for ( const dim of spec?.required ?? [] ) {
 
-			const value = attr( profile, dim );
+			const value = Element.get( profile, dim );
 			if ( dim !== 'TopXOffset' && ! ( value > 0 ) ) issues.push( issue( 'error', 'profile.dimension', `${ profile.ProfileName ?? profile.isA() + ' #' + profile.id() }: ${ dim } = ${ value }`, profile ) );
 
 		}
@@ -125,7 +128,7 @@ export function validate( file, { flex = true } = {} ) {
 export function unused( file ) {
 
 	const users = ( entity, ignore = [] ) => inverse( file, entity ).filter( ( e ) => ! ignore.some( ( cls ) => e.isA( cls ) ) );
-	const namedProfile = ( p ) => Boolean( attr( p, 'ProfileName' ) );
+	const namedProfile = ( p ) => Boolean( Element.get( p, 'ProfileName' ) );
 	return {
 		profiles: byType( file, 'IfcProfileDef' ).filter( ( p ) => namedProfile( p ) && users( p ).length === 0 ).map( ref ),
 		materials: byType( file, 'IfcMaterial' ).filter( ( m ) => users( m, [ 'IfcMaterialDefinitionRepresentation', 'IfcMaterialProperties' ] ).length === 0 ).map( ref ),
@@ -148,7 +151,7 @@ export function purge( file, kinds = [ 'profiles', 'materials', 'sets', 'styles'
 			try {
 
 				const entity = file.byId( entry.id );
-				if ( kind === 'materials' ) for ( const d of attr( entity, 'HasRepresentation' ) ?? [] ) ElementUtil.removeDeep2( file, d );
+				if ( kind === 'materials' ) for ( const d of Element.get( entity, 'HasRepresentation' ) ?? [] ) ElementUtil.removeDeep2( file, d );
 				ElementUtil.removeDeep2( file, entity );
 				removed[ kind ].push( entry );
 

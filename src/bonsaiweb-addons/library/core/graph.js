@@ -1,42 +1,17 @@
 // This file was generated with the assistance of an AI coding tool.
 // SPDX-License-Identifier: LGPL-3.0-or-later
 //
-// Small helpers over the entity graph: safe attribute reads, references that
-// survive JSON, inverse lookups, and merging a copied entity into an
-// existing one (contexts, materials and styles brought in with an asset).
+// Small helpers over the entity graph: references that survive JSON,
+// inverse lookups, and merging a copied entity into an existing one
+// (contexts, materials and styles brought in with an asset). An attribute
+// that a class may not have is read with tool.Element.get.
 
 import * as ElementUtil from 'ifcopenshell/util/element';
+import { tool } from '@aeco-dev/bonsaiweb';
+
+const { Element } = tool;
 
 export const isEntity = ( value ) => !! value && typeof value === 'object' && typeof value.isA === 'function';
-
-/** An attribute, or undefined when the class has no such attribute. */
-export function attr( entity, name ) {
-
-	try {
-
-		return entity[ name ];
-
-	} catch {
-
-		return undefined;
-
-	}
-
-}
-
-export function has( entity, name ) {
-
-	try {
-
-		return entity.getAttributeNames?.().includes( name ) ?? ( name in entity );
-
-	} catch {
-
-		return false;
-
-	}
-
-}
 
 /** The value of a typed wrapper (IfcLabel, IfcLengthMeasure…) or the value itself. */
 export function plain( value ) {
@@ -63,7 +38,7 @@ export function plain( value ) {
 export function nameOf( entity ) {
 
 	if ( ! entity ) return null;
-	return attr( entity, 'Name' ) ?? attr( entity, 'ProfileName' ) ?? attr( entity, 'ContextIdentifier' ) ?? null;
+	return Element.get( entity, 'Name' ) ?? Element.get( entity, 'ProfileName' ) ?? Element.get( entity, 'ContextIdentifier' ) ?? null;
 
 }
 
