@@ -229,13 +229,10 @@ An element: what a click picked, or the active object.
 
 | Property | Type | Description | Inherited from |
 | ------ | ------ | ------ | ------ |
-| <a id="property-attached"></a> `attached` | `Map`\<`string`, `unknown`\> | what an opt-in module keeps for this project, by module (undo/ keeps its history) | - |
 | <a id="property-current"></a> `current` | [`Current`](#current) | - | [`ProjectData`](#projectdata).[`current`](#property-current-1) |
 | <a id="property-engine"></a> `engine` | [`Engine`](engine.md#engine) \| `null` | the engine that draws this project, or null for a headless one | - |
-| <a id="property-listeners"></a> `listeners` | `Map`\<`string`, `Set`\<[`Listener`](#listener)\>\> | the functions on() added, by signal name | - |
 | <a id="property-revision-1"></a> `revision` | `number` | counts the changes of `saved` | - |
 | <a id="property-saved"></a> `saved` | [`Saved`](#saved) | - | [`ProjectData`](#projectdata).[`saved`](#property-saved-1) |
-| <a id="property-watchers"></a> `watchers` | `Set`\<() => `void`\> | the functions subscribe() added; they run after each change | - |
 
 ***
 
@@ -351,58 +348,6 @@ The payload of each signal, by name.
 
 ***
 
-### UndoHooks
-
-What undo/ keeps at project.attached.get( 'undo' ): the shell's undo
-and redo actions call it.
-
-#### Methods
-
-##### redo()
-
-```ts
-redo(): string | null;
-```
-
-###### Returns
-
-`string` \| `null`
-
-##### step()
-
-```ts
-step<T>(label, fn): Promise<T>;
-```
-
-###### Type Parameters
-
-| Type Parameter |
-| ------ |
-| <a id="type-parameter-t-1"></a> `T` |
-
-###### Parameters
-
-| Parameter | Type |
-| ------ | ------ |
-| `label` | `string` |
-| `fn` | () => `T` \| `Promise`\<`T`\> |
-
-###### Returns
-
-`Promise`\<`T`\>
-
-##### undo()
-
-```ts
-undo(): string | null;
-```
-
-###### Returns
-
-`string` \| `null`
-
-***
-
 ### Unit
 
 #### Properties
@@ -431,24 +376,6 @@ undo(): string | null;
 ```ts
 type ErrorCode = typeof ERROR_CODES[number];
 ```
-
-***
-
-### Listener
-
-```ts
-type Listener = (payload) => void;
-```
-
-#### Parameters
-
-| Parameter | Type |
-| ------ | ------ |
-| `payload` | `never` |
-
-#### Returns
-
-`void`
 
 ***
 
@@ -723,7 +650,7 @@ changes. Returns the function that stops it.
 
 | Type Parameter |
 | ------ |
-| <a id="type-parameter-t-2"></a> `T` |
+| <a id="type-parameter-t-1"></a> `T` |
 
 #### Parameters
 

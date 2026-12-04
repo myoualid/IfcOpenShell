@@ -33,13 +33,13 @@ const log = /* @__PURE__ */ createLogger( 'model' );
 export interface LoadedFiles {
 	/** the file name, .ifc or .ifcview */
 	name: string;
-	/** the viewer's handle, or null with no viewer */
+	/** @internal the viewer's handle, or null with no viewer */
 	sourceId: number | null;
 	/** the live IFC file, or null (an .ifcview alone, or a file ifcopenshell cannot open) */
 	file: IfcFile | null;
 	ifc: NamedBytes | null;
 	view: NamedBytes | null;
-	/** the .ifcview the viewer is still writing, or null */
+	/** @internal the .ifcview the viewer is still writing, or null */
 	pendingView: Promise<NamedBytes | null> | null;
 }
 

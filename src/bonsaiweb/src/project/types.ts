@@ -181,11 +181,14 @@ export interface ProjectData {
 	current: Current;
 }
 
+/** @internal */
 export type Listener = ( payload: never ) => void;
 
 /**
  * What undo/ keeps at project.attached.get( 'undo' ): the shell's undo
  * and redo actions call it.
+ *
+ * @internal
  */
 export interface UndoHooks {
 	step<T>( label: string, fn: () => T | Promise<T> ): Promise<T>;
@@ -198,10 +201,10 @@ export interface Project extends ProjectData {
 	revision: number;
 	/** the engine that draws this project, or null for a headless one */
 	engine: Engine | null;
-	/** the functions subscribe() added; they run after each change */
+	/** @internal the functions subscribe() added; they run after each change */
 	watchers: Set<() => void>;
-	/** the functions on() added, by signal name */
+	/** @internal the functions on() added, by signal name */
 	listeners: Map<string, Set<Listener>>;
-	/** what an opt-in module keeps for this project, by module (undo/ keeps its history) */
+	/** @internal what a part keeps for this project, by part (undo/ keeps its history) */
 	attached: Map<string, unknown>;
 }

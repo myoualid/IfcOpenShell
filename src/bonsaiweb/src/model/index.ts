@@ -9,8 +9,8 @@
  * @module model
  */
 
-export { loadModel, newModel } from './load.js';
-export type { Opened } from './load.js';
+export { addModel, fetchFile, loadIfc, loadModel, loadView, newModel } from './load.js';
+export type { LoadedFiles, LoadIfcOptions, Opened } from './load.js';
 export { addGroup, exportModel, listModels, removeGroup, removeModel, renameModel, setGroupHidden, setModelGroup, setModelHidden, setModelTransform } from './models.js';
 export type { ExportFormat, ModelListRow } from './models.js';
 export { clearProject, describeProject, openProject } from './project.js';

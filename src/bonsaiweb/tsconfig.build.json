@@ -2,12 +2,14 @@
   // This file was generated with the assistance of an AI coding tool.
   //
   // The declarations of the package: types/, one .d.ts beside each module
-  // of src. scripts/build.mjs runs it.
+  // of src. scripts/build.mjs runs it. What is marked @internal is the
+  // library's own and stays out of them.
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": false,
     "declaration": true,
     "emitDeclarationOnly": true,
+    "stripInternal": true,
     "rootDir": "src",
     "outDir": "types"
   },

@@ -9,6 +9,7 @@ import type { File as IfcFile } from 'ifcopenshell';
 import type { Project } from '../project/types.js';
 import type { ViewerApi } from './viewer-api.js';
 
+/** A file as bytes, with its name. */
 export interface NamedBytes {
 	name: string;
 	data: Uint8Array;
@@ -35,6 +36,7 @@ export interface WorkerLike {
 	terminate(): void;
 }
 
+/** A job of the convert worker. */
 export interface Job {
 	worker: WorkerLike;
 	resolve: ( data: Record<string, unknown> ) => void;
@@ -53,44 +55,56 @@ export interface ViewCache {
 }
 
 export interface EngineOptions {
-	/** an object with the IfcViewer methods, used in place of it (the tests) */
+	/** @internal an object with the IfcViewer methods, used in place of it (the tests) */
 	viewerApi?: ViewerApi;
-	/** makes the convert worker (the tests give a fake one) */
+	/** @internal makes the convert worker (the tests give a fake one) */
 	createWorker?: () => WorkerLike;
 	/** where loadIfc finds and keeps the .ifcview of each IFC */
 	viewCache?: ViewCache;
 }
 
+/**
+ * The engine of a page: the viewer, the open IFC files and the convert
+ * worker. createEngine() makes it; its fields are the library's own.
+ */
 export interface Engine {
 	/** false once destroyEngine() ran */
 	alive: boolean;
 	/** where the viewer draws, or null for a headless engine */
 	container: HTMLElement | null;
+	/** @internal */
 	viewer: ViewerApi | null;
+	/** @internal */
 	disposeViewer: ( () => void ) | null;
-	/** the project the viewer draws, or null */
+	/** @internal the project the viewer draws, or null */
 	project: Project | null;
-	/** per model id */
+	/** @internal per model id */
 	models: Map<string, EngineModel>;
-	/** the viewer changes in order: each change of the project waits for the one before */
+	/** @internal the viewer changes in order: each change of the project waits for the one before */
 	queue: Promise<void>;
-	/** a slower lookup of an earlier click does not publish after a later one */
+	/** @internal a slower lookup of an earlier click does not publish after a later one */
 	pickSerial: number;
+	/** @internal */
 	boxSerial: number;
-	/** run when a source is drawn (drawn()) */
+	/** @internal run when a source is drawn (drawn()) */
 	waiters: Set<( sourceId: number ) => void>;
-	/** sources drawn before they had a model (trackModel adopts them) */
+	/** @internal sources drawn before they had a model (trackModel adopts them) */
 	early: Set<number>;
-	/** the convert worker and its jobs */
+	/** @internal the convert worker and its jobs */
 	worker: WorkerLike | null;
+	/** @internal */
 	spawning: Promise<WorkerLike> | null;
+	/** @internal */
 	jobs: Map<number, Job>;
+	/** @internal */
 	lastJob: number;
+	/** @internal */
 	createWorker: () => WorkerLike;
+	/** @internal */
 	viewCache: ViewCache | null;
-	/** what destroyEngine() and the next attach undo */
+	/** @internal what destroyEngine() and the next attach undo */
 	cleanups: Array<() => void>;
-	/** createProject( engine ) calls it: the viewer follows that project */
+	/** @internal createProject( engine ) calls it: the viewer follows that project */
 	attach: ( project: Project ) => void;
 }
 

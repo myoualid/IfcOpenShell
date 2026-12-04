@@ -7,6 +7,32 @@ Import it from `@aeco-dev/bonsaiweb`.
 
 ## Interfaces
 
+### LoadedFiles
+
+A model the engine has loaded, before a project takes it (addModel).
+
+#### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-file"></a> `file` | `File` \| `null` | the live IFC file, or null (an .ifcview alone, or a file ifcopenshell cannot open) |
+| <a id="property-ifc"></a> `ifc` | [`NamedBytes`](engine.md#namedbytes) \| `null` | - |
+| <a id="property-name"></a> `name` | `string` | the file name, .ifc or .ifcview |
+| <a id="property-view"></a> `view` | [`NamedBytes`](engine.md#namedbytes) \| `null` | - |
+
+***
+
+### LoadIfcOptions
+
+#### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-onprogress"></a> `onProgress?` | (`ratio`) => `void` | - |
+| <a id="property-view-1"></a> `view?` | [`NamedBytes`](engine.md#namedbytes) \| `null` | an .ifcview of these bytes (a project's, a cache's): drawn in place of a stream |
+
+***
+
 ### ModelListRow
 
 #### Properties
@@ -16,7 +42,7 @@ Import it from `@aeco-dev/bonsaiweb`.
 | <a id="property-edited"></a> `edited` | `boolean` | its IFC file was edited |
 | <a id="property-live"></a> `live` | `boolean` | its IFC file is open |
 | <a id="property-modelid"></a> `modelId` | `string` | - |
-| <a id="property-name"></a> `name` | `string` | - |
+| <a id="property-name-1"></a> `name` | `string` | - |
 | <a id="property-visible"></a> `visible` | `boolean` | the project setting |
 
 ***
@@ -28,7 +54,7 @@ Import it from `@aeco-dev/bonsaiweb`.
 | Property | Type |
 | ------ | ------ |
 | <a id="property-modelid-1"></a> `modelId` | `string` |
-| <a id="property-name-1"></a> `name` | `string` |
+| <a id="property-name-2"></a> `name` | `string` |
 | <a id="property-products"></a> `products` | `number` \| `null` |
 | <a id="property-project"></a> `project` | `string` \| `null` |
 | <a id="property-schema"></a> `schema` | `string` \| `null` |
@@ -45,7 +71,7 @@ What an open gives.
 | Property | Type |
 | ------ | ------ |
 | <a id="property-modelids"></a> `modelIds` | `string`[] |
-| <a id="property-name-2"></a> `name` | `string` |
+| <a id="property-name-3"></a> `name` | `string` |
 | <a id="property-warnings"></a> `warnings` | `string`[] |
 
 ***
@@ -102,6 +128,35 @@ A new group, at the top or in the group `parentId`. Returns its id.
 | `project` | [`Project`](project.md#project) | `undefined` |
 | `name` | `string` | `undefined` |
 | `parentId?` | `string` | `''` |
+
+#### Returns
+
+`string`
+
+***
+
+### addModel()
+
+```ts
+function addModel(
+   project, 
+   loaded, 
+   __namedParameters?
+): string;
+```
+
+Adds a loaded model to the project: its entry in the federation (a new
+one, or the entry `modelId` of an opening project), its record in
+project.current.models. Returns the model id.
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `loaded` | [`LoadedFiles`](#loadedfiles) |
+| `__namedParameters?` | \{ `modelId?`: `string` \| `null`; \} |
+| `__namedParameters.modelId?` | `string` \| `null` |
 
 #### Returns
 
@@ -176,6 +231,27 @@ One model as a File: its .ifc (with every edit), its .ifcview, or both in one zi
 
 ***
 
+### fetchFile()
+
+```ts
+function fetchFile(url, name?): Promise<File>;
+```
+
+Fetches a URL as a File.
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `url` | `string` |
+| `name?` | `string` |
+
+#### Returns
+
+`Promise`\<`File`\>
+
+***
+
 ### listModels()
 
 ```ts
@@ -193,6 +269,33 @@ The loaded models.
 #### Returns
 
 [`ModelListRow`](#modellistrow)[]
+
+***
+
+### loadIfc()
+
+```ts
+function loadIfc(
+   engine, 
+   source, 
+   __namedParameters?
+): Promise<LoadedFiles>;
+```
+
+Draws an .ifc and opens its live file. The viewer draws the .ifcview given,
+or streams the geometry from the worker. With no viewer, the live file only.
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `engine` | [`Engine`](engine.md#engine) |
+| `source` | `Blob` & `object` |
+| `__namedParameters?` | [`LoadIfcOptions`](#loadifcoptions) |
+
+#### Returns
+
+`Promise`\<[`LoadedFiles`](#loadedfiles)\>
 
 ***
 
@@ -215,6 +318,27 @@ or .zip. A model is added; a project replaces what is there.
 #### Returns
 
 `Promise`\<[`Opened`](#opened)\>
+
+***
+
+### loadView()
+
+```ts
+function loadView(engine, source): Promise<LoadedFiles>;
+```
+
+Draws an .ifcview. It has no live file.
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `engine` | [`Engine`](engine.md#engine) |
+| `source` | `Blob` & `object` |
+
+#### Returns
+
+`Promise`\<[`LoadedFiles`](#loadedfiles)\>
 
 ***
 
