@@ -9,13 +9,12 @@
 
 export async function bootBonsai( container = document.body, { plugins = [] } = {} ) {
 
-	const [ { createEngine, createProject, on }, { attachUndo }, storage, { createShell, showProject, togglePanel, panelVisible, requestPanel }, { run }, { measureReadout } ] = await Promise.all( [
+	const [ { createEngine, createProject, measureReadout, on }, { attachUndo }, storage, { createShell, showProject, togglePanel, panelVisible, requestPanel }, { run } ] = await Promise.all( [
 		import( '../dist/index.js' ),
 		import( '../dist/undo.js' ),
 		import( '../dist/storage.js' ),
 		import( '../dist/shell.js' ),
 		import( '../dist/catalog.js' ),
-		import( '../dist/measure.js' ),
 	] );
 	const { fetchSharedFile, sharedSrc } = await import( './remote.js' );
 	const { BonsaiWebConfiguration: configuration } = await import( './configuration/config.js' );

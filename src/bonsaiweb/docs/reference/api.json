@@ -2,7 +2,7 @@
 	"groups": [
 		{
 			"id": "project",
-			"description": "The project, the engine, and the model and view domains. The project domain is in this page; model and view have their own.",
+			"description": "Load, create, list and place the models; open and clear a project.",
 			"operations": [
 				{
 					"id": "project.clear",
@@ -54,7 +54,7 @@
 		},
 		{
 			"id": "model",
-			"description": "Load, create, list and place the models of the project.",
+			"description": "Load, create, list and place the models; open and clear a project.",
 			"operations": [
 				{
 					"id": "model.export",
@@ -487,7 +487,7 @@
 		},
 		{
 			"id": "view",
-			"description": "The camera, navigation and the standard views.",
+			"description": "The camera, what the viewport draws, the named views, the scene settings, what a click does, the measurement and the preferences.",
 			"operations": [
 				{
 					"id": "view.fit",
@@ -735,7 +735,7 @@
 		},
 		{
 			"id": "viewpoint",
-			"description": "The named views of the project.",
+			"description": "The camera, what the viewport draws, the named views, the scene settings, what a click does, the measurement and the preferences.",
 			"operations": [
 				{
 					"id": "viewpoint.new",
@@ -802,7 +802,7 @@
 		},
 		{
 			"id": "scene",
-			"description": "The unit, the false origin, the section and the render settings.",
+			"description": "The camera, what the viewport draws, the named views, the scene settings, what a click does, the measurement and the preferences.",
 			"operations": [
 				{
 					"id": "scene.setGeoreference",
@@ -898,7 +898,7 @@
 		},
 		{
 			"id": "pointer",
-			"description": "What a click in the viewport does: select, fly or measure.",
+			"description": "The camera, what the viewport draws, the named views, the scene settings, what a click does, the measurement and the preferences.",
 			"operations": [
 				{
 					"id": "pointer.set",
@@ -927,7 +927,7 @@
 		},
 		{
 			"id": "measure",
-			"description": "The points of the measurement.",
+			"description": "The camera, what the viewport draws, the named views, the scene settings, what a click does, the measurement and the preferences.",
 			"operations": [
 				{
 					"id": "measure.addPoint",
@@ -978,7 +978,7 @@
 		},
 		{
 			"id": "preferences",
-			"description": "Geometry and snapshot settings of the session.",
+			"description": "The camera, what the viewport draws, the named views, the scene settings, what a click does, the measurement and the preferences.",
 			"operations": [
 				{
 					"id": "preferences.set",
@@ -1050,7 +1050,7 @@
 		{
 			"id": "main",
 			"module": "@aeco-dev/bonsaiweb",
-			"description": "The project, the engine, and the model and view domains. The project domain is in this page; model and view have their own.",
+			"description": "The main entry: the project, the engine and the three domains. This page has the project and the engine; each domain has its own page.",
 			"items": [
 				{
 					"name": "addLocalModel",
@@ -1218,6 +1218,11 @@
 					"doc": "What isDirty() compares with: the revision now, and each model's."
 				},
 				{
+					"name": "measureReadout",
+					"signature": "measureReadout(project: Project): MeasureReadout",
+					"doc": ""
+				},
+				{
 					"name": "newId",
 					"signature": "newId(): string",
 					"doc": ""
@@ -1326,8 +1331,8 @@
 		},
 		{
 			"id": "model",
-			"module": "@aeco-dev/bonsaiweb/model",
-			"description": "Load, create, list and place the models of the project.",
+			"module": "@aeco-dev/bonsaiweb",
+			"description": "Load, create, list and place the models; open and clear a project.",
 			"items": [
 				{
 					"name": "addGroup",
@@ -1438,7 +1443,7 @@
 		},
 		{
 			"id": "object",
-			"module": "@aeco-dev/bonsaiweb/object",
+			"module": "@aeco-dev/bonsaiweb",
 			"description": "Select, hide, colour and read the elements of the models.",
 			"items": [
 				{
@@ -1515,9 +1520,19 @@
 		},
 		{
 			"id": "view",
-			"module": "@aeco-dev/bonsaiweb/view",
-			"description": "The camera, navigation and the standard views.",
+			"module": "@aeco-dev/bonsaiweb",
+			"description": "The camera, what the viewport draws, the named views, the scene settings, what a click does, the measurement and the preferences.",
 			"items": [
+				{
+					"name": "addPoint",
+					"signature": "addPoint(project: Project, click: { x: number; y: number; }): Promise<MeasureReadout>",
+					"doc": "Adds the surface point under a click on the canvas."
+				},
+				{
+					"name": "clearMeasure",
+					"signature": "clearMeasure(project: Project): MeasureReadout",
+					"doc": "Removes every point."
+				},
 				{
 					"name": "fitView",
 					"signature": "fitView(project: Project): void",
@@ -1539,50 +1554,23 @@
 					"doc": "Looks at the models from one side, or its number 0 to 5."
 				},
 				{
-					"name": "RENDER_MODES",
-					"signature": "RENDER_MODES: readonly [\"shaded\", \"shadedEdges\", \"technical\", \"clay\", \"xray\"]",
+					"name": "NAV_PRESETS",
+					"signature": "NAV_PRESETS: readonly [\"blender\", \"rhino\", \"revit\", \"web\"]",
 					"doc": ""
 				},
 				{
-					"name": "setCamera",
-					"signature": "setCamera(project: Project, change: CameraChange): void",
-					"doc": "Moves the camera, or switches its projection. Only the keys given change."
-				},
-				{
-					"name": "setClipping",
-					"signature": "setClipping(project: Project, { enabled, planes }: Clipping): void",
-					"doc": "Turns the section tool on or off, and sets or removes the cuts. Only the keys given change."
-				},
-				{
-					"name": "setOverlay",
-					"signature": "setOverlay(project: Project, { grid, originAxes, selectionOutline }: Overlays): void",
-					"doc": "Shows or hides what the viewport draws over the models. Only the keys given change."
-				},
-				{
-					"name": "setShading",
-					"signature": "setShading(project: Project, { mode, shading, edges, ambientOcclusion, xray }: Shading): Promise<void>",
-					"doc": "Chooses how surfaces are drawn and changes their settings. Only the keys given change. The project keeps all but x-ray."
-				},
-				{
-					"name": "SIDES",
-					"signature": "SIDES: Readonly<{ FRONT: 0; BACK: 1; LEFT: 2; RIGHT: 3; TOP: 4; BOTTOM: 5; }>",
+					"name": "POINTER_MODES",
+					"signature": "POINTER_MODES: readonly [\"select\", \"fly\", \"measure.length\", \"measure.volume\"]",
 					"doc": ""
 				},
-				{
-					"name": "snapshot",
-					"signature": "snapshot(project: Project, options?: SnapshotOptions | undefined): Promise<Blob>",
-					"doc": "Renders the view offscreen. Without options, the size and background of the preferences."
-				}
-			]
-		},
-		{
-			"id": "viewpoint",
-			"module": "@aeco-dev/bonsaiweb/viewpoint",
-			"description": "The named views of the project.",
-			"items": [
 				{
 					"name": "removeView",
 					"signature": "removeView(project: Project, id: string): void",
+					"doc": ""
+				},
+				{
+					"name": "RENDER_MODES",
+					"signature": "RENDER_MODES: readonly [\"shaded\", \"shadedEdges\", \"technical\", \"clay\", \"xray\"]",
 					"doc": ""
 				},
 				{
@@ -1596,21 +1584,44 @@
 					"doc": "Remembers the camera as a named view. Returns the view."
 				},
 				{
-					"name": "setHomeView",
-					"signature": "setHomeView(project: Project): void",
-					"doc": "Makes the camera the home view, the one the project opens with."
-				}
-			]
-		},
-		{
-			"id": "scene",
-			"module": "@aeco-dev/bonsaiweb/scene",
-			"description": "The unit, the false origin, the section and the render settings.",
-			"items": [
+					"name": "setCamera",
+					"signature": "setCamera(project: Project, change: CameraChange): void",
+					"doc": "Moves the camera, or switches its projection. Only the keys given change."
+				},
+				{
+					"name": "setClipping",
+					"signature": "setClipping(project: Project, { enabled, planes }: Clipping): void",
+					"doc": "Turns the section tool on or off, and sets or removes the cuts. Only the keys given change."
+				},
 				{
 					"name": "setGeoreference",
 					"signature": "setGeoreference(project: Project, origin: Partial<FalseOrigin>): Promise<void>",
 					"doc": "The false origin that large coordinates are drawn relative to."
+				},
+				{
+					"name": "setHomeView",
+					"signature": "setHomeView(project: Project): void",
+					"doc": "Makes the camera the home view, the one the project opens with."
+				},
+				{
+					"name": "setOverlay",
+					"signature": "setOverlay(project: Project, { grid, originAxes, selectionOutline }: Overlays): void",
+					"doc": "Shows or hides what the viewport draws over the models. Only the keys given change."
+				},
+				{
+					"name": "setPointer",
+					"signature": "setPointer(project: Project, mode: \"select\" | \"fly\" | \"measure.length\" | \"measure.volume\"): MeasureReadout",
+					"doc": "Select, fly, measure lengths from the points clicked, or give the volume of the selection. Returns the measure readout."
+				},
+				{
+					"name": "setPreferences",
+					"signature": "setPreferences(project: Project, { navPreset, snapshot }: Preferences): { navPreset: string | null; snapshot: { size: string; transparent: boolean; }; }",
+					"doc": "Changes the keys given. Returns the preferences now."
+				},
+				{
+					"name": "setShading",
+					"signature": "setShading(project: Project, { mode, shading, edges, ambientOcclusion, xray }: Shading): Promise<void>",
+					"doc": "Chooses how surfaces are drawn and changes their settings. Only the keys given change. The project keeps all but x-ray."
 				},
 				{
 					"name": "setUnits",
@@ -1621,67 +1632,21 @@
 					"name": "setWorld",
 					"signature": "setWorld(project: Project, { background, fog }: World): Promise<{ background: string | null; fog: Record<string, unknown> | null; }>",
 					"doc": "Sets the background and the fog; the fog changes only the keys given. Returns them as they are now."
-				}
-			]
-		},
-		{
-			"id": "pointer",
-			"module": "@aeco-dev/bonsaiweb/pointer",
-			"description": "What a click in the viewport does: select, fly or measure.",
-			"items": [
+				},
 				{
-					"name": "POINTER_MODES",
-					"signature": "POINTER_MODES: readonly [\"select\", \"fly\", \"measure.length\", \"measure.volume\"]",
+					"name": "SIDES",
+					"signature": "SIDES: Readonly<{ FRONT: 0; BACK: 1; LEFT: 2; RIGHT: 3; TOP: 4; BOTTOM: 5; }>",
 					"doc": ""
 				},
 				{
-					"name": "setPointer",
-					"signature": "setPointer(project: Project, mode: \"select\" | \"fly\" | \"measure.length\" | \"measure.volume\"): MeasureReadout",
-					"doc": "Select, fly, measure lengths from the points clicked, or give the volume of the selection. Returns the measure readout."
-				}
-			]
-		},
-		{
-			"id": "measure",
-			"module": "@aeco-dev/bonsaiweb/measure",
-			"description": "The points of the measurement.",
-			"items": [
-				{
-					"name": "addPoint",
-					"signature": "addPoint(project: Project, click: { x: number; y: number; }): Promise<MeasureReadout>",
-					"doc": "Adds the surface point under a click on the canvas."
-				},
-				{
-					"name": "clearMeasure",
-					"signature": "clearMeasure(project: Project): MeasureReadout",
-					"doc": "Removes every point."
-				},
-				{
-					"name": "measureReadout",
-					"signature": "measureReadout(project: Project): MeasureReadout",
-					"doc": ""
+					"name": "snapshot",
+					"signature": "snapshot(project: Project, options?: SnapshotOptions | undefined): Promise<Blob>",
+					"doc": "Renders the view offscreen. Without options, the size and background of the preferences."
 				},
 				{
 					"name": "undoPoint",
 					"signature": "undoPoint(project: Project): MeasureReadout",
 					"doc": "Removes the last point."
-				}
-			]
-		},
-		{
-			"id": "preferences",
-			"module": "@aeco-dev/bonsaiweb/preferences",
-			"description": "Geometry and snapshot settings of the session.",
-			"items": [
-				{
-					"name": "NAV_PRESETS",
-					"signature": "NAV_PRESETS: readonly [\"blender\", \"rhino\", \"revit\", \"web\"]",
-					"doc": ""
-				},
-				{
-					"name": "setPreferences",
-					"signature": "setPreferences(project: Project, { navPreset, snapshot }: Preferences): { navPreset: string | null; snapshot: { size: string; transparent: boolean; }; }",
-					"doc": "Changes the keys given. Returns the preferences now."
 				}
 			]
 		},
@@ -1786,93 +1751,6 @@
 					"name": "writeProject",
 					"signature": "writeProject(project: Project, storage: Storage): Promise<{ filename: string; warnings: string[]; } | null>",
 					"doc": "Saves to a storage. Resolves with what it wrote, or null when the user cancelled."
-				}
-			]
-		},
-		{
-			"id": "catalog",
-			"module": "@aeco-dev/bonsaiweb/catalog",
-			"description": "Every operation by id, for the callers that work by name: the ribbon, a terminal, an agent.",
-			"items": [
-				{
-					"name": "addOperations",
-					"signature": "addOperations(project: Project, operations: readonly Operation<Params, unknown>[]): () => void",
-					"doc": "Adds operations to the catalog of a project. Returns the function that takes them out."
-				},
-				{
-					"name": "agentTools",
-					"signature": "agentTools(project: Project): Promise<AgentTool[]>",
-					"doc": "The operations as tools for an agent. Those that take a File are left out."
-				},
-				{
-					"name": "callTool",
-					"signature": "callTool(project: Project, name: string, args?: Record<string, unknown>): Promise<ToolResult>",
-					"doc": "Runs a tool for an agent, which reads JSON and cannot catch: never throws."
-				},
-				{
-					"name": "checkArguments",
-					"signature": "checkArguments<P extends Params>(params: P, args: unknown, operation?: string | null): Values<P>",
-					"doc": "The arguments checked, with the defaults filled in. Throws INVALID_ARGUMENT with every problem found."
-				},
-				{
-					"name": "defineOperation",
-					"signature": "defineOperation<P extends Params = Record<string, never>, R = unknown>(spec: OperationSpec<P, R>): Operation<P, R>",
-					"doc": ""
-				},
-				{
-					"name": "describeOperations",
-					"signature": "describeOperations(project: Project): Promise<OperationInfo[]>",
-					"doc": "What each operation is, in plain data: for a reference, a terminal, a log."
-				},
-				{
-					"name": "DOMAIN_CATALOGS",
-					"signature": "DOMAIN_CATALOGS: Readonly<Record<string, () => Promise<Entries>>>",
-					"doc": "The catalog of each domain, loaded on first use."
-				},
-				{
-					"name": "findOperation",
-					"signature": "findOperation(project: Project, id: string): Promise<Operation<Params, unknown> | null>",
-					"doc": "The operation with this id, or null. Loads its domain only."
-				},
-				{
-					"name": "listOperations",
-					"signature": "listOperations(project: Project): Promise<Operation<Params, unknown>[]>",
-					"doc": "Every operation, sorted by id. Loads every domain."
-				},
-				{
-					"name": "needsEngine",
-					"signature": "needsEngine(project: Project): string | true",
-					"doc": ""
-				},
-				{
-					"name": "needsViewer",
-					"signature": "needsViewer(project: Project): string | true",
-					"doc": "What many operations ask."
-				},
-				{
-					"name": "objectSchema",
-					"signature": "objectSchema(params: Params): JsonSchema",
-					"doc": "The JSON Schema of named arguments."
-				},
-				{
-					"name": "p",
-					"signature": "p: Readonly<{ string: () => Param<string, string>; number: () => Param<number, number>; boolean: () => Param<boolean, boolean>; color: () => Param<string, string>; ids: () => Param<IdList, IdList>; enum: <const V extends readonly string[]>(values: V) => Param<V[number], V[number]>; object: <F extends Params = Record<string, never>>(fields?: F | undefined) => Param<keyof F extends never ? Record<string, unknown> : { [K in keyof ({ [K in Exclude<keyof F, OptionalKeys<F>>]: InOf<F[K]>; } & { [K in OptionalKeys<F>]?: InOf<F[K]> | undefined; })]: ({ [K in Exclude<keyof F, OptionalKeys<F>>]: InOf<F[K]>; } & { [K in OptionalKeys<F>]?: InOf<F[K]> | undefined; })[K]; }, keyof F extends never ? Record<string, unknown> : { [K in keyof ({ [K in Exclude<keyof F, OptionalKeys<F>>]: InOf<F[K]>; } & { [K in OptionalKeys<F>]?: InOf<F[K]> | undefined; })]: ({ [K in Exclude<keyof F, OptionalKeys<F>>]: InOf<F[K]>; } & { [K in OptionalKeys<F>]?: InOf<F[K]> | undefined; })[K]; }>; array: <T = unknown>(item?: Param<T, T> | undefined) => Param<T[], T[]>; file: () => Param<string | (Blob & { name: string; }), string | (Blob & { name: string; })>; unknown: () => Param<unknown, unknown>; }>",
-					"doc": ""
-				},
-				{
-					"name": "run",
-					"signature": "run(project: Project, id: string, args?: Record<string, unknown>, context?: RunContext): Promise<unknown>",
-					"doc": "Runs an operation by id. Rejects with a BonsaiError: UNKNOWN_OPERATION, INVALID_ARGUMENT, NOT_ALLOWED, or what the operation threw."
-				},
-				{
-					"name": "runOperation",
-					"signature": "runOperation(project: Project, operation: Operation<Params, unknown>, args?: Record<string, unknown>, { signal, step }?: RunContext & { step?: boolean | undefined; }): Promise<unknown>",
-					"doc": "Runs an operation: checks the arguments and fills their defaults, asks whether it can run, and runs it. An undoable one is one undo step when undo is attached, unless `step` is false."
-				},
-				{
-					"name": "schemaOf",
-					"signature": "schemaOf(param: Param<unknown, unknown>): JsonSchema",
-					"doc": ""
 				}
 			]
 		},
@@ -2085,6 +1963,93 @@
 					"name": "warmIfc",
 					"signature": "warmIfc(schema?: string): Promise<IfcOpenShell>",
 					"doc": "The schema, the mapping and the kernels a geometry stream needs, so the first model does not pay for them. Never on several workers at once: parallel plugin loads contend."
+				}
+			]
+		},
+		{
+			"id": "catalog",
+			"module": "@aeco-dev/bonsaiweb/catalog",
+			"description": "Every operation by id, for the callers that work by name: the ribbon, a terminal, an agent.",
+			"items": [
+				{
+					"name": "addOperations",
+					"signature": "addOperations(project: Project, operations: readonly Operation<Params, unknown>[]): () => void",
+					"doc": "Adds operations to the catalog of a project. Returns the function that takes them out."
+				},
+				{
+					"name": "agentTools",
+					"signature": "agentTools(project: Project): Promise<AgentTool[]>",
+					"doc": "The operations as tools for an agent. Those that take a File are left out."
+				},
+				{
+					"name": "callTool",
+					"signature": "callTool(project: Project, name: string, args?: Record<string, unknown>): Promise<ToolResult>",
+					"doc": "Runs a tool for an agent, which reads JSON and cannot catch: never throws."
+				},
+				{
+					"name": "checkArguments",
+					"signature": "checkArguments<P extends Params>(params: P, args: unknown, operation?: string | null): Values<P>",
+					"doc": "The arguments checked, with the defaults filled in. Throws INVALID_ARGUMENT with every problem found."
+				},
+				{
+					"name": "defineOperation",
+					"signature": "defineOperation<P extends Params = Record<string, never>, R = unknown>(spec: OperationSpec<P, R>): Operation<P, R>",
+					"doc": ""
+				},
+				{
+					"name": "describeOperations",
+					"signature": "describeOperations(project: Project): Promise<OperationInfo[]>",
+					"doc": "What each operation is, in plain data: for a reference, a terminal, a log."
+				},
+				{
+					"name": "DOMAIN_CATALOGS",
+					"signature": "DOMAIN_CATALOGS: Readonly<Record<string, () => Promise<Entries>>>",
+					"doc": "The operations of each id prefix, loaded on first use. Three domains hold them: model (model.*, project.*), object, and view (view.*, viewpoint.*, scene.*, pointer.*, measure.*, preferences.*)."
+				},
+				{
+					"name": "findOperation",
+					"signature": "findOperation(project: Project, id: string): Promise<Operation<Params, unknown> | null>",
+					"doc": "The operation with this id, or null. Loads its domain only."
+				},
+				{
+					"name": "listOperations",
+					"signature": "listOperations(project: Project): Promise<Operation<Params, unknown>[]>",
+					"doc": "Every operation, sorted by id. Loads every domain."
+				},
+				{
+					"name": "needsEngine",
+					"signature": "needsEngine(project: Project): string | true",
+					"doc": ""
+				},
+				{
+					"name": "needsViewer",
+					"signature": "needsViewer(project: Project): string | true",
+					"doc": "What many operations ask."
+				},
+				{
+					"name": "objectSchema",
+					"signature": "objectSchema(params: Params): JsonSchema",
+					"doc": "The JSON Schema of named arguments."
+				},
+				{
+					"name": "p",
+					"signature": "p: Readonly<{ string: () => Param<string, string>; number: () => Param<number, number>; boolean: () => Param<boolean, boolean>; color: () => Param<string, string>; ids: () => Param<IdList, IdList>; enum: <const V extends readonly string[]>(values: V) => Param<V[number], V[number]>; object: <F extends Params = Record<string, never>>(fields?: F | undefined) => Param<keyof F extends never ? Record<string, unknown> : { [K in keyof ({ [K in Exclude<keyof F, OptionalKeys<F>>]: InOf<F[K]>; } & { [K in OptionalKeys<F>]?: InOf<F[K]> | undefined; })]: ({ [K in Exclude<keyof F, OptionalKeys<F>>]: InOf<F[K]>; } & { [K in OptionalKeys<F>]?: InOf<F[K]> | undefined; })[K]; }, keyof F extends never ? Record<string, unknown> : { [K in keyof ({ [K in Exclude<keyof F, OptionalKeys<F>>]: InOf<F[K]>; } & { [K in OptionalKeys<F>]?: InOf<F[K]> | undefined; })]: ({ [K in Exclude<keyof F, OptionalKeys<F>>]: InOf<F[K]>; } & { [K in OptionalKeys<F>]?: InOf<F[K]> | undefined; })[K]; }>; array: <T = unknown>(item?: Param<T, T> | undefined) => Param<T[], T[]>; file: () => Param<string | (Blob & { name: string; }), string | (Blob & { name: string; })>; unknown: () => Param<unknown, unknown>; }>",
+					"doc": ""
+				},
+				{
+					"name": "run",
+					"signature": "run(project: Project, id: string, args?: Record<string, unknown>, context?: RunContext): Promise<unknown>",
+					"doc": "Runs an operation by id. Rejects with a BonsaiError: UNKNOWN_OPERATION, INVALID_ARGUMENT, NOT_ALLOWED, or what the operation threw."
+				},
+				{
+					"name": "runOperation",
+					"signature": "runOperation(project: Project, operation: Operation<Params, unknown>, args?: Record<string, unknown>, { signal, step }?: RunContext & { step?: boolean | undefined; }): Promise<unknown>",
+					"doc": "Runs an operation: checks the arguments and fills their defaults, asks whether it can run, and runs it. An undoable one is one undo step when undo is attached, unless `step` is false."
+				},
+				{
+					"name": "schemaOf",
+					"signature": "schemaOf(param: Param<unknown, unknown>): JsonSchema",
+					"doc": ""
 				}
 			]
 		},

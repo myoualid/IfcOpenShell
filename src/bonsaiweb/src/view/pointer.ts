@@ -1,6 +1,6 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// The pointer domain: what a click in the viewport does.
+// The pointer mode: what a click in the viewport does.
 //
 //   setPointer( project, 'measure.length' );   // returns the measure readout
 

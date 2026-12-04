@@ -1,6 +1,6 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// The preferences domain: the settings of the page, in project.current.
+// The preferences: the settings of the page, in project.current.
 //
 //   setPreferences( project, { navPreset: 'revit', snapshot: { size: 'hd' } } );
 

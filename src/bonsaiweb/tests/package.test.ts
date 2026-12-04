@@ -32,9 +32,8 @@ it( 'exports each entry of src with its declarations', () => {
 	}
 
 	// the build makes the same entries, and the worker
-	const built = build.match( /\[ \.\.\.DOMAINS, ([^\]]+) \]/ )?.[ 1 ]?.match( /'([a-z]+)'/g )?.map( ( item ) => item.slice( 1, - 1 ) ) ?? [];
-	const domains = build.match( /DOMAINS = \[ ([^\]]+) \]/ )?.[ 1 ]?.match( /'([a-z]+)'/g )?.map( ( item ) => item.slice( 1, - 1 ) ) ?? [];
-	expect( [ 'index', ...domains, ...built ].sort() ).toEqual( entries.map( ( [ key ] ) => ( key === '.' ? 'index' : key.slice( 2 ) ) ).sort() );
+	const built = build.match( /\.\.\.Object\.fromEntries\( \[ ([^\]]+) \]/ )?.[ 1 ]?.match( /'([a-z]+)'/g )?.map( ( item ) => item.slice( 1, - 1 ) ) ?? [];
+	expect( [ 'index', ...built ].sort() ).toEqual( entries.map( ( [ key ] ) => ( key === '.' ? 'index' : key.slice( 2 ) ) ).sort() );
 	expect( pkg.main ).toBe( './dist/index.js' );
 	expect( pkg.types ).toBe( './types/index.d.ts' );
 	expect( pkg.exports[ './bonsai.css' ] ).toBe( './dist/bonsai.css' );

@@ -18,7 +18,7 @@ The first release for general use. `0.0.1` was an early build with a session obj
 
 ### Entries
 
-- Each domain is its own entry: `@aeco-dev/bonsaiweb/object`, `/model`, `/view`, `/viewpoint`, `/scene`, `/measure`, `/pointer`, `/preferences`. The main entry holds the project, the engine, and the model and view domains.
+- The main entry holds the project, the engine and the three domains: `model`, `object` and `view` (the camera, display, named views, scene settings, pointer mode, measurement and preferences). The package has no side effects, so a bundler keeps only what a page imports.
 - `@aeco-dev/bonsaiweb/undo`: `attachUndo`, `step`, `undo`, `redo`, `addUndo`, `clearUndo`.
 - `@aeco-dev/bonsaiweb/storage`: `fileSystemStorage`, `opfsStorage`, `downloadStorage`, `writeProject`, `saveProject`, `saveProjectZip`, `autosave`.
 - `@aeco-dev/bonsaiweb/ifc`: the IFC helpers (`describeElement`, `psetValues`, `editPset`, `spatialTree`, …). `liveFile( project, modelId )` and `findLive( project, guid )` give the live files.

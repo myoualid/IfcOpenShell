@@ -5,7 +5,7 @@
 Select, hide, colour and read the elements of the models.
 
 ```js
-import { … } from '@aeco-dev/bonsaiweb/object';
+import { … } from '@aeco-dev/bonsaiweb';
 ```
 
 Written by `npm run docs` from the code. Do not edit it by hand: change the comment or the code and run it again.

@@ -15,7 +15,7 @@
 //   export default definePlugin( {
 //       id: 'counts', name: 'Counts',
 //       saved: { version: 1, initial: { pinned: [] } },
-//       operations: () => import( './catalog.js' ),
+//       operations: () => import( './operations.js' ),
 //       panels: [ () => import( './panel.js' ) ],
 //       ribbon: { tab: 'Review', group: 'Counts', buttons: [ { operation: 'counts.pin', icon: 'push_pin' } ] },
 //   } );

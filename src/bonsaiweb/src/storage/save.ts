@@ -12,10 +12,10 @@
 // origin the viewer guessed and the section cuts go in too.
 
 import { modelBytes } from '../engine/index.js';
-import { writeProjectFiles } from '../formats/project-files.js';
-import type { ModelPayload } from '../formats/project-files.js';
-import { writeStoredZip } from '../formats/zip.js';
-import type { ZipFile } from '../formats/zip.js';
+import { writeProjectFiles } from '../project/files/project-files.js';
+import type { ModelPayload } from '../project/files/project-files.js';
+import { writeStoredZip } from '../project/files/zip.js';
+import type { ZipFile } from '../project/files/zip.js';
 import { bonsaiError, createLogger, emit, markSaved, update } from '../project/index.js';
 import type { Project, Saved } from '../project/index.js';
 import type { Storage } from './storages.js';

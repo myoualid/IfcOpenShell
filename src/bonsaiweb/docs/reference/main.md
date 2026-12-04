@@ -2,7 +2,7 @@
 
 # `@aeco-dev/bonsaiweb`
 
-The project, the engine, and the model and view domains. The project domain is in this page; model and view have their own.
+The main entry: the project, the engine and the three domains. This page has the project and the engine; each domain has its own page.
 
 ```js
 import { … } from '@aeco-dev/bonsaiweb';
@@ -47,6 +47,7 @@ Written by `npm run docs` from the code. Do not edit it by hand: change the comm
 | [`lookupFile`](#lookupfile) | Case-sensitive, then one case-insensitive match. |
 | [`markEdited`](#markedited) | Counts an edit of a model's live file: a save writes the file again, and panels that show the model read it again. |
 | [`markSaved`](#marksaved) | What isDirty() compares with: the revision now, and each model's. |
+| [`measureReadout`](#measurereadout) |  |
 | [`newId`](#newid) |  |
 | [`normalizeRelativePath`](#normalizerelativepath) | A path inside a project: forward slashes, no leading slash, no '..'. |
 | [`objectState`](#objectstate) | The object state of a model: every object shown when it has none. |
@@ -307,6 +308,12 @@ markSaved(project: Project): void
 
 What isDirty() compares with: the revision now, and each model's.
 
+### `measureReadout`
+
+```ts
+measureReadout(project: Project): MeasureReadout
+```
+
 ### `newId`
 
 ```ts
@@ -466,45 +473,6 @@ vec3(value: unknown): Vec3
 ```
 
 Three numbers, or [ 0, 0, 0 ].
-
-## Operations
-
-Run one by name with `run( project, id, args )` from `@aeco-dev/bonsaiweb/catalog`. A ribbon button, a terminal and an agent call them so.
-
-| Operation | |
-| --- | --- |
-| [`project.clear`](#projectclear) | New Project |
-| [`project.describe`](#projectdescribe) | Describe Project |
-| [`project.open`](#projectopen) | Open Project Files |
-
-### `project.clear`
-
-New Project (action). Remove every model and start an empty, untitled project. Forgets the undo history.
-
-```js
-await run( project, 'project.clear' );
-```
-
-### `project.describe`
-
-Describe Project (query). What is loaded, in counts and names: each model with its schema, project name and product classes, the size of the selection, and the active element. Call it first.
-
-```js
-await run( project, 'project.describe' );
-```
-
-### `project.open`
-
-Open Project Files (action). Open a project (.ifcfed) from the files of a dropped folder or an archive. Replaces what is there.
-
-| Argument | Type | |
-| --- | --- | --- |
-| `entries` | array of object | the files, as [ { path, bytes } ] |
-| `label` (optional) | string | the project name |
-
-```js
-await run( project, 'project.open', { entries: [] } );
-```
 
 ## Types
 

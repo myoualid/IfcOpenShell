@@ -6,8 +6,8 @@
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it, vi } from 'vitest';
 import { createEngine, engineModel, markEdited, settled } from '../../src/engine/index.js';
-import { writeProjectFiles } from '../../src/formats/project-files.js';
-import { writeStoredZip } from '../../src/formats/zip.js';
+import { writeProjectFiles } from '../../src/project/files/project-files.js';
+import { writeStoredZip } from '../../src/project/files/zip.js';
 import {
 	addGroup, addModel, clearProject, describeProject, exportModel, listModels, loadIfc, loadModel, newModel, openProject, removeGroup, removeModel,
 	renameModel, setGroupHidden, setModelGroup, setModelHidden, setModelTransform,

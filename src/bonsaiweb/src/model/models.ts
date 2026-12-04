@@ -225,7 +225,7 @@ export async function exportModel( project: Project, modelId: string, format: Ex
 
 	if ( format !== 'zip' ) throw bonsaiError( 'INVALID_ARGUMENT', `unknown format "${ String( format ) }"` );
 	if ( ! ifc || ! view ) throw bonsaiError( 'NOT_FOUND', 'a zip needs both the .ifc and the .ifcview' );
-	const { writeStoredZip } = await import( '../formats/zip.js' );
+	const { writeStoredZip } = await import( '../project/files/zip.js' );
 	return new File( [ writeStoredZip( [ ifc, view ] ) as BlobPart ], `${ ifc.name.replace( /\.ifc$/i, '' ) }.zip`, { type: 'application/zip' } );
 
 }

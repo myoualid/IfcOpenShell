@@ -17,8 +17,7 @@ Or load it from a CDN, with no install and no import map:
 ## A page
 
 ```js
-import { createEngine, createProject, loadModel } from '@aeco-dev/bonsaiweb';
-import { selectByClass, setColor } from '@aeco-dev/bonsaiweb/object';
+import { createEngine, createProject, loadModel, selectByClass, setColor } from '@aeco-dev/bonsaiweb';
 import { attachUndo, undo } from '@aeco-dev/bonsaiweb/undo';
 
 const engine = await createEngine( document.getElementById( 'app' ) );
@@ -52,12 +51,11 @@ Link `@aeco-dev/bonsaiweb/bonsai.css` in the page. `ui` and `ribbon` are the lay
 
 ## Entries
 
-Each entry is its own module: a page loads only what it imports.
+Seven entries. A bundler keeps only the functions a page imports; a page with no bundler loads only the entries it imports.
 
 | Import | Holds |
 | --- | --- |
-| `@aeco-dev/bonsaiweb` | The project, the engine, the model and view domains |
-| `…/object`, `…/model`, `…/view`, `…/viewpoint`, `…/scene`, `…/measure`, `…/pointer`, `…/preferences` | One domain each |
+| `@aeco-dev/bonsaiweb` | The project, the engine and the three domains: model, object, view |
 | `…/undo` | Steps, undo and redo |
 | `…/storage` | Save to a folder, the browser's private storage or a download; autosave |
 | `…/ifc` | Read and write IFC data: elements, property sets, the spatial tree |

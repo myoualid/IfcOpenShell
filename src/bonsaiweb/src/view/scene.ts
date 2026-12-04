@@ -1,6 +1,6 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// The scene domain: the background and fog, the length unit and the false
+// The scene settings: the background and fog, the length unit and the false
 // origin of a project. All saved; the viewer follows.
 //
 //   await setWorld( project, { background: '#202020' } );

@@ -12,38 +12,6 @@
       "types": "./types/index.d.ts",
       "default": "./dist/index.js"
     },
-    "./object": {
-      "types": "./types/object/index.d.ts",
-      "default": "./dist/object.js"
-    },
-    "./model": {
-      "types": "./types/model/index.d.ts",
-      "default": "./dist/model.js"
-    },
-    "./view": {
-      "types": "./types/view/index.d.ts",
-      "default": "./dist/view.js"
-    },
-    "./viewpoint": {
-      "types": "./types/viewpoint/index.d.ts",
-      "default": "./dist/viewpoint.js"
-    },
-    "./scene": {
-      "types": "./types/scene/index.d.ts",
-      "default": "./dist/scene.js"
-    },
-    "./measure": {
-      "types": "./types/measure/index.d.ts",
-      "default": "./dist/measure.js"
-    },
-    "./pointer": {
-      "types": "./types/pointer/index.d.ts",
-      "default": "./dist/pointer.js"
-    },
-    "./preferences": {
-      "types": "./types/preferences/index.d.ts",
-      "default": "./dist/preferences.js"
-    },
     "./undo": {
       "types": "./types/undo/index.d.ts",
       "default": "./dist/undo.js"

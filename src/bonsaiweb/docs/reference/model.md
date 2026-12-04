@@ -2,10 +2,10 @@
 
 # `model`
 
-Load, create, list and place the models of the project.
+Load, create, list and place the models; open and clear a project.
 
 ```js
-import { … } from '@aeco-dev/bonsaiweb/model';
+import { … } from '@aeco-dev/bonsaiweb';
 ```
 
 Written by `npm run docs` from the code. Do not edit it by hand: change the comment or the code and run it again.
@@ -206,6 +206,9 @@ Run one by name with `run( project, id, args )` from `@aeco-dev/bonsaiweb/catalo
 
 | Operation | |
 | --- | --- |
+| [`project.clear`](#projectclear) | New Project |
+| [`project.describe`](#projectdescribe) | Describe Project |
+| [`project.open`](#projectopen) | Open Project Files |
 | [`model.export`](#modelexport) | Export Model |
 | [`model.list`](#modellist) | List Models |
 | [`model.load`](#modelload) | Load Model |
@@ -213,6 +216,35 @@ Run one by name with `run( project, id, args )` from `@aeco-dev/bonsaiweb/catalo
 | [`model.new`](#modelnew) | New Model |
 | [`model.setHidden`](#modelsethidden) | Hide Model |
 | [`model.setTransform`](#modelsettransform) | Set Model Transform |
+
+### `project.clear`
+
+New Project (action). Remove every model and start an empty, untitled project. Forgets the undo history.
+
+```js
+await run( project, 'project.clear' );
+```
+
+### `project.describe`
+
+Describe Project (query). What is loaded, in counts and names: each model with its schema, project name and product classes, the size of the selection, and the active element. Call it first.
+
+```js
+await run( project, 'project.describe' );
+```
+
+### `project.open`
+
+Open Project Files (action). Open a project (.ifcfed) from the files of a dropped folder or an archive. Replaces what is there.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `entries` | array of object | the files, as [ { path, bytes } ] |
+| `label` (optional) | string | the project name |
+
+```js
+await run( project, 'project.open', { entries: [] } );
+```
 
 ### `model.export`
 

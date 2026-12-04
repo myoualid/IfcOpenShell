@@ -11,7 +11,7 @@
 import type { Control } from '@aeco-dev/gui';
 import type { Layout, LayoutOptions, LayoutPosition, World } from '@aeco-dev/layout';
 import type { Operation } from '../catalog/index.js';
-import type { FileEntry } from '../formats/index.js';
+import type { FileEntry } from '../project/files/ifcfed.js';
 import type { Project, SubscribeOptions } from '../project/index.js';
 import type { Storage } from '../storage/index.js';
 

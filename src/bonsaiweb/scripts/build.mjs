@@ -4,8 +4,7 @@
 // share in chunks, every file flat in dist/ so a URL relative to
 // import.meta.url means the same from any of them:
 //
-//   index.js           the project, the engine, the model and view domains
-//   <domain>.js        object, model, view, viewpoint, scene, measure, pointer, preferences
+//   index.js           the project, the engine and the domains: model, object, view
 //   undo.js, storage.js, catalog.js, testing.js, shell.js
 //   ifc.js             the IFC helpers: elements, property sets, the spatial tree
 //   ifc-worker.js      the convert worker the engine starts by URL
@@ -39,11 +38,12 @@ import { browserImports } from '../../ts/build/browser-imports.mjs';
 export const root = resolve( dirname( fileURLToPath( import.meta.url ) ), '..' );
 const outdir = resolve( root, 'dist' );
 
-export const DOMAINS = [ 'object', 'model', 'view', 'viewpoint', 'scene', 'measure', 'pointer', 'preferences' ];
+// The domains, all in the main entry.
+export const DOMAINS = [ 'model', 'object', 'view' ];
 
 export const ENTRIES = {
 	index: 'src/index.ts',
-	...Object.fromEntries( [ ...DOMAINS, 'undo', 'storage', 'catalog', 'testing', 'shell', 'ifc' ].map( ( name ) => [ name, `src/${ name }/index.ts` ] ) ),
+	...Object.fromEntries( [ 'undo', 'storage', 'catalog', 'testing', 'shell', 'ifc' ].map( ( name ) => [ name, `src/${ name }/index.ts` ] ) ),
 	'ifc-worker': 'src/ifc/worker.ts',
 };
 

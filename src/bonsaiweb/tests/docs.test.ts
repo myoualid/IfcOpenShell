@@ -14,11 +14,15 @@ interface Api {
 }
 
 const api = JSON.parse( readFileSync( `${ ROOT }/docs/reference/api.json`, 'utf8' ) ) as Api;
-const exported = new Map( api.functions.map( ( entry ) => [ entry.module, new Set( entry.items.map( ( item ) => item.name ) ) ] ) );
-// the main entry also holds the model and view domains (src/index.ts); the
-// reference lists them on their own pages
-const main = exported.get( '@aeco-dev/bonsaiweb' )!;
-for ( const domain of [ 'model', 'view' ] ) for ( const name of exported.get( `@aeco-dev/bonsaiweb/${ domain }` )! ) main.add( name );
+// the main entry has several pages: the project and engine, and each domain
+const exported = new Map<string, Set<string>>();
+for ( const entry of api.functions ) {
+
+	const names = exported.get( entry.module ) ?? new Set();
+	for ( const item of entry.items ) names.add( item.name );
+	exported.set( entry.module, names );
+
+}
 
 const guides = [ 'README.md', ...readdirSync( `${ ROOT }/docs` ).filter( ( name ) => name.endsWith( '.md' ) ).map( ( name ) => `docs/${ name }` ) ];
 

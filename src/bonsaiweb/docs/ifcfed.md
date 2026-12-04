@@ -25,7 +25,7 @@ The first model loaded into an empty scene guesses the false origin from the cen
 
 `ModelTransformation` means: rotate about `pivot` (degrees, X then Y then Z), then slide so point `a` lands on point `b`. `b` and `pivot` are in the federation unit. `a` is either **global** (after the map conversion, in the model's map unit) or **local** (before it, in the project's length unit). The call is safe before the model has finished streaming.
 
-These are the operations that change each field, in `src/scene/catalog.ts`, `src/model/catalog.ts` and `src/viewpoint/catalog.ts`. They change `project.saved`, and the engine applies the difference to the viewer (`src/engine/reconcile.ts`):
+These are the operations that change each field, in `src/model/operations.ts` and `src/view/operations.ts`. They change `project.saved`, and the engine applies the difference to the viewer (`src/engine/reconcile.ts`):
 
 | Operation | Viewer call | `.ifcfed` field |
 |----------|-------------|-----------------|
@@ -116,7 +116,7 @@ structure/STR.ifcview
 
 `source.path` names the model, usually the `.ifc`. The `.ifcview` with the same stem is the sidecar, the pair the per-model download already writes. A directory in the path (`structure/STR.ifc`) keeps two models from sharing a filename.
 
-`src/formats/ifcfed.ts` holds the format, `src/project/paths.ts` the path rules, and `src/formats/project-files.ts` reads and writes the files of a whole project. `openProject( project, source )` (`src/model/project.ts`) is the only opener. A zip, a dropped folder, and a future connector all hand it `{ path, bytes }` entries.
+`src/project/files/ifcfed.ts` holds the format, `src/project/paths.ts` the path rules, and `src/project/files/project-files.ts` reads and writes the files of a whole project. `openProject( project, source )` (`src/model/project.ts`) is the only opener. A zip, a dropped folder, and a future connector all hand it `{ path, bytes }` entries.
 
 | How the bytes arrive | Code | What it does |
 |----------------------|------|----------------|
@@ -126,7 +126,7 @@ structure/STR.ifcview
 | One dropped file, or several files and no `.ifcfed` | `model.load` | Each file loads on its own and is added to the project. |
 | Connector, later | not built | Fills the same `{ path, bytes }` list, then `openProject`. |
 
-`bagFromEntries` (`src/formats/ifcfed.ts`) builds the map. One shared first folder is removed, so a zip of the `Site` folder (`Site/Site.ifcfed`, `Site/ARC.ifc`) matches `source.path` of `ARC.ifc`. A flat zip is left as it is. Entries under `__MACOSX/` and `.DS_Store` are ignored. Lookup is case-sensitive, then one case-insensitive match. Two `.ifcfed` files after that strip is an error. None means it is not a project.
+`bagFromEntries` (`src/project/files/ifcfed.ts`) builds the map. One shared first folder is removed, so a zip of the `Site` folder (`Site/Site.ifcfed`, `Site/ARC.ifc`) matches `source.path` of `ARC.ifc`. A flat zip is left as it is. Entries under `__MACOSX/` and `.DS_Store` are ignored. Lookup is case-sensitive, then one case-insensitive match. Two `.ifcfed` files after that strip is an error. None means it is not a project.
 
 A sibling `<name>.ifcfed.manifest` in the bag is not read and not written into the downloaded zip. Models whose `source.connector` is not `"local"` stay in the JSON and are not drawn.
 

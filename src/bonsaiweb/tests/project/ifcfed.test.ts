@@ -4,8 +4,8 @@
 // bag of relative paths a zip or a dropped folder becomes.
 
 import { describe, expect, it } from 'vitest';
-import { bagFromEntries, parseIfcfed, serializeIfcfed, stripSharedRoot, textOf } from '../../src/formats/ifcfed.js';
-import { listZipEntries, readZipEntry, writeStoredZip } from '../../src/formats/zip.js';
+import { bagFromEntries, parseIfcfed, serializeIfcfed, stripSharedRoot, textOf } from '../../src/project/files/ifcfed.js';
+import { listZipEntries, readZipEntry, writeStoredZip } from '../../src/project/files/zip.js';
 import { lookupFile } from '../../src/project/index.js';
 
 const RAW = {

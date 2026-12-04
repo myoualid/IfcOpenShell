@@ -9,7 +9,7 @@
 // and a handler that takes such a payload.
 
 import { run } from '../catalog/index.js';
-import type { FileEntry } from '../formats/index.js';
+import type { FileEntry } from '../project/files/ifcfed.js';
 import { basename, isProjectPath } from '../project/index.js';
 import type { Project } from '../project/index.js';
 import { reportFailure } from './report.js';

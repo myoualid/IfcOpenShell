@@ -14,7 +14,7 @@ This page is the one description of the structure. [getting-started.md](getting-
 4. **The viewer follows `project.saved`.** No function tells the viewer to hide or to paint. It changes `saved`, and the engine draws the difference.
 5. **Signals are for occurrences.** A signal says that something happened and is not data: a model finished loading, a save was written, a failure had no caller. Never use a signal for a value: put it in `current`.
 6. **One name for each thing.** A model is its `modelId`. An element is its GlobalId. The viewer's own numbers (`sourceId`, `objectId`) stay in the engine.
-7. **Pay for what you use.** Each domain is its own entry. The main entry loads no IFC library, no zip code, no GUI. ifcopenshell loads the first time an IFC file opens.
+7. **Pay for what you use.** The package has no side effects, so a bundler keeps only the functions a page imports. The heavy parts load only when used: ifcopenshell the first time an IFC file opens, zip code with a zip, the GUI with the shell. Undo, storage and the catalog are their own entries.
 
 ## Folders
 
@@ -22,14 +22,13 @@ Each folder of `src/` imports only the folders above it in this list. `tests/gua
 
 | Folder | What it holds | Imports |
 | --- | --- | --- |
-| `project/` | The project record, `update`, `subscribe`, signals, errors, paths | nothing |
-| `formats/` | The `.ifcfed` format, the files of a project, zips | project |
+| `project/` | The project record, `update`, `subscribe`, signals, errors, paths; `files/`: the `.ifcfed`, the files of a project, zips | nothing |
 | `ifc/` | The only code that imports ifcopenshell: elements, spatial tree, georeferencing, the convert worker | project |
-| `engine/` | The viewer, the open IFC files, the worker; `reconcile` draws the saved branch | project, formats, ifc |
+| `engine/` | The viewer, the open IFC files, the worker; `reconcile` draws the saved branch | project, ifc |
 | `undo/` | Steps, undo and redo | project, engine |
-| `storage/` | Where a project is written: a folder on disk, the origin private file system, a download | project, formats, engine |
+| `storage/` | Where a project is written: a folder on disk, the origin private file system, a download | project, engine |
 | `catalog/` | Operations: functions with a name, a label and checked arguments | project, engine |
-| `model/`, `object/`, `view/`, `viewpoint/`, `scene/`, `measure/`, `pointer/`, `preferences/` | The domains: plain functions over the project, and each domain's `catalog.ts` | project, formats, ifc, engine |
+| `model/`, `object/`, `view/` | The domains: plain functions over the project, and each domain's `operations.ts` | project, ifc, engine |
 | `testing/` | A fake viewer and a test project, for the tests of a plugin | project, engine, catalog |
 | `shell/` | The GUI: layout, ribbon, panels, plugins, drops, keyboard | every folder |
 
@@ -65,10 +64,18 @@ From the viewer to the project: a click, a box selection or a finished draw chan
 
 ## Domains
 
-A domain is a folder of functions that take the project first:
+A domain is a folder of functions that take the project first. There are three:
+
+| Domain | What it holds |
+| --- | --- |
+| `model` | Load, create, place, hide and group models; open and clear a project |
+| `object` | Select, hide, colour and describe elements |
+| `view` | The camera, overlays, shading, sections, snapshots, named views, the unit and the false origin, the pointer mode, the measurement, the preferences |
+
+All three are in the main entry:
 
 ```js
-import { selectByClass, setColor, isolate } from '@aeco-dev/bonsaiweb/object';
+import { isolate, selectByClass, setColor } from '@aeco-dev/bonsaiweb';
 
 await selectByClass( project, 'IfcWall' );
 await setColor( project, undefined, '#d04040' );    // no ids: the selection
@@ -163,10 +170,10 @@ Each entry is one module of `dist/`, with its declarations in `types/`:
 
 | Import | Holds |
 | --- | --- |
-| `@aeco-dev/bonsaiweb` | The project, the engine, the model and view domains |
-| `@aeco-dev/bonsaiweb/<domain>` | `object`, `model`, `view`, `viewpoint`, `scene`, `measure`, `pointer`, `preferences` |
+| `@aeco-dev/bonsaiweb` | The project, the engine and the three domains |
 | `@aeco-dev/bonsaiweb/undo` | Steps, undo and redo |
 | `@aeco-dev/bonsaiweb/storage` | Storages, save, autosave |
+| `@aeco-dev/bonsaiweb/ifc` | The IFC helpers |
 | `@aeco-dev/bonsaiweb/catalog` | Operations, `run`, agent tools |
 | `@aeco-dev/bonsaiweb/shell` | The GUI |
 | `@aeco-dev/bonsaiweb/testing` | A fake viewer and a test project |

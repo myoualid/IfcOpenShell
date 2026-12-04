@@ -1,6 +1,7 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// The object.* operations: the catalog entries of the object domain.
+// The operations of the object domain (object.*): its functions by name, for the
+// ribbon, a terminal and an agent.
 
 import { defineOperation, needsViewer, p } from '../catalog/index.js';
 import { describe, summarize } from './element.js';

@@ -31,19 +31,14 @@ const reference = resolve( root, 'docs/reference' );
 // Each page: the entry it documents, what it is, and the operation
 // domains it holds.
 const PAGES = {
-	main: { entry: 'index', title: PACKAGE, lead: 'The project, the engine, and the model and view domains. The project domain is in this page; model and view have their own.', domains: [ 'project' ], own: [ 'project', 'engine' ] },
-	model: { entry: 'model', lead: 'Load, create, list and place the models of the project.', domains: [ 'model' ] },
-	object: { entry: 'object', lead: 'Select, hide, colour and read the elements of the models.', domains: [ 'object' ] },
-	view: { entry: 'view', lead: 'The camera, navigation and the standard views.', domains: [ 'view' ] },
-	viewpoint: { entry: 'viewpoint', lead: 'The named views of the project.', domains: [ 'viewpoint' ] },
-	scene: { entry: 'scene', lead: 'The unit, the false origin, the section and the render settings.', domains: [ 'scene' ] },
-	pointer: { entry: 'pointer', lead: 'What a click in the viewport does: select, fly or measure.', domains: [ 'pointer' ] },
-	measure: { entry: 'measure', lead: 'The points of the measurement.', domains: [ 'measure' ] },
-	preferences: { entry: 'preferences', lead: 'Geometry and snapshot settings of the session.', domains: [ 'preferences' ] },
+	main: { entry: 'index', title: PACKAGE, lead: 'The main entry: the project, the engine and the three domains. This page has the project and the engine; each domain has its own page.', domains: [], own: [ 'project', 'engine' ] },
+	model: { entry: 'index', title: 'model', lead: 'Load, create, list and place the models; open and clear a project.', domains: [ 'project', 'model' ], own: [ 'model' ] },
+	object: { entry: 'index', title: 'object', lead: 'Select, hide, colour and read the elements of the models.', domains: [ 'object' ], own: [ 'object' ] },
+	view: { entry: 'index', title: 'view', lead: 'The camera, what the viewport draws, the named views, the scene settings, what a click does, the measurement and the preferences.', domains: [ 'view', 'viewpoint', 'scene', 'pointer', 'measure', 'preferences' ], own: [ 'view' ] },
 	undo: { entry: 'undo', lead: 'Undo and redo: attach it to a project, and each operation run is one step.', domains: [ 'history' ] },
 	storage: { entry: 'storage', lead: 'Where a project is written and read: a folder on disk, the origin private file system, a zip.', domains: [] },
-	catalog: { entry: 'catalog', lead: 'Every operation by id, for the callers that work by name: the ribbon, a terminal, an agent.', domains: [] },
 	ifc: { entry: 'ifc', lead: 'The IFC helpers: elements, property sets, the spatial tree, georeferencing. They take an ifcopenshell file: liveFile( project, modelId ) gives the one of a model.', domains: [] },
+	catalog: { entry: 'catalog', lead: 'Every operation by id, for the callers that work by name: the ribbon, a terminal, an agent.', domains: [] },
 	shell: { entry: 'shell', lead: 'The GUI around a project: the layout, the ribbon, the panels and the plugins.', domains: [] },
 	testing: { entry: 'testing', lead: 'A project on a fake viewer, for the tests of a plugin.', domains: [] },
 };
@@ -306,11 +301,11 @@ function indexPage( pages ) {
 
 	const lines = [
 		'# Reference', '',
-		'One page for each entry of the package: its functions, and the operations of its domain. A page that imports one entry loads only that entry and what it needs.', '',
+		'The main entry holds the project, the engine and the three domains (model, object, view), one page each. Each other entry has its page. A page that imports an entry loads only that entry and what it needs.', '',
 		NOTE, '',
-		'| Entry | |', '| --- | --- |',
-		...Object.entries( pages ).map( ( [ id, spec ] ) => `| [\`${ spec.entry === 'index' ? PACKAGE : `${ PACKAGE }/${ spec.entry }` }\`](/reference/${ id }.md) | ${ cell( spec.lead ) } |` ),
-		'| [Signals](/reference/signals.md) | What happened, and is not data. |',
+		'| Page | Import from | |', '| --- | --- | --- |',
+		...Object.entries( pages ).map( ( [ id, spec ] ) => `| [${ id === 'main' ? 'project and engine' : id }](/reference/${ id }.md) | \`${ spec.entry === 'index' ? PACKAGE : `${ PACKAGE }/${ spec.entry }` }\` | ${ cell( spec.lead ) } |` ),
+		`| [Signals](/reference/signals.md) | \`${ PACKAGE }\` | What happened, and is not data. |`,
 		'',
 		'The [API explorer](../explorer.html) shows the same, with a search.',
 	];
@@ -322,7 +317,7 @@ function sidebarLinks() {
 
 	return [
 		'  - [Index](/reference/README.md)',
-		...Object.entries( PAGES ).map( ( [ id, spec ] ) => `  - [${ spec.entry === 'index' ? 'bonsaiweb' : spec.entry }](/reference/${ id }.md)` ),
+		...Object.keys( PAGES ).map( ( id ) => `  - [${ id === 'main' ? 'bonsaiweb' : id }](/reference/${ id }.md)` ),
 		'  - [Signals](/reference/signals.md)',
 	].join( '\n' );
 
@@ -341,7 +336,7 @@ const groups = Object.values( PAGES ).flatMap( ( spec ) => spec.domains ).map( (
 } ) );
 const unplaced = operations.filter( ( entry ) => ! groups.some( ( group ) => group.id === domainOf( entry.id ) ) );
 if ( unplaced.length ) throw new Error( `docs: no page holds ${ unplaced.map( ( entry ) => entry.id ).join( ', ' ) }` );
-const missing = DOMAINS.filter( ( name ) => ! Object.values( PAGES ).some( ( spec ) => spec.entry === name ) );
+const missing = DOMAINS.filter( ( name ) => ! Object.values( PAGES ).some( ( spec ) => spec.own?.includes( name ) ) );
 if ( missing.length ) throw new Error( `docs: no page for ${ missing.join( ', ' ) }` );
 
 const itemsOf = ( spec ) => exports[ spec.entry ].filter( ( item ) => ! spec.own || spec.own.includes( item.folder ) );

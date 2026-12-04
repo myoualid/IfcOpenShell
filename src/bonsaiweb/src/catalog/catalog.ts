@@ -18,17 +18,23 @@ import type { JsonSchema } from './params.js';
 
 type Entries = { default: readonly Operation[] };
 
-// The catalog of each domain, loaded on first use.
+const model = (): Promise<Entries> => import( '../model/operations.js' );
+const object = (): Promise<Entries> => import( '../object/operations.js' );
+const view = (): Promise<Entries> => import( '../view/operations.js' );
+
+// The operations of each id prefix, loaded on first use. Three domains
+// hold them: model (model.*, project.*), object, and view (view.*,
+// viewpoint.*, scene.*, pointer.*, measure.*, preferences.*).
 export const DOMAIN_CATALOGS: Readonly<Record<string, () => Promise<Entries>>> = Object.freeze( {
-	measure: () => import( '../measure/catalog.js' ),
-	model: () => import( '../model/catalog.js' ),
-	object: () => import( '../object/catalog.js' ),
-	pointer: () => import( '../pointer/catalog.js' ),
-	preferences: () => import( '../preferences/catalog.js' ),
-	project: () => import( '../model/catalog.js' ),
-	scene: () => import( '../scene/catalog.js' ),
-	view: () => import( '../view/catalog.js' ),
-	viewpoint: () => import( '../viewpoint/catalog.js' ),
+	measure: view,
+	model,
+	object,
+	pointer: view,
+	preferences: view,
+	project: model,
+	scene: view,
+	view,
+	viewpoint: view,
 } );
 
 const KEY = 'catalog';

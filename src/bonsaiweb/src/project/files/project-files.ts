@@ -12,8 +12,8 @@
 //   readProjectFiles( entries )        → { saved, files, warnings, fedPath }
 //   writeProjectFiles( saved, payload ) → { stem, files, warnings, saved }
 
-import { SAVED_SCHEMA, basename, blankSaved, ifcPathFor, lookupFile, normalizeRelativePath, sidecarPath } from '../project/index.js';
-import type { Federation, ObjectState, Saved, View } from '../project/index.js';
+import { SAVED_SCHEMA, basename, blankSaved, ifcPathFor, lookupFile, normalizeRelativePath, sidecarPath } from '../index.js';
+import type { Federation, ObjectState, Saved, View } from '../index.js';
 import { bagFromEntries, bytesOf, parseIfcfed, serializeIfcfed, textOf } from './ifcfed.js';
 import type { FileEntry } from './ifcfed.js';
 import type { ZipFile } from './zip.js';

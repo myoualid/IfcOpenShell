@@ -7,9 +7,9 @@
 import { describe, expect, it } from 'vitest';
 import { createEngine } from '../../src/engine/index.js';
 import { createProject, isBonsaiError } from '../../src/project/index.js';
-import { setGeoreference, setUnits, setWorld } from '../../src/scene/index.js';
-import { fitView, frame, getCamera, look, setCamera, setClipping, setOverlay, setShading, snapshot } from '../../src/view/index.js';
-import { removeView, restoreView, saveView, setHomeView } from '../../src/viewpoint/index.js';
+import {
+	fitView, frame, getCamera, look, removeView, restoreView, saveView, setCamera, setClipping, setGeoreference, setHomeView, setOverlay, setShading, setUnits, setWorld, snapshot,
+} from '../../src/view/index.js';
 import { scene } from '../helpers/scene.js';
 
 const code = ( fn: () => unknown ): string => {

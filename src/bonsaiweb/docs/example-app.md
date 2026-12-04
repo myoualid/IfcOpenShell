@@ -121,7 +121,7 @@ Pressing **Hide** on the View tab:
 
 1. Add a `button( … )` row to `config.ribbon.js`, in the group of the work mode where it shows.
 2. Give it an `operation` and its `args`. If the operation exists ([reference/](reference/README.md) lists them), that is all.
-3. For a new operation, write it in a plugin ([plugins.md](plugins.md)), or add a `defineOperation` to the `catalog.ts` of its domain.
+3. For a new operation, write it in a plugin ([plugins.md](plugins.md)), or add a `defineOperation` to the `operations.ts` of its domain.
 4. Reload. A change in `src/` needs `npm run build:local` first, or `npm run dev`.
 
 The button id must be unique: it is the DOM id of the button.

@@ -20,7 +20,7 @@ Written by `npm run docs` from the code. Do not edit it by hand: change the comm
 | [`checkArguments`](#checkarguments) | The arguments checked, with the defaults filled in. |
 | [`defineOperation`](#defineoperation) |  |
 | [`describeOperations`](#describeoperations) | What each operation is, in plain data: for a reference, a terminal, a log. |
-| [`DOMAIN_CATALOGS`](#domaincatalogs) | The catalog of each domain, loaded on first use. |
+| [`DOMAIN_CATALOGS`](#domaincatalogs) | The operations of each id prefix, loaded on first use. |
 | [`findOperation`](#findoperation) | The operation with this id, or null. |
 | [`listOperations`](#listoperations) | Every operation, sorted by id. |
 | [`needsEngine`](#needsengine) |  |
@@ -83,7 +83,7 @@ What each operation is, in plain data: for a reference, a terminal, a log.
 DOMAIN_CATALOGS: Readonly<Record<string, () => Promise<Entries>>>
 ```
 
-The catalog of each domain, loaded on first use.
+The operations of each id prefix, loaded on first use. Three domains hold them: model (model.*, project.*), object, and view (view.*, viewpoint.*, scene.*, pointer.*, measure.*, preferences.*).
 
 ### `findOperation`
 

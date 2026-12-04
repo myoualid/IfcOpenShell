@@ -6,8 +6,7 @@ Bonsai Web opens IFC models in the browser, draws them with a WebGPU viewer, and
 
 | Import | Use it for |
 | --- | --- |
-| `@aeco-dev/bonsaiweb` | The project, the engine, models and the camera |
-| `@aeco-dev/bonsaiweb/object`, `/viewpoint`, `/scene`, … | One domain each: elements, named views, the unit and the section, … |
+| `@aeco-dev/bonsaiweb` | The project, the engine, and the domains: models (`model`), elements (`object`), the camera and the display (`view`) |
 | `@aeco-dev/bonsaiweb/undo` | Undo and redo |
 | `@aeco-dev/bonsaiweb/storage` | Save to disk, autosave |
 | `@aeco-dev/bonsaiweb/ifc` | Read and write IFC data |
@@ -62,8 +61,7 @@ The viewer needs WebGPU: [distribution.md](distribution.md#browsers) has the bro
 Each function takes the project first:
 
 ```js
-import { isolate, selectByClass, setColor } from '@aeco-dev/bonsaiweb/object';
-import { look } from '@aeco-dev/bonsaiweb';
+import { isolate, look, selectByClass, setColor } from '@aeco-dev/bonsaiweb';
 import { attachUndo, undo } from '@aeco-dev/bonsaiweb/undo';
 
 attachUndo( project );
@@ -79,8 +77,7 @@ Ids can be GlobalIds or the viewer's object ids. Visibility and colour are part 
 The camera and named views:
 
 ```js
-import { getCamera, setCamera, snapshot } from '@aeco-dev/bonsaiweb';
-import { saveView } from '@aeco-dev/bonsaiweb/viewpoint';
+import { getCamera, saveView, setCamera, snapshot } from '@aeco-dev/bonsaiweb';
 
 const camera = getCamera( project );                // { target, distance, yaw, pitch, eye, ortho }
 setCamera( project, { pitch: 30 } );                // only the keys given change
@@ -104,7 +101,7 @@ const found = findLive( project, guid );            // { modelId, file, entity }
 if ( found ) console.log( describeElement( found.entity ), psetValues( found.entity ) );
 ```
 
-`describe( project )` from `@aeco-dev/bonsaiweb/object` gives the element the user clicked, as the properties panel shows it.
+`describe( project )` gives the element the user clicked, as the properties panel shows it.
 
 ## 4. Follow the user
 

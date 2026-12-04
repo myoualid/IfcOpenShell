@@ -12,7 +12,7 @@ import { setColor, setHidden } from '../../src/object/index.js';
 import { createProject, isDirty, on, update } from '../../src/project/index.js';
 import { autosave, opfsStorage, opfsViewCache, projectFiles, saveProject, saveProjectZip, writeProject } from '../../src/storage/index.js';
 import type { Storage } from '../../src/storage/index.js';
-import { saveView } from '../../src/viewpoint/index.js';
+import { saveView } from '../../src/view/index.js';
 import { fakeViewer } from '../../src/testing/index.js';
 import { inlineWorker } from '../helpers/inline-worker.js';
 import { scene } from '../helpers/scene.js';

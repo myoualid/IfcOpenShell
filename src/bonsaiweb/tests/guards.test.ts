@@ -9,27 +9,26 @@
 //      by dynamic import only.
 //   3. Pay for what you use: the main entry statically reaches no
 //      ifcopenshell, no zip, no undo, no catalog, no storage, no shell and
-//      no gui, and of the domains only model and view.
+//      no gui, and no operations: those load with the catalog.
 
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { at, files, imports, nodes, parse, reach, resolveImport, sources } from './helpers/source.js';
 
 // The domains: one folder each, plain functions over the project.
-export const DOMAINS = [ 'model', 'object', 'view', 'viewpoint', 'scene', 'measure', 'pointer', 'preferences' ];
+export const DOMAINS = [ 'model', 'object', 'view' ];
 
 // What each folder of src may import, besides itself.
 const BELOW: Record<string, string[]> = {
 	project: [],
-	formats: [ 'project' ],
 	ifc: [ 'project' ],
-	engine: [ 'project', 'formats', 'ifc' ],
+	engine: [ 'project', 'ifc' ],
 	undo: [ 'project', 'engine' ],
-	storage: [ 'project', 'formats', 'engine' ],
+	storage: [ 'project', 'engine' ],
 	catalog: [ 'project', 'engine' ],
 	testing: [ 'project', 'engine', 'catalog' ],
-	shell: [ 'project', 'formats', 'ifc', 'engine', 'undo', 'storage', 'catalog', ...DOMAINS ],
-	...Object.fromEntries( DOMAINS.map( ( domain ) => [ domain, [ 'project', 'formats', 'ifc', 'engine' ]] ) ),
+	shell: [ 'project', 'ifc', 'engine', 'undo', 'storage', 'catalog', ...DOMAINS ],
+	...Object.fromEntries( DOMAINS.map( ( domain ) => [ domain, [ 'project', 'ifc', 'engine' ]] ) ),
 };
 
 const folderOf = ( file: string ): string => file.split( '/' )[ 1 ] ?? '';
@@ -101,8 +100,8 @@ describe( 'layers', () => {
 				const target = resolveImport( file, specifier );
 				if ( ! target || ! target.startsWith( 'src/' ) || target.split( '/' ).length < 3 ) continue;
 				const other = folderOf( target );
-				// a domain's catalog.ts is its entry in the catalog
-				const entry = DOMAINS.includes( folder ) && file.endsWith( '/catalog.ts' ) && other === 'catalog';
+				// a domain's operations.ts is its entry in the catalog
+				const entry = DOMAINS.includes( folder ) && file.endsWith( '/operations.ts' ) && other === 'catalog';
 				if ( other !== folder && ! allowed.includes( other ) && ! entry ) found.push( `${ file } → ${ target }` );
 
 			}
@@ -128,7 +127,7 @@ describe( 'layers', () => {
 			for ( const specifier of imports( file ).static ) {
 
 				const target = resolveImport( file, specifier );
-				if ( target && DOMAINS.includes( folderOf( target ) ) && ! target.endsWith( '/catalog.ts' ) ) found.push( `${ file } → ${ target }` );
+				if ( target && DOMAINS.includes( folderOf( target ) ) && ! target.endsWith( '/operations.ts' ) ) found.push( `${ file } → ${ target }` );
 
 			}
 
@@ -152,8 +151,7 @@ describe( 'pay for what you use', () => {
 		expect( packages.filter( ( name ) => LAZY.some( ( pattern ) => pattern.test( name ) ) ) ).toEqual( [] );
 		expect( reached.filter( ( file ) => OPT_IN.includes( folderOf( file ) ) ) ).toEqual( [] );
 		expect( reached.filter( ( file ) => /zip/.test( file ) ) ).toEqual( [] );
-		const domains = new Set( reached.map( folderOf ).filter( ( folder ) => DOMAINS.includes( folder ) ) );
-		expect( [ ...domains ].filter( ( domain ) => ! [ 'model', 'view' ].includes( domain ) ) ).toEqual( [] );
+		expect( reached.filter( ( file ) => file.endsWith( '/operations.ts' ) ) ).toEqual( [] );
 
 	} );
 

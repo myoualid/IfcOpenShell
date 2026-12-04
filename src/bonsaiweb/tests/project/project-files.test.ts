@@ -5,9 +5,9 @@
 // bytes out.
 
 import { describe, expect, it } from 'vitest';
-import { parseIfcfed, textOf } from '../../src/formats/ifcfed.js';
-import { readProjectFiles, writeProjectFiles } from '../../src/formats/project-files.js';
-import type { ModelPayload } from '../../src/formats/project-files.js';
+import { parseIfcfed, textOf } from '../../src/project/files/ifcfed.js';
+import { readProjectFiles, writeProjectFiles } from '../../src/project/files/project-files.js';
+import type { ModelPayload } from '../../src/project/files/project-files.js';
 import { blankSaved } from '../../src/project/index.js';
 import type { Saved } from '../../src/project/index.js';
 

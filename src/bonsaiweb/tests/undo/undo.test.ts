@@ -9,7 +9,7 @@ import { liveFile, settled } from '../../src/engine/index.js';
 import { clearProject, removeModel } from '../../src/model/index.js';
 import { isolate, setColor, setHidden } from '../../src/object/index.js';
 import { update } from '../../src/project/index.js';
-import { setWorld } from '../../src/scene/index.js';
+import { setWorld } from '../../src/view/index.js';
 import { addUndo, attachUndo, clearUndo, redo, step, undo } from '../../src/undo/index.js';
 import { addTestModel } from '../../src/testing/index.js';
 import { liveScene, scene } from '../helpers/scene.js';

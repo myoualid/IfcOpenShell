@@ -1,18 +1,10 @@
 {
-	"catalog": 7400,
-	"ifc": 8100,
+	"catalog": 7300,
+	"ifc": 8200,
 	"ifc-worker": 5600,
-	"index": 17000,
-	"measure": 11100,
-	"model": 15200,
-	"object": 12300,
-	"pointer": 11000,
-	"preferences": 11100,
-	"scene": 11100,
-	"shell": 45400,
-	"storage": 17900,
-	"testing": 15900,
-	"undo": 11800,
-	"view": 11800,
-	"viewpoint": 11200
+	"index": 20800,
+	"shell": 42400,
+	"storage": 18200,
+	"testing": 15200,
+	"undo": 12100
 }

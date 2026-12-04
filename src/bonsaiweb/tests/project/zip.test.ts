@@ -3,7 +3,7 @@
 // The zip reader and writer: STORE and DEFLATE entries, no ZIP64.
 
 import { describe, expect, it } from 'vitest';
-import { listZipEntries, readZipEntry, writeStoredZip } from '../../src/formats/zip.js';
+import { listZipEntries, readZipEntry, writeStoredZip } from '../../src/project/files/zip.js';
 
 const text = ( value: string ): Uint8Array => new TextEncoder().encode( value );
 

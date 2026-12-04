@@ -1,6 +1,6 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// The viewpoint domain: the named views of a project and its home view, the
+// The named views of a project and its home view, the
 // camera it opens with. Both are saved.
 //
 //   const view = saveView( project, 'Entrance' );

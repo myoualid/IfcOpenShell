@@ -4,9 +4,7 @@
 // preferences of the page.
 
 import { describe, expect, it } from 'vitest';
-import { addPoint, clearMeasure, measureReadout, undoPoint } from '../../src/measure/index.js';
-import { setPointer } from '../../src/pointer/index.js';
-import { setPreferences } from '../../src/preferences/index.js';
+import { addPoint, clearMeasure, measureReadout, setPointer, setPreferences, undoPoint } from '../../src/view/index.js';
 import { isBonsaiError } from '../../src/project/index.js';
 import { scene } from '../helpers/scene.js';
 

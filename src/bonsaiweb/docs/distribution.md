@@ -11,8 +11,8 @@ npm install @aeco-dev/bonsaiweb
 Or from a CDN, with no install and no import map:
 
 ```js
-import { createEngine, createProject } from 'https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.1.0/dist/index.js';
-import { setColor } from 'https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.1.0/dist/object.js';
+import { createEngine, createProject, setColor } from 'https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.1.0/dist/index.js';
+import { attachUndo } from 'https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.1.0/dist/undo.js';
 ```
 
 ## The files
@@ -21,8 +21,8 @@ import { setColor } from 'https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.1.0
 
 | File | What it is |
 | --- | --- |
-| `index.js` | The main entry: the project, the engine, the model and view domains |
-| `<entry>.js` | `object`, `model`, `view`, `viewpoint`, `scene`, `measure`, `pointer`, `preferences`, `undo`, `storage`, `catalog`, `ifc`, `shell`, `testing` |
+| `index.js` | The main entry: the project, the engine and the three domains (model, object, view) |
+| `<entry>.js` | `undo`, `storage`, `catalog`, `ifc`, `shell`, `testing` |
 | `chunk-*.js` | The code that entries share. An entry imports only the chunks it needs |
 | `ifc-worker.js` | The worker that makes the geometry of an `.ifc`; the engine starts it by URL |
 | `bonsai.css` | The styles of the shell, the viewer overlays and the built-in panels |

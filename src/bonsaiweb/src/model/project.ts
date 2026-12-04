@@ -11,7 +11,7 @@
 
 import { applyPlacement, applyProject, drawn, loadIfcLayer, untrackModel } from '../engine/index.js';
 import type { Engine } from '../engine/index.js';
-import type { FileEntry } from '../formats/ifcfed.js';
+import type { FileEntry } from '../project/files/ifcfed.js';
 import { basename, blankSaved, bonsaiError, createLogger, emit, isDirty, isProjectPath, lookupFile, markSaved, replaceSaved, sidecarPath, update } from '../project/index.js';
 import type { Project } from '../project/index.js';
 import { addModel, loadIfc, loadView, sidecarName } from './load.js';
@@ -39,7 +39,7 @@ async function entriesOf( source: FileEntry[] | ( Blob & { name: string } ) ): P
 	if ( Array.isArray( source ) ) return source;
 	const bytes = new Uint8Array( await source.arrayBuffer() );
 	if ( ! source.name.toLowerCase().endsWith( '.zip' ) ) return [ { path: source.name, bytes } ];
-	const { listZipEntries, readZipEntry } = await import( '../formats/zip.js' );
+	const { listZipEntries, readZipEntry } = await import( '../project/files/zip.js' );
 	const entries: FileEntry[] = [];
 	for ( const entry of listZipEntries( bytes ) ) {
 
@@ -79,7 +79,7 @@ export async function openProject( project: Project, source: FileEntry[] | ( Blo
 	const name = label ?? ( Array.isArray( source ) ? 'project.ifcfed' : source.name );
 	emit( project, 'modelLoadStarted', { source: 'project', name } );
 	const entries = await entriesOf( source );
-	const { readProjectFiles } = await import( '../formats/project-files.js' );
+	const { readProjectFiles } = await import( '../project/files/project-files.js' );
 	const { saved, files, warnings } = readProjectFiles( entries, name );
 	clearModels( project, engine );
 	replaceSaved( project, saved, { revision: 0 } );

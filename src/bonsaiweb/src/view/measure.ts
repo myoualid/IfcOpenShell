@@ -1,7 +1,7 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// The measure domain: the points of a length measurement. setPointer( project,
-// 'measure.length' ) starts one (pointer/). The measurement is in
+// The measurement: the points of a length measurement. setPointer( project,
+// 'measure.length' ) starts one (./pointer.ts). The measurement is in
 // project.current, never saved; each function returns the readout.
 //
 //   const readout = await addPoint( project, { x, y } );   // canvas pixels
