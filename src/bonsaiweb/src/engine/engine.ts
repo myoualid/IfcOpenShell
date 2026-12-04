@@ -364,6 +364,7 @@ export async function createEngine( container: HTMLElement | null, options: Engi
 		jobs: new Map(),
 		lastJob: 0,
 		createWorker: options.createWorker ?? ( () => createConvertWorker() ),
+		viewCache: options.viewCache ?? null,
 		cleanups: [],
 		attach: ( project ) => attach( engine, project ),
 	};

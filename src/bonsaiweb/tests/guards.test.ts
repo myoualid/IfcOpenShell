@@ -101,7 +101,9 @@ describe( 'layers', () => {
 				const target = resolveImport( file, specifier );
 				if ( ! target || ! target.startsWith( 'src/' ) || target.split( '/' ).length < 3 ) continue;
 				const other = folderOf( target );
-				if ( other !== folder && ! allowed.includes( other ) ) found.push( `${ file } → ${ target }` );
+				// a domain's catalog.ts is its entry in the catalog
+				const entry = DOMAINS.includes( folder ) && file.endsWith( '/catalog.ts' ) && other === 'catalog';
+				if ( other !== folder && ! allowed.includes( other ) && ! entry ) found.push( `${ file } → ${ target }` );
 
 			}
 
@@ -152,6 +154,21 @@ describe( 'pay for what you use', () => {
 		expect( reached.filter( ( file ) => /zip/.test( file ) ) ).toEqual( [] );
 		const domains = new Set( reached.map( folderOf ).filter( ( folder ) => DOMAINS.includes( folder ) ) );
 		expect( [ ...domains ].filter( ( domain ) => ! [ 'model', 'view' ].includes( domain ) ) ).toEqual( [] );
+
+	} );
+
+	it( 'a domain entry reaches no catalog and no other opt-in module', () => {
+
+		const found: string[] = [];
+		for ( const domain of DOMAINS ) {
+
+			const entry = `src/${ domain }/index.ts`;
+			if ( ! files( 'src', ( file ) => file === entry ).length ) continue;
+			for ( const file of reach( entry ).files ) if ( OPT_IN.includes( folderOf( file ) ) ) found.push( `${ entry } → ${ file }` );
+
+		}
+
+		expect( found ).toEqual( [] );
 
 	} );
 

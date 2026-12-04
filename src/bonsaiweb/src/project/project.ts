@@ -27,6 +27,7 @@ export function createProject( engine: Engine | null = null ): Project {
 		engine,
 		watchers: new Set(),
 		listeners: new Map(),
+		attached: new Map(),
 	};
 	engine?.attach( project );
 	return project;

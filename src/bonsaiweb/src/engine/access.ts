@@ -13,7 +13,7 @@ import type { Project } from '../project/index.js';
 import { modelIdOfSource, objectRows } from './engine.js';
 import { guidsByModel, objectIdsOf } from './objects.js';
 import type { ObjectRef } from './objects.js';
-import type { Engine } from './types.js';
+import type { Engine, NamedBytes } from './types.js';
 import type { ObjectRow, ViewerApi } from './viewer-api.js';
 
 // Viewer objectIds, GlobalIds or picks; one or a list.
@@ -113,6 +113,25 @@ export function markEdited( project: Project, modelId: string ): void {
 		if ( model ) model.revision += 1;
 
 	} );
+
+}
+
+// The bytes of a model as they are now: what a save or an export writes.
+// The .ifc is the bytes as loaded while there is no edit, else the live
+// file written out; the .ifcview is there while it matches the live file.
+export function modelBytes( project: Project, modelId: string ): { ifc: NamedBytes | null, view: NamedBytes | null } {
+
+	const held = project.engine?.models.get( modelId );
+	const record = project.current.models.find( ( model ) => model.id === modelId );
+	let ifc = held?.ifc ?? null;
+	if ( held?.file && ( ! ifc || ( record?.revision ?? 0 ) > 0 ) ) {
+
+		const name = ifc?.name || record?.name.replace( /\.ifcview$/i, '.ifc' ) || 'model.ifc';
+		ifc = { name, data: new TextEncoder().encode( held.file.toString() ) };
+
+	}
+
+	return { ifc, view: held?.view && ! record?.viewStale ? held.view : null };
 
 }
 

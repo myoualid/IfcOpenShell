@@ -8,8 +8,8 @@
 //   setModelGroup( project, modelId, group );
 //   const file = await exportModel( project, modelId, 'ifc' );
 
-import { fromViewerTransform, objectIdsOf, objectRows, settled, untrackModel } from '../engine/index.js';
-import type { NamedBytes, ViewerTransform } from '../engine/index.js';
+import { fromViewerTransform, modelBytes, objectIdsOf, objectRows, settled, untrackModel } from '../engine/index.js';
+import type { ViewerTransform } from '../engine/index.js';
 import { bonsaiError, findModel, newId, update } from '../project/index.js';
 import type { Group, ModelEntry, Project } from '../project/index.js';
 
@@ -204,41 +204,11 @@ export function setModelGroup( project: Project, modelId: string, groupId: strin
 
 export type ExportFormat = 'ifc' | 'view' | 'zip';
 
-// The .ifc to write: the bytes as loaded while there is no edit, else the
-// live file written out.
-function ifcBytes( project: Project, modelId: string ): NamedBytes | null {
-
-	const held = project.engine?.models.get( modelId );
-	const revision = project.current.models.find( ( model ) => model.id === modelId )?.revision ?? 0;
-	if ( held?.ifc && revision === 0 ) return held.ifc;
-	if ( ! held?.file ) return held?.ifc ?? null;
-	const record = project.current.models.find( ( model ) => model.id === modelId );
-	const name = held.ifc?.name || record?.name.replace( /\.ifcview$/i, '.ifc' ) || 'model.ifc';
-	return { name, data: new TextEncoder().encode( held.file.toString() ) };
-
-}
-
-// The .ifcview while it matches the live file: an edit that redraws objects makes it stale.
-function viewBytes( project: Project, modelId: string ): NamedBytes | null {
-
-	const held = project.engine?.models.get( modelId );
-	const stale = project.current.models.find( ( model ) => model.id === modelId )?.viewStale;
-	return held?.view && ! stale ? held.view : null;
-
-}
-
-// The bytes of a model: its .ifc, its .ifcview, as they are now. A save writes these.
-export function modelFiles( project: Project, modelId: string ): { ifc: NamedBytes | null, view: NamedBytes | null } {
-
-	return { ifc: ifcBytes( project, modelId ), view: viewBytes( project, modelId ) };
-
-}
-
 // One model as a File: its .ifc (with every edit), its .ifcview, or both in one zip.
 export async function exportModel( project: Project, modelId: string, format: ExportFormat ): Promise<File> {
 
 	if ( ! project.current.models.some( ( model ) => model.id === modelId ) ) throw bonsaiError( 'NOT_FOUND', `no model "${ modelId }"` );
-	const { ifc, view } = modelFiles( project, modelId );
+	const { ifc, view } = modelBytes( project, modelId );
 	if ( format === 'ifc' ) {
 
 		if ( ! ifc ) throw bonsaiError( 'NOT_FOUND', 'the model has no .ifc' );

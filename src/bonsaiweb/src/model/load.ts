@@ -95,7 +95,7 @@ export async function fetchFile( url: string, name?: string ): Promise<File> {
 
 // Draws an .ifc and opens its live file. The viewer draws the .ifcview given,
 // or streams the geometry from the worker. With no viewer, the live file only.
-export async function loadIfc( engine: Engine, source: Blob & { name: string }, { view = null, onProgress }: LoadIfcOptions = {} ): Promise<LoadedFiles> {
+export async function loadIfc( engine: Engine, source: Blob & { name: string }, { view: given = null, onProgress }: LoadIfcOptions = {} ): Promise<LoadedFiles> {
 
 	const name = source.name;
 	const bytes = await bytesOf( source );
@@ -105,8 +105,10 @@ export async function loadIfc( engine: Engine, source: Blob & { name: string }, 
 	const live = openIfc( bytes, name, { lazy: true } );
 	live.catch( () => {} );
 	const api = engine.viewer;
-	if ( ! api ) return { name, sourceId: null, file: await openLive( engine, live, name ), ifc, view, pendingView: null };
+	if ( ! api ) return { name, sourceId: null, file: await openLive( engine, live, name ), ifc, view: given, pendingView: null };
 
+	const cache = engine.viewCache;
+	const view = given ?? await cache?.get( bytes ).catch( () => null ) ?? null;
 	if ( view ) {
 
 		const sourceId = await api.addFile( new File( [ view.data as BlobPart ], view.name ), { replace: firstModel( engine ) } );
@@ -134,7 +136,15 @@ export async function loadIfc( engine: Engine, source: Blob & { name: string }, 
 	} );
 	// the model is drawn now; the viewer writes its .ifcview in the background
 	const pendingView = api.streamEnd( sessionModelId, { georef: result.georef, sidecar: true } )
-		.then( ( data ) => ( data ? { name: viewName, data } : null ) )
+		.then( async ( data ) => {
+
+			if ( ! data ) return null;
+			const written = { name: viewName, data };
+			// a failed cache write only costs the next open
+			await cache?.put( bytes, written ).catch( ( error: unknown ) => log.warn( `${ name }: .ifcview cache write failed:`, error ) );
+			return written;
+
+		} )
 		.catch( ( error: unknown ) => {
 
 			log.warn( `${ name }: no .ifcview:`, error );

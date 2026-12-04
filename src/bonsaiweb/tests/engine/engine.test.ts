@@ -7,7 +7,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createEngine, destroyEngine, engineModel, settled, trackModel } from '../../src/engine/index.js';
 import { addLocalModel, createProject, on, setObjectsColor, setObjectsVisible, update } from '../../src/project/index.js';
-import { fakeViewer } from '../helpers/fake-viewer.js';
+import { fakeViewer } from '../../src/testing/index.js';
 
 const tick = () => new Promise( ( done ) => setTimeout( done, 0 ) );
 

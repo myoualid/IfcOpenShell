@@ -1,6 +1,6 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// A fake IfcViewer, so an engine runs in Node. It keeps what the real one
+// A fake IfcViewer, so an engine runs in Node or a test. It keeps what the real one
 // would draw: the hidden objects, their colours, the unit, the origin, the
 // transforms and the render settings.
 //
@@ -8,7 +8,7 @@
 //   const engine = await createEngine( null, { viewerApi: viewer } );
 //   const sourceId = await viewer.loadObjects( 'house.ifcview', [ 'g1', 'g2' ] );
 
-import type { ObjectRow, Shape, ViewerApi, ViewerPick } from '../../src/engine/index.js';
+import type { ObjectRow, Shape, ViewerApi, ViewerPick } from '../engine/index.js';
 
 type Id = number | string;
 

@@ -310,16 +310,6 @@ describe( 'one place for each thing', () => {
 
 	} );
 
-	it( 'IFC to shapes is tool.Ifc, the browser side of files is core/storage.js, the state is core/state.js', () => {
-
-		for ( const path of [ 'src/geometry', 'src/storage', 'src/core/store.js' ] ) {
-
-			assert.equal( existsSync( at( path ) ), false, path );
-
-		}
-
-	} );
-
 	it( 'every key of the context is in blankContext(), and the state has no session part', async () => {
 
 		const { blankContext } = await import( '../src/core/context.js' );

@@ -14,9 +14,8 @@ import {
 } from '../../src/model/index.js';
 import { createProject, isBonsaiError, isDirty, on } from '../../src/project/index.js';
 import type { Project } from '../../src/project/index.js';
-import { fakeViewer } from '../helpers/fake-viewer.js';
+import { addTestModel, fakeViewer } from '../../src/testing/index.js';
 import { inlineWorker } from '../helpers/inline-worker.js';
-import { addDrawn } from '../helpers/scene.js';
 
 const WINDOW_WALL = new URL( '../../app/files/ifc/window_wall.ifc', import.meta.url );
 const windowWall = async (): Promise<File> => new File( [ await readFile( WINDOW_WALL ) ], 'window_wall.ifc' );
@@ -131,8 +130,8 @@ describe( 'placing and showing models', () => {
 
 		const viewer = fakeViewer();
 		const project = createProject( await createEngine( null, { viewerApi: viewer } ) );
-		const { modelId, sourceId } = await addDrawn( project, viewer, 'a.ifcview', [ 'a1', 'a2' ] );
-		await addDrawn( project, viewer, 'b.ifcview', [ 'b1' ] );
+		const { modelId, sourceId } = await addTestModel( project, viewer, 'a.ifcview', [ 'a1', 'a2' ] );
+		await addTestModel( project, viewer, 'b.ifcview', [ 'b1' ] );
 		await setModelHidden( project, modelId );
 		expect( viewer.state().hidden ).toEqual( [ 1, 2 ] );
 		await setModelHidden( project, modelId, false );
@@ -154,7 +153,7 @@ describe( 'placing and showing models', () => {
 
 		const viewer = fakeViewer();
 		const project = createProject( await createEngine( null, { viewerApi: viewer } ) );
-		const { modelId } = await addDrawn( project, viewer, 'a.ifcview', [ 'a1' ] );
+		const { modelId } = await addTestModel( project, viewer, 'a.ifcview', [ 'a1' ] );
 		const site = addGroup( project, 'Site' );
 		const block = addGroup( project, 'Block A', site );
 		setModelGroup( project, modelId, block );

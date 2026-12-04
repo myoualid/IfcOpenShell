@@ -5,7 +5,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, it } from 'vitest';
 import { addModel, createEngine, createProject, destroyEngine, fitView, loadIfc } from '../src/index.js';
-import { fakeViewer } from './helpers/fake-viewer.js';
+import { fakeViewer } from '../src/testing/index.js';
 import { inlineWorker } from './helpers/inline-worker.js';
 
 it( 'loads a model and fits it, with the main entry alone', async () => {

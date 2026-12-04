@@ -179,6 +179,14 @@ export interface ProjectData {
 
 export type Listener = ( payload: never ) => void;
 
+// What undo/ keeps at project.attached.get( 'undo' ): the catalog runs an
+// undoable operation as a step, and history.undo calls undo().
+export interface UndoHooks {
+	step<T>( label: string, fn: () => T | Promise<T> ): Promise<T>;
+	undo(): string | null;
+	redo(): string | null;
+}
+
 export interface Project extends ProjectData {
 	// counts the changes of `saved`
 	revision: number;
@@ -188,4 +196,6 @@ export interface Project extends ProjectData {
 	watchers: Set<() => void>;
 	// the functions on() added, by signal name
 	listeners: Map<string, Set<Listener>>;
+	// what an opt-in module keeps for this project, by module (undo/ keeps its history)
+	attached: Map<string, unknown>;
 }

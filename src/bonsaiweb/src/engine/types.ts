@@ -43,11 +43,20 @@ export interface Job {
 	onProgress?: ( ratio: number ) => void;
 }
 
+// The .ifcview of IFC bytes, kept from one open to the next, as the desktop
+// viewer keeps <stem>.ifcview beside an IFC. storage/ gives one.
+export interface ViewCache {
+	get( ifc: Uint8Array ): Promise<NamedBytes | null>;
+	put( ifc: Uint8Array, view: NamedBytes ): Promise<void>;
+}
+
 export interface EngineOptions {
 	// an object with the IfcViewer methods, used in place of it (the tests)
 	viewerApi?: ViewerApi;
 	// makes the convert worker (the tests give a fake one)
 	createWorker?: () => WorkerLike;
+	// where loadIfc finds and keeps the .ifcview of each IFC
+	viewCache?: ViewCache;
 }
 
 export interface Engine {
@@ -76,6 +85,7 @@ export interface Engine {
 	jobs: Map<number, Job>;
 	lastJob: number;
 	createWorker: () => WorkerLike;
+	viewCache: ViewCache | null;
 	// what destroyEngine() and the next attach undo
 	cleanups: Array<() => void>;
 	// createProject( engine ) calls it: the viewer follows that project

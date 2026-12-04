@@ -10,5 +10,6 @@ export * from './ifc.js';
 export * from './measure.js';
 export * from './objects.js';
 export * from './reconcile.js';
+export * from './redraw.js';
 export type * from './types.js';
 export type * from './viewer-api.js';
