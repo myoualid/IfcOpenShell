@@ -48,6 +48,10 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
         - 'hendrikmuhs/ccache-action@v1.2.24'
+    '.github/workflows/publish-aeco-dev-bonsaiweb-docs.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-node@v7.1.0'
+        - 'peaceiris/actions-gh-pages@v4.1.0'
     '.github/workflows/publish-aeco-dev-bonsaiweb.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.1.0'

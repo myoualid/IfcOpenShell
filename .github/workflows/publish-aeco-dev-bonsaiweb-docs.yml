@@ -1,0 +1,88 @@
+name: Publish Bonsai Web docs
+
+# This file was generated with the assistance of an AI coding tool.
+#
+# Puts the docs of src/bonsaiweb on GitHub Pages, with the API explorer, the
+# headless example and the example app, all on the release build:
+#
+#   <pages>/bonsaiweb/docs/                     the docs and the explorer
+#   <pages>/bonsaiweb/docs/examples/headless.html
+#   <pages>/bonsaiweb/app/                      the example app
+#
+# It is started by hand, from aeco, after the package of the same commit is
+# on npm: the pages load each dependency from jsDelivr, as a user does. The
+# browser test of the release build runs first, so a site that cannot load
+# is not published.
+#
+# Only the bonsaiweb/ folder of the gh-pages branch is replaced. GitHub Pages
+# must be set to that branch once (Settings, Pages).
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: publish-aeco-dev-bonsaiweb-docs
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'myoualid/IfcOpenShell'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    permissions:
+      contents: write  # push to gh-pages
+    steps:
+      - name: Require the release branch
+        env:
+          RELEASE_BRANCH: aeco
+        run: |
+          if [ "$GITHUB_REF_NAME" != "$RELEASE_BRANCH" ]; then
+            echo "::error::The docs are published from ${RELEASE_BRANCH}, not ${GITHUB_REF_NAME}."
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: src/bonsaiweb/package-lock.json
+
+      - name: Install
+        working-directory: src/bonsaiweb
+        run: npm ci
+
+      # The docs are written from the code: a stale page fails here.
+      - name: Tests
+        working-directory: src/bonsaiweb
+        run: npm test
+
+      # Makes the release build (dist/) and opens the headless example on it.
+      - name: Browser test of the release build
+        working-directory: src/bonsaiweb
+        run: xvfb-run --auto-servernum npm run test:cdn
+
+      # The same layout as the package, so each link of the docs resolves:
+      # ../dist/ from the pages, ../src/ from the docs.
+      - name: Assemble the site
+        working-directory: src/bonsaiweb
+        run: |
+          mkdir -p _site
+          cp -r docs dist app src README.md CHANGELOG.md _site/
+          printf '%s\n' '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=docs/"><a href="docs/">Bonsai Web docs</a>' > _site/index.html
+
+      - name: Publish to GitHub Pages
+        uses: peaceiris/actions-gh-pages@v4.1.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: src/bonsaiweb/_site
+          # Only this folder is replaced.
+          destination_dir: bonsaiweb
