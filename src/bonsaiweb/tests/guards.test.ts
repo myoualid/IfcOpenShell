@@ -155,6 +155,40 @@ describe( 'pay for what you use', () => {
 
 	} );
 
+	it( 'the engine reaches ifc/ by dynamic import only', () => {
+
+		const found: string[] = [];
+		for ( const file of sources().filter( ( file ) => folderOf( file ) === 'engine' ) ) {
+
+			for ( const specifier of imports( file ).static ) {
+
+				const target = resolveImport( file, specifier );
+				if ( target && folderOf( target ) === 'ifc' ) found.push( `${ file } → ${ target }` );
+
+			}
+
+		}
+
+		expect( found ).toEqual( [] );
+
+	} );
+
+	// The viewer takes shapes; the .ifcview part API it replaced stays out.
+	it( 'streams models as shapes, never as .ifcview parts', () => {
+
+		const parts = /\b(appendPart|beginStream|endStream|onPart|streamParts|delivery)\b/;
+		const found: string[] = [];
+		for ( const file of sources() ) {
+
+			const source = parse( file );
+			for ( const node of nodes( source ) ) if ( ts.isIdentifier( node ) && parts.test( node.text ) ) found.push( `${ at( source, node ) } ${ node.text }` );
+
+		}
+
+		expect( found ).toEqual( [] );
+
+	} );
+
 	it( 'ifcopenshell and the gui load only by dynamic import outside ifc/ and shell/', () => {
 
 		const found: string[] = [];

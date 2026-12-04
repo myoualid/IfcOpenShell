@@ -1,10 +1,83 @@
 // This file was generated with the assistance of an AI coding tool.
 //
 // The engine: the resources of a page that are not data. The viewer, the
-// ifcopenshell runtime, the convert worker and the open IFC files. A
-// project keeps a reference to the engine that draws it.
+// open IFC files and their bytes, and the convert worker. A project names a
+// model by its id; the engine keeps what that model holds outside the
+// project, keyed by the same id.
+
+import type { File as IfcFile } from 'ifcopenshell';
+import type { Project } from '../project/types.js';
+import type { ViewerApi } from './viewer-api.js';
+
+export interface NamedBytes {
+	name: string;
+	data: Uint8Array;
+}
+
+// What the engine holds for one model of the project.
+export interface EngineModel {
+	modelId: string;
+	// the viewer's handle, or null for a model the viewer does not draw
+	sourceId: number | null;
+	// the live ifcopenshell file, or null (an .ifcview alone)
+	file: IfcFile | null;
+	// the .ifc bytes as loaded, or null
+	ifc: NamedBytes | null;
+	// the .ifcview bytes, or null
+	view: NamedBytes | null;
+}
+
+// The part of a Worker the engine uses: a test gives a fake one.
+export interface WorkerLike {
+	onmessage: ( ( event: { data: unknown } ) => void ) | null;
+	onerror: ( ( event: unknown ) => void ) | null;
+	postMessage( message: unknown, transfer?: Transferable[] ): void;
+	terminate(): void;
+}
+
+export interface Job {
+	worker: WorkerLike;
+	resolve: ( data: Record<string, unknown> ) => void;
+	reject: ( error: Error ) => void;
+	onShapes?: ( shapes: never[] ) => void;
+	onProgress?: ( ratio: number ) => void;
+}
+
+export interface EngineOptions {
+	// an object with the IfcViewer methods, used in place of it (the tests)
+	viewerApi?: ViewerApi;
+	// makes the convert worker (the tests give a fake one)
+	createWorker?: () => WorkerLike;
+}
 
 export interface Engine {
-	// true until destroyEngine() runs
+	// false once destroyEngine() ran
 	alive: boolean;
+	// where the viewer draws, or null for a headless engine
+	container: HTMLElement | null;
+	viewer: ViewerApi | null;
+	disposeViewer: ( () => void ) | null;
+	// the project the viewer draws, or null
+	project: Project | null;
+	// per model id
+	models: Map<string, EngineModel>;
+	// the viewer changes in order: each change of the project waits for the one before
+	queue: Promise<void>;
+	// a slower lookup of an earlier click does not publish after a later one
+	pickSerial: number;
+	boxSerial: number;
+	// run when a source is drawn (drawn())
+	waiters: Set<( sourceId: number ) => void>;
+	// sources drawn before they had a model (trackModel adopts them)
+	early: Set<number>;
+	// the convert worker and its jobs
+	worker: WorkerLike | null;
+	spawning: Promise<WorkerLike> | null;
+	jobs: Map<number, Job>;
+	lastJob: number;
+	createWorker: () => WorkerLike;
+	// what destroyEngine() and the next attach undo
+	cleanups: Array<() => void>;
+	// createProject( engine ) calls it: the viewer follows that project
+	attach: ( project: Project ) => void;
 }

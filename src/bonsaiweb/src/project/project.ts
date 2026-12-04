@@ -17,9 +17,10 @@ import { blankSaved } from './saved.js';
 import type { Engine } from '../engine/types.js';
 import type { Project, ProjectData, Saved } from './types.js';
 
+// With an engine, its viewer draws the project and follows it.
 export function createProject( engine: Engine | null = null ): Project {
 
-	return {
+	const project: Project = {
 		saved: blankSaved(),
 		current: blankCurrent(),
 		revision: 0,
@@ -27,6 +28,8 @@ export function createProject( engine: Engine | null = null ): Project {
 		watchers: new Set(),
 		listeners: new Map(),
 	};
+	engine?.attach( project );
+	return project;
 
 }
 
