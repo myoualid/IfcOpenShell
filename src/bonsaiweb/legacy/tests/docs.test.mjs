@@ -14,12 +14,12 @@ import { renderReference, renderTypes, withReferenceLinks } from '../scripts/doc
 
 const root = path.resolve( path.dirname( fileURLToPath( import.meta.url ) ), '..' );
 
-const read = ( file ) => fs.readFileSync( path.join( root, file ), 'utf8' ).replaceAll( '\r\n', '\n' );
+const read = ( file ) => fs.readFileSync( path.join( root, file.startsWith( 'types/' ) ? file : `../${ file }` ), 'utf8' ).replaceAll( '\r\n', '\n' );
 
 test( 'docs/reference/ is up to date, one page for each domain: run npm run docs', async () => {
 
 	const { files, sidebar } = await renderReference();
-	assert.deepEqual( fs.readdirSync( path.join( root, 'docs/reference' ) ).sort(), Object.keys( files ).sort() );
+	assert.deepEqual( fs.readdirSync( path.join( root, '../docs/reference' ) ).sort(), Object.keys( files ).sort() );
 	for ( const [ name, text ] of Object.entries( files ) ) assert.equal( read( `docs/reference/${ name }` ), text, name );
 	for ( const domain of [ 'project', 'model', 'object', 'view' ] ) assert.ok( files[ `${ domain }.md` ], domain );
 	const page = read( 'docs/_sidebar.md' );

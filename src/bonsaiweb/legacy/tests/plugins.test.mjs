@@ -152,7 +152,7 @@ test( 'the operations of a plugin are in its domain: its id in camelCase', () =>
 test( 'loadPlugins imports each URL\'s default export and leaves out what fails', async () => {
 
 	const base = pathToFileURL( `${ process.cwd() }/` ).href;
-	const plugins = await loadPlugins( [ 'tests/helpers/plugin.js', 'missing/plugin.js', pingPlugin() ], { base } );
+	const plugins = await loadPlugins( [ 'legacy/tests/helpers/plugin.js', 'missing/plugin.js', pingPlugin() ], { base } );
 	assert.deepEqual( plugins.map( ( plugin ) => plugin.id ), [ 'from-file', 'ping' ] );
 
 } );

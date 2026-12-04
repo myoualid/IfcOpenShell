@@ -364,11 +364,11 @@ export async function renderTypes() {
 if ( process.argv[ 1 ] && path.resolve( process.argv[ 1 ] ) === fileURLToPath( import.meta.url ) ) {
 
 	const { files, sidebar } = await renderReference();
-	const folder = path.join( root, 'docs/reference' );
+	const folder = path.join( root, '../docs/reference' );
 	fs.rmSync( folder, { recursive: true, force: true } );
 	fs.mkdirSync( folder, { recursive: true } );
 	for ( const [ name, text ] of Object.entries( files ) ) fs.writeFileSync( path.join( folder, name ), text );
-	const sidebarPath = path.join( root, 'docs/_sidebar.md' );
+	const sidebarPath = path.join( root, '../docs/_sidebar.md' );
 	fs.writeFileSync( sidebarPath, withReferenceLinks( fs.readFileSync( sidebarPath, 'utf8' ).replaceAll( '\r\n', '\n' ), sidebar ) );
 	fs.writeFileSync( path.join( root, 'types/operations.d.ts' ), await renderTypes() );
 	console.log( `docs/reference/ (${ Object.keys( files ).length } files), docs/_sidebar.md and types/operations.d.ts written` );

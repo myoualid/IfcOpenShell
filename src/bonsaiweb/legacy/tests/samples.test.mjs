@@ -15,7 +15,7 @@ import { test } from 'node:test';
 import { transformSync } from 'esbuild';
 
 import { installDom } from './helpers/fake.mjs';
-import { root } from './helpers/scan.mjs';
+import { pkg as root } from './helpers/scan.mjs';
 
 installDom();
 const exported = {

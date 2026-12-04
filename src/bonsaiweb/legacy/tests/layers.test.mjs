@@ -37,7 +37,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it } from 'node:test';
 
-import { GUI, code, isUi, rel, root, sources, specifiers, texts, walk } from './helpers/scan.mjs';
+import { GUI, at, code, isUi, rel, root, sources, specifiers, texts, walk } from './helpers/scan.mjs';
 
 describe( 'entries', () => {
 
@@ -270,7 +270,7 @@ describe( 'one place for each thing', () => {
 		const css = [];
 		const find = ( dir ) => {
 
-			for ( const entry of readdirSync( resolve( root, dir ), { withFileTypes: true } ) ) {
+			for ( const entry of readdirSync( at( dir ), { withFileTypes: true } ) ) {
 
 				const path = `${ dir }/${ entry.name }`;
 				if ( entry.isDirectory() ) find( path );
@@ -282,11 +282,11 @@ describe( 'one place for each thing', () => {
 
 		find( 'src' );
 		find( 'app/css' );
-		const imported = [ ...readFileSync( resolve( root, 'src/bonsai.css' ), 'utf8' ).matchAll( /@import "\.\/([^"]+)"/g ) ].map( ( m ) => `src/${ m[ 1 ] }` );
+		const imported = [ ...readFileSync( at( 'src/bonsai.css' ), 'utf8' ).matchAll( /@import "\.\/([^"]+)"/g ) ].map( ( m ) => `src/${ m[ 1 ] }` );
 		const problems = [];
 		for ( const file of css ) {
 
-			const text = readFileSync( resolve( root, file ), 'utf8' ).replace( /\/\*[\s\S]*?\*\//g, '' );
+			const text = readFileSync( at( file ), 'utf8' ).replace( /\/\*[\s\S]*?\*\//g, '' );
 			if ( /!important/.test( text ) ) problems.push( `${ file }: !important` );
 			const region = text.match( /#(World|RibbonMenu|RibbonBar|HeaderBar|Workspace\w+|Viewport|Footer|Windows)\b/ );
 			if ( region ) problems.push( `${ file }: ${ region[ 0 ] }` );
@@ -304,7 +304,7 @@ describe( 'one place for each thing', () => {
 
 		for ( const dir of [ 'src/services', 'src/pipeline', 'src/persistence', 'src/ops', 'src/panels' ] ) {
 
-			assert.equal( existsSync( resolve( root, dir ) ), false, `${ dir }: a session part is a tool, an operation and its panel are in src/modules/<domain>/` );
+			assert.equal( existsSync( at( dir ) ), false, `${ dir }: a session part is a tool, an operation and its panel are in src/modules/<domain>/` );
 
 		}
 
@@ -314,7 +314,7 @@ describe( 'one place for each thing', () => {
 
 		for ( const path of [ 'src/geometry', 'src/storage', 'src/core/store.js' ] ) {
 
-			assert.equal( existsSync( resolve( root, path ) ), false, path );
+			assert.equal( existsSync( at( path ) ), false, path );
 
 		}
 
@@ -594,8 +594,8 @@ describe( 'one name for each thing', () => {
 		}
 
 		assert.deepEqual( problems, [] );
-		for ( const file of [ 'src/core/events.js', 'src/tools/files.js', 'src/modules/file', 'docs/reference/events.md', 'docs/reference/file.md' ] ) assert.equal( existsSync( resolve( root, file ) ), false, file );
-		const session = readFileSync( resolve( root, 'src/session.js' ), 'utf8' );
+		for ( const file of [ 'src/core/events.js', 'src/tools/files.js', 'src/modules/file', 'docs/reference/events.md', 'docs/reference/file.md' ] ) assert.equal( existsSync( at( file ) ), false, file );
+		const session = readFileSync( at( 'src/session.js' ), 'utf8' );
 		for ( const part of [ 'state', 'context', 'signals', 'ops', 'tool', 'plugins' ] ) assert.ok( session.includes( `this.${ part } = ` ), `bonsai.${ part }` );
 		assert.ok( ! /^\t(on|once|off|emit|listens|events|signals|addTool)\(/m.test( session ), 'the session forwards to a part again' );
 
@@ -617,21 +617,21 @@ describe( 'one name for each thing', () => {
 
 	it( 'the operation registry is a plain object: no Proxy', () => {
 
-		assert.equal( /new Proxy/.test( code( readFileSync( resolve( root, 'src/core/operations.js' ), 'utf8' ) ) ), false );
+		assert.equal( /new Proxy/.test( code( readFileSync( at( 'src/core/operations.js' ), 'utf8' ) ) ), false );
 
 	} );
 
 	it( 'there is one kind of tool: each is in src/tools/index.js, extends Tool, and is bound by the session', async () => {
 
-		for ( const file of [ 'src/tools/pure.js', 'src/tools/create.js', 'src/core/session-tool.js' ] ) assert.equal( existsSync( resolve( root, file ) ), false, file );
+		for ( const file of [ 'src/tools/pure.js', 'src/tools/create.js', 'src/core/session-tool.js' ] ) assert.equal( existsSync( at( file ) ), false, file );
 		const { Tool } = await import( '../src/core/tool.js' );
 		const tools = await import( '../src/tools/index.js' );
 		const files = sources( 'src', ( path ) => /^src\/tools\/(?!index\.js$)/.test( path ) ).map( ( file ) => rel( file ) );
 		assert.equal( Object.keys( tools ).length, files.length, 'a file of src/tools/ is one tool of index.js' );
 		for ( const [ name, ToolClass ] of Object.entries( tools ) ) assert.ok( ToolClass.prototype instanceof Tool, `${ name } extends Tool` );
-		assert.match( readFileSync( resolve( root, 'src/session.js' ), 'utf8' ), /this\.tool = bindTools\( this, tools \);/ );
+		assert.match( readFileSync( at( 'src/session.js' ), 'utf8' ), /this\.tool = bindTools\( this, tools \);/ );
 		const words = /\b(pure|session) tools?\b|\bSessionTool\b/i;
-		for ( const file of [ ...sources( 'src' ), ...[ 'types/index.d.ts', 'types/tool.d.ts', 'docs/architecture.md', 'docs/explorer.html', 'scripts/docs.mjs', 'README.md' ].map( ( file ) => resolve( root, file ) ) ] ) assert.equal( words.test( readFileSync( file, 'utf8' ) ), false, `${ rel( file ) } names a kind of tool` );
+		for ( const file of [ ...sources( 'src' ), ...[ 'types/index.d.ts', 'types/tool.d.ts', 'docs/architecture.md', 'docs/explorer.html', 'scripts/docs.mjs', 'README.md' ].map( ( file ) => at( file ) ) ] ) assert.equal( words.test( readFileSync( file, 'utf8' ) ), false, `${ rel( file ) } names a kind of tool` );
 
 	} );
 

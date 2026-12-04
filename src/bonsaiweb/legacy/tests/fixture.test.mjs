@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-const FIXTURE = fileURLToPath( new URL( '../app/files/ifc/window_wall.ifc', import.meta.url ) );
+const FIXTURE = fileURLToPath( new URL( '../../app/files/ifc/window_wall.ifc', import.meta.url ) );
 
 test( 'autoload fixture exists and is non-trivial', async () => {
 	const info = await stat( FIXTURE );

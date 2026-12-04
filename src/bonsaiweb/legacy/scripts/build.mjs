@@ -27,10 +27,11 @@ import * as esbuild from 'esbuild';
 import { copyFile, mkdir, readFile, rm } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { browserImports } from '../../ts/build/browser-imports.mjs';
+import { browserImports } from '../../../ts/build/browser-imports.mjs';
 import { writeParams } from './params.mjs';
 
-const root = resolve( dirname( fileURLToPath( import.meta.url ) ), '..' );
+// The package folder: the legacy sources are in legacy/src.
+const root = resolve( dirname( fileURLToPath( import.meta.url ) ), '../..' );
 const watch = process.argv.includes( '--watch' );
 const local = watch || process.argv.includes( '--local' );
 const sourcemap = watch || process.argv.includes( '--sourcemap' );
@@ -84,7 +85,7 @@ const testingSharesBundle = {
 	setup( build ) {
 
 		build.onResolve( { filter: /^\.\/index\.js$/ }, ( args ) => (
-			args.importer === resolve( root, 'src/testing.js' ) ? { path: './bonsai.js', external: true } : undefined
+			args.importer === resolve( root, 'legacy/src/testing.js' ) ? { path: './bonsai.js', external: true } : undefined
 		) );
 
 	},
@@ -94,10 +95,10 @@ const testingSharesBundle = {
 const options = {
 	absWorkingDir: root,
 	entryPoints: {
-		'bonsai': 'src/index.js',
-		'bonsai-full': 'src/full.js',
-		'convert-worker': 'src/convert-worker.js',
-		'testing': 'src/testing.js',
+		'bonsai': 'legacy/src/index.js',
+		'bonsai-full': 'legacy/src/full.js',
+		'convert-worker': 'legacy/src/convert-worker.js',
+		'testing': 'legacy/src/testing.js',
 	},
 	bundle: true,
 	format: 'esm',
@@ -118,7 +119,7 @@ const options = {
 // The stylesheet: each module's ui.css, bundled from src/bonsai.css.
 const styles = {
 	absWorkingDir: root,
-	entryPoints: { 'bonsai': 'src/bonsai.css' },
+	entryPoints: { 'bonsai': 'legacy/src/bonsai.css' },
 	bundle: true,
 	outdir,
 	entryNames: '[name]',

@@ -13,7 +13,7 @@ installDom();
 const { Bonsai } = await import( '../src/index.js' );
 const { unpack } = await import( '../src/formats/project.js' );
 
-const FIXTURE = new URL( '../app/files/ifc/window_wall.ifc', import.meta.url );
+const FIXTURE = new URL( '../../app/files/ifc/window_wall.ifc', import.meta.url );
 
 async function session( options = {} ) {
 

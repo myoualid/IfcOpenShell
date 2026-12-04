@@ -31,10 +31,10 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 const PLUGIN_LINK_CMAKE = fileURLToPath(
-	new URL( '../../../cmake/utilities.cmake', import.meta.url ),
+	new URL( '../../../../cmake/utilities.cmake', import.meta.url ),
 );
 const MAIN_WASM_CMAKE = fileURLToPath(
-	new URL( '../../ifcwrap/wasm.cmake', import.meta.url ),
+	new URL( '../../../ifcwrap/wasm.cmake', import.meta.url ),
 );
 
 function hasBigIntFlag( src ) {

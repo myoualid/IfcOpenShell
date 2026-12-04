@@ -3,11 +3,15 @@
 // Reads the source for the rule tests: tests/layers.test.mjs (the library)
 // and ../bonsaiweb-addons/tests/rules.test.mjs (the add-ons).
 
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const root = resolve( dirname( fileURLToPath( import.meta.url ) ), '../..' );
+// The package folder: the docs, the app and the README (root is legacy/).
+export const pkg = resolve( root, '..' );
+// A path of the package: in legacy/ when it is there, else beside it.
+export const at = ( path ) => ( existsSync( resolve( root, path ) ) ? resolve( root, path ) : resolve( pkg, path ) );
 export const rel = ( file ) => relative( root, file ).split( '\\' ).join( '/' );
 
 // Source without comments: an import or a word in prose is not code.
@@ -50,7 +54,7 @@ export function walk( entry, options ) {
 
 	};
 
-	visit( resolve( root, entry ) );
+	visit( at( entry ) );
 	return { files: [ ...seen ].map( rel ), bare };
 
 }
@@ -71,7 +75,7 @@ export function sources( dir, filter = () => true ) {
 
 	};
 
-	visit( resolve( root, dir ) );
+	visit( at( dir ) );
 	return out;
 
 }
@@ -94,12 +98,12 @@ export const texts = ( dirs = [ 'src', 'tests', 'scripts', 'types', 'docs' ] ) =
 
 	};
 
-	for ( const dir of dirs ) visit( resolve( root, dir ) );
+	for ( const dir of dirs ) visit( at( dir ) );
 	for ( const name of [ 'README.md', 'AGENTS.md', 'CLAUDE.md' ] ) {
 
 		try {
 
-			if ( statSync( resolve( root, name ) ).isFile() ) out.push( resolve( root, name ) );
+			if ( statSync( at( name ) ).isFile() ) out.push( at( name ) );
 
 		} catch {
 

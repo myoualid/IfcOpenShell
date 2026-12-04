@@ -30,21 +30,21 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "node scripts/build.mjs",
-    "build:local": "node scripts/build.mjs --local",
-    "dev": "node scripts/build.mjs --watch",
+    "build": "node legacy/scripts/build.mjs",
+    "build:local": "node legacy/scripts/build.mjs --local",
+    "dev": "node legacy/scripts/build.mjs --watch",
     "serve": "node scripts/serve.mjs",
     "prepack": "npm run build",
-    "params": "node scripts/params.mjs",
-    "docs": "node scripts/params.mjs && node --import ./tests/url-imports.mjs scripts/docs.mjs",
-    "lint": "eslint src app",
-    "lint:fix": "eslint src app --fix",
-    "pretest": "node scripts/params.mjs",
-    "test": "node --import ./tests/url-imports.mjs --test tests/**/*.test.mjs",
+    "params": "node legacy/scripts/params.mjs",
+    "docs": "node legacy/scripts/params.mjs && node --import ./legacy/tests/url-imports.mjs legacy/scripts/docs.mjs",
+    "lint": "eslint --no-error-on-unmatched-pattern src app tests",
+    "lint:fix": "eslint --no-error-on-unmatched-pattern src app tests --fix",
+    "test": "vitest run && npm run test:legacy",
     "test:ui": "playwright test -c tests/ui/playwright.config.mjs",
-    "test:cdn": "playwright test -c tests/cdn/playwright.config.mjs",
+    "test:cdn": "playwright test -c legacy/tests/cdn/playwright.config.mjs",
     "check": "npm test && npm run typecheck && npm run lint && npm run test:ui",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json && tsc -p legacy/tsconfig.json",
+    "test:legacy": "node legacy/scripts/params.mjs && node --import ./legacy/tests/url-imports.mjs --test legacy/tests/**/*.test.mjs"
   },
   "dependencies": {
     "@aeco-dev/gui": "^0.2.4",
@@ -56,11 +56,14 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.64.1",
+    "@types/node": "^22.20.7",
     "esbuild": "^0.25.10",
     "eslint": "^10.12.0",
     "eslint-config-mdcs": "^5.0.0",
     "globals": "^17.13.0",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^4.1.12"
   },
   "publishConfig": {
     "access": "public"

@@ -14,10 +14,10 @@ import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 const MANIFEST = fileURLToPath(
-	new URL( '../../ts/ifcopenshell-wasm/wasm/ifcopenshell_plugins.json', import.meta.url ),
+	new URL( '../../../ts/ifcopenshell-wasm/wasm/ifcopenshell_plugins.json', import.meta.url ),
 );
 const WASM_ROOT = fileURLToPath(
-	new URL( '../../ts/ifcopenshell-wasm/wasm/', import.meta.url ),
+	new URL( '../../../ts/ifcopenshell-wasm/wasm/', import.meta.url ),
 );
 
 // The manifest and plugins are build output of src/ts/ifcopenshell-wasm

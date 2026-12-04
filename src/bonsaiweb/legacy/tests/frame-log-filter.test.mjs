@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-const IFCVIEWER = fileURLToPath( new URL( '../../ifcviewer-web/web/ifcviewer.js', import.meta.url ) );
+const IFCVIEWER = fileURLToPath( new URL( '../../../ifcviewer-web/web/ifcviewer.js', import.meta.url ) );
 
 async function assertFrameFilter( path ) {
 	const source = await readFile( path, 'utf8' );
