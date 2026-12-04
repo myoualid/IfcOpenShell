@@ -69,7 +69,7 @@ export function commandScope( bonsai, vars = {} ) {
 		...vars,
 		bonsai,
 		...commandCategories( bonsai ),
-		$sel: bonsai.state.get().session.selection,
+		$sel: bonsai.context.get().selection,
 		$entity: bonsai.tool.Ifc.entity(),
 		// The live file of the active object's model, or of the only model.
 		$model: bonsai.tool.Ifc.get( bonsai.tool.Ifc.activePick()?.modelId ?? bonsai.tool.Ifc.only() ),

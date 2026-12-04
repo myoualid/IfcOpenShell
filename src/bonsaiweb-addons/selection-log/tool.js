@@ -7,7 +7,7 @@ export class SelectionLog {
 	// The sizes of the last selections, the newest first.
 	static recent() {
 
-		return this.bonsai.plugins.session( 'selection-log' ).recent ?? [];
+		return this.bonsai.plugins.context( 'selection-log' ).recent ?? [];
 
 	}
 

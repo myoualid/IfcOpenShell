@@ -18,9 +18,9 @@ class SelectionLogPrint extends Operation {
 	static description = 'Print the selected objectIds on the console and return them.';
 	static kind = 'query';
 
-	execute( args, { state } ) {
+	execute( args, { context } ) {
 
-		const ids = state.get().session.selection;
+		const ids = context.get().selection;
 		console.log( '[selection-log] selection:', ids );
 		return ids;
 
@@ -37,9 +37,9 @@ export default definePlugin( {
 	tools: { SelectionLog },
 	setup( bonsai ) {
 
-		return bonsai.state.subscribe( ( state ) => state.session.selection, ( ids ) => {
+		return bonsai.context.subscribe( ( context ) => context.selection, ( ids ) => {
 
-			bonsai.plugins.setSession( 'selection-log', ( { recent = [] } ) => ( { recent: [ ids.length, ...recent ].slice( 0, KEEP ) } ) );
+			bonsai.plugins.setContext( 'selection-log', ( { recent = [] } ) => ( { recent: [ ids.length, ...recent ].slice( 0, KEEP ) } ) );
 			console.log( `[selection-log] ${ ids.length } selected` );
 
 		} );

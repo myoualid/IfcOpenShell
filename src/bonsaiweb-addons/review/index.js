@@ -15,7 +15,7 @@ export default definePlugin( {
 	version: '0.1.0',
 	description: 'Plays the work schedule and cost schedule on the model: moments, checks, stills and film. Needs the Planning and Costing plugins.',
 	operations: typed( operations, params ),
-	doc: { version: 1, initial: { moments: {} } },
+	state: { version: 1, initial: { moments: {} } },
 	// Installed after Planning and Costing; without them, not installed.
 	requires: [ 'sequence', 'cost' ],
 	// bonsai.tool.Review: the timeline, compareAt (Planning compares a
@@ -54,7 +54,7 @@ export default definePlugin( {
 
 // SESSION
 
-// What the player reports becomes bonsai.plugins.session( 'review' ), so the
+// What the player reports becomes bonsai.plugins.context( 'review' ), so the
 // Gantt, its Review dialog and the review panel follow one review:
 //   { active, playing, t, start, finish, scheduleId, options, timeline, moments, status }
 // Each player change writes only what it changed. Returns the cleanup.
@@ -73,20 +73,20 @@ function setup( bonsai ) {
 	const reload = () => bonsai.tool.Review.start().catch( () => { /* reported on the status line */ } );
 	const offs = [
 		// Every model closed: the review ends.
-		bonsai.state.subscribe( ( state ) => state.session.models.length === 0, ( empty ) => empty && player.exit() ),
+		bonsai.context.subscribe( ( context ) => context.models.length === 0, ( empty ) => empty && player.exit() ),
 		// A model was edited (a schedule, or undo): replay it, at the same date.
-		bonsai.state.subscribe( ( state ) => state.session.models, ( models ) => {
+		bonsai.context.subscribe( ( context ) => context.models, ( models ) => {
 
 			if ( player.active && models.length ) reload();
 
 		} ),
 		// The Gantt picked another schedule while reviewing: follow it.
-		bonsai.state.subscribe( ( state ) => state.session.plugins.sequence, ( sequence ) => {
+		bonsai.context.subscribe( ( context ) => context.plugins.sequence, ( sequence ) => {
 
 			if ( player.active && sequence?.schedule && `${ sequence.model }:${ sequence.schedule }` !== player.scheduleKey ) reload();
 
 		} ),
-		...Object.entries( PLAYER_CHANGES ).map( ( [ change, read ] ) => player.on( change, ( payload ) => bonsai.plugins.setSession( 'review', {
+		...Object.entries( PLAYER_CHANGES ).map( ( [ change, read ] ) => player.on( change, ( payload ) => bonsai.plugins.setContext( 'review', {
 			active: player.active,
 			scheduleId: player.timeline?.schedule.id ?? 0,
 			start: player.timeline?.start ?? null,

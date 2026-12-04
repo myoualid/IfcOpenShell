@@ -106,7 +106,7 @@ function timelineTicks( start, end, perDay ) {
 // sequence.* operations change it.
 function sequenceState( bonsai ) {
 
-	return bonsai.plugins.session( 'sequence' );
+	return bonsai.plugins.context( 'sequence' );
 
 }
 
@@ -273,10 +273,10 @@ class SequencePanelUI extends SchedulePanel {
 
 		// The schedules live in the IFC files: read them again when a model
 		// opens, closes or is edited (undo and redo included).
-		this.watch( ( state ) => state.session.models, () => this.refresh() );
-		this.watch( ( state ) => state.session.active, ( pick ) => this._onPick( pick ) );
-		this.watch( ( state ) => state.session.plugins.sequence, () => this._onActivated() );
-		this.watch( ( state ) => state.session.plugins.review, ( state ) => {
+		this.watch( ( { context } ) => context.models, () => this.refresh() );
+		this.watch( ( { context } ) => context.active, ( pick ) => this._onPick( pick ) );
+		this.watch( ( { context } ) => context.plugins.sequence, () => this._onActivated() );
+		this.watch( ( { context } ) => context.plugins.review, ( state ) => {
 
 			const wasActive = Boolean( this.reviewState?.active );
 			this.reviewState = state ?? { active: false };
@@ -301,7 +301,7 @@ class SequencePanelUI extends SchedulePanel {
 
 	}
 
-	// STATE — bonsai.plugins.session( 'sequence' ): .model, .schedule, .task.
+	// STATE — bonsai.plugins.context( 'sequence' ): .model, .schedule, .task.
 
 	get state() {
 
@@ -2638,14 +2638,14 @@ class SequenceTasksPanelUI extends Panel {
 			.gap( '10px' )
 			.add( this._card, this._outputsTitle, this._outputs, this._inputsTitle, this._inputs );
 
-		this.watch( ( state ) => [ state.session.active, state.session.models ], () => this._refresh(), { immediate: true } );
+		this.watch( ( { context } ) => [ context.active, context.models ], () => this._refresh(), { immediate: true } );
 
 	}
 
 	async _refresh() {
 
 		const token = ++ this._token;
-		const pick = this.bonsai.state.get().session.active;
+		const pick = this.bonsai.context.get().active;
 		const result = pick?.guid ? await this.bonsai.ops.run( 'sequence.productTasks', { pick } ).catch( () => null ) : null;
 		if ( token !== this._token ) return;
 

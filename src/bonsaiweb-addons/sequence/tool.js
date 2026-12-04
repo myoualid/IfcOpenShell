@@ -3,7 +3,7 @@
 // bonsai.tool.Sequence: the functions of Sequence (Sequence.js) on entities
 // it is given, and what the sequence.* operations and the planning panels
 // act on. The active model, work schedule, task and baseline are the
-// working state of the plugin (bonsai.plugins.session( 'sequence' )). Each
+// working state of the plugin (bonsai.plugins.context( 'sequence' )). Each
 // lookup takes the options of an operation, { model, schedule, task,
 // baseline } as STEP ids, and uses the active one for what is left out.
 
@@ -14,7 +14,7 @@ export class SequenceTool extends Sequence {
 	// { model, schedule, task, baseline }: the active ones.
 	static state() {
 
-		return this.bonsai.plugins.session( 'sequence' );
+		return this.bonsai.plugins.context( 'sequence' );
 
 	}
 
@@ -65,7 +65,7 @@ export class SequenceTool extends Sequence {
 	// Moves the active model, schedule, task or baseline.
 	static activate( changes ) {
 
-		this.bonsai.plugins.setSession( 'sequence', changes );
+		this.bonsai.plugins.setContext( 'sequence', changes );
 
 	}
 

@@ -727,7 +727,7 @@ const REVIEW_FILMS = [[ '12', '12 s film' ], [ '20', '20 s film' ], [ '40', '40 
 // from the Gantt (there is no second timeline any more: the Gantt is the
 // timeline, its cyan line is the playhead and dragging it scrubs).
 // Playback itself lives in the review engine; this only sends Review.*
-// operators and follows bonsai.plugins.session( 'review' ) through setState().
+// operators and follows bonsai.plugins.context( 'review' ) through setState().
 // onCompareBaseline() is the Gantt's, and runs when a baseline is chosen.
 export class ReviewDialog {
 

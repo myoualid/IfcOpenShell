@@ -8,7 +8,7 @@
 //      that only a shell makes.
 //   3. An operation is a function of its arguments and of the session: it
 //      reads no this.bonsai, touches no DOM, and imports nothing of src/.
-//   4. A panel follows the state: it listens to no event. No module keeps a
+//   4. A panel follows the state: it listens to no signal. No module keeps a
 //      table of sessions.
 //   5. Every operation describes itself, and runs on a fake session.
 //   6. No old name is left, and every params.js is up to date.
@@ -89,7 +89,7 @@ test( 'a panel follows the state, and no module keeps a table of sessions', () =
 	const problems = [];
 	for ( const file of sources( HERE, ( path ) => inAddons( path ) && path.endsWith( '/ui.js' ) ) ) {
 
-		if ( /\.events\.on\(/.test( read( file ) ) ) problems.push( `${ rel( file ) }: a panel listens to an event; watch the state` );
+		if ( /\.signals\.on\(/.test( read( file ) ) ) problems.push( `${ rel( file ) }: a panel listens to a signal; watch the state` );
 
 	}
 
@@ -163,7 +163,7 @@ test( 'every operation describes itself and each parameter, and labels are uniqu
 test( 'every operation runs on a fake session', async () => {
 
 	const sample = ( param ) => ( { string: 'x', number: 1, boolean: true, enum: param.options?.[ 0 ], ids: [ 1 ], color: '#ffffff', object: {}, file: 'x' } )[ param.type ] ?? 'x';
-	const fakeSession = () => ( { tool: fakeTools( {}, { fallback: anything } ), state: anything(), ops: anything(), history: anything(), plugins: anything(), events: anything() } );
+	const fakeSession = () => ( { tool: fakeTools( {}, { fallback: anything } ), state: anything(), context: anything(), ops: anything(), plugins: anything(), signals: anything() } );
 	const bonsai = addonSession( plugins );
 	const problems = [];
 	for ( const [ id, OperationClass ] of bonsai.ops.registry ) {
@@ -191,11 +191,14 @@ test( 'no old name is left in the app, and every params.js is up to date', () =>
 
 	const gone = new RegExp( [
 		/\btool\.(Ops|State|Events)\b/,
-		/\bbonsai\??\.(on|once|off|emit|listens|addTool|shell)\b/,
-		/\bops\.(undo|redo|reversible|clearHistory)\(/,
+		/\bbonsai\??\.(on|once|off|emit|listens|addTool|shell|history|events)\b/,
+		/\btool\.Files\b|\b(execute|poll)\(.*\bevents \}|['"`]file\.(open|save|clear|describe)\b/,
+		/\bops\.(reversible|clearHistory)\(|\bhistory\.(add|clear)\(/,
 		/^\t+(async )?(poll|execute)\(.*, bonsai \) \{$/,
-		/\bactiveTool\b|\bsession\.tools\b|\{ tool: '(fly|measure)/,
-		/extends Command\b|commands: typed\(|\bplugins\.(api|state|setState)\(/,
+		/\bactiveTool\b|\bcontext\.tools\b|\{ tool: '(fly|measure)/,
+		/(\bstate|\bs|get\(\))\??\.(session|doc|context)\b|\bplugins\.(session|setSession|doc|setDoc)\(/,
+		/\b(updateDoc|replaceDoc|blankDoc|readProject|writeProject|initIfcOpenShell)\b|\bstate\.setContext\(/,
+		/extends Command\b|commands: typed\(|\bplugins\.api\(/,
 	].map( ( pattern ) => pattern.source ).join( '|' ), 'm' );
 	const problems = [];
 	for ( const file of texts( [ HERE ] ) ) {

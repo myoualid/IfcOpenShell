@@ -23,8 +23,8 @@ class HelloPanel extends Panel {
 		greet.dom.addEventListener( 'click', () => this.run( 'helloWorld.greet' ) );
 		this.root = new StackPanel( { isVertical: true } ).gap( '0.5rem' ).add( this.count, this.message, greet );
 
-		this.watch( ( state ) => state.session.plugins[ 'hello-world' ]?.message, ( message ) => message && this.message.setValue( message ) );
-		this.watch( ( state ) => state.session.models.length, ( count ) => this.count.setValue( `Models: ${ count }` ), { immediate: true } );
+		this.watch( ( { context } ) => context.plugins[ 'hello-world' ]?.message, ( message ) => message && this.message.setValue( message ) );
+		this.watch( ( { context } ) => context.models.length, ( count ) => this.count.setValue( `Models: ${ count }` ), { immediate: true } );
 
 	}
 

@@ -8,10 +8,10 @@
 // changes geometry (debounced), only the products that the edits changed are
 // drawn again (core/changes.js), and the rest of the scene stays as it is.
 //
-// The document is a working copy, not the viewer's live file: file.clear
+// The document is a working copy, not the viewer's live file: project.clear
 // disposes live files on every reload, and the library keeps its own undo.
 //
-// What panels show is bonsai.plugins.session( 'library' ):
+// What panels show is bonsai.plugins.context( 'library' ):
 //   { document, sandbox, selection: { kind, id }, report, busy, autoPreview, revision }
 // `revision` counts changes of the documents (commands, undo, save), which
 // change in place. The timers and subscriptions stay on this object.
@@ -55,7 +55,7 @@ export class Library {
 	// Changes what the panels show.
 	set( patch ) {
 
-		this.bonsai.plugins.setSession( 'library', patch );
+		this.bonsai.plugins.setContext( 'library', patch );
 
 	}
 
@@ -78,7 +78,7 @@ export class Library {
 
 	get state() {
 
-		return this.bonsai.plugins.session( 'library' );
+		return this.bonsai.plugins.context( 'library' );
 
 	}
 
@@ -169,7 +169,7 @@ export class Library {
 
 		};
 
-		this.bonsai.history.add( { undo: step( 'undo' ), redo: step( 'redo' ) } );
+		this.bonsai.ops.addUndo( { undo: step( 'undo' ), redo: step( 'redo' ) } );
 
 	}
 
@@ -312,7 +312,7 @@ export class Library {
 		if ( text === shown.text ) return true;
 		if ( ! change || change.products.length > REDRAW_LIMIT ) return false;
 		// The model stays drawn: this renews its live file only.
-		await this.bonsai.tool.Files.attachLive( shown.modelId, new TextEncoder().encode( text ), file.name );
+		await this.bonsai.tool.Federation.attachLive( shown.modelId, new TextEncoder().encode( text ), file.name );
 		await this.bonsai.tool.Viewer.redraw( shown.modelId, change.products, change.removed );
 		shown.text = text;
 		return true;
@@ -326,7 +326,7 @@ export class Library {
 		const { Models, Viewer } = this.bonsai.tool;
 		await Viewer.ready();
 		// A view of the library: the session's undo history stays.
-		await this.bonsai.ops.run( 'file.clear', { keepHistory: true } );
+		await this.bonsai.ops.run( 'project.clear', { keepHistory: true } );
 		const { modelIds: [ modelId ] } = await this.bonsai.ops.run( 'model.load', { source: file } );
 		await Viewer.drawn( modelId, 30000 );
 		if ( Models.get( modelId )?.drawn ) this._shown = { doc, text, modelId };
@@ -347,7 +347,7 @@ export class Library {
 	}
 
 	/** The library entity behind a viewer pick: its type when it has one. */
-	entityForPick( pick = this.bonsai.state.get().session.active ) {
+	entityForPick( pick = this.bonsai.context.get().active ) {
 
 		const doc = this.active();
 		if ( ! doc || ! pick?.guid ) return null;

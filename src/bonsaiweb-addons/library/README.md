@@ -24,7 +24,7 @@ What we can reuse as is:
 - Parameter resolution: default < variant < override < plan field.
 - The parts → joints → items tree, and components (nested families).
 - The browser loop of `app/library/library.js`: change a parameter, rebuild the IFC, then
-  `file.clear` and `model.load` in headless Bonsai.
+  `project.clear` and `model.load` in headless Bonsai.
 
 What we must change:
 
@@ -105,7 +105,7 @@ Status of the first pass: `[x]` done and tested, `[~]` partly done (the note say
       (parts, joints, components, `for`/`let`/`if`), with no SiteModel or LOG dependency.
 - [~] ConstructionProtocol still uses its own `lib/equipment`; its definitions import into the library
       (all 65 definitions, 1,503 items). Switching CP over to this core is not done.
-- [x] Command layer: ~95 commands (`core/commands.js`), snapshot undo/redo (`core/document.js`).
+- [x] Command layer: ~95 commands (`core/commands.js`), snapshot undo/redo (`core/state.js`).
 - [x] Open and save IFC2X3, IFC4 and IFC4X3 (`core/runtime.js`).
 - [x] Sandbox open and commit (`core/assets.js`; replaces `append_asset`, which the JS build cannot run).
 - [x] Library addon: `Library` work mode, `Library.*` operators (headless too).

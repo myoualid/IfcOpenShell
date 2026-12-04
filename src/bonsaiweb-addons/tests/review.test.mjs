@@ -21,7 +21,7 @@ import { Cost } from '../cost/Cost.js';
 
 
 // The runtime the session uses: a second init would leave this file behind.
-const runtime = await ( await import( '@aeco-dev/bonsaiweb' ) ).initIfcOpenShell();
+const runtime = await ( await import( '@aeco-dev/bonsaiweb' ) ).tool.Ifc.runtime();
 if ( ! runtime.loadedPlugins().includes( 'schema:ifc4' ) ) await runtime.loadPlugin( 'schema', 'ifc4' );
 const bytes = new Uint8Array( await readFile( new URL( '../review/files/review_4d5d.ifc', import.meta.url ) ) );
 const file = ifcopenshell.open( bytes, 'review_4d5d.ifc' );
@@ -128,8 +128,8 @@ test( 'review.timeline reads the active schedules', async () => {
 	const live = addonSession( [ sequence, cost, review ] );
 	const liveId = live.tool.Models.add( { name: 'review_4d5d.ifc', file: ifcopenshell.open( bytes, 'review_4d5d.ifc' ) } ).modelId;
 	await live.start();
-	live.plugins.setSession( 'sequence', { model: liveId, schedule: schedule.id() } );
-	live.plugins.setSession( 'cost', { model: liveId, schedule: costSchedule.id() } );
+	live.plugins.setContext( 'sequence', { model: liveId, schedule: schedule.id() } );
+	live.plugins.setContext( 'cost', { model: liveId, schedule: costSchedule.id() } );
 	const result = await live.ops.review.timeline();
 	assert.equal( result.tasks.length, timeline.tasks.length );
 	assert.equal( result.costSchedule.id, costSchedule.id() );
@@ -154,14 +154,14 @@ test( 'setup writes what the player reports into the review working state, and i
 	const other = addonSession( [ sequence, cost, review ] );
 	const player = playerOf( other );
 	const statuses = [];
-	other.state.subscribe( ( state ) => state.session.plugins.review?.status, ( status ) => statuses.push( status ) );
+	other.context.subscribe( ( context ) => context.plugins.review?.status, ( status ) => statuses.push( status ) );
 	player.status( 'hello' );
-	assert.equal( other.plugins.session( 'review' ).status, 'hello' );
-	assert.equal( other.plugins.session( 'review' ).active, false );
-	assert.equal( bonsai.plugins.session( 'review' ).status, undefined, 'another session does not see it' );
+	assert.equal( other.plugins.context( 'review' ).status, 'hello' );
+	assert.equal( other.plugins.context( 'review' ).active, false );
+	assert.equal( bonsai.plugins.context( 'review' ).status, undefined, 'another session does not see it' );
 	other.destroy();
 	player.status( 'after' );
 	assert.deepEqual( statuses, [ 'hello' ] );
-	assert.notEqual( other.plugins.session( 'review' ).status, 'after' );
+	assert.notEqual( other.plugins.context( 'review' ).status, 'after' );
 
 } );

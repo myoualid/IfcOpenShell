@@ -21,7 +21,7 @@ const expected = JSON.parse( await readFile( new URL( 'cost_5d.json', import.met
 async function open() {
 
 	// The runtime the session uses: a second init would leave this file behind.
-const runtime = await ( await import( '@aeco-dev/bonsaiweb' ) ).initIfcOpenShell();
+const runtime = await ( await import( '@aeco-dev/bonsaiweb' ) ).tool.Ifc.runtime();
 	await runtime.loadPlugin( 'schema', 'ifc4' );
 	const bytes = new Uint8Array( await readFile( new URL( 'cost_5d.ifc', import.meta.url ) ) );
 	return ifcopenshell.open( bytes, 'cost_5d.ifc' );
@@ -149,7 +149,7 @@ test( 'authoring through the Cost operators ends where ifcopenshell.api does in 
 
 	const model = await open();
 	const AUTHOR_ID = bonsai.tool.Models.add( { name: 'authoring.ifc', file: model } ).modelId;
-	const revisions = () => bonsai.state.get().session.models.find( ( entry ) => entry.modelId === AUTHOR_ID ).revision;
+	const revisions = () => bonsai.context.get().models.find( ( entry ) => entry.modelId === AUTHOR_ID ).revision;
 	const before = revisions();
 	const wallGuid = ( name ) => model.byType( 'IfcWall' ).find( ( wall ) => wall.Name === name ).GlobalId;
 	const rate = model.byType( 'IfcCostItem' ).find( ( item ) => item.Name === 'Kerb per 2 m' ).id();
@@ -157,12 +157,12 @@ test( 'authoring through the Cost operators ends where ifcopenshell.api does in 
 
 	try {
 
-		bonsai.plugins.setSession( 'cost', { model: AUTHOR_ID, schedule: 0, item: 0 } );
+		bonsai.plugins.setContext( 'cost', { model: AUTHOR_ID, schedule: 0, item: 0 } );
 		await bonsai.ops.run( 'cost.addCostSchedule', { options: { name: 'Tender', predefinedType: 'COSTPLAN' } } );
-		const tender = bonsai.plugins.session( 'cost' ).schedule;
+		const tender = bonsai.plugins.context( 'cost' ).schedule;
 		await bonsai.ops.run( 'cost.editCostSchedule', { attributes: { Name: 'Tender pricing' } } );
 		await bonsai.ops.run( 'cost.addCostItem', { options: { name: 'Works', identification: 'T' } } );
-		const works = bonsai.plugins.session( 'cost' ).item;
+		const works = bonsai.plugins.context( 'cost' ).item;
 		await bonsai.ops.run( 'cost.addValue', { options: { type: 'SUM' } } );
 
 		await bonsai.ops.run( 'cost.addCostItem', { options: { placement: 'child', name: 'Concrete', identification: 'T.1' } } );
@@ -177,14 +177,14 @@ test( 'authoring through the Cost operators ends where ifcopenshell.api does in 
 		await bonsai.ops.run( 'cost.assignRate', { rate } );
 
 		await bonsai.ops.run( 'cost.addCostItem', { options: { name: 'Doors', identification: 'T.3' } } );
-		const doors = bonsai.plugins.session( 'cost' ).item;
+		const doors = bonsai.plugins.context( 'cost' ).item;
 		await bonsai.ops.run( 'cost.addQuantity', { options: { ifcClass: 'IfcQuantityCount', value: 3 } } );
 		await bonsai.ops.run( 'cost.addValue', { options: { type: 'FIXED', value: 450 } } );
 		await bonsai.ops.run( 'cost.editValueFormula', { value: await valueOf(), formula: 'Material(300)+Labour(150)' } );
 
 		await bonsai.ops.run( 'cost.addCostItem', { options: { name: 'Temporary' } } );
 		await bonsai.ops.run( 'cost.removeCostItem' );
-		assert.equal( bonsai.plugins.session( 'cost' ).item, works, 'removing the active item activates its parent' );
+		assert.equal( bonsai.plugins.context( 'cost' ).item, works, 'removing the active item activates its parent' );
 		bonsai.ops.run( 'cost.activate', { options: { item: doors } } );
 		const area = ( await bonsai.ops.run( 'cost.addQuantity', { options: { ifcClass: 'IfcQuantityArea', value: 2 } } ) );
 		await bonsai.ops.run( 'cost.removeQuantity', { quantity: area } );
@@ -192,7 +192,7 @@ test( 'authoring through the Cost operators ends where ifcopenshell.api does in 
 		await bonsai.ops.run( 'cost.removeValue', { value: extras } );
 		const budget = model.byType( 'IfcCostSchedule' ).find( ( s ) => s.Name === 'Budget' ).id();
 		await bonsai.ops.run( 'cost.removeCostSchedule', { options: { schedule: budget } } );
-		assert.equal( bonsai.plugins.session( 'cost' ).schedule, tender, 'removing another schedule keeps the active one' );
+		assert.equal( bonsai.plugins.context( 'cost' ).schedule, tender, 'removing another schedule keeps the active one' );
 
 		const want = expected.authoring;
 		assert.deepEqual( model.byType( 'IfcCostSchedule' ).map( ( s ) => s.Name ).sort(), want.schedules );
@@ -216,7 +216,7 @@ test( 'authoring through the Cost operators ends where ifcopenshell.api does in 
 
 	} finally {
 
-		bonsai.state.setSession( { plugins: { ...bonsai.state.get().session.plugins, cost: {} } } );
+		bonsai.context.set( { plugins: { ...bonsai.context.get().plugins, cost: {} } } );
 
 	}
 
@@ -225,28 +225,28 @@ test( 'authoring through the Cost operators ends where ifcopenshell.api does in 
 test( 'activate and addItem placement change the working state', () => {
 
 	const requested = [];
-	const off_onRequest = bonsai.events.on( 'panelRequested', ( request ) => requested.push( request ) );
+	const off_onRequest = bonsai.signals.on( 'panelRequested', ( request ) => requested.push( request ) );
 
 	try {
 
 		const bill = expected.schedules.find( ( s ) => s.name === 'Bill' );
 		const substructure = bill.items.find( ( item ) => item.name === 'Substructure' ).id;
 		bonsai.ops.run( 'cost.activate', { options: { model: MODEL_ID, schedule: bill.id, item: substructure, show: true } } );
-		assert.deepEqual( bonsai.plugins.session( 'cost' ), { model: MODEL_ID, schedule: bill.id, item: substructure } );
+		assert.deepEqual( bonsai.plugins.context( 'cost' ), { model: MODEL_ID, schedule: bill.id, item: substructure } );
 		// show: true asks the shell, if there is one, to show the panel.
 		assert.deepEqual( requested.at( - 1 ), { panel: 'cost-panel' } );
 
 		const parentOf = ( id ) => bonsai.tool.Ifc.byId( MODEL_ID, id, 'IfcCostItem' ).Nests[ 0 ].RelatingObject.id();
 		bonsai.ops.run( 'cost.addCostItem', { options: { placement: 'child' } } );
-		assert.equal( parentOf( bonsai.plugins.session( 'cost' ).item ), substructure );
+		assert.equal( parentOf( bonsai.plugins.context( 'cost' ).item ), substructure );
 		bonsai.ops.run( 'cost.addCostItem', { options: { placement: 'sibling' } } );
-		assert.equal( parentOf( bonsai.plugins.session( 'cost' ).item ), substructure );
+		assert.equal( parentOf( bonsai.plugins.context( 'cost' ).item ), substructure );
 
 
 	} finally {
 
 		off_onRequest();
-		bonsai.state.setSession( { plugins: { ...bonsai.state.get().session.plugins, cost: {} } } );
+		bonsai.context.set( { plugins: { ...bonsai.context.get().plugins, cost: {} } } );
 
 	}
 

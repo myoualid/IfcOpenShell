@@ -1,7 +1,7 @@
 // This file was generated with the assistance of an AI coding tool.
 //
 // sequence.* operations. The active model, work schedule and task are
-// bonsai.plugins.session( 'sequence' ).model, .schedule and .task (STEP
+// bonsai.plugins.context( 'sequence' ).model, .schedule and .task (STEP
 // ids); every operation works on them unless its options name others.
 // Operations that change the IFC file count as an edit of the model, so a
 // save writes it and the panels, which watch the models, read it again. Authoring operations carry the logic of
@@ -32,7 +32,7 @@ class SequenceActivate extends SequenceOperator {
 	static description = 'Make a model, work schedule and task the active ones that the other Sequence operators work on. With show, also open the Gantt chart.';
 
 	/** @param {SequenceActivateArgs} args */
-	execute( { options }, { tool, events } ) {
+	execute( { options }, { tool, signals } ) {
 
 		const changes = {};
 		for ( const key of [ 'model', 'schedule', 'task', 'baseline' ] ) {
@@ -42,7 +42,7 @@ class SequenceActivate extends SequenceOperator {
 		}
 
 		tool.Sequence.activate( changes );
-		if ( options.show ) events.emit( 'panelRequested', { panel: 'sequence-panel' } );
+		if ( options.show ) signals.emit( 'panelRequested', { panel: 'sequence-panel' } );
 		return;
 
 	}
@@ -179,7 +179,7 @@ class SequenceTaskDetails extends SequenceOperator {
 
 /**
  * @typedef {object} SequenceProductTasksArgs
- * @property {object} [pick] A pick, as bonsai.state.get().session.active gives it.
+ * @property {object} [pick] A pick, as bonsai.context.get().active gives it.
  * @property {number} [pick.objectId]
  * @property {string} [pick.guid] IFC GlobalId
  * @property {string} [pick.modelId] the model id
@@ -192,9 +192,9 @@ class SequenceProductTasks extends Operation {
 	static kind = 'query';
 
 	/** @param {SequenceProductTasksArgs} args */
-	execute( { pick }, { tool, state } ) {
+	execute( { pick }, { tool, context } ) {
 
-		const target = pick ?? state.get().session.active;
+		const target = pick ?? context.get().active;
 		const product = tool.Ifc.byGuid( target?.modelId, target?.guid );
 		const result = product ? tool.Sequence.productTasks( product ) : { outputs: [], inputs: [] };
 		return result;

@@ -53,7 +53,7 @@ export class Dropbox {
 
 	}
 
-	// bonsai.plugins.session( 'dropbox' ).
+	// bonsai.plugins.context( 'dropbox' ).
 	static state() {
 
 		return dropboxState( this.bonsai );
@@ -165,7 +165,7 @@ export class Dropbox {
 		const folder = parentDropboxPath( cloudPath );
 		const entries = [ { path: label, bytes } ];
 		const wanted = new Set();
-		for ( const model of parsed.doc.models ) {
+		for ( const model of parsed.project.models ) {
 
 			if ( model.connector !== 'local' || ! model.path ) continue;
 			wanted.add( model.path );
@@ -199,7 +199,7 @@ export class Dropbox {
 
 			const project = await this.projectEntries( cloudPath, bytes );
 			if ( project.warnings.length ) console.warn( project.warnings.join( '\n' ) );
-			await this.bonsai.ops.run( 'file.open', { entries: project.entries, label: project.label } );
+			await this.bonsai.ops.run( 'project.open', { entries: project.entries, label: project.label } );
 			return;
 
 		}

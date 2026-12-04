@@ -6,7 +6,7 @@
 // belongs beside the model while it plays: the saved moments and the
 // review checks, plus the HUD over the viewport. The session's player
 // (engine.js) drives the viewer; the Review.* operators drive the this.player.
-// This panel reads the player, draws bonsai.plugins.session( 'review' ), and
+// This panel reads the player, draws bonsai.plugins.context( 'review' ), and
 // acts through ops.Review.*.
 
 import '../shared/styles.js';
@@ -92,14 +92,14 @@ class ReviewPanelUI extends Panel {
 		// A review operation that needs the panel asks the shell for it
 		// (panelRequested), which calls onRequest.
 		this.shell?.actions.add( 'review.compare', () => this.onRequest( { dialog: 'compare' } ) );
-		this.watch( ( state ) => [ state.session.models, state.session.plugins.sequence ], () => this.refresh() );
-		const review = ( state ) => state.session.plugins.review ?? {};
-		this.watch( ( state ) => review( state ).timeline, () => this._onLoad( this.player.timeline ) );
-		this.watch( ( state ) => review( state ).t, () => this._onTime( this.player.state ) );
-		this.watch( ( state ) => review( state ).playing, ( playing ) => this._onPlay( Boolean( playing ) ) );
-		this.watch( ( state ) => review( state ).options, () => this._renderLegend() );
-		this.watch( ( state ) => review( state ).moments, () => this._renderMoments( this.player.moments ) );
-		this.watch( ( state ) => review( state ).status, ( text ) => this._setStatus( text ) );
+		this.watch( ( { context } ) => [ context.models, context.plugins.sequence ], () => this.refresh() );
+		const review = ( view ) => view.context.plugins.review ?? {};
+		this.watch( ( view ) => review( view ).timeline, () => this._onLoad( this.player.timeline ) );
+		this.watch( ( view ) => review( view ).t, () => this._onTime( this.player.state ) );
+		this.watch( ( view ) => review( view ).playing, ( playing ) => this._onPlay( Boolean( playing ) ) );
+		this.watch( ( view ) => review( view ).options, () => this._renderLegend() );
+		this.watch( ( view ) => review( view ).moments, () => this._renderMoments( this.player.moments ) );
+		this.watch( ( view ) => review( view ).status, ( text ) => this._setStatus( text ) );
 
 		this.refresh();
 

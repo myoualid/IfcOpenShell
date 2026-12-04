@@ -274,7 +274,7 @@ class DropboxSaveProject extends Operation {
 
 	async execute( args, { tool } ) {
 
-		const packed = await tool.Files.save();
+		const packed = await tool.Federation.save();
 		if ( packed.warnings.length ) console.warn( packed.warnings.join( '\n' ) );
 		const state = tool.Dropbox.state();
 		const saved = await tool.Dropbox.saveProjectTree( packed.files, state.binding, state.syncFolderPath );

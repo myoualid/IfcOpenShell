@@ -10,12 +10,12 @@
 //      the session: panels, scripts and agents run the same ones, and they
 //      can be undone. Its arguments are named, in a JSDoc typedef; npm run
 //      params writes them to params.js, and typed() gives them to the class.
-//   3. An operation gets the session: execute( args, { tool, state, plugins } ).
+//   3. An operation gets the session: execute( args, { tool, context, plugins } ).
 //      Read and write IFC data with the tools: tool.Element, tool.Pset and
 //      tool.Spatial take the entity or file they work on; tool.Ifc and
-//      tool.Models say what is loaded. state.get() gives the selection.
+//      tool.Models say what is loaded. context.get() gives the selection.
 //      What the plugin shows is state too: its working state is
-//      plugins.session( id ), and its panel watches it (ui.js).
+//      plugins.context( id ), and its panel watches it (ui.js).
 //   4. Use the tools of other plugins, when they are loaded:
 //      tool.SelectionLog is undefined without that plugin. A plugin that
 //      cannot work without another says so in `requires`.
@@ -43,7 +43,7 @@ class HelloGreet extends Operation {
 		const recent = tool.SelectionLog?.recent();
 		const history = recent?.length ? ` The last selections held ${ recent.join( ', ' ) } objects.` : '';
 		const message = `Hello ${ name }, ${ models } model(s) loaded${ element }.${ history }`;
-		plugins.setSession( 'hello-world', { message } );
+		plugins.setContext( 'hello-world', { message } );
 		return message;
 
 	}

@@ -26,7 +26,7 @@ import * as SequenceUtil from 'ifcopenshell/util/sequence';
 
 
 // The runtime the session uses: a second init would leave this file behind.
-const runtime = await ( await import( '@aeco-dev/bonsaiweb' ) ).initIfcOpenShell();
+const runtime = await ( await import( '@aeco-dev/bonsaiweb' ) ).tool.Ifc.runtime();
 if ( ! runtime.loadedPlugins().includes( 'schema:ifc4' ) ) await runtime.loadPlugin( 'schema', 'ifc4' );
 const bytes = new Uint8Array( await readFile( new URL( '../review/files/review_4d5d.ifc', import.meta.url ) ) );
 const file = ifcopenshell.open( bytes, 'review_4d5d.ifc' );
@@ -35,14 +35,14 @@ const MODEL_ID = bonsai.tool.Models.add( { name: 'review_4d5d.ifc', file } ).mod
 
 
 const plan = file.byType( 'IfcWorkSchedule' )[ 0 ];
-bonsai.plugins.setSession( 'sequence', { model: MODEL_ID, schedule: plan.id(), task: 0 } );
+bonsai.plugins.setContext( 'sequence', { model: MODEL_ID, schedule: plan.id(), task: 0 } );
 const rows = () => Sequence.taskRows( plan );
 const row = ( name ) => rows().find( ( r ) => r.name === name );
 
 test( 'a baseline freezes the plan and is compared with from then on', async () => {
 
 	const id = await bonsai.ops.run( 'sequence.createBaseline', { options: { name: 'Tender' } } );
-	assert.equal( bonsai.plugins.session( 'sequence' ).baseline, id );
+	assert.equal( bonsai.plugins.context( 'sequence' ).baseline, id );
 
 	const baselines = await bonsai.ops.run( 'sequence.baselines' );
 	assert.deepEqual( baselines.map( ( b ) => b.name ), [ 'Tender' ] );
@@ -71,9 +71,9 @@ test( 'a baseline freezes the plan and is compared with from then on', async () 
 	assert.equal( links, file.byType( 'IfcRelSequence' ).length / 2, 'each link copied once' );
 
 	// Only a planned schedule can be baselined.
-	bonsai.plugins.setSession( 'sequence', { schedule: id } );
+	bonsai.plugins.setContext( 'sequence', { schedule: id } );
 	await assert.rejects( bonsai.ops.run( 'sequence.createBaseline' ) );
-	bonsai.plugins.setSession( 'sequence', { schedule: plan.id() } );
+	bonsai.plugins.setContext( 'sequence', { schedule: plan.id() } );
 
 } );
 

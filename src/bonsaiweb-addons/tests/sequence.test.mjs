@@ -20,7 +20,7 @@ const expected = JSON.parse( await readFile( new URL( 'sequence_4d.json', import
 async function open() {
 
 	// The runtime the session uses: a second init would leave this file behind.
-const runtime = await ( await import( '@aeco-dev/bonsaiweb' ) ).initIfcOpenShell();
+const runtime = await ( await import( '@aeco-dev/bonsaiweb' ) ).tool.Ifc.runtime();
 	await runtime.loadPlugin( 'schema', 'ifc4' );
 	const bytes = new Uint8Array( await readFile( new URL( 'sequence_4d.ifc', import.meta.url ) ) );
 	return ifcopenshell.open( bytes, 'sequence_4d.ifc' );
@@ -133,25 +133,25 @@ test( 'authoring through the Sequence operators ends where ifcopenshell.api does
 
 	const model = await open();
 	const AUTHOR_ID = bonsai.tool.Models.add( { name: 'authoring.ifc', file: model } ).modelId;
-	const revisions = () => bonsai.state.get().session.models.find( ( entry ) => entry.modelId === AUTHOR_ID ).revision;
+	const revisions = () => bonsai.context.get().models.find( ( entry ) => entry.modelId === AUTHOR_ID ).revision;
 	const before = revisions();
 	const taskNamed = ( name ) => model.byType( 'IfcTask' ).find( ( t ) => t.Name === name ).id();
 	const wallGuid = ( name ) => model.byType( 'IfcWall' ).find( ( wall ) => wall.Name === name ).GlobalId;
 
 	try {
 
-		bonsai.plugins.setSession( 'sequence', { model: AUTHOR_ID, schedule: 0, task: 0 } );
+		bonsai.plugins.setContext( 'sequence', { model: AUTHOR_ID, schedule: 0, task: 0 } );
 		await bonsai.ops.run( 'sequence.addWorkSchedule', { options: { name: 'Fit-out 2', predefinedType: 'PLANNED' } } );
-		const plan = bonsai.plugins.session( 'sequence' ).schedule;
+		const plan = bonsai.plugins.context( 'sequence' ).schedule;
 		await bonsai.ops.run( 'sequence.editWorkSchedule', { attributes: { Name: 'Interiors' } } );
 		await bonsai.ops.run( 'sequence.addTask', { options: { name: 'Partitions', identification: 'F' } } );
-		const partitions = bonsai.plugins.session( 'sequence' ).task;
+		const partitions = bonsai.plugins.context( 'sequence' ).task;
 		await bonsai.ops.run( 'sequence.addTask', { options: { parent: partitions, name: 'Studs', identification: 'F.1' } } );
-		const studs = bonsai.plugins.session( 'sequence' ).task;
+		const studs = bonsai.plugins.context( 'sequence' ).task;
 		await bonsai.ops.run( 'sequence.addTask', { options: { parent: partitions, name: 'Boards', identification: 'F.2' } } );
-		const boards = bonsai.plugins.session( 'sequence' ).task;
+		const boards = bonsai.plugins.context( 'sequence' ).task;
 
-		bonsai.plugins.setSession( 'sequence', { task: studs } );
+		bonsai.plugins.setContext( 'sequence', { task: studs } );
 		await bonsai.ops.run( 'sequence.editTask', { attributes: { Status: 'STARTED', PredefinedType: 'CONSTRUCTION' } } );
 		await bonsai.ops.run( 'sequence.editTaskTime', { attributes: { ScheduleStart: '2024-04-01T09:00:00', ScheduleDuration: 'P3D' } } );
 		await bonsai.ops.run( 'sequence.editTaskTime', { attributes: { ScheduleStart: '2024-04-08T09:00:00', ScheduleFinish: '2024-04-10T17:00:00' }, options: { task: boards } } );
@@ -163,11 +163,11 @@ test( 'authoring through the Sequence operators ends where ifcopenshell.api does
 
 		await bonsai.ops.run( 'sequence.addTask', { options: { parent: partitions, name: 'Temporary' } } );
 		await bonsai.ops.run( 'sequence.removeTask' );
-		assert.equal( bonsai.plugins.session( 'sequence' ).task, partitions, 'removing the active task activates its parent' );
+		assert.equal( bonsai.plugins.context( 'sequence' ).task, partitions, 'removing the active task activates its parent' );
 		await bonsai.ops.run( 'sequence.editTask', { attributes: { IsMilestone: false }, options: { task: taskNamed( 'Handover' ) } } );
 		const fitOut = model.byType( 'IfcWorkSchedule' ).find( ( s ) => s.Name === 'Fit-out' ).id();
 		await bonsai.ops.run( 'sequence.removeWorkSchedule', { options: { schedule: fitOut } } );
-		assert.equal( bonsai.plugins.session( 'sequence' ).schedule, plan, 'removing another schedule keeps the active one' );
+		assert.equal( bonsai.plugins.context( 'sequence' ).schedule, plan, 'removing another schedule keeps the active one' );
 
 		const want = expected.authoring;
 		assert.deepEqual( model.byType( 'IfcWorkSchedule' ).map( ( s ) => s.Name ).sort(), want.schedules );
@@ -196,7 +196,7 @@ test( 'authoring through the Sequence operators ends where ifcopenshell.api does
 
 	} finally {
 
-		bonsai.state.setSession( { plugins: { ...bonsai.state.get().session.plugins, sequence: {} } } );
+		bonsai.context.set( { plugins: { ...bonsai.context.get().plugins, sequence: {} } } );
 
 	}
 
@@ -205,31 +205,31 @@ test( 'authoring through the Sequence operators ends where ifcopenshell.api does
 test( 'activate and addTask placement change the working state', () => {
 
 	const requested = [];
-	const off_onRequest = bonsai.events.on( 'panelRequested', ( request ) => requested.push( request ) );
+	const off_onRequest = bonsai.signals.on( 'panelRequested', ( request ) => requested.push( request ) );
 
 	try {
 
 		const construction = expected.schedules[ 0 ];
 		const shell = construction.tasks.find( ( t ) => t.name === 'Shell' ).id;
 		bonsai.ops.run( 'sequence.activate', { options: { model: MODEL_ID, schedule: construction.id, task: shell, show: true } } );
-		assert.deepEqual( bonsai.plugins.session( 'sequence' ), { model: MODEL_ID, schedule: construction.id, task: shell } );
+		assert.deepEqual( bonsai.plugins.context( 'sequence' ), { model: MODEL_ID, schedule: construction.id, task: shell } );
 		// show: true asks the shell, if there is one, to show the panel.
 		assert.deepEqual( requested.at( - 1 ), { panel: 'sequence-panel' } );
 
 		const parentOf = ( id ) => bonsai.tool.Ifc.byId( MODEL_ID, id, 'IfcTask' ).Nests[ 0 ].RelatingObject.id();
 		bonsai.ops.run( 'sequence.addTask', { options: { placement: 'child', name: 'Child of shell' } } );
-		assert.equal( parentOf( bonsai.plugins.session( 'sequence' ).task ), shell );
+		assert.equal( parentOf( bonsai.plugins.context( 'sequence' ).task ), shell );
 		bonsai.ops.run( 'sequence.addTask', { options: { placement: 'sibling', name: 'Next to the child' } } );
-		assert.equal( parentOf( bonsai.plugins.session( 'sequence' ).task ), shell );
+		assert.equal( parentOf( bonsai.plugins.context( 'sequence' ).task ), shell );
 		bonsai.ops.run( 'sequence.activate', { options: { task: construction.roots[ 0 ] } } );
 		bonsai.ops.run( 'sequence.addTask', { options: { name: 'Second root' } } );
-		assert.ok( bonsai.tool.Ifc.byId( MODEL_ID, bonsai.plugins.session( 'sequence' ).task, 'IfcTask' ).HasAssignments.some( ( rel ) => rel.isA( 'IfcRelAssignsToControl' ) ), 'a sibling of a root task is a root task' );
+		assert.ok( bonsai.tool.Ifc.byId( MODEL_ID, bonsai.plugins.context( 'sequence' ).task, 'IfcTask' ).HasAssignments.some( ( rel ) => rel.isA( 'IfcRelAssignsToControl' ) ), 'a sibling of a root task is a root task' );
 
 
 	} finally {
 
 		off_onRequest();
-		bonsai.state.setSession( { plugins: { ...bonsai.state.get().session.plugins, sequence: {} } } );
+		bonsai.context.set( { plugins: { ...bonsai.context.get().plugins, sequence: {} } } );
 
 	}
 
@@ -237,7 +237,7 @@ test( 'activate and addTask placement change the working state', () => {
 
 test( 'an IFC2X3 schedule has task columns and no task time columns', async () => {
 
-	const runtime = await ( await import( '@aeco-dev/bonsaiweb' ) ).initIfcOpenShell();
+	const runtime = await ( await import( '@aeco-dev/bonsaiweb' ) ).tool.Ifc.runtime();
 	if ( ! runtime.loadedPlugins().includes( 'schema:ifc2x3' ) ) await runtime.loadPlugin( 'schema', 'ifc2x3' );
 	const old = new ifcopenshell.File( 'IFC2X3' );
 	const plan = old.create( 'IfcWorkSchedule', { GlobalId: ifcopenshell.guid.new(), Name: 'Plan' } );
@@ -279,13 +279,13 @@ test( 'sequence links carry type and lag, and can be created and edited through 
 
 	try {
 
-		bonsai.plugins.setSession( 'sequence', { model: LINK_ID, schedule: 0, task: 0 } );
+		bonsai.plugins.setContext( 'sequence', { model: LINK_ID, schedule: 0, task: 0 } );
 		await bonsai.ops.run( 'sequence.addWorkSchedule', { options: { name: 'Links', predefinedType: 'PLANNED' } } );
 		await bonsai.ops.run( 'sequence.addTask', { options: { name: 'First' } } );
-		const first = bonsai.plugins.session( 'sequence' ).task;
+		const first = bonsai.plugins.context( 'sequence' ).task;
 		await bonsai.ops.run( 'sequence.editTaskTime', { attributes: { ScheduleStart: '2024-01-01T09:00:00', ScheduleDuration: 'P5D' }, options: { task: first } } );
 		await bonsai.ops.run( 'sequence.addTask', { options: { name: 'Second' } } );
-		const second = bonsai.plugins.session( 'sequence' ).task;
+		const second = bonsai.plugins.context( 'sequence' ).task;
 		await bonsai.ops.run( 'sequence.editTaskTime', { attributes: { ScheduleStart: '2024-01-08T09:00:00', ScheduleDuration: 'P5D' }, options: { task: second } } );
 
 		await bonsai.ops.run( 'sequence.assignPredecessor', { predecessor: first, options: { task: second, sequenceType: 'FINISH_START', lagDays: 2 } } );
@@ -310,7 +310,7 @@ test( 'sequence links carry type and lag, and can be created and edited through 
 
 	} finally {
 
-		bonsai.state.setSession( { plugins: { ...bonsai.state.get().session.plugins, sequence: {} } } );
+		bonsai.context.set( { plugins: { ...bonsai.context.get().plugins, sequence: {} } } );
 		bonsai.tool.Models.write( bonsai.tool.Models.list().filter( ( entry ) => entry.modelId !== LINK_ID ) );
 
 	}

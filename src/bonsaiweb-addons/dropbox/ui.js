@@ -106,7 +106,7 @@ class DropboxPanelUI extends Panel {
 		this.authError = '';
 		this.authUrl = '';
 		// The file list follows the transfers the operations record.
-		this.watch( ( s ) => s.session.plugins.dropbox?.transfers, ( next = {}, previous = {} ) => {
+		this.watch( ( { context } ) => context.plugins.dropbox?.transfers, ( next = {}, previous = {} ) => {
 
 			if ( ! Object.keys( next ).length ) return this.explorer.clearTransfers();
 			for ( const path of Object.keys( previous ) ) if ( ! ( path in next ) ) this.explorer.setTransfer( path, null );
@@ -114,9 +114,9 @@ class DropboxPanelUI extends Panel {
 
 		} );
 		// The dialog follows the connection, account and sync settings.
-		this.watch( ( s ) => {
+		this.watch( ( { context } ) => {
 
-			const d = s.session.plugins.dropbox ?? {};
+			const d = context.plugins.dropbox ?? {};
 			return [ d.connected, d.accountLabel, d.syncFolderPath, d.lastSyncAt, d.pendingUploadCount, d.usesBundledAppKey, d.clientId, d.clientIdPreview, d.binding ];
 
 		}, () => this.isVisible() && this.render() );

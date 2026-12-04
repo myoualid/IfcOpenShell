@@ -3,7 +3,7 @@
 // review.* operations: the 4D/5D construction review. review.timeline reads
 // a work schedule and a cost schedule into one timeline (Review). The
 // others drive the session's player (engine.js): play, seek, capture, film.
-// They run without the panel; the panel draws bonsai.plugins.session( 'review' ).
+// They run without the panel; the panel draws bonsai.plugins.context( 'review' ).
 // The player, the load and the timeline are tool.Review (tool.js). The work
 // schedule and cost schedule default to the active ones of tool.Sequence and
 // tool.Cost.
@@ -61,12 +61,12 @@ class ReviewStart extends Operation {
 
 	}
 
-	async execute( args, { tool, events } ) {
+	async execute( args, { tool, signals } ) {
 
 		// The panel starts the review when it is shown; that second call joins this one.
 		const joining = tool.Review.isStarting();
 		const loading = tool.Review.start();
-		if ( ! joining ) events.emit( 'panelRequested', { panel: 'review-panel' } );
+		if ( ! joining ) signals.emit( 'panelRequested', { panel: 'review-panel' } );
 		await loading;
 		const player = tool.Review.player();
 		if ( ! player.timeline ) throw new BonsaiError( 'NOT_ALLOWED', 'no work schedule to play' );
@@ -87,9 +87,9 @@ class ReviewOperation extends Operation {
 
 	}
 
-	async execute( args, { tool, events } ) {
+	async execute( args, { tool, signals } ) {
 
-		events.emit( 'panelRequested', { panel: 'review-panel' } );
+		signals.emit( 'panelRequested', { panel: 'review-panel' } );
 		const player = tool.Review.player();
 		if ( ! player.active ) await tool.Review.start();
 		if ( ! player.active ) throw new BonsaiError( 'NOT_ALLOWED', 'no work schedule with dates to play' );
@@ -395,9 +395,9 @@ class ReviewLoadDemo extends Operation {
 	static label = 'Open the 4D/5D Demo Project';
 	static description = 'Load the demo project that has a 4D and 5D schedule.';
 
-	execute( args, { ops, events } ) {
+	execute( args, { ops, signals } ) {
 
-		events.emit( 'panelRequested', { panel: 'review-panel' } );
+		signals.emit( 'panelRequested', { panel: 'review-panel' } );
 		return ops.run( 'model.load', { source: DEMO_URL } );
 
 	}

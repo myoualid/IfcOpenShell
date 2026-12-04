@@ -11,6 +11,7 @@
     "build:local": "node build.mjs --local",
     "dev": "node build.mjs --watch",
     "params": "node ../bonsaiweb/scripts/params.mjs ../bonsaiweb-addons",
+    "pretest": "npm run params",
     "test": "node --import ../bonsaiweb/tests/url-imports.mjs --test tests/*.test.mjs",
     "lint": "eslint .",
     "ifclib": "node --import ../bonsaiweb/tests/url-imports.mjs library/ifclib.mjs"

@@ -26,7 +26,7 @@ export default function dropbox( { clientId } = {} ) {
 		setup( bonsai ) {
 
 			setBundledDropboxClientId( clientId );
-			bonsai.plugins.setSession( 'dropbox', INITIAL );
+			bonsai.plugins.setContext( 'dropbox', INITIAL );
 
 		},
 		// A row of the Dropbox file list dropped on the viewport opens that file.
@@ -37,7 +37,7 @@ export default function dropbox( { clientId } = {} ) {
 				if ( ! payload?.dropbox ) return false;
 				bonsai.ops.run( 'dropbox.openFile', { path: payload.dropbox.path, fileName: payload.dropbox.name } ).catch( ( error ) => {
 
-					if ( error.name !== 'AbortError' ) bonsai.events.emit( 'error', { source: 'dropbox.openFile', message: error.message } );
+					if ( error.name !== 'AbortError' ) bonsai.signals.emit( 'error', { source: 'dropbox.openFile', message: error.message } );
 
 				} );
 				return true;

@@ -77,7 +77,7 @@ function csvCell( value ) {
 // it; only cost.* operations change it.
 function costState( bonsai ) {
 
-	return bonsai.plugins.session( 'cost' );
+	return bonsai.plugins.context( 'cost' );
 
 }
 
@@ -132,14 +132,14 @@ class CostPanelUI extends SchedulePanel {
 
 		// The cost schedules live in the IFC files: read them again when a
 		// model opens, closes or is edited (undo and redo included).
-		this.watch( ( state ) => state.session.models, () => this.refresh() );
-		this.watch( ( state ) => state.session.active, ( pick ) => this._onPick( pick ) );
-		this.watch( ( state ) => state.session.plugins.cost, () => this._onActivated() );
+		this.watch( ( { context } ) => context.models, () => this.refresh() );
+		this.watch( ( { context } ) => context.active, ( pick ) => this._onPick( pick ) );
+		this.watch( ( { context } ) => context.plugins.cost, () => this._onActivated() );
 		this.refresh();
 
 	}
 
-	// STATE — bonsai.plugins.session( 'cost' ): .model, .schedule, .item.
+	// STATE — bonsai.plugins.context( 'cost' ): .model, .schedule, .item.
 
 	get state() {
 
@@ -1013,14 +1013,14 @@ class CostElementPanelUI extends Panel {
 			.gap( '10px' )
 			.add( this._card, this._list );
 
-		this.watch( ( state ) => [ state.session.active, state.session.models ], () => this._refresh(), { immediate: true } );
+		this.watch( ( { context } ) => [ context.active, context.models ], () => this._refresh(), { immediate: true } );
 
 	}
 
 	async _refresh() {
 
 		const token = ++ this._token;
-		const pick = this.bonsai.state.get().session.active;
+		const pick = this.bonsai.context.get().active;
 		const result = pick?.guid ? await this.bonsai.ops.run( 'cost.productItems', { pick } ).catch( () => null ) : null;
 		if ( token !== this._token ) return;
 

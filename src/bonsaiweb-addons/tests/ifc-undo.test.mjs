@@ -15,14 +15,14 @@ import { addonSession } from './session.mjs';
 import { Operation } from '@aeco-dev/bonsaiweb';
 
 
-const runtime = await ( await import( '@aeco-dev/bonsaiweb' ) ).initIfcOpenShell();
+const runtime = await ( await import( '@aeco-dev/bonsaiweb' ) ).tool.Ifc.runtime();
 await runtime.loadPlugin( 'schema', 'ifc4' );
 const bytes = new Uint8Array( await readFile( new URL( 'cost_5d.ifc', import.meta.url ) ) );
 const file = ifcopenshell.open( bytes, 'cost_5d.ifc' );
 
 const bonsai = addonSession( [ cost ] );
 const MODEL_ID = bonsai.tool.Models.add( { name: 'cost_5d.ifc', file } ).modelId;
-bonsai.plugins.setSession( 'cost', { model: MODEL_ID, schedule: 0, item: 0 } );
+bonsai.plugins.setContext( 'cost', { model: MODEL_ID, schedule: 0, item: 0 } );
 
 const names = () => file.byType( 'IfcCostSchedule' ).map( ( schedule ) => schedule.Name ).sort();
 
@@ -32,7 +32,7 @@ test( 'an IFC edit is one undo step, and undo and redo revert and make it again'
 	await bonsai.ops.run( 'cost.addCostSchedule', { options: { name: 'Tender' } } );
 	assert.deepEqual( names(), [ ...start, 'Tender' ].sort() );
 	assert.equal( file.transaction, null, 'the run ended its transaction' );
-	assert.equal( bonsai.state.get().session.history.undo > 0, true );
+	assert.equal( bonsai.context.get().history.undo > 0, true );
 
 	await bonsai.ops.run( 'cost.editCostSchedule', { attributes: { Name: 'Tender pricing' } } );
 	assert.ok( names().includes( 'Tender pricing' ) );
@@ -53,10 +53,10 @@ test( 'an IFC edit is one undo step, and undo and redo revert and make it again'
 
 test( 'a query or an operation that changes nothing adds no step', async () => {
 
-	const steps = bonsai.state.get().session.history.undo;
+	const steps = bonsai.context.get().history.undo;
 	await bonsai.ops.run( 'cost.schedules' );
 	await bonsai.ops.run( 'cost.activate', { options: { schedule: 0 } } );
-	assert.equal( bonsai.state.get().session.history.undo, steps );
+	assert.equal( bonsai.context.get().history.undo, steps );
 	assert.equal( file.transaction, null );
 
 } );
@@ -76,10 +76,10 @@ test( 'an operation that fails puts the file back as it was', async () => {
 	}
 
 	bonsai.ops.register( Broken );
-	const steps = bonsai.state.get().session.history.undo;
+	const steps = bonsai.context.get().history.undo;
 	await assert.rejects( bonsai.ops.run( 'test.brokenEdit' ), { code: 'FAILED', message: 'stopped halfway' } );
 	assert.ok( ! names().includes( 'Half done' ) );
-	assert.equal( bonsai.state.get().session.history.undo, steps );
+	assert.equal( bonsai.context.get().history.undo, steps );
 	assert.equal( file.transaction, null );
 
 } );
@@ -88,7 +88,7 @@ test( 'undo raises the revision of the model the schedule panels watch', async (
 
 	await bonsai.ops.run( 'cost.addCostSchedule', { options: { name: 'Refresh' } } );
 	const seen = [];
-	const off = bonsai.state.subscribe( ( state ) => state.session.models, ( models ) => seen.push( models ) );
+	const off = bonsai.context.subscribe( ( context ) => context.models, ( models ) => seen.push( models ) );
 	try {
 
 		await bonsai.ops.history.undo();
@@ -100,7 +100,7 @@ test( 'undo raises the revision of the model the schedule panels watch', async (
 	}
 
 	assert.equal( seen.length, 1, 'one state change for one undo' );
-	const before = bonsai.state.get().session.models.find( ( entry ) => entry.modelId === MODEL_ID );
+	const before = bonsai.context.get().models.find( ( entry ) => entry.modelId === MODEL_ID );
 	assert.ok( before.revision > 0 );
 
 } );
@@ -109,8 +109,8 @@ test( 'undoing a whole authoring session gives back the file as loaded, and redo
 
 	const model = ifcopenshell.open( bytes, 'authoring.ifc' );
 	const AUTHOR_ID = bonsai.tool.Models.add( { name: 'authoring.ifc', file: model } ).modelId;
-	bonsai.plugins.setSession( 'cost', { model: AUTHOR_ID, schedule: 0, item: 0 } );
-	bonsai.history.clear();
+	bonsai.plugins.setContext( 'cost', { model: AUTHOR_ID, schedule: 0, item: 0 } );
+	bonsai.ops.clearUndo();
 	const loaded = model.toString();
 	const wallGuid = ( name ) => model.byType( 'IfcWall' ).find( ( wall ) => wall.Name === name ).GlobalId;
 	const rate = model.byType( 'IfcCostItem' ).find( ( item ) => item.Name === 'Kerb per 2 m' ).id();
@@ -135,9 +135,9 @@ test( 'undoing a whole authoring session gives back the file as loaded, and redo
 	const edited = model.toString();
 	assert.notEqual( edited, loaded );
 
-	while ( bonsai.state.get().session.history.undo > 0 ) await bonsai.ops.history.undo();
+	while ( bonsai.context.get().history.undo > 0 ) await bonsai.ops.history.undo();
 	assert.equal( model.toString(), loaded );
-	while ( bonsai.state.get().session.history.redo > 0 ) await bonsai.ops.history.redo();
+	while ( bonsai.context.get().history.redo > 0 ) await bonsai.ops.history.redo();
 	assert.equal( model.toString(), edited );
 
 } );

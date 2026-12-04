@@ -1,7 +1,7 @@
 // This file was generated with the assistance of an AI coding tool.
 
 // bonsai.tool.Terminal: the terminal sessions, in-memory JavaScript REPLs.
-// They are the working state of the plugin, bonsai.plugins.session( 'terminal' )
+// They are the working state of the plugin, bonsai.plugins.context( 'terminal' )
 // = { active, count, list: [ session ] }, with
 // session = { guid, name, history, commandHistory, vars }. Each change
 // writes a new list; `vars` is the one live object, the variables of the REPL.
@@ -22,14 +22,14 @@ export class Terminal {
 	// What the panel watches.
 	static state() {
 
-		const state = this.bonsai.plugins.session( 'terminal' );
+		const state = this.bonsai.plugins.context( 'terminal' );
 		return state.list ? state : INITIAL;
 
 	}
 
 	static _write( changes ) {
 
-		this.bonsai.plugins.setSession( 'terminal', { ...this.state(), ...changes } );
+		this.bonsai.plugins.setContext( 'terminal', { ...this.state(), ...changes } );
 
 	}
 

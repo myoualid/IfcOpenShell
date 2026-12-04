@@ -3,7 +3,7 @@
 // bonsai.tool.Cost: the functions of Cost (Cost.js) on entities it is given,
 // and what the cost.* operations and the costing panels act on. The active
 // model, cost schedule and cost item are the working state of the plugin
-// (bonsai.plugins.session( 'cost' )). Each lookup takes the options of an
+// (bonsai.plugins.context( 'cost' )). Each lookup takes the options of an
 // operation, { model, schedule, item } as STEP ids, and uses the active one
 // for what is left out.
 
@@ -14,7 +14,7 @@ export class CostTool extends Cost {
 	// { model, schedule, item }: the active ones.
 	static state() {
 
-		return this.bonsai.plugins.session( 'cost' );
+		return this.bonsai.plugins.context( 'cost' );
 
 	}
 
@@ -59,7 +59,7 @@ export class CostTool extends Cost {
 	// Moves the active model, schedule or item.
 	static activate( changes ) {
 
-		this.bonsai.plugins.setSession( 'cost', changes );
+		this.bonsai.plugins.setContext( 'cost', changes );
 
 	}
 

@@ -1,6 +1,6 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// The Dropbox working state of one session: bonsai.plugins.session( 'dropbox' ).
+// The Dropbox working state of one session: bonsai.plugins.context( 'dropbox' ).
 // Operations change it with setDropbox(); the panel watches it.
 //
 //   localFiles   cloud path → { bytes, rev, name }, files downloaded this session
@@ -27,13 +27,13 @@ export const INITIAL = Object.freeze( {
 
 export function dropboxState( bonsai ) {
 
-	return bonsai.plugins.session( 'dropbox' );
+	return bonsai.plugins.context( 'dropbox' );
 
 }
 
 export function setDropbox( bonsai, patch ) {
 
-	bonsai.plugins.setSession( 'dropbox', patch );
+	bonsai.plugins.setContext( 'dropbox', patch );
 
 }
 

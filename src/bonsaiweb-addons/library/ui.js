@@ -158,9 +158,9 @@ class LibraryBrowserPanelUI extends Panel {
 
 		};
 
-		const library = ( state ) => state.session.plugins.library ?? {};
+		const library = ( view ) => view.context.plugins.library ?? {};
 		// A library was opened: bring both library panels forward.
-		this.watch( ( state ) => library( state ).document, ( doc ) => {
+		this.watch( ( view ) => library( view ).document, ( doc ) => {
 
 			if ( ! doc ) return;
 			this.shell?.panels.toggle( LibraryBrowserPanelUI.spec.id, true );
@@ -168,8 +168,8 @@ class LibraryBrowserPanelUI extends Panel {
 
 		} );
 		this.watch( library, () => this.schedule() );
-		this.watch( ( state ) => state.session.history, () => this.schedule() );
-		this.watch( ( state ) => state.session.active, () => this.pick() );
+		this.watch( ( { context } ) => context.history, () => this.schedule() );
+		this.watch( ( { context } ) => context.active, () => this.pick() );
 		this.render();
 
 	}
@@ -207,8 +207,8 @@ class LibraryBrowserPanelUI extends Panel {
 			h( 'button', { title: 'Open a library .ifc', onclick: () => this.api.withFile( 'Open', '.ifc' ) }, 'Open' ),
 			h( 'button', { disabled: ! doc, title: 'Download the library .ifc', onclick: () => this.api.session( 'Save' ) }, 'Save' ),
 			// One history for the session: library edits undo with everything else.
-			h( 'button', { class: 'icon', disabled: ! this.bonsai.state.get().session.history.undo, title: 'Undo (Ctrl+Z)', onclick: () => this.run( 'history.undo' ) }, '↶' ),
-			h( 'button', { class: 'icon', disabled: ! this.bonsai.state.get().session.history.redo, title: 'Redo (Ctrl+Shift+Z)', onclick: () => this.run( 'history.redo' ) }, '↷' ),
+			h( 'button', { class: 'icon', disabled: ! this.bonsai.context.get().history.undo, title: 'Undo (Ctrl+Z)', onclick: () => this.run( 'history.undo' ) }, '↶' ),
+			h( 'button', { class: 'icon', disabled: ! this.bonsai.context.get().history.redo, title: 'Redo (Ctrl+Shift+Z)', onclick: () => this.run( 'history.redo' ) }, '↷' ),
 		);
 		const parts = [ toolbar, this.message ];
 		if ( ! doc ) {
@@ -475,7 +475,7 @@ class LibraryEditorPanelUI extends Panel {
 		this.root = new StackPanel( { isVertical: true } );
 		this.root.dom.append( this.body );
 		this.open = new Set( [ 'geometry', 'parameters', 'material' ] );
-		this.watch( ( state ) => state.session.plugins.library, () => {
+		this.watch( ( { context } ) => context.plugins.library, () => {
 
 			if ( this.pending ) return;
 			this.pending = true;
@@ -1080,7 +1080,7 @@ class LibraryReportPanelUI extends Panel {
 		this.body = h( 'div', { class: 'lib' } );
 		this.root = new StackPanel( { isVertical: true } );
 		this.root.dom.append( this.body );
-		this.watch( ( state ) => state.session.plugins.library?.report, ( report ) => {
+		this.watch( ( { context } ) => context.plugins.library?.report, ( report ) => {
 
 			if ( report ) this.shell?.panels.toggle( 'library-report-panel', true );
 			this.render();

@@ -11,7 +11,7 @@
 // `player` is the one review of the session (bonsai.tool.Review.player()). The
 // Review.* operators drive it; it owns the viewer schedule and the clock.
 // It reports through on( event, fn ), and the plugin's setup() writes each
-// change into bonsai.plugins.session( 'review' ) (see operations.js):
+// change into bonsai.plugins.context( 'review' ) (see operations.js):
 //   'load'     a timeline was applied, or the review ended   ( timeline | null )
 //   'time'     the date moved                    ( state from Review.stateAt )
 //   'play'     playback started or stopped       ( playing )
@@ -678,7 +678,7 @@ export class ReviewEngine {
 	// model and schedule.
 	_readMoments() {
 
-		return structuredClone( this.bonsai.plugins.doc( 'review' )?.moments?.[ this._storageKey() ] ?? [] );
+		return structuredClone( this.bonsai.plugins.state( 'review' )?.moments?.[ this._storageKey() ] ?? [] );
 
 	}
 
@@ -686,7 +686,7 @@ export class ReviewEngine {
 
 		const key = this._storageKey();
 		const moments = structuredClone( this.moments );
-		this.bonsai.plugins.setDoc( 'review', ( state ) => ( { ...state, moments: { ...state?.moments, [ key ]: moments } } ) );
+		this.bonsai.plugins.setState( 'review', ( state ) => ( { ...state, moments: { ...state?.moments, [ key ]: moments } } ) );
 		this.emit( 'moments', this.moments );
 
 	}

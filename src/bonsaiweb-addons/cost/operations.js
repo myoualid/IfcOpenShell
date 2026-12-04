@@ -1,7 +1,7 @@
 // This file was generated with the assistance of an AI coding tool.
 //
 // cost.* operations. The active model, cost schedule and cost item are
-// bonsai.plugins.session( 'cost' ).model, .schedule and .item (STEP ids);
+// bonsai.plugins.context( 'cost' ).model, .schedule and .item (STEP ids);
 // every operation works on them unless its options name others. Operations that
 // change the IFC file count as an edit of the model, so a save writes it and
 // the panels, which watch the models, read it again. Authoring operations carry the logic of Bonsai's core/cost.py and
@@ -58,7 +58,7 @@ class CostActivate extends CostOperator {
 	static description = 'Make a model, cost schedule and cost item the active ones that the other Cost operators work on. With show, also open the cost sheet.';
 
 	/** @param {CostActivateArgs} args */
-	execute( { options }, { tool, events } ) {
+	execute( { options }, { tool, signals } ) {
 
 		const changes = {};
 		for ( const key of [ 'model', 'schedule', 'item' ] ) {
@@ -68,7 +68,7 @@ class CostActivate extends CostOperator {
 		}
 
 		tool.Cost.activate( changes );
-		if ( options.show ) events.emit( 'panelRequested', { panel: 'cost-panel' } );
+		if ( options.show ) signals.emit( 'panelRequested', { panel: 'cost-panel' } );
 		return;
 
 	}
@@ -175,7 +175,7 @@ class CostRateItems extends CostOperator {
 
 /**
  * @typedef {object} CostProductItemsArgs
- * @property {object} [pick] A pick, as bonsai.state.get().session.active gives it.
+ * @property {object} [pick] A pick, as bonsai.context.get().active gives it.
  * @property {number} [pick.objectId]
  * @property {string} [pick.guid] IFC GlobalId
  * @property {string} [pick.modelId] the model id
@@ -188,9 +188,9 @@ class CostProductItems extends Operation {
 	static kind = 'query';
 
 	/** @param {CostProductItemsArgs} args */
-	execute( { pick }, { tool, state } ) {
+	execute( { pick }, { tool, context } ) {
 
-		const target = pick ?? state.get().session.active;
+		const target = pick ?? context.get().active;
 		const product = tool.Ifc.byGuid( target?.modelId, target?.guid );
 		const result = product ? tool.Cost.productItems( tool.Ifc.get( target.modelId ), product ) : [];
 		return result;

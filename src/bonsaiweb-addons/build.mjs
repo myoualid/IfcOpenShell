@@ -25,6 +25,7 @@ import { copyFile, mkdir, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { browserImports } from '../ts/build/browser-imports.mjs';
+import { writeParams } from '../bonsaiweb/scripts/params.mjs';
 
 const root = dirname( fileURLToPath( import.meta.url ) );
 // Bonsai Web, which the add-ons are built against: its dependencies and its bundle.
@@ -111,6 +112,9 @@ const options = {
 	sourcemap,
 	logLevel: 'info',
 	plugins: [
+		// Each build writes the params.js of the add-ons from their JSDoc
+		// typedefs first, a rebuild of --watch too.
+		{ name: 'params', setup: ( build ) => build.onStart( () => void writeParams( '../bonsaiweb-addons' ) ) },
 		bonsaiweb,
 		browserImports( { mode: local ? 'local' : 'cdn', packages: Object.keys( dependencies ), outputDir: () => resolve( outdir, 'shared' ) } ),
 		copyAssetsPlugin,

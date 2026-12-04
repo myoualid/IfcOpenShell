@@ -48,7 +48,7 @@ const SNIPPETS = [
 			{ label: 'Storeys', command: '$model?.byType(\'IfcBuildingStorey\').map((s) => s.Name)' },
 			{ label: 'Selected GlobalId', command: 'bonsai.tool.Ifc.globalId()' },
 			{ label: 'Selected element', command: 'object.summarize()' },
-			{ label: 'Project document', command: 'structuredClone( bonsai.state.get().doc )' },
+			{ label: 'Project state', command: 'structuredClone( bonsai.state.get() )' },
 		],
 	},
 	{
