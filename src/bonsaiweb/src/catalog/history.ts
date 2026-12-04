@@ -3,8 +3,8 @@
 // history.undo and history.redo: they call undo/ through the hooks it
 // attaches to the project, so the catalog does not load it.
 
-import { bonsaiError } from '../project/index.js';
-import type { Project, UndoHooks } from '../project/index.js';
+import { bonsaiError } from '../project/errors.js';
+import type { Project, UndoHooks } from '../project/types.js';
 import { defineOperation } from './operation.js';
 
 const hooks = ( project: Project ): UndoHooks | undefined => project.attached.get( 'undo' ) as UndoHooks | undefined;

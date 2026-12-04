@@ -8,9 +8,10 @@
 //   const found = findLive( project, guid );                // { modelId, file, entity } or null
 
 import type { EntityInstance, File as IfcFile } from 'ifcopenshell';
-import type * as ifc from '../ifc/index.js';
-import { bonsaiError, update } from '../project/index.js';
-import type { Project } from '../project/index.js';
+import type * as ifc from '../ifc/layer.js';
+import { bonsaiError } from '../project/errors.js';
+import { update } from '../project/project.js';
+import type { Project } from '../project/types.js';
 import { modelIdOfSource, objectRows } from './engine.js';
 import { guidsByModel, objectIdsOf } from './objects.js';
 import type { ObjectRef } from './objects.js';
@@ -21,7 +22,7 @@ export type IfcLayer = typeof ifc;
 
 // The IFC layer, loaded on first use: a page that opens no IFC file never
 // downloads ifcopenshell.
-export const loadIfcLayer = (): Promise<IfcLayer> => import( '../ifc/index.js' );
+export const loadIfcLayer = (): Promise<IfcLayer> => import( '../ifc/layer.js' );
 
 // Viewer objectIds, GlobalIds or picks; one or a list.
 export type Ids = ObjectRef | ObjectRef[];
@@ -88,7 +89,7 @@ export const modelIds = ( project: Project ): string[] => project.saved.federati
 export const liveFile = ( project: Project, modelId: string ): IfcFile | null => project.engine?.models.get( modelId )?.file ?? null;
 
 // The entity with this GlobalId in a live file, and its model, or null.
-export function findLive( project: Project, guid: string, modelId: string | null = null ): { modelId: string, file: IfcFile, entity: EntityInstance } | null {
+export function findEntity( project: Project, guid: string, modelId: string | null = null ): { modelId: string, file: IfcFile, entity: EntityInstance } | null {
 
 	if ( ! guid || ! project.engine ) return null;
 	for ( const model of project.engine.models.values() ) {
@@ -112,7 +113,7 @@ export function findLive( project: Project, guid: string, modelId: string | null
 
 // Counts an edit of a model's live file: a save writes the file again, and
 // panels that show the model read it again.
-export function markEdited( project: Project, modelId: string ): void {
+export function markFileEdited( project: Project, modelId: string ): void {
 
 	update( project, ( draft ) => {
 

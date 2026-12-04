@@ -9,11 +9,13 @@
 // Saving belongs to the page that chose a storage, so project.save is not
 // in the catalog: showProject() adds saveOperation( storage ).
 
-import { defineOperation, needsEngine, run } from '../catalog/index.js';
-import { isDirty } from '../project/index.js';
-import type { Project, UndoHooks } from '../project/index.js';
-import { download, pickFile, saveProjectZip, writeProject } from '../storage/index.js';
-import type { Storage } from '../storage/index.js';
+import { defineOperation, needsEngine } from '../catalog/operation.js';
+import { run } from '../catalog/catalog.js';
+import { isDirty } from '../project/project.js';
+import type { Project, UndoHooks } from '../project/types.js';
+import { download, pickFile } from '../storage/storages.js';
+import { saveProjectZip, writeProject } from '../storage/save.js';
+import type { Storage } from '../storage/storages.js';
 import { reportFailure } from './report.js';
 import type { Action, Shell } from './types.js';
 

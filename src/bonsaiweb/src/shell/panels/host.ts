@@ -10,8 +10,8 @@
 // a floating dialog; with neither it draws itself. Its watch() and
 // onCleanup() end when it is destroyed.
 
-import { subscribe } from '../../project/index.js';
-import type { Project } from '../../project/index.js';
+import { subscribe } from '../../project/project.js';
+import type { Project } from '../../project/types.js';
 import { FloatingDialog, InputList, LabeledBoxItem, LayoutPanel } from '../gui.js';
 import type { Control, LayoutPanel as DockedPanel } from '../gui.js';
 import { runFromUi } from '../report.js';

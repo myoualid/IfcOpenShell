@@ -4,7 +4,8 @@
 // no caller. The UI follows the data, not the signals.
 
 import { describe, expect, it, vi } from 'vitest';
-import { createProject, emit, listens, on, once } from '../../src/project/index.js';
+import { createProject, on, once } from '../../src/project/index.js';
+import { emit, listens } from '../../src/project/signals.js';
 
 describe( 'signals', () => {
 

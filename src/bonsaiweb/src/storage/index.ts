@@ -3,7 +3,9 @@
 // Storage, for a page that saves: the project as files, where they go,
 // autosave, and the .ifcview cache.
 
-export * from './autosave.js';
-export * from './save.js';
-export * from './storages.js';
-export * from './view-cache.js';
+export { autosave } from './autosave.js';
+export { saveProjectZip, writeProject } from './save.js';
+export type { ProjectFiles } from './save.js';
+export { download, downloadStorage, fileSystemStorage, opfsStorage, pickFile } from './storages.js';
+export type { FileSystemStorage, OpfsStorage, Storage } from './storages.js';
+export { opfsViewCache } from './view-cache.js';

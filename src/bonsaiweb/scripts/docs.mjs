@@ -141,7 +141,8 @@ async function readCatalog() {
 			loader: 'ts',
 			contents: [
 				'import { createProject, SIGNALS } from \'./src/project/index.js\';',
-				'import { describeOperations, listOperations } from \'./src/catalog/index.js\';',
+				'import { describeOperations } from \'./src/catalog/index.js\';',
+				'import { listOperations } from \'./src/catalog/catalog.js\';',
 				'export { createProject, SIGNALS, describeOperations, listOperations };',
 			].join( '\n' ),
 		},

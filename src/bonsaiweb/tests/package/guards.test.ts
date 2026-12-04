@@ -112,6 +112,29 @@ describe( 'layers', () => {
 
 	} );
 
+	// A folder's index.ts is its public part: what the entries give to the
+	// users. The library itself imports the module that declares a name.
+	it( 'a folder imports the modules of another folder, never its index', () => {
+
+		const found: string[] = [];
+		for ( const file of sources().filter( ( file ) => file !== 'src/index.ts' ) ) {
+
+			const source = parse( file );
+			for ( const node of nodes( source ) ) {
+
+				const specifier = ( ts.isImportDeclaration( node ) || ts.isExportDeclaration( node ) ) && node.moduleSpecifier && ts.isStringLiteral( node.moduleSpecifier ) ? node.moduleSpecifier.text
+					: ts.isCallExpression( node ) && node.expression.kind === ts.SyntaxKind.ImportKeyword && node.arguments[ 0 ] && ts.isStringLiteral( node.arguments[ 0 ] ) ? node.arguments[ 0 ].text : null;
+				const target = specifier ? resolveImport( file, specifier ) : null;
+				if ( target && target.endsWith( '/index.ts' ) && folderOf( target ) !== folderOf( file ) ) found.push( `${ file } → ${ target }` );
+
+			}
+
+		}
+
+		expect( found ).toEqual( [] );
+
+	} );
+
 	it( 'every folder of src is a known layer', () => {
 
 		const folders = new Set( sources().filter( ( file ) => file.split( '/' ).length > 2 ).map( folderOf ) );

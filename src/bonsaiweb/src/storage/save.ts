@@ -11,13 +11,16 @@
 // happens: the camera becomes the home view of the file, and the false
 // origin the viewer guessed and the section cuts go in too.
 
-import { modelBytes } from '../engine/index.js';
+import { modelBytes } from '../engine/access.js';
 import { writeProjectFiles } from '../project/files/project-files.js';
 import type { ModelPayload } from '../project/files/project-files.js';
 import { writeStoredZip } from '../project/files/zip.js';
 import type { ZipFile } from '../project/files/zip.js';
-import { bonsaiError, createLogger, emit, markSaved, update } from '../project/index.js';
-import type { Project, Saved } from '../project/index.js';
+import { bonsaiError } from '../project/errors.js';
+import { createLogger } from '../project/log.js';
+import { emit } from '../project/signals.js';
+import { markSaved, update } from '../project/project.js';
+import type { Project, Saved } from '../project/types.js';
 import type { Storage } from './storages.js';
 
 const log = createLogger( 'storage' );

@@ -5,7 +5,9 @@
 
 import * as ifcopenshell from 'ifcopenshell';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { attributeOf, describeElement, editPset, hasAttribute, loadSchema, psetValues, scalarsOf, summarizeElement } from '../../src/ifc/index.js';
+import { describeElement, editPset, psetValues, summarizeElement } from '../../src/ifc/index.js';
+import { attributeOf, hasAttribute, scalarsOf } from '../../src/ifc/values.js';
+import { loadSchema } from '../../src/ifc/runtime.js';
 
 beforeAll( () => loadSchema( 'ifc4' ) );
 

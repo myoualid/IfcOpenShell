@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { bagFromEntries, parseIfcfed, serializeIfcfed, stripSharedRoot, textOf } from '../../src/project/files/ifcfed.js';
 import { listZipEntries, readZipEntry, writeStoredZip } from '../../src/project/files/zip.js';
-import { lookupFile } from '../../src/project/index.js';
+import { lookupFile } from '../../src/project/paths.js';
 
 const RAW = {
 	schema: 'ifcfed/1',

@@ -15,8 +15,6 @@ Written by `npm run docs` from the code. Do not edit it by hand: change the comm
 | Function | |
 | --- | --- |
 | [`BUILT_IN_PANELS`](#builtinpanels) |  |
-| [`collectDrop`](#collectdrop) | What a drop carries, or null. |
-| [`confirmDiscard`](#confirmdiscard) | Asks before a change that would drop unsaved work. |
 | [`createShell`](#createshell) | Draws the layout in `container`. |
 | [`definePanel`](#definepanel) |  |
 | [`definePlugin`](#defineplugin) |  |
@@ -24,11 +22,8 @@ Written by `npm run docs` from the code. Do not edit it by hand: change the comm
 | [`panelVisible`](#panelvisible) |  |
 | [`pluginCurrent`](#plugincurrent) | The working state of a plugin, or `initial` when it has none. |
 | [`pluginSaved`](#pluginsaved) | The saved data of a plugin; its initial data when none was saved by this version. |
-| [`reportFailure`](#reportfailure) |  |
 | [`requestPanel`](#requestpanel) | Shows a panel ({ show: false } hides it) and hands it the data. |
 | [`runAction`](#runaction) | Runs an action. |
-| [`runFromUi`](#runfromui) | Runs an operation for the GUI: resolves with its result, or with undefined once a failure is reported. |
-| [`saveOperation`](#saveoperation) |  |
 | [`setPluginCurrent`](#setplugincurrent) |  |
 | [`setPluginSaved`](#setpluginsaved) |  |
 | [`setWorkMode`](#setworkmode) |  |
@@ -40,22 +35,6 @@ Written by `npm run docs` from the code. Do not edit it by hand: change the comm
 ```ts
 BUILT_IN_PANELS: readonly PanelDefinition[]
 ```
-
-### `collectDrop`
-
-```ts
-collectDrop(transfer: DataTransfer | null, types?: readonly DropType[]): Promise<DropPayload | null>
-```
-
-What a drop carries, or null.
-
-### `confirmDiscard`
-
-```ts
-confirmDiscard(project: Project): boolean
-```
-
-Asks before a change that would drop unsaved work.
 
 ### `createShell`
 
@@ -107,12 +86,6 @@ pluginSaved<S>(project: Project, plugin: PluginDefinition<S>): S
 
 The saved data of a plugin; its initial data when none was saved by this version.
 
-### `reportFailure`
-
-```ts
-reportFailure(project: Project, source: string, error: unknown): void
-```
-
 ### `requestPanel`
 
 ```ts
@@ -128,20 +101,6 @@ runAction(shell: Shell, name: string, args?: Record<string, unknown> | undefined
 ```
 
 Runs an action. A failure is reported, not thrown; an unknown name rejects.
-
-### `runFromUi`
-
-```ts
-runFromUi(project: Project, id: string, args?: Record<string, unknown>): Promise<unknown>
-```
-
-Runs an operation for the GUI: resolves with its result, or with undefined once a failure is reported.
-
-### `saveOperation`
-
-```ts
-saveOperation(storage: Storage | null): Operation<Record<string, never>, { filename: string; warnings: string[]; } | null>
-```
 
 ### `setPluginCurrent`
 

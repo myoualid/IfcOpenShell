@@ -15,14 +15,14 @@ The rules are the same as for the built-in code, and [architecture.md](architect
 `fire/operations.js`:
 
 ```js
-import { findLive, markEdited } from '@aeco-dev/bonsaiweb';
+import { findEntity, markFileEdited } from '@aeco-dev/bonsaiweb';
 import { defineOperation, p } from '@aeco-dev/bonsaiweb/catalog';
 import { editPset } from '@aeco-dev/bonsaiweb/ifc';
 
 const activeWall = ( project ) => {
 
 	const guid = project.current.active?.guid;
-	const found = guid ? findLive( project, guid ) : null;
+	const found = guid ? findEntity( project, guid ) : null;
 	return found?.entity.isA( 'IfcWall' ) ? found : null;
 
 };
@@ -38,7 +38,7 @@ export const setRating = defineOperation( {
 
 		const { modelId, file, entity } = activeWall( project );
 		editPset( file, entity, 'Pset_WallCommon', { FireRating: rating } );
-		markEdited( project, modelId );
+		markFileEdited( project, modelId );
 		return { guid: entity.GlobalId, rating };
 
 	},
@@ -52,7 +52,7 @@ What each part does:
 - `id` is `domain.verb`. The operation is then `run( project, 'fire.setRating', { rating } )`, a ribbon button, and an agent tool named `fire_setRating`.
 - `params` are written once: the run checks the arguments against them and fills the defaults, an agent reads them as a JSON Schema, and in TypeScript `run` gets `rating` as a `string`.
 - `available` says if the operation can run now: `true`, or the reason as text. The run then rejects with a `BonsaiError` whose code is `NOT_ALLOWED`, and a ribbon button shows the reason.
-- `undoable: true` makes each run one undo step. A step is an ifcopenshell transaction, so the change to the IFC file has undo with no more code. `markEdited` says that the file changed: a save writes it again, and panels that show the model read it again.
+- `undoable: true` makes each run one undo step. A step is an ifcopenshell transaction, so the change to the IFC file has undo with no more code. `markFileEdited` says that the file changed: a save writes it again, and panels that show the model read it again.
 
 ## 2. Test it
 

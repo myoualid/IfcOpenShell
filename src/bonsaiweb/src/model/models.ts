@@ -8,12 +8,18 @@
 //   setModelGroup( project, modelId, group );
 //   const file = await exportModel( project, modelId, 'ifc' );
 
-import { fromViewerTransform, modelBytes, objectIdsOf, objectRows, settled, untrackModel } from '../engine/index.js';
-import type { ViewerTransform } from '../engine/index.js';
-import { bonsaiError, findModel, newId, update } from '../project/index.js';
-import type { Group, ModelEntry, Project } from '../project/index.js';
+import { fromViewerTransform } from '../engine/reconcile.js';
+import { modelBytes } from '../engine/access.js';
+import { objectIdsOf } from '../engine/objects.js';
+import { objectRows, whenSettled, untrackModel } from '../engine/engine.js';
+import type { ViewerTransform } from '../engine/viewer-api.js';
+import { bonsaiError } from '../project/errors.js';
+import { findModel } from '../project/saved.js';
+import { newId } from '../project/paths.js';
+import { update } from '../project/project.js';
+import type { Group, ModelEntry, Project } from '../project/types.js';
 
-const done = ( project: Project ): Promise<void> => ( project.engine ? settled( project.engine ) : Promise.resolve() );
+const done = ( project: Project ): Promise<void> => ( project.engine ? whenSettled( project.engine ) : Promise.resolve() );
 
 function entryOf( project: Project, modelId: string ): ModelEntry {
 

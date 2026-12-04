@@ -11,9 +11,9 @@
 // Where the browser has no private file system or no crypto.subtle (an
 // insecure origin, Node), the cache does nothing.
 
-import { SIDECAR_FORMAT_VERSION } from '../engine/index.js';
-import type { ViewCache } from '../engine/index.js';
-import { createLogger } from '../project/index.js';
+import { SIDECAR_FORMAT_VERSION } from '../engine/types.js';
+import type { ViewCache } from '../engine/types.js';
+import { createLogger } from '../project/log.js';
 
 const log = createLogger( 'storage' );
 

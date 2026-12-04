@@ -4,9 +4,9 @@
 // hides a model, Position places it, Reset puts it back where its file puts
 // it, Download offers its files.
 
-import { modelBytes } from '../../engine/index.js';
-import { listModels } from '../../model/index.js';
-import type { Project } from '../../project/index.js';
+import { modelBytes } from '../../engine/access.js';
+import { listModels } from '../../model/models.js';
+import type { Project } from '../../project/types.js';
 import { runAction } from '../actions.js';
 import { definePanel } from '../plugins.js';
 import { fillOrigin, iconButton, labeled, originFields, readOrigin, row } from './form.js';

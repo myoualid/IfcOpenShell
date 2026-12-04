@@ -14,104 +14,33 @@ Written by `npm run docs` from the code. Do not edit it by hand: change the comm
 
 | Function | |
 | --- | --- |
-| [`addLocalModel`](#addlocalmodel) | The entry of a file added outside a project: a local model whose path is the file name. |
-| [`basename`](#basename) |  |
-| [`blankCurrent`](#blankcurrent) |  |
-| [`blankFederation`](#blankfederation) |  |
-| [`blankSaved`](#blanksaved) |  |
 | [`bonsaiError`](#bonsaierror) |  |
-| [`clearColors`](#clearcolors) |  |
 | [`createEngine`](#createengine) | Makes the engine. |
-| [`createLogger`](#createlogger) |  |
 | [`createProject`](#createproject) | With an engine, its viewer draws the project and follows it. |
 | [`destroyEngine`](#destroyengine) | Ends the viewer, the worker and the open files, and stops following the project. |
-| [`drawn`](#drawn) | Resolves once a model is drawn, or after the timeout. |
-| [`emit`](#emit) | Calls every listener in order. |
 | [`ERROR_CODES`](#errorcodes) |  |
 | [`errorData`](#errordata) | Plain data, for an agent or a log. |
-| [`findLive`](#findlive) | The entity with this GlobalId in a live file, and its model, or null. |
-| [`findModel`](#findmodel) |  |
-| [`IFCFED_SCHEMA`](#ifcfedschema) | The schema of the .ifcfed. |
-| [`ifcPathFor`](#ifcpathfor) | The live file is the model path. |
+| [`findEntity`](#findentity) | The entity with this GlobalId in a live file, and its model, or null. |
 | [`isBonsaiError`](#isbonsaierror) |  |
-| [`isDefaultTransform`](#isdefaulttransform) |  |
 | [`isDirty`](#isdirty) | Whether the project changed since the last save or open: its saved branch, or the IFC file of a model. |
-| [`isModelVisible`](#ismodelvisible) | A model is drawn when it and every group above it are visible. |
-| [`isObjectVisible`](#isobjectvisible) |  |
-| [`isolateObjects`](#isolateobjects) | Hides everything of these models but the objects given. |
-| [`isProjectPath`](#isprojectpath) |  |
-| [`keepModels`](#keepmodels) | Undo puts back an earlier saved branch, but models load and close outside the undo history: keep the models that are in `current`, in its order, and take the rest of each model entry from `target`. |
-| [`listens`](#listens) | Whether something listens to this signal. |
 | [`liveFile`](#livefile) | The live file of a model, or null. |
-| [`loadedModel`](#loadedmodel) | The loaded model with this id, or null. |
-| [`lookupFile`](#lookupfile) | Case-sensitive, then one case-insensitive match. |
-| [`markEdited`](#markedited) | Counts an edit of a model's live file: a save writes the file again, and panels that show the model read it again. |
-| [`markSaved`](#marksaved) | What isDirty() compares with: the revision now, and each model's. |
+| [`markFileEdited`](#markfileedited) | Counts an edit of a model's live file: a save writes the file again, and panels that show the model read it again. |
 | [`measureReadout`](#measurereadout) |  |
-| [`newId`](#newid) |  |
-| [`normalizeRelativePath`](#normalizerelativepath) | A path inside a project: forward slashes, no leading slash, no '..'. |
-| [`objectState`](#objectstate) | The object state of a model: every object shown when it has none. |
 | [`off`](#off) |  |
 | [`on`](#on) | Calls `fn` with the payload of each signal `name`. |
 | [`once`](#once) |  |
-| [`produce`](#produce) | Runs `recipe( draft )` and returns the next value. |
-| [`replaceSaved`](#replacesaved) | Replaces the whole saved branch, as open and undo do. |
 | [`same`](#same) | Arrays compare item by item, so a selector may return [ a, b ]. |
-| [`SAVED_SCHEMA`](#savedschema) | The schema of the .bonsaiweb.json, the part of `saved` that is not the .ifcfed. |
-| [`setAllObjectsVisible`](#setallobjectsvisible) |  |
-| [`setObjectsColor`](#setobjectscolor) | Paints objects with one colour; null takes their colour away. |
-| [`setObjectsVisible`](#setobjectsvisible) | `guidsByModel`: model id → GlobalIds. |
-| [`settled`](#settled) | Resolves once every change so far is on screen. |
-| [`sidecarPath`](#sidecarpath) | `.ifc` → `.ifcview` with the same directory. |
 | [`SIGNALS`](#signals) | What each signal means: a log, the reference and an agent read it. |
 | [`SNAPSHOT_SIZES`](#snapshotsizes) | The snapshot sizes, in the options the viewer's snapshot takes. |
 | [`subscribe`](#subscribe) | `selector( project )` picks a part; `fn( part, previous )` runs when it changes. |
-| [`toBonsaiError`](#tobonsaierror) | The error a caller gets: a BonsaiError as it is (with the operation when it has none), an AbortError as ABORTED, anything else as FAILED with the original as `cause`. |
 | [`update`](#update) | The recipe changes the draft, or returns a whole new { saved, current }. |
-| [`vec3`](#vec3) | Three numbers, or [ 0, 0, 0 ]. |
-
-### `addLocalModel`
-
-```ts
-addLocalModel(saved: Saved, filename: string, modelId?: string | null): string
-```
-
-The entry of a file added outside a project: a local model whose path is the file name. A `.ifc` arriving after its `.ifcview` takes over the path. Returns the model id.
-
-### `basename`
-
-```ts
-basename(path: unknown): string
-```
-
-### `blankCurrent`
-
-```ts
-blankCurrent(): Current
-```
-
-### `blankFederation`
-
-```ts
-blankFederation(now?: string): Federation
-```
-
-### `blankSaved`
-
-```ts
-blankSaved(): Saved
-```
+| [`whenDrawn`](#whendrawn) | Resolves once a model is drawn, or after the timeout. |
+| [`whenSettled`](#whensettled) | Resolves once every change so far is on screen. |
 
 ### `bonsaiError`
 
 ```ts
 bonsaiError(code: "ABORTED" | "INVALID_ARGUMENT" | "NOT_FOUND" | "NOT_ALLOWED" | "NO_TRANSACTION" | "NOT_SUPPORTED" | "UNKNOWN_OPERATION" | "FAILED", message: string, { cause, operation }?: { cause?: unknown; operation?: string | null | undefined; }): BonsaiError
-```
-
-### `clearColors`
-
-```ts
-clearColors(saved: Saved): void
 ```
 
 ### `createEngine`
@@ -121,12 +50,6 @@ createEngine(container: HTMLElement | null, options?: EngineOptions): Promise<En
 ```
 
 Makes the engine. `container` is where the viewer draws; null makes a headless engine, unless options.viewerApi gives a viewer.
-
-### `createLogger`
-
-```ts
-createLogger(tag: string): Logger
-```
 
 ### `createProject`
 
@@ -144,22 +67,6 @@ destroyEngine(engine: Engine): void
 
 Ends the viewer, the worker and the open files, and stops following the project. The project stays as it is: plain data.
 
-### `drawn`
-
-```ts
-drawn(project: Project, modelId: string, timeoutMs?: number): Promise<void>
-```
-
-Resolves once a model is drawn, or after the timeout.
-
-### `emit`
-
-```ts
-emit<K extends SignalName>(project: Project, name: K, payload: Signals[K]): void
-```
-
-Calls every listener in order. A listener that throws is logged and the others still run.
-
 ### `ERROR_CODES`
 
 ```ts
@@ -174,46 +81,18 @@ errorData(error: BonsaiError): ErrorData
 
 Plain data, for an agent or a log.
 
-### `findLive`
+### `findEntity`
 
 ```ts
-findLive(project: Project, guid: string, modelId?: string | null): { modelId: string; file: File; entity: EntityInstance; } | null
+findEntity(project: Project, guid: string, modelId?: string | null): { modelId: string; file: File; entity: EntityInstance; } | null
 ```
 
 The entity with this GlobalId in a live file, and its model, or null.
-
-### `findModel`
-
-```ts
-findModel(saved: Saved, modelId: string): ModelEntry | null
-```
-
-### `IFCFED_SCHEMA`
-
-```ts
-IFCFED_SCHEMA: "ifcfed/1"
-```
-
-The schema of the .ifcfed.
-
-### `ifcPathFor`
-
-```ts
-ifcPathFor(path: unknown): string
-```
-
-The live file is the model path. A sidecar name is only the path when there is no `.ifc`.
 
 ### `isBonsaiError`
 
 ```ts
 isBonsaiError(value: unknown): value is BonsaiError
-```
-
-### `isDefaultTransform`
-
-```ts
-isDefaultTransform(transform: Transform | null | undefined): boolean
 ```
 
 ### `isDirty`
@@ -224,50 +103,6 @@ isDirty(project: Project): boolean
 
 Whether the project changed since the last save or open: its saved branch, or the IFC file of a model.
 
-### `isModelVisible`
-
-```ts
-isModelVisible(federation: Federation, model: ModelEntry | null | undefined): boolean
-```
-
-A model is drawn when it and every group above it are visible.
-
-### `isObjectVisible`
-
-```ts
-isObjectVisible(entry: ObjectState, guid: string): boolean
-```
-
-### `isolateObjects`
-
-```ts
-isolateObjects(saved: Saved, modelIds: Iterable<string>, guidsByModel: Map<string, Iterable<string>>): void
-```
-
-Hides everything of these models but the objects given.
-
-### `isProjectPath`
-
-```ts
-isProjectPath(path: unknown): boolean
-```
-
-### `keepModels`
-
-```ts
-keepModels(target: Saved, current: Saved): Saved
-```
-
-Undo puts back an earlier saved branch, but models load and close outside the undo history: keep the models that are in `current`, in its order, and take the rest of each model entry from `target`.
-
-### `listens`
-
-```ts
-listens(project: Project, name: SignalName): boolean
-```
-
-Whether something listens to this signal.
-
 ### `liveFile`
 
 ```ts
@@ -276,65 +111,19 @@ liveFile(project: Project, modelId: string): File | null
 
 The live file of a model, or null.
 
-### `loadedModel`
+### `markFileEdited`
 
 ```ts
-loadedModel(current: Current, modelId: string): LoadedModel | null
-```
-
-The loaded model with this id, or null.
-
-### `lookupFile`
-
-```ts
-lookupFile<T>(files: Map<string, T>, path: unknown): { path: string; bytes: T; } | null
-```
-
-Case-sensitive, then one case-insensitive match.
-
-### `markEdited`
-
-```ts
-markEdited(project: Project, modelId: string): void
+markFileEdited(project: Project, modelId: string): void
 ```
 
 Counts an edit of a model's live file: a save writes the file again, and panels that show the model read it again.
-
-### `markSaved`
-
-```ts
-markSaved(project: Project): void
-```
-
-What isDirty() compares with: the revision now, and each model's.
 
 ### `measureReadout`
 
 ```ts
 measureReadout(project: Project): MeasureReadout
 ```
-
-### `newId`
-
-```ts
-newId(): string
-```
-
-### `normalizeRelativePath`
-
-```ts
-normalizeRelativePath(path: unknown): string
-```
-
-A path inside a project: forward slashes, no leading slash, no '..'. '' when it is not one.
-
-### `objectState`
-
-```ts
-objectState(saved: Saved, modelId: string): ObjectState
-```
-
-The object state of a model: every object shown when it has none.
 
 ### `off`
 
@@ -356,22 +145,6 @@ Calls `fn` with the payload of each signal `name`. Returns the function that sto
 once<K extends SignalName>(project: Project, name: K, fn: (payload: Signals[K]) => void): () => void
 ```
 
-### `produce`
-
-```ts
-produce<T extends object>(base: T, recipe: (draft: T) => void | T): T
-```
-
-Runs `recipe( draft )` and returns the next value. The recipe changes the draft, or returns a whole new value. Returns `base` itself when nothing changed.
-
-### `replaceSaved`
-
-```ts
-replaceSaved(project: Project, saved: Saved, { revision }?: { revision?: number | undefined; }): void
-```
-
-Replaces the whole saved branch, as open and undo do. Open gives the revision.
-
 ### `same`
 
 ```ts
@@ -379,52 +152,6 @@ same(a: unknown, b: unknown): boolean
 ```
 
 Arrays compare item by item, so a selector may return [ a, b ].
-
-### `SAVED_SCHEMA`
-
-```ts
-SAVED_SCHEMA: "bonsaiweb/1"
-```
-
-The schema of the .bonsaiweb.json, the part of `saved` that is not the .ifcfed.
-
-### `setAllObjectsVisible`
-
-```ts
-setAllObjectsVisible(saved: Saved, modelIds: Iterable<string>, visible: boolean): void
-```
-
-### `setObjectsColor`
-
-```ts
-setObjectsColor(saved: Saved, guidsByModel: Map<string, Iterable<string>>, color: string | null): void
-```
-
-Paints objects with one colour; null takes their colour away.
-
-### `setObjectsVisible`
-
-```ts
-setObjectsVisible(saved: Saved, guidsByModel: Map<string, Iterable<string>>, visible: boolean): void
-```
-
-`guidsByModel`: model id → GlobalIds.
-
-### `settled`
-
-```ts
-settled(engine: Engine): Promise<void>
-```
-
-Resolves once every change so far is on screen. It reads the queue a turn later, so a caller in a subscriber waits for the change it was told about.
-
-### `sidecarPath`
-
-```ts
-sidecarPath(path: unknown): string
-```
-
-`.ifc` → `.ifcview` with the same directory. Anything else returns ''.
 
 ### `SIGNALS`
 
@@ -450,14 +177,6 @@ subscribe<T>(project: Project, selector: (project: Project) => T, fn: (next: T, 
 
 `selector( project )` picks a part; `fn( part, previous )` runs when it changes. Returns the function that stops it.
 
-### `toBonsaiError`
-
-```ts
-toBonsaiError(value: unknown, operation?: string | null): BonsaiError
-```
-
-The error a caller gets: a BonsaiError as it is (with the operation when it has none), an AbortError as ABORTED, anything else as FAILED with the original as `cause`.
-
 ### `update`
 
 ```ts
@@ -466,14 +185,22 @@ update(project: Project, recipe: (draft: ProjectData) => void | ProjectData): bo
 
 The recipe changes the draft, or returns a whole new { saved, current }. Returns true when the project changed. A change of `saved` counts a revision.
 
-### `vec3`
+### `whenDrawn`
 
 ```ts
-vec3(value: unknown): Vec3
+whenDrawn(project: Project, modelId: string, timeoutMs?: number): Promise<void>
 ```
 
-Three numbers, or [ 0, 0, 0 ].
+Resolves once a model is drawn, or after the timeout.
+
+### `whenSettled`
+
+```ts
+whenSettled(engine: Engine): Promise<void>
+```
+
+Resolves once every change so far is on screen. It reads the queue a turn later, so a caller in a subscriber waits for the change it was told about.
 
 ## Types
 
-`BonsaiError`, `Camera`, `Current`, `Engine`, `EngineOptions`, `ErrorCode`, `ErrorData`, `FalseOrigin`, `Federation`, `Group`, `Ids`, `Listener`, `LoadedModel`, `Logger`, `Measurement`, `MeasureReadout`, `ModelEntry`, `NamedBytes`, `ObjectRef`, `ObjectState`, `Pick`, `Project`, `ProjectData`, `Render`, `Saved`, `SignalName`, `Signals`, `SubscribeOptions`, `Transform`, `UndoHooks`, `Unit`, `Vec3`, `View`, `ViewerApi`, `ViewerCamera`, `ViewerPick`, `ViewerTransform`
+`BonsaiError`, `Camera`, `Current`, `Engine`, `EngineOptions`, `ErrorCode`, `ErrorData`, `FalseOrigin`, `Federation`, `Group`, `Ids`, `Listener`, `LoadedModel`, `Measurement`, `MeasureReadout`, `ModelEntry`, `NamedBytes`, `ObjectRef`, `ObjectState`, `Pick`, `Project`, `ProjectData`, `Render`, `Saved`, `SignalName`, `Signals`, `SubscribeOptions`, `Transform`, `UndoHooks`, `Unit`, `Vec3`, `View`, `ViewerApi`, `ViewerCamera`, `ViewerPick`, `ViewerTransform`

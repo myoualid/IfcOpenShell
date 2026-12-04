@@ -8,12 +8,15 @@
 //   await isolate( project );                  // the selection
 //   await setColor( project, ids, '#ff0000' );
 
-import { guidsByModelOf, modelIds, settled, targetsOf } from '../engine/index.js';
-import type { Ids } from '../engine/index.js';
-import { bonsaiError, clearColors, isolateObjects, setAllObjectsVisible, setObjectsColor, setObjectsVisible, update } from '../project/index.js';
-import type { Project } from '../project/index.js';
+import { guidsByModelOf, modelIds, targetsOf } from '../engine/access.js';
+import { whenSettled } from '../engine/engine.js';
+import type { Ids } from '../engine/access.js';
+import { bonsaiError } from '../project/errors.js';
+import { clearColors, isolateObjects, setAllObjectsVisible, setObjectsColor, setObjectsVisible } from '../project/saved.js';
+import { update } from '../project/project.js';
+import type { Project } from '../project/types.js';
 
-const done = ( project: Project ): Promise<void> => ( project.engine ? settled( project.engine ) : Promise.resolve() );
+const done = ( project: Project ): Promise<void> => ( project.engine ? whenSettled( project.engine ) : Promise.resolve() );
 
 // The GlobalIds by model of the ids given, or of the selection.
 async function guidsOf( project: Project, ids: Ids | undefined ): Promise<Map<string, string[]>> {

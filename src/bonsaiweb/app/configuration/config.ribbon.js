@@ -5,7 +5,7 @@
  * only in that mode; entries without one stay visible in every mode.
  *
  * A control does one thing:
- *   operation: 'view.fit', args: { … }     runs an operation (named arguments)
+ *   operation: 'view.fitAll', args: { … }     runs an operation (named arguments)
  *   pointer: 'measure.length'              makes it what a click does (pointer.set),
  *                                          or goes back to select when it already is
  *   action: 'save'                           runs a shell action: open, save, saveAs, new,
@@ -75,14 +75,14 @@ export const ribbonButtons = [
 	] ),
 
 	group( 'RG_Camera', 'Camera', 'Navigate', [
-		button( 'RB_ViewAll', 'View all', 'zoom_out_map', { operation: 'view.fit' } ),
-		button( 'RB_FrameSelection', 'Focus', 'center_focus_strong', { operation: 'view.frame' } ),
+		button( 'RB_ViewAll', 'View all', 'zoom_out_map', { operation: 'view.fitAll' } ),
+		button( 'RB_FrameSelection', 'Focus', 'center_focus_strong', { operation: 'view.fitSelection' } ),
 		button( 'RB_Ortho', 'Ortho', 'crop_square', { operation: 'view.setCamera', param: 'ortho', state: 'ortho' } ),
 		button( 'RB_Fly', 'Fly', 'videocam', { pointer: 'fly' } ),
 	] ),
 
 	group( 'RG_SavedViews', 'Saved views', 'Navigate', [
-		button( 'RB_SaveView', 'Save view', 'bookmark_add', { operation: 'viewpoint.new' } ),
+		button( 'RB_SaveView', 'Save view', 'bookmark_add', { operation: 'viewpoint.save' } ),
 		button( 'RB_HomeView', 'Home', 'home', { operation: 'viewpoint.restore', args: { id: 'home' } } ),
 		button( 'RB_SetHome', 'Set home', 'add_home', { operation: 'viewpoint.setHome' } ),
 	] ),
@@ -90,7 +90,7 @@ export const ribbonButtons = [
 	group( 'RG_Viewport', 'Viewport', 'View', [
 		checkbox( 'RB_Grid', 'Grid', 'view.setOverlay', 'grid', 'grid' ),
 		checkbox( 'RB_Axes', 'Axes', 'view.setOverlay', 'axes', 'originAxes' ),
-		checkbox( 'RB_Fog', 'Fog', 'scene.setWorld', 'fog', 'fog', ( on ) => ( { enabled: on } ) ),
+		checkbox( 'RB_Fog', 'Fog', 'scene.setBackground', 'fog', 'fog', ( on ) => ( { enabled: on } ) ),
 	] ),
 	group( 'RG_Section', 'Section', 'View', [
 		button( 'RB_Section', 'Section', 'content_cut', { operation: 'view.setClipping', param: 'enabled', state: 'section' } ),

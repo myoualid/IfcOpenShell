@@ -5,9 +5,10 @@
 // other failure goes to the `error` signal (the status bar shows it), and an
 // unexpected one also to the console.
 
-import { run } from '../catalog/index.js';
-import { emit, isBonsaiError } from '../project/index.js';
-import type { Project } from '../project/index.js';
+import { run } from '../catalog/catalog.js';
+import { emit } from '../project/signals.js';
+import { isBonsaiError } from '../project/errors.js';
+import type { Project } from '../project/types.js';
 
 export function reportFailure( project: Project, source: string, error: unknown ): void {
 

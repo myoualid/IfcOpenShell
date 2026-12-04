@@ -15,8 +15,7 @@
 // entries, and the IFC library loads only when a file opens.
 
 export * from './project/index.js';
-export { createEngine, destroyEngine, drawn, findLive, liveFile, markEdited, settled, SNAPSHOT_SIZES } from './engine/index.js';
-export type { Engine, EngineOptions, Ids, MeasureReadout, NamedBytes, ObjectRef, ViewerApi, ViewerCamera, ViewerPick, ViewerTransform } from './engine/index.js';
+export * from './engine/index.js';
 export * from './model/index.js';
 export * from './object/index.js';
 export * from './view/index.js';

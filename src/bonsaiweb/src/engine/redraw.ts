@@ -12,10 +12,10 @@
 // selection follows them. The .ifcview no longer matches the model, so a
 // save writes none.
 
-import { update } from '../project/index.js';
-import type { Project } from '../project/index.js';
+import { update } from '../project/project.js';
+import type { Project } from '../project/types.js';
 import { loadIfcLayer, objectIdsOfModel } from './access.js';
-import { settled } from './engine.js';
+import { whenSettled } from './engine.js';
 import type { Shape } from './viewer-api.js';
 
 // `ids` are the entity ids of the products in the live file; `removed` the
@@ -62,7 +62,7 @@ export async function redrawObjects( project: Project, modelId: string, ids: num
 	if ( stale.size ) api.removeObjects( [ ...stale ] );
 	if ( shapeCount ) {
 
-		await settled( engine );
+		await whenSettled( engine );
 		const again = await objectIdsOfModel( project, modelId, selected );
 		if ( again.length ) api.addToSelection( again );
 

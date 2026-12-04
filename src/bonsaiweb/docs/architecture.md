@@ -137,7 +137,7 @@ A caller catches it. Where there is no caller (a click in the viewer, a backgrou
 A project is files: the `.ifcfed` (the federation, read by the desktop app too), `<name>.bonsaiweb.json` (views, object states, render settings, sections, plugin data) and the models. [ifcfed.md](ifcfed.md) describes them.
 
 - `openProject( project, source )` opens `{ path, bytes }` entries: a dropped folder, the files of a zip, or a connector's files. `loadModel( project, source )` takes a File or a URL and picks the opener: `.ifc`, `.ifcview`, `.ifcfed` or `.zip`.
-- `saveProject( project )` gives the files; `writeProject( project, storage )` writes them to a storage: `fileSystemStorage()`, `opfsStorage()` or `downloadStorage()`.
+- `saveProjectZip( project )` gives the project as one zip; `writeProject( project, storage )` writes the project to a storage: `fileSystemStorage()`, `opfsStorage()` or `downloadStorage()`.
 - `isDirty( project )` compares with the last save or open. `autosave( project, storage )` copies unsaved work a few seconds after each change.
 
 ## Plugins

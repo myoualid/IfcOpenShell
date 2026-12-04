@@ -4,7 +4,7 @@
 // spatial decomposition below it (spatialTree of ifc/), and for each row
 // the viewer objects under it. No DOM: spatial.ts draws these rows.
 
-import type { SpatialNode } from '../../ifc/index.js';
+import type { SpatialNode } from '../../ifc/spatial.js';
 
 export interface SpatialRow {
 	nodeId: string;

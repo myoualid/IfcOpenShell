@@ -5,9 +5,10 @@
 // properties, as a pick in the viewer does; Shift adds, Ctrl removes.
 // Hide, show and isolate act on every object under the row.
 
-import { liveFile, loadIfcLayer, settled } from '../../engine/index.js';
-import { list } from '../../object/index.js';
-import type { LoadedModel, Pick } from '../../project/index.js';
+import { liveFile, loadIfcLayer } from '../../engine/access.js';
+import { whenSettled } from '../../engine/engine.js';
+import { listObjects } from '../../object/selection.js';
+import type { LoadedModel, Pick } from '../../project/types.js';
 import { definePanel } from '../plugins.js';
 import { NavigationList, Operator, StackPanel, Text, TreeView } from '../gui.js';
 import type { Control, Hierarchy, HierarchyOptions } from '../gui.js';
@@ -246,7 +247,7 @@ export default definePanel( {
 		const readGuids = async (): Promise<void> => {
 
 			if ( ! project.engine?.viewer ) return;
-			state.objectIdByGuid = new Map( ( await list( project ) ).filter( ( row ) => row.guid && row.objectId > 0 ).map( ( row ) => [ row.guid, row.objectId ] ) );
+			state.objectIdByGuid = new Map( ( await listObjects( project ) ).filter( ( row ) => row.guid && row.objectId > 0 ).map( ( row ) => [ row.guid, row.objectId ] ) );
 			for ( const root of state.roots ) assignObjectIds( root, state.objectIdByGuid );
 			tree.refresh();
 			navigation.refresh();
@@ -256,7 +257,7 @@ export default definePanel( {
 		const readHidden = async (): Promise<void> => {
 
 			if ( ! project.engine?.viewer ) return;
-			state.hidden = new Set( ( await list( project, { hidden: true } ) ).map( ( row ) => row.objectId ) );
+			state.hidden = new Set( ( await listObjects( project, { hidden: true } ) ).map( ( row ) => row.objectId ) );
 			paintSummary();
 
 		};
@@ -366,7 +367,7 @@ export default definePanel( {
 		watch( ( p ) => p.current.models, onModels );
 		watch( ( p ) => p.current.active, onActive );
 		// visibility is saved; read the viewer once it shows it
-		watch( ( p ) => p.saved.objects, () => void ( project.engine ? settled( project.engine ) : Promise.resolve() ).then( async () => {
+		watch( ( p ) => p.saved.objects, () => void ( project.engine ? whenSettled( project.engine ) : Promise.resolve() ).then( async () => {
 
 			await readHidden();
 			tree.refresh();

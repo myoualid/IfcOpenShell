@@ -4,8 +4,8 @@
 // relationships of the active object, read again when a model opens or is
 // edited. A set section has a filter field, toggled from its header.
 
-import type { Row, RowSet } from '../../ifc/index.js';
-import { describe } from '../../object/index.js';
+import type { Row, RowSet } from '../../ifc/element.js';
+import { describeObject } from '../../object/describe.js';
 import { definePanel } from '../plugins.js';
 import { CollapsiblePanel, InputSearch, Operator, PropertyGrid, StackPanel, SummaryCard } from '../gui.js';
 import type { GridRows } from '../gui.js';
@@ -90,7 +90,7 @@ export default definePanel( {
 		watch( ( p ) => [ p.current.active, p.current.models ], async ( [ active ] ) => {
 
 			const serial = ++ state.serial;
-			const description = await describe( project, active as typeof project.current.active );
+			const description = await describeObject( project, active as typeof project.current.active );
 			if ( serial !== state.serial ) return;
 			entity.setTitle( description.entity.entity_class || '—' ).setSubtitle( description.entity.predefined_type || '' );
 			attributes.set( description.attributes );

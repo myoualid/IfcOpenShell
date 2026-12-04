@@ -3,7 +3,8 @@
 // The one error the library throws: a plain Error with a code.
 
 import { describe, expect, it } from 'vitest';
-import { ERROR_CODES, bonsaiError, errorData, isBonsaiError, toBonsaiError } from '../../src/project/index.js';
+import { ERROR_CODES, bonsaiError, errorData, isBonsaiError } from '../../src/project/index.js';
+import { toBonsaiError } from '../../src/project/errors.js';
 
 describe( 'errors', () => {
 
@@ -29,14 +30,14 @@ describe( 'errors', () => {
 	it( 'turns any other error into FAILED, with the original as cause', () => {
 
 		const cause = new Error( 'boom' );
-		const error = toBonsaiError( cause, 'view.fit' );
+		const error = toBonsaiError( cause, 'view.fitAll' );
 		expect( error.code ).toBe( 'FAILED' );
 		expect( error.cause ).toBe( cause );
-		expect( error.operation ).toBe( 'view.fit' );
+		expect( error.operation ).toBe( 'view.fitAll' );
 		expect( toBonsaiError( Object.assign( new Error( 'closed' ), { name: 'AbortError' } ) ).code ).toBe( 'ABORTED' );
 		const own = bonsaiError( 'NOT_ALLOWED', 'not now' );
-		expect( toBonsaiError( own, 'view.fit' ) ).toBe( own );
-		expect( own.operation ).toBe( 'view.fit' );
+		expect( toBonsaiError( own, 'view.fitAll' ) ).toBe( own );
+		expect( own.operation ).toBe( 'view.fitAll' );
 		expect( toBonsaiError( 'text' ).message ).toBe( 'text' );
 
 	} );

@@ -5,7 +5,7 @@
 
 import type { Georef } from '../ifc/georef.js';
 import type { Shape } from '../ifc/stream.js';
-import type { FalseOrigin, Unit, Vec3 } from '../project/index.js';
+import type { FalseOrigin, Unit, Vec3 } from '../project/types.js';
 
 export type { Georef, Shape };
 

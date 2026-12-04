@@ -4,8 +4,8 @@
 // project. A signal is an occurrence, not data, so this is where signals
 // belong: a load starting, a save done, a failure nobody awaited.
 
-import { on } from '../project/index.js';
-import type { Project } from '../project/index.js';
+import { on } from '../project/signals.js';
+import type { Project } from '../project/types.js';
 import { StatusBar } from './gui.js';
 import type { Progress } from './types.js';
 

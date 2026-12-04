@@ -5,8 +5,9 @@
 //
 //   const stop = autosave( project, opfsStorage() );
 
-import { createLogger, isDirty, subscribe } from '../project/index.js';
-import type { Project } from '../project/index.js';
+import { createLogger } from '../project/log.js';
+import { isDirty, subscribe } from '../project/project.js';
+import type { Project } from '../project/types.js';
 import { copyProjectZip } from './save.js';
 import type { Storage } from './storages.js';
 

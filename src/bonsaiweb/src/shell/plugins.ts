@@ -28,8 +28,8 @@
 // .ifcfed) with the version of the plugin that wrote it; undo records it as
 // any other change. Its working state is in current and is never written.
 
-import { update } from '../project/index.js';
-import type { Project } from '../project/index.js';
+import { update } from '../project/project.js';
+import type { Project } from '../project/types.js';
 import type { PanelDefinition, PluginDefinition } from './types.js';
 
 const PLUGIN_ID = /^[a-z][a-z0-9-]*$/;

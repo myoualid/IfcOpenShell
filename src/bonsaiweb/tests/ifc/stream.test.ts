@@ -5,8 +5,10 @@
 
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
-import { KERNEL, KERNEL_PLUGINS, elementFilter, iteratorThreads, openIfc, prioritisedContexts, streamShapes } from '../../src/ifc/index.js';
-import type { Shape } from '../../src/ifc/index.js';
+import { openIfc } from '../../src/ifc/index.js';
+import { KERNEL, KERNEL_PLUGINS } from '../../src/ifc/runtime.js';
+import { elementFilter, iteratorThreads, prioritisedContexts, streamShapes } from '../../src/ifc/stream.js';
+import type { Shape } from '../../src/ifc/stream.js';
 
 const WINDOW_WALL = new URL( '../../app/files/ifc/window_wall.ifc', import.meta.url );
 

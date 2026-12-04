@@ -6,7 +6,7 @@
 // worker whose wasm trapped takes no other job: the next one starts a new
 // worker.
 
-import { createLogger } from '../project/index.js';
+import { createLogger } from '../project/log.js';
 import type { Georef, Shape } from './viewer-api.js';
 import type { Engine, Job, WorkerLike } from './types.js';
 

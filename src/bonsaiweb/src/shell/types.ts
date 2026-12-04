@@ -10,15 +10,16 @@
 
 import type { Control } from '@aeco-dev/gui';
 import type { Layout, LayoutOptions, LayoutPosition, World } from '@aeco-dev/layout';
-import type { Operation } from '../catalog/index.js';
+import type { Operation } from '../catalog/operation.js';
 import type { FileEntry } from '../project/files/ifcfed.js';
-import type { Project, SubscribeOptions } from '../project/index.js';
-import type { Storage } from '../storage/index.js';
+import type { Project } from '../project/types.js';
+import type { SubscribeOptions } from '../project/project.js';
+import type { Storage } from '../storage/storages.js';
 
 // THE RIBBON
 
 // A ribbon control does one thing:
-//   operation: 'view.fit', args: { … }   runs an operation
+//   operation: 'view.fitAll', args: { … }   runs an operation
 //   pointer: 'measure.length'            sets what a click does, or goes back to select
 //   action: 'save'                       runs a shell action (actions.ts)
 //   panel: 'settings'                    shows or hides a panel

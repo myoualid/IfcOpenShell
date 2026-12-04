@@ -3,9 +3,10 @@
 // The operations of the object domain (object.*): its functions by name, for the
 // ribbon, a terminal and an agent.
 
-import { defineOperation, needsViewer, p } from '../catalog/index.js';
-import { describe, summarize } from './describe.js';
-import { list, reveal, select, selectAll, selectByClass, setActive } from './selection.js';
+import { defineOperation, needsViewer } from '../catalog/operation.js';
+import { p } from '../catalog/params.js';
+import { describeObject, summarizeObject } from './describe.js';
+import { listObjects, reveal, select, selectAll, selectByClass, setActive } from './selection.js';
 import { clearStyle, hideAll, isolate, setColor, setHidden, showAll } from './visibility.js';
 
 const ids = () => p.ids().optional().describe( 'objectIds, or GlobalIds. Without them, the selection.' );
@@ -24,7 +25,7 @@ export default [
 		description: 'Attributes, type, storey, property sets and quantity sets of one element. Without a pick, the active element.',
 		kind: 'query',
 		params: { pick: pick().optional().describe( 'a pick, as project.current.active gives it' ) },
-		run: ( project, args ) => describe( project, args.pick ?? project.current.active ),
+		run: ( project, args ) => describeObject( project, args.pick ?? project.current.active ),
 	} ),
 	defineOperation( {
 		id: 'object.summarize',
@@ -32,7 +33,7 @@ export default [
 		description: 'One element in names only: class, STEP id, Name, ObjectType, Tag, PredefinedType, and the names of its property sets. object.describe gives the values.',
 		kind: 'query',
 		params: { guid: p.string().optional().describe( 'IFC GlobalId. Without it, the active element.' ) },
-		run: ( project, { guid } ) => summarize( project, guid ),
+		run: ( project, { guid } ) => summarizeObject( project, guid ),
 	} ),
 	defineOperation( {
 		id: 'object.setHidden',
@@ -117,7 +118,7 @@ export default [
 		description: 'The objects in the viewer: { objectId, guid, name, type, modelId }. hidden: true lists only the hidden ones. Empty until a model is drawn.',
 		kind: 'query',
 		params: { hidden: p.boolean().default( false ).describe( 'true lists only the objects that are hidden now' ) },
-		run: ( project, { hidden } ) => list( project, { hidden } ),
+		run: ( project, { hidden } ) => listObjects( project, { hidden } ),
 	} ),
 	defineOperation( {
 		id: 'object.setColor',

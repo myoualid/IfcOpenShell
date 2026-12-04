@@ -25,7 +25,7 @@ What a library leaves to its page is in `boot-bonsai.js` too:
 - **Storage.** Save writes to a file on disk (`fileSystemStorage`); the first save asks where.
 - **Recovery.** Unsaved work is copied to the browser's private storage a few seconds after each change (`autosave`), and dropped once the project is saved. On the next visit, the page offers to open it.
 - **Shared links.** `?src=<url>` opens that file: a zip from a Dropbox link, for example ([shared-zip.md](shared-zip.md)).
-- **`window.bonsai`.** `{ shell, engine, project, run, togglePanel, panelVisible, requestPanel, ready }`, for the console and the browser tests. `bonsai.run( 'view.fit' )` runs an operation.
+- **`window.bonsai`.** `{ shell, engine, project, run, togglePanel, panelVisible, requestPanel, ready }`, for the console and the browser tests. `bonsai.run( 'view.fitAll' )` runs an operation.
 
 `bootBonsai( container, { plugins } )` takes the plugins of the page: `tests/browser/ui/pages/plugin.html` loads the example plugin so.
 

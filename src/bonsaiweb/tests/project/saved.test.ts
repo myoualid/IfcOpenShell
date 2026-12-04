@@ -4,10 +4,8 @@
 // objects by GlobalId, and what undo keeps.
 
 import { describe, expect, it } from 'vitest';
-import {
-	addLocalModel, clearColors, createProject, isModelVisible, isObjectVisible, isolateObjects, keepModels,
-	objectState, setAllObjectsVisible, setObjectsColor, setObjectsVisible, update,
-} from '../../src/project/index.js';
+import { createProject, update } from '../../src/project/index.js';
+import { addLocalModel, clearColors, isModelVisible, isObjectVisible, isolateObjects, keepModels, objectState, setAllObjectsVisible, setObjectsColor, setObjectsVisible } from '../../src/project/saved.js';
 
 const byModel = ( entries: Record<string, string[]> ) => new Map( Object.entries( entries ) );
 

@@ -4,8 +4,9 @@
 // traps, ended with the engine. A fake worker stands in for the real one.
 
 import { describe, expect, it, vi } from 'vitest';
-import { createEngine, destroyEngine, streamGeometry } from '../../src/engine/index.js';
-import type { WorkerLike } from '../../src/engine/index.js';
+import { createEngine, destroyEngine } from '../../src/engine/index.js';
+import { streamGeometry } from '../../src/engine/geometry.js';
+import type { WorkerLike } from '../../src/engine/types.js';
 
 interface Posted { id: number, type: string, filename?: string }
 

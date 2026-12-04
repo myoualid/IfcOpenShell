@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { createEngine } from '../../src/engine/index.js';
 import { createProject, isBonsaiError } from '../../src/project/index.js';
 import {
-	fitView, frame, getCamera, look, removeView, restoreView, saveView, setCamera, setClipping, setGeoreference, setHomeView, setOverlay, setShading, setUnits, setWorld, snapshot,
+	fitAll, fitSelection, getCamera, lookFrom, removeViewpoint, restoreViewpoint, saveViewpoint, setCamera, setClipping, setGeoreference, setHomeViewpoint, setOverlay, setShading, setUnits, setBackground, snapshot,
 } from '../../src/view/index.js';
 import { scene } from '../helpers/scene.js';
 
@@ -32,16 +32,16 @@ describe( 'the camera', () => {
 	it( 'fits, frames, looks from a side and moves', async () => {
 
 		const { project, viewer } = await scene();
-		fitView( project );
+		fitAll( project );
 		viewer.setSelection( [ 1 ] );
-		frame( project );
+		fitSelection( project );
 		expect( viewer.calls ).toContainEqual( [ 'viewAll' ] );
 		expect( viewer.calls ).toContainEqual( [ 'frameSelection', [ 1 ]] );
-		look( project, 'TOP' );
+		lookFrom( project, 'TOP' );
 		expect( viewer.look ).toBe( 4 );
-		look( project, 2 );
+		lookFrom( project, 2 );
 		expect( viewer.look ).toBe( 2 );
-		expect( code( () => look( project, 'UP' as 'TOP' ) ) ).toBe( 'INVALID_ARGUMENT' );
+		expect( code( () => lookFrom( project, 'UP' as 'TOP' ) ) ).toBe( 'INVALID_ARGUMENT' );
 		setCamera( project, { distance: 10 } );
 		expect( getCamera( project ) ).toMatchObject( { distance: 10, yaw: 45 } );
 
@@ -50,7 +50,7 @@ describe( 'the camera', () => {
 	it( 'needs a viewer', async () => {
 
 		const project = createProject( await createEngine( null ) );
-		expect( code( () => fitView( project ) ) ).toBe( 'NOT_ALLOWED' );
+		expect( code( () => fitAll( project ) ) ).toBe( 'NOT_ALLOWED' );
 
 	} );
 
@@ -105,28 +105,28 @@ describe( 'named views', () => {
 
 		const { project, viewer } = await scene();
 		viewer.setCamera( { distance: 7 } );
-		const view = saveView( project, 'Entrance' );
+		const view = saveViewpoint( project, 'Entrance' );
 		expect( project.saved.views ).toEqual( [ view ] );
 		expect( view ).toMatchObject( { name: 'Entrance', camera: { distance: 7, ortho: false } } );
 		viewer.setCamera( { distance: 99 } );
-		restoreView( project, view.id );
+		restoreViewpoint( project, view.id );
 		expect( viewer.getCamera().distance ).toBe( 7 );
-		setHomeView( project );
+		setHomeViewpoint( project );
 		expect( project.saved.federation.homeView ).toMatchObject( { distance: 7 } );
 		viewer.setCamera( { distance: 1 } );
-		restoreView( project, 'home' );
+		restoreViewpoint( project, 'home' );
 		expect( viewer.getCamera().distance ).toBe( 7 );
-		removeView( project, view.id );
+		removeViewpoint( project, view.id );
 		expect( project.saved.views ).toEqual( [] );
-		expect( code( () => restoreView( project, view.id ) ) ).toBe( 'NOT_FOUND' );
+		expect( code( () => restoreViewpoint( project, view.id ) ) ).toBe( 'NOT_FOUND' );
 
 	} );
 
 	it( 'names a view when no name is given', async () => {
 
 		const { project } = await scene();
-		expect( saveView( project ).name ).toBe( 'View 1' );
-		expect( saveView( project ).name ).toBe( 'View 2' );
+		expect( saveViewpoint( project ).name ).toBe( 'View 1' );
+		expect( saveViewpoint( project ).name ).toBe( 'View 2' );
 
 	} );
 
@@ -137,7 +137,7 @@ describe( 'the scene', () => {
 	it( 'sets the background and the fog, the unit and the false origin', async () => {
 
 		const { project, viewer } = await scene();
-		expect( await setWorld( project, { background: '#202020', fog: { far: 50 } } ) ).toEqual( { background: '#202020', fog: { enabled: false, mode: 'linear', near: 10, far: 50 } } );
+		expect( await setBackground( project, { background: '#202020', fog: { far: 50 } } ) ).toEqual( { background: '#202020', fog: { enabled: false, mode: 'linear', near: 10, far: 50 } } );
 		expect( viewer.render ).toMatchObject( { background: '#202020', fog: { far: 50 } } );
 		await setUnits( project, { name: 'METRE', prefix: 'MILLI' } );
 		expect( viewer.unit ).toEqual( { name: 'METRE', prefix: 'MILLI' } );

@@ -4,9 +4,9 @@
 // configuration, the arguments a control sends, and the pointer mode a
 // pointer button shows. ribbon.ts wires the controls the gui built.
 
-import { findOperation } from '../catalog/index.js';
-import type { Operation } from '../catalog/index.js';
-import type { Current, Project } from '../project/index.js';
+import { findOperation } from '../catalog/catalog.js';
+import type { Operation } from '../catalog/operation.js';
+import type { Current, Project } from '../project/types.js';
 import type { PluginDefinition, RibbonConfig, RibbonControl, RibbonGroup, UiConfig, WorkMode, WorldNode } from './types.js';
 
 // The arguments of a control that carries a value: the value as `param`, or

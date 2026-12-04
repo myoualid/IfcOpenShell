@@ -17,19 +17,13 @@ Written by `npm run docs` from the code. Do not edit it by hand: change the comm
 | [`addOperations`](#addoperations) | Adds operations to the catalog of a project. |
 | [`agentTools`](#agenttools) | The operations as tools for an agent. |
 | [`callTool`](#calltool) | Runs a tool for an agent, which reads JSON and cannot catch: never throws. |
-| [`checkArguments`](#checkarguments) | The arguments checked, with the defaults filled in. |
 | [`defineOperation`](#defineoperation) |  |
 | [`describeOperations`](#describeoperations) | What each operation is, in plain data: for a reference, a terminal, a log. |
-| [`DOMAIN_CATALOGS`](#domaincatalogs) | The operations of each id prefix, loaded on first use. |
 | [`findOperation`](#findoperation) | The operation with this id, or null. |
-| [`listOperations`](#listoperations) | Every operation, sorted by id. |
 | [`needsEngine`](#needsengine) |  |
 | [`needsViewer`](#needsviewer) | What many operations ask. |
-| [`objectSchema`](#objectschema) | The JSON Schema of named arguments. |
 | [`p`](#p) |  |
 | [`run`](#run) | Runs an operation by id. |
-| [`runOperation`](#runoperation) | Runs an operation: checks the arguments and fills their defaults, asks whether it can run, and runs it. |
-| [`schemaOf`](#schemaof) |  |
 
 ### `addOperations`
 
@@ -55,14 +49,6 @@ callTool(project: Project, name: string, args?: Record<string, unknown>): Promis
 
 Runs a tool for an agent, which reads JSON and cannot catch: never throws.
 
-### `checkArguments`
-
-```ts
-checkArguments<P extends Params>(params: P, args: unknown, operation?: string | null): Values<P>
-```
-
-The arguments checked, with the defaults filled in. Throws INVALID_ARGUMENT with every problem found.
-
 ### `defineOperation`
 
 ```ts
@@ -77,14 +63,6 @@ describeOperations(project: Project): Promise<OperationInfo[]>
 
 What each operation is, in plain data: for a reference, a terminal, a log.
 
-### `DOMAIN_CATALOGS`
-
-```ts
-DOMAIN_CATALOGS: Readonly<Record<string, () => Promise<Entries>>>
-```
-
-The operations of each id prefix, loaded on first use. Three domains hold them: model (model.*, project.*), object, and view (view.*, viewpoint.*, scene.*, pointer.*, measure.*, preferences.*).
-
 ### `findOperation`
 
 ```ts
@@ -92,14 +70,6 @@ findOperation(project: Project, id: string): Promise<Operation<Params, unknown> 
 ```
 
 The operation with this id, or null. Loads its domain only.
-
-### `listOperations`
-
-```ts
-listOperations(project: Project): Promise<Operation<Params, unknown>[]>
-```
-
-Every operation, sorted by id. Loads every domain.
 
 ### `needsEngine`
 
@@ -115,14 +85,6 @@ needsViewer(project: Project): string | true
 
 What many operations ask.
 
-### `objectSchema`
-
-```ts
-objectSchema(params: Params): JsonSchema
-```
-
-The JSON Schema of named arguments.
-
 ### `p`
 
 ```ts
@@ -136,20 +98,6 @@ run(project: Project, id: string, args?: Record<string, unknown>, context?: RunC
 ```
 
 Runs an operation by id. Rejects with a BonsaiError: UNKNOWN_OPERATION, INVALID_ARGUMENT, NOT_ALLOWED, or what the operation threw.
-
-### `runOperation`
-
-```ts
-runOperation(project: Project, operation: Operation<Params, unknown>, args?: Record<string, unknown>, { signal, step }?: RunContext & { step?: boolean | undefined; }): Promise<unknown>
-```
-
-Runs an operation: checks the arguments and fills their defaults, asks whether it can run, and runs it. An undoable one is one undo step when undo is attached, unless `step` is false.
-
-### `schemaOf`
-
-```ts
-schemaOf(param: Param<unknown, unknown>): JsonSchema
-```
 
 ## Types
 

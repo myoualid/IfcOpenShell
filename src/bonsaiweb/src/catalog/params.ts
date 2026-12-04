@@ -12,7 +12,7 @@
 // In the run function, `ids` is Ids | undefined, `color` a string and
 // `hidden` a boolean.
 
-import { bonsaiError } from '../project/index.js';
+import { bonsaiError } from '../project/errors.js';
 
 export type ParamType = 'string' | 'number' | 'boolean' | 'color' | 'ids' | 'enum' | 'object' | 'array' | 'file' | 'unknown';
 

@@ -5,7 +5,7 @@
 //
 //   const engine = await createEngine( null, { viewerApi: viewer, createWorker: inlineWorker } );
 
-import type { WorkerLike } from '../../src/engine/index.js';
+import type { WorkerLike } from '../../src/engine/types.js';
 import { createHandler } from '../../src/ifc/worker.js';
 import type { WorkerRequest } from '../../src/ifc/worker.js';
 

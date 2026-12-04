@@ -14,36 +14,32 @@ Written by `npm run docs` from the code. Do not edit it by hand: change the comm
 
 | Function | |
 | --- | --- |
-| [`addPoint`](#addpoint) | Adds the surface point under a click on the canvas. |
+| [`addMeasurePoint`](#addmeasurepoint) | Adds the surface point under a click on the canvas. |
 | [`clearMeasure`](#clearmeasure) | Removes every point. |
-| [`fitView`](#fitview) | Fits every model. |
-| [`frame`](#frame) | Fits the selection. |
+| [`fitAll`](#fitall) | Fits every model. |
+| [`fitSelection`](#fitselection) | Fits the selection. |
 | [`getCamera`](#getcamera) | The camera now: { target, distance, yaw, pitch, eye, ortho }. |
-| [`look`](#look) | Looks at the models from one side, or its number 0 to 5. |
-| [`NAV_PRESETS`](#navpresets) |  |
-| [`POINTER_MODES`](#pointermodes) |  |
-| [`removeView`](#removeview) |  |
-| [`RENDER_MODES`](#rendermodes) |  |
-| [`restoreView`](#restoreview) | Moves the camera to a named view, or to the home view with 'home'. |
-| [`saveView`](#saveview) | Remembers the camera as a named view. |
+| [`lookFrom`](#lookfrom) | Looks at the models from one side, or its number 0 to 5. |
+| [`removeViewpoint`](#removeviewpoint) |  |
+| [`restoreViewpoint`](#restoreviewpoint) | Moves the camera to a named view, or to the home view with 'home'. |
+| [`saveViewpoint`](#saveviewpoint) | Remembers the camera as a named view. |
+| [`setBackground`](#setbackground) | Sets the background and the fog; the fog changes only the keys given. |
 | [`setCamera`](#setcamera) | Moves the camera, or switches its projection. |
 | [`setClipping`](#setclipping) | Turns the section tool on or off, and sets or removes the cuts. |
 | [`setGeoreference`](#setgeoreference) | The false origin that large coordinates are drawn relative to. |
-| [`setHomeView`](#sethomeview) | Makes the camera the home view, the one the project opens with. |
+| [`setHomeViewpoint`](#sethomeviewpoint) | Makes the camera the home view, the one the project opens with. |
 | [`setOverlay`](#setoverlay) | Shows or hides what the viewport draws over the models. |
 | [`setPointer`](#setpointer) | Select, fly, measure lengths from the points clicked, or give the volume of the selection. |
 | [`setPreferences`](#setpreferences) | Changes the keys given. |
 | [`setShading`](#setshading) | Chooses how surfaces are drawn and changes their settings. |
 | [`setUnits`](#setunits) | The IFC length unit of the federation: { name: 'METRE', prefix: 'MILLI' }. |
-| [`setWorld`](#setworld) | Sets the background and the fog; the fog changes only the keys given. |
-| [`SIDES`](#sides) |  |
 | [`snapshot`](#snapshot) | Renders the view offscreen. |
-| [`undoPoint`](#undopoint) | Removes the last point. |
+| [`undoMeasurePoint`](#undomeasurepoint) | Removes the last point. |
 
-### `addPoint`
+### `addMeasurePoint`
 
 ```ts
-addPoint(project: Project, click: { x: number; y: number; }): Promise<MeasureReadout>
+addMeasurePoint(project: Project, click: { x: number; y: number; }): Promise<MeasureReadout>
 ```
 
 Adds the surface point under a click on the canvas.
@@ -56,18 +52,18 @@ clearMeasure(project: Project): MeasureReadout
 
 Removes every point.
 
-### `fitView`
+### `fitAll`
 
 ```ts
-fitView(project: Project): void
+fitAll(project: Project): void
 ```
 
 Fits every model.
 
-### `frame`
+### `fitSelection`
 
 ```ts
-frame(project: Project): void
+fitSelection(project: Project): void
 ```
 
 Fits the selection.
@@ -80,53 +76,43 @@ getCamera(project: Project): ViewerCamera
 
 The camera now: { target, distance, yaw, pitch, eye, ortho }.
 
-### `look`
+### `lookFrom`
 
 ```ts
-look(project: Project, side: number | "FRONT" | "BACK" | "LEFT" | "RIGHT" | "TOP" | "BOTTOM"): void
+lookFrom(project: Project, side: number | "FRONT" | "BACK" | "LEFT" | "RIGHT" | "TOP" | "BOTTOM"): void
 ```
 
 Looks at the models from one side, or its number 0 to 5.
 
-### `NAV_PRESETS`
+### `removeViewpoint`
 
 ```ts
-NAV_PRESETS: readonly ["blender", "rhino", "revit", "web"]
+removeViewpoint(project: Project, id: string): void
 ```
 
-### `POINTER_MODES`
+### `restoreViewpoint`
 
 ```ts
-POINTER_MODES: readonly ["select", "fly", "measure.length", "measure.volume"]
-```
-
-### `removeView`
-
-```ts
-removeView(project: Project, id: string): void
-```
-
-### `RENDER_MODES`
-
-```ts
-RENDER_MODES: readonly ["shaded", "shadedEdges", "technical", "clay", "xray"]
-```
-
-### `restoreView`
-
-```ts
-restoreView(project: Project, id: string): void
+restoreViewpoint(project: Project, id: string): void
 ```
 
 Moves the camera to a named view, or to the home view with 'home'.
 
-### `saveView`
+### `saveViewpoint`
 
 ```ts
-saveView(project: Project, name?: string | undefined): View
+saveViewpoint(project: Project, name?: string | undefined): View
 ```
 
 Remembers the camera as a named view. Returns the view.
+
+### `setBackground`
+
+```ts
+setBackground(project: Project, { background, fog }: Background): Promise<{ background: string | null; fog: Record<string, unknown> | null; }>
+```
+
+Sets the background and the fog; the fog changes only the keys given. Returns them as they are now.
 
 ### `setCamera`
 
@@ -152,10 +138,10 @@ setGeoreference(project: Project, origin: Partial<FalseOrigin>): Promise<void>
 
 The false origin that large coordinates are drawn relative to.
 
-### `setHomeView`
+### `setHomeViewpoint`
 
 ```ts
-setHomeView(project: Project): void
+setHomeViewpoint(project: Project): void
 ```
 
 Makes the camera the home view, the one the project opens with.
@@ -200,20 +186,6 @@ setUnits(project: Project, length: Partial<Unit>): Promise<void>
 
 The IFC length unit of the federation: { name: 'METRE', prefix: 'MILLI' }.
 
-### `setWorld`
-
-```ts
-setWorld(project: Project, { background, fog }: World): Promise<{ background: string | null; fog: Record<string, unknown> | null; }>
-```
-
-Sets the background and the fog; the fog changes only the keys given. Returns them as they are now.
-
-### `SIDES`
-
-```ts
-SIDES: Readonly<{ FRONT: 0; BACK: 1; LEFT: 2; RIGHT: 3; TOP: 4; BOTTOM: 5; }>
-```
-
 ### `snapshot`
 
 ```ts
@@ -222,10 +194,10 @@ snapshot(project: Project, options?: SnapshotOptions | undefined): Promise<Blob>
 
 Renders the view offscreen. Without options, the size and background of the preferences.
 
-### `undoPoint`
+### `undoMeasurePoint`
 
 ```ts
-undoPoint(project: Project): MeasureReadout
+undoMeasurePoint(project: Project): MeasureReadout
 ```
 
 Removes the last point.
@@ -236,8 +208,8 @@ Run one by name with `run( project, id, args )` from `@aeco-dev/bonsaiweb/catalo
 
 | Operation | |
 | --- | --- |
-| [`view.fit`](#viewfit) | Fit All |
-| [`view.frame`](#viewframe) | Frame Selection |
+| [`view.fitAll`](#viewfitall) | Fit All |
+| [`view.fitSelection`](#viewfitselection) | Frame Selection |
 | [`view.getCamera`](#viewgetcamera) | Get Camera |
 | [`view.look`](#viewlook) | Look From Side |
 | [`view.setCamera`](#viewsetcamera) | Set Camera |
@@ -245,33 +217,33 @@ Run one by name with `run( project, id, args )` from `@aeco-dev/bonsaiweb/catalo
 | [`view.setOverlay`](#viewsetoverlay) | Set Overlays |
 | [`view.setShading`](#viewsetshading) | Set Shading |
 | [`view.snapshot`](#viewsnapshot) | Snapshot |
-| [`viewpoint.new`](#viewpointnew) | Save View |
 | [`viewpoint.remove`](#viewpointremove) | Remove View |
 | [`viewpoint.restore`](#viewpointrestore) | Restore View |
+| [`viewpoint.save`](#viewpointsave) | Save View |
 | [`viewpoint.setHome`](#viewpointsethome) | Set Home View |
+| [`scene.setBackground`](#scenesetbackground) | Set Background |
 | [`scene.setGeoreference`](#scenesetgeoreference) | Set False Origin |
 | [`scene.setUnits`](#scenesetunits) | Set Units |
-| [`scene.setWorld`](#scenesetworld) | Set World |
 | [`pointer.set`](#pointerset) | Set Pointer Mode |
-| [`measure.addPoint`](#measureaddpoint) | Measure Click |
+| [`measure.addPoint`](#measureaddpoint) | Add Measure Point |
 | [`measure.clear`](#measureclear) | Clear Measure |
 | [`measure.undoPoint`](#measureundopoint) | Undo Measure Point |
 | [`preferences.set`](#preferencesset) | Set Preferences |
 
-### `view.fit`
+### `view.fitAll`
 
 Fit All (action). Move the camera to fit every model.
 
 ```js
-await run( project, 'view.fit' );
+await run( project, 'view.fitAll' );
 ```
 
-### `view.frame`
+### `view.fitSelection`
 
 Frame Selection (action). Move the camera to fit the selection.
 
 ```js
-await run( project, 'view.frame' );
+await run( project, 'view.fitSelection' );
 ```
 
 ### `view.getCamera`
@@ -365,18 +337,6 @@ Snapshot (action). Render the view offscreen and return the image Blob. Without 
 await run( project, 'view.snapshot' );
 ```
 
-### `viewpoint.new`
-
-Save View (action, undoable). Remember the camera as a named view in the project. Returns the view.
-
-| Argument | Type | |
-| --- | --- | --- |
-| `name` (optional) | string | the view name |
-
-```js
-await run( project, 'viewpoint.new' );
-```
-
 ### `viewpoint.remove`
 
 Remove View (action, undoable). Forget a named view.
@@ -401,12 +361,37 @@ Restore View (action). Move the camera to a named view, or to the home view with
 await run( project, 'viewpoint.restore', { id: 'id' } );
 ```
 
+### `viewpoint.save`
+
+Save View (action, undoable). Remember the camera as a named view in the project. Returns the view.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `name` (optional) | string | the view name |
+
+```js
+await run( project, 'viewpoint.save' );
+```
+
 ### `viewpoint.setHome`
 
 Set Home View (action, undoable). Make the camera the home view of the project, the one it opens with.
 
 ```js
 await run( project, 'viewpoint.setHome' );
+```
+
+### `scene.setBackground`
+
+Set Background (action, undoable). Set the viewport background and the fog. The fog changes only the keys given. Returns { background, fog }.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `background` (optional) | color | #rrggbb |
+| `fog` (optional) | object { enabled, mode, near, far, density } | the fog keys to change |
+
+```js
+await run( project, 'scene.setBackground' );
 ```
 
 ### `scene.setGeoreference`
@@ -433,19 +418,6 @@ Set Units (action, undoable). Set the length unit of the federation.
 await run( project, 'scene.setUnits', { length: {} } );
 ```
 
-### `scene.setWorld`
-
-Set World (action, undoable). Set the viewport background and the fog. The fog changes only the keys given. Returns { background, fog }.
-
-| Argument | Type | |
-| --- | --- | --- |
-| `background` (optional) | color | #rrggbb |
-| `fog` (optional) | object { enabled, mode, near, far, density } | the fog keys to change |
-
-```js
-await run( project, 'scene.setWorld' );
-```
-
 ### `pointer.set`
 
 Set Pointer Mode (action). Choose what a click in the viewport does: select, fly, measure (lengths, angles and areas from the points clicked) or the volume of the selection. Returns the measure readout.
@@ -460,7 +432,7 @@ await run( project, 'pointer.set', { mode: "select" } );
 
 ### `measure.addPoint`
 
-Measure Click (action). Add a length measure point on the surface where the user clicked on the canvas. Returns the readout.
+Add Measure Point (action). Add a length measure point on the surface where the user clicked on the canvas. Returns the readout.
 
 | Argument | Type | |
 | --- | --- | --- |
@@ -501,4 +473,4 @@ await run( project, 'preferences.set' );
 
 ## Types
 
-`CameraChange`, `Clipping`, `NavPreset`, `Overlays`, `PointerMode`, `Preferences`, `RenderMode`, `Shading`, `Side`, `SnapshotOptions`, `World`
+`Background`, `CameraChange`, `Clipping`, `NavPreset`, `Overlays`, `PointerMode`, `Preferences`, `RenderMode`, `Shading`, `Side`, `SnapshotOptions`

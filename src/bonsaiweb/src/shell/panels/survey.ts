@@ -4,8 +4,8 @@
 // grid north), its unit, and whether each model has a map conversion.
 // Typing the fields moves the survey marker; models stay where they are.
 
-import { engineModel, settled } from '../../engine/index.js';
-import type { Vec3 } from '../../project/index.js';
+import { engineModel, whenSettled } from '../../engine/engine.js';
+import type { Vec3 } from '../../project/types.js';
 import { definePanel } from '../plugins.js';
 import { fillOrigin, hint, iconButton, labeled, originFields, readOrigin, row } from './form.js';
 import { FloatingDialog, InputDropdown, Operator, StackPanel, Text } from '../gui.js';
@@ -155,7 +155,7 @@ export default definePanel( {
 		watch( ( p ) => [ p.current.models, p.saved.federation.origin, p.saved.federation.unit ] as const, ( next, previous ) => {
 
 			if ( previous && ( next[ 1 ] !== previous[ 1 ] || next[ 2 ] !== previous[ 2 ] ) && ! sameOrigin( readOrigin( fields ), next[ 1 ] ) ) fields.hold = false;
-			void ( project.engine ? settled( project.engine ) : Promise.resolve() ).then( refresh );
+			void ( project.engine ? whenSettled( project.engine ) : Promise.resolve() ).then( refresh );
 
 		}, { immediate: true } );
 

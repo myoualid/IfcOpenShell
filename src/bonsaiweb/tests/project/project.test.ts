@@ -5,7 +5,8 @@
 // what a recipe changes; subscribe() follows a part of the project.
 
 import { describe, expect, it, vi } from 'vitest';
-import { createProject, isDirty, markSaved, replaceSaved, subscribe, update } from '../../src/project/index.js';
+import { createProject, isDirty, subscribe, update } from '../../src/project/index.js';
+import { markSaved, replaceSaved } from '../../src/project/project.js';
 import { expectPlain } from '../helpers/plain.js';
 
 describe( 'createProject', () => {

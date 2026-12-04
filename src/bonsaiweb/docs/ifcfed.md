@@ -120,9 +120,9 @@ structure/STR.ifcview
 
 | How the bytes arrive | Code | What it does |
 |----------------------|------|----------------|
-| Zip with an `.ifcfed` | `openZip` → `openProject` | Reads every entry and opens the project. |
-| Zip with no `.ifcfed` | `openZip` | One `.ifc` / `.ifcview` pair, added as one more model. |
-| Dropped folder or several files, one of them an `.ifcfed` | `collectDrop` (`src/shell/drop.ts`) → `project.open` | Walks the drop and calls the same opener. |
+| Zip with an `.ifcfed` | `loadModel` → `openProject` | Reads every entry and opens the project. |
+| Zip with no `.ifcfed` | `loadModel` | One `.ifc` / `.ifcview` pair, added as one more model. |
+| Dropped folder or several files, one of them an `.ifcfed` | the shell's drop handler (`src/shell/drop.ts`) → `project.open` | Walks the drop and calls the same opener. |
 | One dropped file, or several files and no `.ifcfed` | `model.load` | Each file loads on its own and is added to the project. |
 | Connector, later | not built | Fills the same `{ path, bytes }` list, then `openProject`. |
 

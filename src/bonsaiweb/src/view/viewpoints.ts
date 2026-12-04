@@ -7,9 +7,11 @@
 //   restoreView( project, view.id );
 //   restoreView( project, 'home' );
 
-import { viewerOf } from '../engine/index.js';
-import { bonsaiError, newId, update } from '../project/index.js';
-import type { Camera, Project, View } from '../project/index.js';
+import { viewerOf } from '../engine/access.js';
+import { bonsaiError } from '../project/errors.js';
+import { newId } from '../project/paths.js';
+import { update } from '../project/project.js';
+import type { Camera, Project, View } from '../project/types.js';
 
 // The camera of the viewer, as a view keeps it.
 function cameraOf( project: Project ): Camera {
@@ -20,7 +22,7 @@ function cameraOf( project: Project ): Camera {
 }
 
 // Remembers the camera as a named view. Returns the view.
-export function saveView( project: Project, name?: string ): View {
+export function saveViewpoint( project: Project, name?: string ): View {
 
 	const used = new Set( project.saved.views.map( ( view ) => view.name ) );
 	let index = project.saved.views.length + 1;
@@ -36,7 +38,7 @@ export function saveView( project: Project, name?: string ): View {
 }
 
 // Moves the camera to a named view, or to the home view with 'home'.
-export function restoreView( project: Project, id: string ): void {
+export function restoreViewpoint( project: Project, id: string ): void {
 
 	const api = viewerOf( project );
 	const camera = id === 'home' ? project.saved.federation.homeView : project.saved.views.find( ( view ) => view.id === id )?.camera;
@@ -45,7 +47,7 @@ export function restoreView( project: Project, id: string ): void {
 
 }
 
-export function removeView( project: Project, id: string ): void {
+export function removeViewpoint( project: Project, id: string ): void {
 
 	if ( ! project.saved.views.some( ( view ) => view.id === id ) ) throw bonsaiError( 'NOT_FOUND', `no view "${ id }"` );
 	update( project, ( draft ) => {
@@ -57,7 +59,7 @@ export function removeView( project: Project, id: string ): void {
 }
 
 // Makes the camera the home view, the one the project opens with.
-export function setHomeView( project: Project ): void {
+export function setHomeViewpoint( project: Project ): void {
 
 	const { ortho: _ortho, ...camera } = cameraOf( project );
 	update( project, ( draft ) => {

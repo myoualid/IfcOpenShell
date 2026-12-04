@@ -5,16 +5,17 @@
 
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it, vi } from 'vitest';
-import { createEngine, engineModel, markEdited, settled } from '../../src/engine/index.js';
+import { createEngine, markFileEdited, whenSettled } from '../../src/engine/index.js';
+import { engineModel } from '../../src/engine/engine.js';
 import { writeProjectFiles } from '../../src/project/files/project-files.js';
 import { writeStoredZip } from '../../src/project/files/zip.js';
-import {
-	addGroup, addModel, clearProject, describeProject, exportModel, listModels, loadIfc, loadModel, newModel, openProject, removeGroup, removeModel,
-	renameModel, setGroupHidden, setModelGroup, setModelHidden, setModelTransform,
-} from '../../src/model/index.js';
+import { addGroup, clearProject, describeProject, exportModel, listModels, loadModel, newModel, openProject, removeGroup, removeModel, renameModel, setGroupHidden, setModelGroup, setModelHidden, setModelTransform } from '../../src/model/index.js';
+import { addModel, loadIfc } from '../../src/model/load.js';
 import { createProject, isBonsaiError, isDirty, on } from '../../src/project/index.js';
 import type { Project } from '../../src/project/index.js';
 import { addTestModel, fakeViewer } from '../../src/testing/index.js';
+import { run } from '../../src/catalog/index.js';
+import { attachUndo, undo } from '../../src/undo/index.js';
 import { inlineWorker } from '../helpers/inline-worker.js';
 
 const WINDOW_WALL = new URL( '../../app/files/ifc/window_wall.ifc', import.meta.url );
@@ -129,7 +130,7 @@ describe( 'exporting', () => {
 		const ifc = await exportModel( project, modelId, 'ifc' );
 		expect( ifc.name ).toBe( 'window_wall.ifc' );
 		expect( ifc.size ).toBe( source.size );
-		markEdited( project, modelId );
+		markFileEdited( project, modelId );
 		expect( listModels( project )[ 0 ]!.edited ).toBe( true );
 		expect( ( await ( await exportModel( project, modelId, 'ifc' ) ).text() ).startsWith( 'ISO-10303-21;' ) ).toBe( true );
 		expect( await code( exportModel( project, modelId, 'view' ) ) ).toBe( 'NOT_FOUND' );
@@ -161,6 +162,22 @@ describe( 'placing and showing models', () => {
 		expect( listModels( project ).map( ( model ) => model.name ) ).toEqual( [ 'b.ifcview' ] );
 		expect( project.saved.federation.models ).toHaveLength( 1 );
 		expect( await code( setModelHidden( project, modelId ) ) ).toBe( 'NOT_FOUND' );
+
+	} );
+
+	it( 'renames a model by name with undo, and removes it for good', async () => {
+
+		const viewer = fakeViewer();
+		const project = createProject( await createEngine( null, { viewerApi: viewer } ) );
+		attachUndo( project );
+		const { modelId } = await addTestModel( project, viewer, 'a.ifcview', [ 'a1' ] );
+		await run( project, 'model.rename', { modelId, name: 'Architecture' } );
+		expect( listModels( project )[ 0 ]!.name ).toBe( 'Architecture' );
+		undo( project );
+		expect( listModels( project )[ 0 ]!.name ).toBe( 'a.ifcview' );
+		await run( project, 'model.remove', { modelId } );
+		expect( project.saved.federation.models ).toEqual( [] );
+		expect( project.current.undo.undo ).toBe( 0 );
 
 	} );
 
@@ -230,7 +247,7 @@ describe( 'projects', () => {
 		const { viewer, engine, project } = await drawn();
 		await loadModel( project, await windowWall() );
 		clearProject( project );
-		await settled( engine );
+		await whenSettled( engine );
 		expect( project.current.models ).toEqual( [] );
 		expect( project.saved.federation.models ).toEqual( [] );
 		expect( engine.models.size ).toBe( 0 );

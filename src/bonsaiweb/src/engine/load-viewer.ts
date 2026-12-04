@@ -3,7 +3,7 @@
 // The IfcViewer of @aeco-dev/viewer: its scripts, its canvas and its
 // overlays. The only code that loads the viewer package.
 
-import { bonsaiError } from '../project/index.js';
+import { bonsaiError } from '../project/errors.js';
 import { NAV_PRESET, SIDECAR_FORMAT_VERSION } from './types.js';
 import type { ViewerApi } from './viewer-api.js';
 

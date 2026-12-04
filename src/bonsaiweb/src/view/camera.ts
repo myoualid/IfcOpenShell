@@ -7,31 +7,31 @@
 //   look( project, 'TOP' );
 //   setCamera( project, { distance: 20, ortho: true } );
 
-import { viewerOf } from '../engine/index.js';
-import type { ViewerCamera } from '../engine/index.js';
-import { bonsaiError } from '../project/index.js';
-import type { Project, Vec3 } from '../project/index.js';
+import { viewerOf } from '../engine/access.js';
+import type { ViewerCamera } from '../engine/viewer-api.js';
+import { bonsaiError } from '../project/errors.js';
+import type { Project, Vec3 } from '../project/types.js';
 
 export const SIDES = Object.freeze( { FRONT: 0, BACK: 1, LEFT: 2, RIGHT: 3, TOP: 4, BOTTOM: 5 } );
 
 export type Side = keyof typeof SIDES;
 
 // Fits every model.
-export function fitView( project: Project ): void {
+export function fitAll( project: Project ): void {
 
 	viewerOf( project ).viewAll();
 
 }
 
 // Fits the selection.
-export function frame( project: Project ): void {
+export function fitSelection( project: Project ): void {
 
 	viewerOf( project ).frameSelection();
 
 }
 
 // Looks at the models from one side, or its number 0 to 5.
-export function look( project: Project, side: Side | number ): void {
+export function lookFrom( project: Project, side: Side | number ): void {
 
 	const id = typeof side === 'number' ? side : SIDES[ side ];
 	if ( ! Number.isInteger( id ) || id < 0 || id > 5 ) throw bonsaiError( 'INVALID_ARGUMENT', `unknown side "${ String( side ) }"` );

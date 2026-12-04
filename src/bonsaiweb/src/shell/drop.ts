@@ -8,10 +8,10 @@
 // adds drag types that carry something else (a row of a cloud file list),
 // and a handler that takes such a payload.
 
-import { run } from '../catalog/index.js';
+import { run } from '../catalog/catalog.js';
 import type { FileEntry } from '../project/files/ifcfed.js';
-import { basename, isProjectPath } from '../project/index.js';
-import type { Project } from '../project/index.js';
+import { basename, isProjectPath } from '../project/paths.js';
+import type { Project } from '../project/types.js';
 import { reportFailure } from './report.js';
 import type { DropPayload, DropType, PluginDefinition } from './types.js';
 

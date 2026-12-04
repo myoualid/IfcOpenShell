@@ -7,9 +7,12 @@
 //   await setShading( project, { mode: 'clay' } );
 //   const png = await snapshot( project );
 
-import { SNAPSHOT_SIZES, setFlag, settled, viewerOf } from '../engine/index.js';
-import { bonsaiError, update } from '../project/index.js';
-import type { Project, Render } from '../project/index.js';
+import { SNAPSHOT_SIZES } from '../engine/types.js';
+import { setFlag, viewerOf } from '../engine/access.js';
+import { whenSettled } from '../engine/engine.js';
+import { bonsaiError } from '../project/errors.js';
+import { update } from '../project/project.js';
+import type { Project, Render } from '../project/types.js';
 
 export const RENDER_MODES = Object.freeze( [ 'shaded', 'shadedEdges', 'technical', 'clay', 'xray' ] as const );
 
@@ -79,7 +82,7 @@ export async function setShading( project: Project, { mode, shading, edges, ambi
 		Object.assign( draft.saved.render, changes );
 
 	} );
-	await settled( project.engine! );
+	await whenSettled( project.engine! );
 
 }
 

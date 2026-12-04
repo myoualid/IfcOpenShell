@@ -5,9 +5,9 @@
 // under the pointer). A click adds a measure point; Backspace removes the
 // last; Esc goes back to select. The ribbon shows which tool is on.
 
-import { measureReadout } from '../../engine/index.js';
-import type { MeasureReadout } from '../../engine/index.js';
-import type { Vec3 } from '../../project/index.js';
+import { measureReadout } from '../../engine/measurement.js';
+import type { MeasureReadout } from '../../engine/measurement.js';
+import type { Vec3 } from '../../project/types.js';
 import { definePanel } from '../plugins.js';
 
 const GUIDE: Record<string, string> = {

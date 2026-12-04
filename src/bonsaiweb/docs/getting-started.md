@@ -61,14 +61,14 @@ The viewer needs WebGPU: [distribution.md](distribution.md#browsers) has the bro
 Each function takes the project first:
 
 ```js
-import { isolate, look, selectByClass, setColor } from '@aeco-dev/bonsaiweb';
+import { isolate, lookFrom, selectByClass, setColor } from '@aeco-dev/bonsaiweb';
 import { attachUndo, undo } from '@aeco-dev/bonsaiweb/undo';
 
 attachUndo( project );
 await selectByClass( project, 'IfcWall' );
 await setColor( project, undefined, '#d04040' );    // no ids: the selection
 await isolate( project );
-look( project, 'TOP' );
+lookFrom( project, 'TOP' );
 undo( project );                                    // the isolate goes back
 ```
 
@@ -77,11 +77,11 @@ Ids can be GlobalIds or the viewer's object ids. Visibility and colour are part 
 The camera and named views:
 
 ```js
-import { getCamera, saveView, setCamera, snapshot } from '@aeco-dev/bonsaiweb';
+import { getCamera, saveViewpoint, setCamera, snapshot } from '@aeco-dev/bonsaiweb';
 
 const camera = getCamera( project );                // { target, distance, yaw, pitch, eye, ortho }
 setCamera( project, { pitch: 30 } );                // only the keys given change
-saveView( project, 'Entrance' );                    // saved in the project
+saveViewpoint( project, 'Entrance' );                    // saved in the project
 const image = await snapshot( project );            // a Blob
 ```
 
@@ -90,14 +90,14 @@ const image = await snapshot( project );            // a Blob
 Each model that came from an `.ifc` has a live ifcopenshell file:
 
 ```js
-import { findLive, liveFile } from '@aeco-dev/bonsaiweb';
+import { findEntity, liveFile } from '@aeco-dev/bonsaiweb';
 import { describeElement, psetValues } from '@aeco-dev/bonsaiweb/ifc';
 
 const [ model ] = project.current.models;
 const file = liveFile( project, model.id );
 for ( const door of file.byType( 'IfcDoor' ) ) console.log( door.GlobalId, door.Name );
 
-const found = findLive( project, guid );            // { modelId, file, entity } in any model
+const found = findEntity( project, guid );            // { modelId, file, entity } in any model
 if ( found ) console.log( describeElement( found.entity ), psetValues( found.entity ) );
 ```
 
@@ -152,15 +152,15 @@ on( project, 'projectSaved', () => recovery.clear() );
 Edit the live file inside a `step`. The step is an ifcopenshell transaction, so undo needs no more code:
 
 ```js
-import { findLive, markEdited } from '@aeco-dev/bonsaiweb';
+import { findEntity, markFileEdited } from '@aeco-dev/bonsaiweb';
 import { editPset } from '@aeco-dev/bonsaiweb/ifc';
 import { step, undo } from '@aeco-dev/bonsaiweb/undo';
 
 await step( project, 'Set Fire Rating', () => {
 
-	const { modelId, file, entity } = findLive( project, project.current.active.guid );
+	const { modelId, file, entity } = findEntity( project, project.current.active.guid );
 	editPset( file, entity, 'Pset_WallCommon', { FireRating: 'REI60' } );
-	markEdited( project, modelId );                  // a save writes the file again; panels read it again
+	markFileEdited( project, modelId );                  // a save writes the file again; panels read it again
 
 } );
 undo( project );                                     // the property set is as it was

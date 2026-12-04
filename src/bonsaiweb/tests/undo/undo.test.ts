@@ -5,11 +5,11 @@
 // and close outside the history.
 
 import { describe, expect, it, vi } from 'vitest';
-import { liveFile, settled } from '../../src/engine/index.js';
+import { liveFile, whenSettled } from '../../src/engine/index.js';
 import { clearProject, removeModel } from '../../src/model/index.js';
 import { isolate, setColor, setHidden } from '../../src/object/index.js';
 import { update } from '../../src/project/index.js';
-import { setWorld } from '../../src/view/index.js';
+import { setBackground } from '../../src/view/index.js';
 import { addUndo, attachUndo, clearUndo, redo, step, undo } from '../../src/undo/index.js';
 import { addTestModel } from '../../src/testing/index.js';
 import { liveScene, scene } from '../helpers/scene.js';
@@ -24,17 +24,17 @@ describe( 'single changes', () => {
 		await setColor( project, [ 'b' ], '#ff0000' );
 		expect( project.current.undo ).toEqual( { undo: 2, redo: 0 } );
 		expect( undo( project ) ).toBe( 'change' );
-		await settled( project.engine! );
+		await whenSettled( project.engine! );
 		expect( project.saved.objects[ modelId ]!.colors ).toEqual( {} );
 		expect( viewer.state() ).toEqual( { hidden: [ 1 ], colors: {} } );
 		undo( project );
-		await settled( project.engine! );
+		await whenSettled( project.engine! );
 		expect( viewer.state().hidden ).toEqual( [] );
 		expect( project.current.undo ).toEqual( { undo: 0, redo: 2 } );
 		expect( undo( project ) ).toBe( null );
 		redo( project );
 		redo( project );
-		await settled( project.engine! );
+		await whenSettled( project.engine! );
 		expect( viewer.state() ).toEqual( { hidden: [ 1 ], colors: { 2: '#ff0000' } } );
 
 	} );
@@ -43,10 +43,10 @@ describe( 'single changes', () => {
 
 		const { project } = await scene();
 		attachUndo( project, { limit: 2 } );
-		for ( const color of [ '#000001', '#000002', '#000003' ] ) await setWorld( project, { background: color } );
+		for ( const color of [ '#000001', '#000002', '#000003' ] ) await setBackground( project, { background: color } );
 		expect( project.current.undo.undo ).toBe( 2 );
 		undo( project );
-		await setWorld( project, { background: '#000004' } );
+		await setBackground( project, { background: '#000004' } );
 		expect( project.current.undo ).toEqual( { undo: 2, redo: 0 } );
 
 	} );
@@ -54,11 +54,11 @@ describe( 'single changes', () => {
 	it( 'records nothing before attachUndo and after the function it returns', async () => {
 
 		const { project } = await scene();
-		await setWorld( project, { background: '#000001' } );
+		await setBackground( project, { background: '#000001' } );
 		const detach = attachUndo( project );
 		expect( attachUndo( project ) ).toBe( detach );
 		detach();
-		await setWorld( project, { background: '#000002' } );
+		await setBackground( project, { background: '#000002' } );
 		expect( undo( project ) ).toBe( null );
 
 	} );
@@ -92,8 +92,8 @@ describe( 'steps', () => {
 		attachUndo( project );
 		await step( project, 'outer', async () => {
 
-			await setWorld( project, { background: '#000001' } );
-			await step( project, 'inner', () => setWorld( project, { background: '#000002' } ) );
+			await setBackground( project, { background: '#000001' } );
+			await step( project, 'inner', () => setBackground( project, { background: '#000002' } ) );
 
 		} );
 		expect( project.current.undo.undo ).toBe( 1 );
@@ -167,10 +167,10 @@ describe( 'models', () => {
 
 		const { project } = await scene();
 		attachUndo( project );
-		await setWorld( project, { background: '#000001' } );
+		await setBackground( project, { background: '#000001' } );
 		clearUndo( project );
 		expect( project.current.undo ).toEqual( { undo: 0, redo: 0 } );
-		await setWorld( project, { background: '#000002' } );
+		await setBackground( project, { background: '#000002' } );
 		clearProject( project );
 		expect( project.current.undo ).toEqual( { undo: 0, redo: 0 } );
 		update( project, ( draft ) => {

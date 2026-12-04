@@ -15,18 +15,13 @@ Written by `npm run docs` from the code. Do not edit it by hand: change the comm
 | Function | |
 | --- | --- |
 | [`addGroup`](#addgroup) | A new group, at the top or in the group `parentId`. |
-| [`addModel`](#addmodel) | Adds a loaded model to the project: its entry in the federation (a new one, or the entry `modelId` of an opening project), its record in project.current.models. |
 | [`clearProject`](#clearproject) | Removes every model and starts an empty, untitled project. |
 | [`describeProject`](#describeproject) | What is loaded, in names and counts: each model with its schema, project name and product classes, the views, the selection and the active element. |
 | [`exportModel`](#exportmodel) | One model as a File: its .ifc (with every edit), its .ifcview, or both in one zip. |
-| [`fetchFile`](#fetchfile) | Fetches a URL as a File. |
 | [`listModels`](#listmodels) | The loaded models. |
-| [`loadIfc`](#loadifc) | Draws an .ifc and opens its live file. |
 | [`loadModel`](#loadmodel) | Loads a model or a project from a File or a URL: .ifc, .ifcview, .ifcfed or .zip. |
-| [`loadView`](#loadview) | Draws an .ifcview. |
 | [`newModel`](#newmodel) | Adds an empty IFC4 model (project, site, building, storey). |
 | [`openProject`](#openproject) | Opens a project: the files of a dropped folder as [ { path, bytes } ], a zip, or an .ifcfed. |
-| [`openZip`](#openzip) | Opens a zip: a project when it holds an .ifcfed, which replaces what is there; else one model, an .ifc with the .ifcview beside it or an .ifcview alone, which is added as a model is. |
 | [`removeGroup`](#removegroup) | Removes a group and the groups in it; their models belong to no group. |
 | [`removeModel`](#removemodel) | Takes a model out of the project and the viewer, and closes its live file. |
 | [`renameModel`](#renamemodel) |  |
@@ -34,7 +29,6 @@ Written by `npm run docs` from the code. Do not edit it by hand: change the comm
 | [`setModelGroup`](#setmodelgroup) | Puts a model in a group; '' takes it out of any. |
 | [`setModelHidden`](#setmodelhidden) | Hides a whole model, or shows it with hidden false. |
 | [`setModelTransform`](#setmodeltransform) | Moves, rotates or re-pivots a model: rotate about pivot, then slide so point a lands on b. |
-| [`sidecarName`](#sidecarname) |  |
 
 ### `addGroup`
 
@@ -43,14 +37,6 @@ addGroup(project: Project, name: string, parentId?: string): string
 ```
 
 A new group, at the top or in the group `parentId`. Returns its id.
-
-### `addModel`
-
-```ts
-addModel(project: Project, loaded: LoadedFiles, { modelId }?: { modelId?: string | null | undefined; }): string
-```
-
-Adds a loaded model to the project: its entry in the federation (a new one, or the entry `modelId` of an opening project), its record in project.current.models. Returns the model id.
 
 ### `clearProject`
 
@@ -76,14 +62,6 @@ exportModel(project: Project, modelId: string, format: ExportFormat): Promise<Fi
 
 One model as a File: its .ifc (with every edit), its .ifcview, or both in one zip.
 
-### `fetchFile`
-
-```ts
-fetchFile(url: string, name?: string | undefined): Promise<File>
-```
-
-Fetches a URL as a File.
-
 ### `listModels`
 
 ```ts
@@ -92,14 +70,6 @@ listModels(project: Project): ModelListRow[]
 
 The loaded models.
 
-### `loadIfc`
-
-```ts
-loadIfc(engine: Engine, source: Blob & { name: string; }, { view: given, onProgress }?: LoadIfcOptions): Promise<LoadedFiles>
-```
-
-Draws an .ifc and opens its live file. The viewer draws the .ifcview given, or streams the geometry from the worker. With no viewer, the live file only.
-
 ### `loadModel`
 
 ```ts
@@ -107,14 +77,6 @@ loadModel(project: Project, source: string | (Blob & { name: string; })): Promis
 ```
 
 Loads a model or a project from a File or a URL: .ifc, .ifcview, .ifcfed or .zip. A model is added; a project replaces what is there.
-
-### `loadView`
-
-```ts
-loadView(engine: Engine, source: Blob & { name: string; }): Promise<LoadedFiles>
-```
-
-Draws an .ifcview. It has no live file.
 
 ### `newModel`
 
@@ -131,14 +93,6 @@ openProject(project: Project, source: FileEntry[] | (Blob & { name: string; }), 
 ```
 
 Opens a project: the files of a dropped folder as [ { path, bytes } ], a zip, or an .ifcfed. Replaces the saved branch and every model.
-
-### `openZip`
-
-```ts
-openZip(project: Project, file: Blob & { name: string; }): Promise<Opened>
-```
-
-Opens a zip: a project when it holds an .ifcfed, which replaces what is there; else one model, an .ifc with the .ifcview beside it or an .ifcview alone, which is added as a model is. "Export model" writes such a zip.
 
 ### `removeGroup`
 
@@ -194,12 +148,6 @@ setModelTransform(project: Project, modelId: string, transform: Partial<ViewerTr
 
 Moves, rotates or re-pivots a model: rotate about pivot, then slide so point a lands on b. null puts it back where its file puts it.
 
-### `sidecarName`
-
-```ts
-sidecarName(ifcName: string): string
-```
-
 ## Operations
 
 Run one by name with `run( project, id, args )` from `@aeco-dev/bonsaiweb/catalog`. A ribbon button, a terminal and an agent call them so.
@@ -214,6 +162,8 @@ Run one by name with `run( project, id, args )` from `@aeco-dev/bonsaiweb/catalo
 | [`model.load`](#modelload) | Load Model |
 | [`model.loadSample`](#modelloadsample) | Load Sample |
 | [`model.new`](#modelnew) | New Model |
+| [`model.remove`](#modelremove) | Remove Model |
+| [`model.rename`](#modelrename) | Rename Model |
 | [`model.setHidden`](#modelsethidden) | Hide Model |
 | [`model.setTransform`](#modelsettransform) | Set Model Transform |
 
@@ -295,6 +245,31 @@ New Model (action). Add an empty IFC4 model (project, site, building, storey) to
 await run( project, 'model.new' );
 ```
 
+### `model.remove`
+
+Remove Model (action). Take one model out of the project and the viewer, and close its live file. Undo does not bring it back: load it again.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `modelId` | string | the model id, as model.list gives it |
+
+```js
+await run( project, 'model.remove', { modelId: 'modelId' } );
+```
+
+### `model.rename`
+
+Rename Model (action, undoable). Give one model the name that the project shows. The file name does not change.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `modelId` | string | the model id, as model.list gives it |
+| `name` | string | the new name |
+
+```js
+await run( project, 'model.rename', { modelId: 'modelId', name: 'name' } );
+```
+
 ### `model.setHidden`
 
 Hide Model (action, undoable). Hide or show one whole model, and remember it in the project.
@@ -323,4 +298,4 @@ await run( project, 'model.setTransform', { modelId: 'modelId' } );
 
 ## Types
 
-`ExportFormat`, `LoadedFiles`, `LoadIfcOptions`, `ModelListRow`, `ModelSummary`, `Opened`, `OpenOptions`, `ProjectDescription`
+`ExportFormat`, `ModelListRow`, `ModelSummary`, `OpenOptions`, `ProjectDescription`

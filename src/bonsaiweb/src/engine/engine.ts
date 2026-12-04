@@ -13,8 +13,10 @@
 // `drawn`) and emit signals. A headless engine (createEngine( null )) has no
 // viewer: IFC files open as live files only.
 
-import { createLogger, emit, subscribe, update } from '../project/index.js';
-import type { LoadedModel, Pick, Project } from '../project/index.js';
+import { createLogger } from '../project/log.js';
+import { emit } from '../project/signals.js';
+import { subscribe, update } from '../project/project.js';
+import type { LoadedModel, Pick, Project } from '../project/types.js';
 import { createConvertWorker, stopGeometry, warmGeometry } from './geometry.js';
 import { createIfcViewer } from './load-viewer.js';
 import { syncVolume } from './measurement.js';
@@ -64,7 +66,7 @@ export async function objectRows( engine: Engine ): Promise<ObjectRow[]> {
 
 // Resolves once every change so far is on screen. It reads the queue a turn
 // later, so a caller in a subscriber waits for the change it was told about.
-export async function settled( engine: Engine ): Promise<void> {
+export async function whenSettled( engine: Engine ): Promise<void> {
 
 	await null;
 	return engine.queue;
@@ -249,7 +251,7 @@ function attach( engine: Engine, project: Project ): void {
 // Everything the project says, applied from scratch: an open calls it.
 export async function applyProject( engine: Engine ): Promise<void> {
 
-	await settled( engine );
+	await whenSettled( engine );
 	const api = engine.viewer;
 	const project = engine.project;
 	if ( ! api || ! project ) return;
@@ -312,7 +314,7 @@ export function untrackModel( project: Project, modelId: string ): void {
 }
 
 // Resolves once a model is drawn, or after the timeout.
-export function drawn( project: Project, modelId: string, timeoutMs = 10000 ): Promise<void> {
+export function whenDrawn( project: Project, modelId: string, timeoutMs = 10000 ): Promise<void> {
 
 	const engine = project.engine;
 	const model = engine?.models.get( modelId );

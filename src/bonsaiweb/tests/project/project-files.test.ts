@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { parseIfcfed, textOf } from '../../src/project/files/ifcfed.js';
 import { readProjectFiles, writeProjectFiles } from '../../src/project/files/project-files.js';
 import type { ModelPayload } from '../../src/project/files/project-files.js';
-import { blankSaved } from '../../src/project/index.js';
+import { blankSaved } from '../../src/project/saved.js';
 import type { Saved } from '../../src/project/index.js';
 
 const bytes = ( ...values: number[] ): Uint8Array => new Uint8Array( values );

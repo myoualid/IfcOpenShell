@@ -9,8 +9,9 @@
 //
 // A plugin adds its own with addOperations( project, operations ).
 
-import { bonsaiError, errorData, toBonsaiError } from '../project/index.js';
-import type { ErrorData, Project, UndoHooks } from '../project/index.js';
+import { bonsaiError, errorData, toBonsaiError } from '../project/errors.js';
+import type { ErrorData } from '../project/errors.js';
+import type { Project, UndoHooks } from '../project/types.js';
 import history from './history.js';
 import type { Operation, RunContext } from './operation.js';
 import { checkArguments, objectSchema } from './params.js';

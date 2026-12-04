@@ -9,11 +9,17 @@
 // An open replaces the saved branch and every model. Undo (undo/) forgets
 // its history on projectOpened.
 
-import { applyPlacement, applyProject, drawn, loadIfcLayer, untrackModel } from '../engine/index.js';
-import type { Engine } from '../engine/index.js';
+import { applyPlacement, applyProject, whenDrawn, untrackModel } from '../engine/engine.js';
+import { loadIfcLayer } from '../engine/access.js';
+import type { Engine } from '../engine/types.js';
 import type { FileEntry } from '../project/files/ifcfed.js';
-import { basename, blankSaved, bonsaiError, createLogger, emit, isDirty, isProjectPath, lookupFile, markSaved, replaceSaved, sidecarPath, update } from '../project/index.js';
-import type { Project } from '../project/index.js';
+import { basename, isProjectPath, lookupFile, sidecarPath } from '../project/paths.js';
+import { blankSaved } from '../project/saved.js';
+import { bonsaiError } from '../project/errors.js';
+import { createLogger } from '../project/log.js';
+import { emit } from '../project/signals.js';
+import { isDirty, markSaved, replaceSaved, update } from '../project/project.js';
+import type { Project } from '../project/types.js';
 import { addModel, loadIfc, loadView, sidecarName } from './load.js';
 import type { LoadedFiles, Opened } from './load.js';
 
@@ -115,7 +121,7 @@ export async function openProject( project: Project, source: FileEntry[] | ( Blo
 
 	// the home view goes on after the viewer's own framing of the last model
 	const home = saved.federation.homeView;
-	if ( home && engine.viewer ) void Promise.all( modelIds.map( ( id ) => drawn( project, id ) ) ).then( () => engine.viewer?.setCamera( home ) );
+	if ( home && engine.viewer ) void Promise.all( modelIds.map( ( id ) => whenDrawn( project, id ) ) ).then( () => engine.viewer?.setCamera( home ) );
 	await applyProject( engine );
 	markSaved( project );
 	if ( warnings.length ) log.warn( warnings.join( '\n' ) );

@@ -7,10 +7,13 @@
 //   await selectByClass( project, 'IfcWindow' );   // { class, matched, selected }
 //   await reveal( project, guid );
 
-import { asList, guidsByModelOf, loadIfcLayer, objectIdsOfModel, publishPick, rowsOf, settled, viewerOf } from '../engine/index.js';
-import type { Ids } from '../engine/index.js';
-import { bonsaiError, setObjectsVisible, update } from '../project/index.js';
-import type { Pick, Project } from '../project/index.js';
+import { asList, guidsByModelOf, loadIfcLayer, objectIdsOfModel, rowsOf, viewerOf } from '../engine/access.js';
+import { publishPick, whenSettled } from '../engine/engine.js';
+import type { Ids } from '../engine/access.js';
+import { bonsaiError } from '../project/errors.js';
+import { setObjectsVisible } from '../project/saved.js';
+import { update } from '../project/project.js';
+import type { Pick, Project } from '../project/types.js';
 
 export type SelectMode = 'set' | 'add' | 'remove';
 
@@ -70,7 +73,7 @@ export async function reveal( project: Project, guid: string ): Promise<void> {
 	if ( guids.size ) {
 
 		update( project, ( draft ) => setObjectsVisible( draft.saved, guids, true ) );
-		await settled( project.engine! );
+		await whenSettled( project.engine! );
 
 	}
 
@@ -99,7 +102,7 @@ export interface ObjectListRow {
 
 // The objects of the viewer; with hidden, only those hidden now. Empty until
 // a model is drawn, and with no viewer.
-export async function list( project: Project, { hidden = false }: { hidden?: boolean } = {} ): Promise<ObjectListRow[]> {
+export async function listObjects( project: Project, { hidden = false }: { hidden?: boolean } = {} ): Promise<ObjectListRow[]> {
 
 	const rows = await rowsOf( project );
 	if ( ! hidden ) return rows;

@@ -10,13 +10,14 @@
 //   viewer.state();                                   // { hidden: [ 1 ], colors: {} }
 //   await testOperation( project, countsTotal, {} );  // an operation not in the catalog
 
-import { createEngine, settled, trackModel } from '../engine/index.js';
-import type { Engine } from '../engine/index.js';
+import { createEngine, whenSettled, trackModel } from '../engine/engine.js';
+import type { Engine } from '../engine/types.js';
 import type { File as IfcFile } from 'ifcopenshell';
-import { addLocalModel, createProject, update } from '../project/index.js';
-import type { Project } from '../project/index.js';
-import { runOperation } from '../catalog/index.js';
-import type { Operation } from '../catalog/index.js';
+import { addLocalModel } from '../project/saved.js';
+import { createProject, update } from '../project/project.js';
+import type { Project } from '../project/types.js';
+import { runOperation } from '../catalog/catalog.js';
+import type { Operation } from '../catalog/operation.js';
 import { fakeViewer } from './fake-viewer.js';
 import type { FakeViewer } from './fake-viewer.js';
 
@@ -35,7 +36,7 @@ export async function addTestModel( project: Project, viewer: FakeViewer, name: 
 	} );
 	trackModel( project, { modelId, name, sourceId, file } );
 	viewer.arrive( sourceId, guids );
-	await settled( project.engine! );
+	await whenSettled( project.engine! );
 	return { modelId, sourceId };
 
 }

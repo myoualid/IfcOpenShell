@@ -15,10 +15,10 @@ Written by `npm run docs` from the code. Do not edit it by hand: change the comm
 | Function | |
 | --- | --- |
 | [`clearStyle`](#clearstyle) | Removes every colour setColor gave. |
-| [`describe`](#describe) | The attributes, storey, property sets and quantity sets of a pick (the active element by default), as the properties panel shows them. |
+| [`describeObject`](#describeobject) | The attributes, storey, property sets and quantity sets of a pick (the active element by default), as the properties panel shows them. |
 | [`hideAll`](#hideall) |  |
 | [`isolate`](#isolate) | Hides everything except these objects. |
-| [`list`](#list) | The objects of the viewer; with hidden, only those hidden now. |
+| [`listObjects`](#listobjects) | The objects of the viewer; with hidden, only those hidden now. |
 | [`reveal`](#reveal) | Shows, selects and frames the element with this GlobalId. |
 | [`select`](#select) | set replaces the selection (an empty list clears it), add adds, remove takes out. |
 | [`selectAll`](#selectall) | Selects every object, or none with `on` false. |
@@ -27,7 +27,7 @@ Written by `npm run docs` from the code. Do not edit it by hand: change the comm
 | [`setColor`](#setcolor) | Paints objects with one colour (#rrggbb). |
 | [`setHidden`](#sethidden) | Hides objects, or shows them with hidden false. |
 | [`showAll`](#showall) | Every object visible again. |
-| [`summarize`](#summarize) | One element in names only: its class, STEP id, main attributes and the names of its property sets. |
+| [`summarizeObject`](#summarizeobject) | One element in names only: its class, STEP id, main attributes and the names of its property sets. |
 
 ### `clearStyle`
 
@@ -37,10 +37,10 @@ clearStyle(project: Project): Promise<void>
 
 Removes every colour setColor gave.
 
-### `describe`
+### `describeObject`
 
 ```ts
-describe(project: Project, pick?: Pick | null): Promise<ElementDescription>
+describeObject(project: Project, pick?: Pick | null): Promise<ElementDescription>
 ```
 
 The attributes, storey, property sets and quantity sets of a pick (the active element by default), as the properties panel shows them. With no live file, what the viewer knows: its class and its name.
@@ -59,10 +59,10 @@ isolate(project: Project, ids?: Ids | undefined): Promise<void>
 
 Hides everything except these objects. Without ids, the selection.
 
-### `list`
+### `listObjects`
 
 ```ts
-list(project: Project, { hidden }?: { hidden?: boolean | undefined; }): Promise<ObjectListRow[]>
+listObjects(project: Project, { hidden }?: { hidden?: boolean | undefined; }): Promise<ObjectListRow[]>
 ```
 
 The objects of the viewer; with hidden, only those hidden now. Empty until a model is drawn, and with no viewer.
@@ -131,10 +131,10 @@ showAll(project: Project): Promise<void>
 
 Every object visible again. Models hidden in the project stay hidden.
 
-### `summarize`
+### `summarizeObject`
 
 ```ts
-summarize(project: Project, guid?: string | undefined): Promise<ObjectSummary>
+summarizeObject(project: Project, guid?: string | undefined): Promise<ObjectSummary>
 ```
 
 One element in names only: its class, STEP id, main attributes and the names of its property sets. Without a GlobalId, the active element.

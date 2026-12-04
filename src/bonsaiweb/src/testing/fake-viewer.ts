@@ -8,8 +8,9 @@
 //   const engine = await createEngine( null, { viewerApi: viewer } );
 //   const sourceId = await viewer.loadObjects( 'house.ifcview', [ 'g1', 'g2' ] );
 
-import type { ObjectRow, Shape, ViewerApi, ViewerPick } from '../engine/index.js';
-import type { Vec3 } from '../project/index.js';
+import type { ObjectRow, ViewerApi, ViewerPick } from '../engine/viewer-api.js';
+import type { Shape } from '../ifc/stream.js';
+import type { Vec3 } from '../project/types.js';
 
 type Id = number | string;
 

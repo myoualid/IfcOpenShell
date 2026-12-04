@@ -3,7 +3,7 @@
 // The element rows of the viewer and the ids that functions take: viewer
 // objectIds, GlobalIds, or picks. Pure functions over the rows.
 
-import type { Pick } from '../project/index.js';
+import type { Pick } from '../project/types.js';
 
 export interface Row {
 	objectId: number;

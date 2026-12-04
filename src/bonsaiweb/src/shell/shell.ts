@@ -15,10 +15,11 @@
 
 import guiCss from '@aeco-dev/gui/gui.css?url';
 import layoutCss from '@aeco-dev/layout/layout.css?url';
-import { addOperations } from '../catalog/index.js';
-import { isDirty, on, subscribe } from '../project/index.js';
-import type { Project } from '../project/index.js';
-import type { Storage } from '../storage/index.js';
+import { addOperations } from '../catalog/catalog.js';
+import { isDirty, subscribe } from '../project/project.js';
+import { on } from '../project/signals.js';
+import type { Project } from '../project/types.js';
+import type { Storage } from '../storage/storages.js';
 import { bindKeyboard, createActions, saveOperation } from './actions.js';
 import { enableDrop } from './drop.js';
 import { Layout, World } from './gui.js';

@@ -6,8 +6,8 @@
 import { describe, expect, it } from 'vitest';
 import { createEngine } from '../../src/engine/index.js';
 import {
-	clearStyle, describe as describeObject, hideAll, isolate, list, reveal, select, selectAll, selectByClass, setActive, setColor, setHidden,
-	showAll, summarize,
+	clearStyle, describeObject, hideAll, isolate, listObjects, reveal, select, selectAll, selectByClass, setActive, setColor, setHidden,
+	showAll, summarizeObject,
 } from '../../src/object/index.js';
 import { createProject, isBonsaiError } from '../../src/project/index.js';
 import { liveScene, scene, tick } from '../helpers/scene.js';
@@ -122,8 +122,8 @@ describe( 'selection', () => {
 
 		const { project, modelId } = await scene( [ 'a', 'b' ] );
 		await setHidden( project, [ 'a' ] );
-		expect( ( await list( project ) ).map( ( row ) => [ row.guid, row.modelId ] ) ).toEqual( [[ 'a', modelId ], [ 'b', modelId ]] );
-		expect( ( await list( project, { hidden: true } ) ).map( ( row ) => row.guid ) ).toEqual( [ 'a' ] );
+		expect( ( await listObjects( project ) ).map( ( row ) => [ row.guid, row.modelId ] ) ).toEqual( [[ 'a', modelId ], [ 'b', modelId ]] );
+		expect( ( await listObjects( project, { hidden: true } ) ).map( ( row ) => row.guid ) ).toEqual( [ 'a' ] );
 
 	} );
 
@@ -153,11 +153,11 @@ describe( 'what an element is', () => {
 	it( 'summarizes the active element in names only', async () => {
 
 		const { project, viewer } = await liveScene();
-		expect( await code( summarize( project ) ) ).toBe( 'NOT_ALLOWED' );
+		expect( await code( summarizeObject( project ) ) ).toBe( 'NOT_ALLOWED' );
 		viewer.click( 3 );
 		await tick();
-		expect( await summarize( project ) ).toMatchObject( { guid: '0WIND00000000000000001', model: 'house.ifc', class: 'IfcWindow', attrs: { Name: 'Win' } } );
-		expect( await code( summarize( project, '0NONE00000000000000000' ) ) ).toBe( 'NOT_FOUND' );
+		expect( await summarizeObject( project ) ).toMatchObject( { guid: '0WIND00000000000000001', model: 'house.ifc', class: 'IfcWindow', attrs: { Name: 'Win' } } );
+		expect( await code( summarizeObject( project, '0NONE00000000000000000' ) ) ).toBe( 'NOT_FOUND' );
 
 	} );
 
@@ -169,7 +169,7 @@ describe( 'with no viewer', () => {
 
 		const project = createProject( await createEngine( null ) );
 		expect( () => select( project, [ 1 ] ) ).toThrow( 'the viewer is not ready' );
-		expect( await list( project ) ).toEqual( [] );
+		expect( await listObjects( project ) ).toEqual( [] );
 
 	} );
 

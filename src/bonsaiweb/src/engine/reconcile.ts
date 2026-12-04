@@ -7,8 +7,8 @@
 // been drawn. Each takes the viewer, the drawn models and a reader of the
 // element rows, and reads nothing else.
 
-import { isDefaultTransform, isModelVisible, isObjectVisible, objectState, vec3 } from '../project/index.js';
-import type { FalseOrigin, ModelEntry, Render, Saved, Transform } from '../project/index.js';
+import { isDefaultTransform, isModelVisible, isObjectVisible, objectState, vec3 } from '../project/saved.js';
+import type { FalseOrigin, ModelEntry, Render, Saved, Transform } from '../project/types.js';
 import { objectIdsOf } from './objects.js';
 import type { Row } from './objects.js';
 import type { ViewerApi, ViewerTransform } from './viewer-api.js';

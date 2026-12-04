@@ -5,14 +5,18 @@
 
 import { readFile } from 'node:fs/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createEngine, engineModel, markEdited, settled } from '../../src/engine/index.js';
-import type { NamedBytes, ViewCache } from '../../src/engine/index.js';
-import { addModel, loadIfc, loadModel, openProject } from '../../src/model/index.js';
+import { createEngine, markFileEdited, whenSettled } from '../../src/engine/index.js';
+import { engineModel } from '../../src/engine/engine.js';
+import type { NamedBytes } from '../../src/engine/index.js';
+import type { ViewCache } from '../../src/engine/types.js';
+import { loadModel, openProject } from '../../src/model/index.js';
+import { addModel, loadIfc } from '../../src/model/load.js';
 import { setColor, setHidden } from '../../src/object/index.js';
 import { createProject, isDirty, on, update } from '../../src/project/index.js';
-import { autosave, opfsStorage, opfsViewCache, projectFiles, saveProject, saveProjectZip, writeProject } from '../../src/storage/index.js';
+import { autosave, opfsStorage, opfsViewCache, saveProjectZip, writeProject } from '../../src/storage/index.js';
+import { projectFiles, saveProject } from '../../src/storage/save.js';
 import type { Storage } from '../../src/storage/index.js';
-import { saveView } from '../../src/view/index.js';
+import { saveViewpoint } from '../../src/view/index.js';
 import { fakeViewer } from '../../src/testing/index.js';
 import { inlineWorker } from '../helpers/inline-worker.js';
 import { scene } from '../helpers/scene.js';
@@ -52,7 +56,7 @@ describe( 'saving a project', () => {
 		const { project, viewer, modelId } = await scene();
 		await setHidden( project, [ 'a' ] );
 		await setColor( project, [ 'b' ], '#00ff00' );
-		saveView( project, 'Entrance' );
+		saveViewpoint( project, 'Entrance' );
 		update( project, ( draft ) => {
 
 			draft.saved.render.background = '#101010';
@@ -86,7 +90,7 @@ describe( 'saving a project', () => {
 		expect( ifcOf( projectFiles( project ).files ).data.byteLength ).toBe( source.size );
 		const wall = engineModel( engine, modelId )!.file!.byType( 'IfcWall' )[ 0 ]!;
 		wall.set( 'Name', 'Edited wall' );
-		markEdited( project, modelId );
+		markFileEdited( project, modelId );
 		expect( isDirty( project ) ).toBe( true );
 		const { files } = await saveProject( project );
 		expect( new TextDecoder().decode( ifcOf( files ).data ) ).toContain( 'Edited wall' );
@@ -159,7 +163,7 @@ describe( 'the .ifcview cache', () => {
 		const [ modelId ] = ( await loadModel( project, await windowWall() ) ).modelIds;
 		await vi.waitFor( () => expect( kept.size ).toBe( 1 ) );
 		expect( first.calls.some( ( call ) => call[ 0 ] === 'streamBegin' ) ).toBe( true );
-		await settled( engine );
+		await whenSettled( engine );
 		const second = fakeViewer();
 		const again = createProject( await createEngine( null, { viewerApi: second, viewCache: cache } ) );
 		await loadModel( again, await windowWall() );

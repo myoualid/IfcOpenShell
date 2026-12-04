@@ -4,9 +4,9 @@
 // defaults filled, undo steps, and the agent tools.
 
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import {
-	addOperations, agentTools, callTool, checkArguments, defineOperation, describeOperations, findOperation, listOperations, objectSchema, p, run,
-} from '../../src/catalog/index.js';
+import { addOperations, agentTools, callTool, defineOperation, describeOperations, findOperation, p, run } from '../../src/catalog/index.js';
+import { checkArguments, objectSchema } from '../../src/catalog/params.js';
+import { listOperations } from '../../src/catalog/catalog.js';
 import type { Values } from '../../src/catalog/index.js';
 import { createEngine } from '../../src/engine/index.js';
 import { createProject, isBonsaiError } from '../../src/project/index.js';
@@ -89,10 +89,10 @@ describe( 'run', () => {
 		expect( await code( run( project, 'object.paint' ) ) ).toBe( 'UNKNOWN_OPERATION' );
 		expect( await code( run( project, 'object.setColor', { color: 'red' } ) ) ).toBe( 'INVALID_ARGUMENT' );
 		const headless = createProject( await createEngine( null ) );
-		expect( await code( run( headless, 'view.fit' ) ) ).toBe( 'NOT_ALLOWED' );
+		expect( await code( run( headless, 'view.fitAll' ) ) ).toBe( 'NOT_ALLOWED' );
 		const controller = new AbortController();
 		controller.abort();
-		expect( await code( run( project, 'view.fit', {}, { signal: controller.signal } ) ) ).toBe( 'ABORTED' );
+		expect( await code( run( project, 'view.fitAll', {}, { signal: controller.signal } ) ) ).toBe( 'ABORTED' );
 		expect( await code( run( project, 'object.reveal', { guid: 'nope' } ) ) ).toBe( 'NOT_FOUND' );
 
 	} );
@@ -105,7 +105,7 @@ describe( 'run', () => {
 		await run( project, 'object.isolate', { ids: [ 'b' ] } );
 		expect( project.current.undo.undo ).toBe( 1 );
 		expect( await run( project, 'history.undo' ) ).toEqual( { label: 'Isolate' } );
-		await run( project, 'view.fit' );
+		await run( project, 'view.fitAll' );
 		expect( project.current.undo ).toEqual( { undo: 0, redo: 1 } );
 		expect( await code( run( project, 'history.undo' ) ) ).toBe( 'NOT_ALLOWED' );
 		expect( viewer.calls ).toContainEqual( [ 'viewAll' ] );
@@ -132,7 +132,7 @@ describe( 'the operations', () => {
 
 		const project = createProject();
 		const all = await describeOperations( project );
-		expect( all.length ).toBe( 47 );
+		expect( all.length ).toBe( 49 );
 		expect( all.filter( ( operation ) => ! operation.description ) ).toEqual( [] );
 		const labels = all.map( ( operation ) => operation.label );
 		expect( labels.filter( ( label, index ) => labels.indexOf( label ) !== index ) ).toEqual( [] );
@@ -148,6 +148,8 @@ describe( 'the operations', () => {
 		'object.setColor': { color: '#00ff00' },
 		'model.load': { source: 'data:,' },
 		'model.setHidden': { modelId: '' },
+		'model.rename': { modelId: '', name: 'Architecture' },
+		'model.remove': { modelId: '' },
 		'model.export': { modelId: '', format: 'ifc' },
 		'model.setTransform': { modelId: '' },
 		'project.open': { entries: [] },

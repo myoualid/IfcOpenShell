@@ -7,7 +7,7 @@
 
 import * as ifcopenshell from 'ifcopenshell';
 import { createEngine } from '../../src/engine/index.js';
-import { loadSchema } from '../../src/ifc/index.js';
+import { loadSchema } from '../../src/ifc/runtime.js';
 import { createProject } from '../../src/project/index.js';
 import { addTestModel, createTestProject, fakeViewer } from '../../src/testing/index.js';
 

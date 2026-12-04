@@ -20,9 +20,11 @@
 // a project forgets every step. project.current.undo counts the steps.
 
 import type { File as IfcFile } from 'ifcopenshell';
-import { markEdited } from '../engine/index.js';
-import { keepModels, on, replaceSaved, subscribe, update } from '../project/index.js';
-import type { Project, Saved, UndoHooks } from '../project/index.js';
+import { markFileEdited } from '../engine/access.js';
+import { keepModels } from '../project/saved.js';
+import { on } from '../project/signals.js';
+import { replaceSaved, subscribe, update } from '../project/project.js';
+import type { Project, Saved, UndoHooks } from '../project/types.js';
 
 // A change outside the saved branch and the IFC files: a plugin's own data.
 export interface UndoChange {
@@ -201,7 +203,7 @@ export async function step<T>( project: Project, label: string, fn: () => T | Pr
 
 	history.open = null;
 	const files = endIfc( open.owned, true );
-	for ( const { modelId } of files ) markEdited( project, modelId );
+	for ( const { modelId } of files ) markFileEdited( project, modelId );
 	const after = project.saved;
 	const changed = after !== open.before;
 	if ( changed || files.length || open.changes.length ) {
@@ -232,7 +234,7 @@ function applyIfc( project: Project, entry: UndoStep, direction: 'undo' | 'redo'
 
 		if ( project.engine?.models.get( modelId )?.file !== file ) continue;
 		file[ direction ]();
-		markEdited( project, modelId );
+		markFileEdited( project, modelId );
 
 	}
 

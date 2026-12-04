@@ -14,7 +14,7 @@
 //       run: ( project, { ids, color } ) => setColor( project, ids, color ),
 //   } );
 
-import type { Project } from '../project/index.js';
+import type { Project } from '../project/types.js';
 import type { Params, Values } from './params.js';
 
 const ID = /^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/;

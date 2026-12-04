@@ -5,32 +5,33 @@
 // mode (pointer.*), the measurement (measure.*) and the preferences
 // (preferences.*). The ids keep those prefixes.
 
-import { defineOperation, needsViewer, p } from '../catalog/index.js';
-import { fitView, frame, getCamera, look, setCamera } from './camera.js';
+import { defineOperation, needsViewer } from '../catalog/operation.js';
+import { p } from '../catalog/params.js';
+import { fitAll, fitSelection, getCamera, lookFrom, setCamera } from './camera.js';
 import { RENDER_MODES, setClipping, setOverlay, setShading, snapshot } from './display.js';
-import { addPoint, clearMeasure, undoPoint } from './measure.js';
+import { addMeasurePoint, clearMeasure, undoMeasurePoint } from './measure.js';
 import { POINTER_MODES, setPointer } from './pointer.js';
 import { NAV_PRESETS, setPreferences } from './preferences.js';
-import { setGeoreference, setUnits, setWorld } from './scene.js';
-import { removeView, restoreView, saveView, setHomeView } from './viewpoints.js';
+import { setGeoreference, setUnits, setBackground } from './scene.js';
+import { removeViewpoint, restoreViewpoint, saveViewpoint, setHomeViewpoint } from './viewpoints.js';
 
 const settings = () => p.object().optional();
 
 export default [
 	// view.*
 	defineOperation( {
-		id: 'view.fit',
+		id: 'view.fitAll',
 		label: 'Fit All',
 		description: 'Move the camera to fit every model.',
 		available: needsViewer,
-		run: ( project ) => fitView( project ),
+		run: ( project ) => fitAll( project ),
 	} ),
 	defineOperation( {
-		id: 'view.frame',
+		id: 'view.fitSelection',
 		label: 'Frame Selection',
 		description: 'Move the camera to fit the selection.',
 		available: needsViewer,
-		run: ( project ) => frame( project ),
+		run: ( project ) => fitSelection( project ),
 	} ),
 	defineOperation( {
 		id: 'view.look',
@@ -38,7 +39,7 @@ export default [
 		description: 'Look at the models from one side.',
 		params: { side: p.enum( [ 'FRONT', 'BACK', 'LEFT', 'RIGHT', 'TOP', 'BOTTOM' ] ) },
 		available: needsViewer,
-		run: ( project, { side } ) => look( project, side ),
+		run: ( project, { side } ) => lookFrom( project, side ),
 	} ),
 	defineOperation( {
 		id: 'view.setCamera',
@@ -121,13 +122,13 @@ export default [
 
 	// viewpoint.*
 	defineOperation( {
-		id: 'viewpoint.new',
+		id: 'viewpoint.save',
 		label: 'Save View',
 		description: 'Remember the camera as a named view in the project. Returns the view.',
 		undoable: true,
 		params: { name: p.string().optional().describe( 'the view name' ) },
 		available: needsViewer,
-		run: ( project, { name } ) => saveView( project, name ),
+		run: ( project, { name } ) => saveViewpoint( project, name ),
 	} ),
 	defineOperation( {
 		id: 'viewpoint.restore',
@@ -135,7 +136,7 @@ export default [
 		description: 'Move the camera to a named view, or to the home view with "home".',
 		params: { id: p.string().describe( 'a view id, or home' ) },
 		available: needsViewer,
-		run: ( project, { id } ) => restoreView( project, id ),
+		run: ( project, { id } ) => restoreViewpoint( project, id ),
 	} ),
 	defineOperation( {
 		id: 'viewpoint.remove',
@@ -143,7 +144,7 @@ export default [
 		description: 'Forget a named view.',
 		undoable: true,
 		params: { id: p.string().describe( 'the view id' ) },
-		run: ( project, { id } ) => removeView( project, id ),
+		run: ( project, { id } ) => removeViewpoint( project, id ),
 	} ),
 	defineOperation( {
 		id: 'viewpoint.setHome',
@@ -151,13 +152,13 @@ export default [
 		description: 'Make the camera the home view of the project, the one it opens with.',
 		undoable: true,
 		available: needsViewer,
-		run: ( project ) => setHomeView( project ),
+		run: ( project ) => setHomeViewpoint( project ),
 	} ),
 
 	// scene.*
 	defineOperation( {
-		id: 'scene.setWorld',
-		label: 'Set World',
+		id: 'scene.setBackground',
+		label: 'Set Background',
 		description: 'Set the viewport background and the fog. The fog changes only the keys given. Returns { background, fog }.',
 		undoable: true,
 		params: {
@@ -170,7 +171,7 @@ export default [
 				density: p.number().optional(),
 			} ).optional().describe( 'the fog keys to change' ),
 		},
-		run: ( project, args ) => setWorld( project, args ),
+		run: ( project, args ) => setBackground( project, args ),
 	} ),
 	defineOperation( {
 		id: 'scene.setUnits',
@@ -212,18 +213,18 @@ export default [
 	// measure.*
 	defineOperation( {
 		id: 'measure.addPoint',
-		label: 'Measure Click',
+		label: 'Add Measure Point',
 		description: 'Add a length measure point on the surface where the user clicked on the canvas. Returns the readout.',
 		params: { click: p.object( { x: p.number(), y: p.number() } ).describe( 'a click in canvas pixels' ) },
 		available: needsViewer,
-		run: ( project, { click } ) => addPoint( project, click ),
+		run: ( project, { click } ) => addMeasurePoint( project, click ),
 	} ),
 	defineOperation( {
 		id: 'measure.undoPoint',
 		label: 'Undo Measure Point',
 		description: 'Remove the last measure point. Returns the readout.',
 		available: needsViewer,
-		run: ( project ) => undoPoint( project ),
+		run: ( project ) => undoMeasurePoint( project ),
 	} ),
 	defineOperation( {
 		id: 'measure.clear',

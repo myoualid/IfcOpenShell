@@ -5,8 +5,8 @@
 // click, measure() the readout of the points, volumeOf() the volume of
 // objects. The pointer and measure domains both change it, so it is here.
 
-import { update } from '../project/index.js';
-import type { Measurement, Project, Vec3 } from '../project/index.js';
+import { update } from '../project/project.js';
+import type { Measurement, Project, Vec3 } from '../project/types.js';
 import type { MeasureSegment } from './viewer-api.js';
 
 export const MEASURE_MODES = Object.freeze( [ 'length', 'volume' ] as const );

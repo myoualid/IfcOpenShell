@@ -9,8 +9,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { addOperations, findOperation, run } from '../../src/catalog/index.js';
 import { attachUndo } from '../../src/undo/index.js';
-import { bonsaiError, createProject, isDirty, markSaved, on, update } from '../../src/project/index.js';
-import { projectFiles } from '../../src/storage/index.js';
+import { bonsaiError, createProject, isDirty, on, update } from '../../src/project/index.js';
+import { markSaved } from '../../src/project/project.js';
+import { projectFiles } from '../../src/storage/save.js';
 import { createActions, runAction, saveOperation } from '../../src/shell/actions.js';
 import { definePanel, definePlugin, pluginCurrent, pluginSaved, setPluginCurrent, setPluginSaved } from '../../src/shell/plugins.js';
 import { collectDrop } from '../../src/shell/drop.js';
@@ -79,7 +80,7 @@ describe( 'the ribbon of a plugin', () => {
 	it( 'adds its groups to the ribbon bar and its work modes once', async () => {
 
 		const project = createProject();
-		const counts = definePlugin( { id: 'counts', name: 'Counts', ribbon: { tab: 'Review', tabName: 'Reviews', group: 'Counts', buttons: [ { operation: 'view.fit', icon: 'tag' }, { panel: 'counts' } ] } } );
+		const counts = definePlugin( { id: 'counts', name: 'Counts', ribbon: { tab: 'Review', tabName: 'Reviews', group: 'Counts', buttons: [ { operation: 'view.fitAll', icon: 'tag' }, { panel: 'counts' } ] } } );
 		const more = definePlugin( { id: 'more', ribbon: { tab: 'Review', groups: [ { name: 'A', buttons: [ { action: 'save' } ] }, { name: 'B', tab: 'Project', buttons: [] } ] } } );
 		const merged = await withPluginRibbons( project, ui, ribbon, [ counts, more ] );
 		expect( merged.ribbon.workModes ).toEqual( [ { id: 'Project', name: 'Project' }, { id: 'Review', name: 'Reviews' } ] );

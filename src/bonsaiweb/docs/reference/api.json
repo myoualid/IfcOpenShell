@@ -132,6 +132,46 @@
 					"tool": "model_new"
 				},
 				{
+					"id": "model.remove",
+					"label": "Remove Model",
+					"description": "Take one model out of the project and the viewer, and close its live file. Undo does not bring it back: load it again.",
+					"kind": "action",
+					"undoable": false,
+					"params": [
+						{
+							"name": "modelId",
+							"type": "string",
+							"description": "the model id, as model.list gives it",
+							"optional": false
+						}
+					],
+					"call": "await run( project, 'model.remove', { modelId: 'modelId' } );",
+					"tool": "model_remove"
+				},
+				{
+					"id": "model.rename",
+					"label": "Rename Model",
+					"description": "Give one model the name that the project shows. The file name does not change.",
+					"kind": "action",
+					"undoable": true,
+					"params": [
+						{
+							"name": "modelId",
+							"type": "string",
+							"description": "the model id, as model.list gives it",
+							"optional": false
+						},
+						{
+							"name": "name",
+							"type": "string",
+							"description": "the new name",
+							"optional": false
+						}
+					],
+					"call": "await run( project, 'model.rename', { modelId: 'modelId', name: 'name' } );",
+					"tool": "model_rename"
+				},
+				{
 					"id": "model.setHidden",
 					"label": "Hide Model",
 					"description": "Hide or show one whole model, and remember it in the project.",
@@ -490,24 +530,24 @@
 			"description": "The camera, what the viewport draws, the named views, the scene settings, what a click does, the measurement and the preferences.",
 			"operations": [
 				{
-					"id": "view.fit",
+					"id": "view.fitAll",
 					"label": "Fit All",
 					"description": "Move the camera to fit every model.",
 					"kind": "action",
 					"undoable": false,
 					"params": [],
-					"call": "await run( project, 'view.fit' );",
-					"tool": "view_fit"
+					"call": "await run( project, 'view.fitAll' );",
+					"tool": "view_fitAll"
 				},
 				{
-					"id": "view.frame",
+					"id": "view.fitSelection",
 					"label": "Frame Selection",
 					"description": "Move the camera to fit the selection.",
 					"kind": "action",
 					"undoable": false,
 					"params": [],
-					"call": "await run( project, 'view.frame' );",
-					"tool": "view_frame"
+					"call": "await run( project, 'view.fitSelection' );",
+					"tool": "view_fitSelection"
 				},
 				{
 					"id": "view.getCamera",
@@ -738,23 +778,6 @@
 			"description": "The camera, what the viewport draws, the named views, the scene settings, what a click does, the measurement and the preferences.",
 			"operations": [
 				{
-					"id": "viewpoint.new",
-					"label": "Save View",
-					"description": "Remember the camera as a named view in the project. Returns the view.",
-					"kind": "action",
-					"undoable": true,
-					"params": [
-						{
-							"name": "name",
-							"type": "string",
-							"description": "the view name",
-							"optional": true
-						}
-					],
-					"call": "await run( project, 'viewpoint.new' );",
-					"tool": "viewpoint_new"
-				},
-				{
 					"id": "viewpoint.remove",
 					"label": "Remove View",
 					"description": "Forget a named view.",
@@ -789,6 +812,23 @@
 					"tool": "viewpoint_restore"
 				},
 				{
+					"id": "viewpoint.save",
+					"label": "Save View",
+					"description": "Remember the camera as a named view in the project. Returns the view.",
+					"kind": "action",
+					"undoable": true,
+					"params": [
+						{
+							"name": "name",
+							"type": "string",
+							"description": "the view name",
+							"optional": true
+						}
+					],
+					"call": "await run( project, 'viewpoint.save' );",
+					"tool": "viewpoint_save"
+				},
+				{
 					"id": "viewpoint.setHome",
 					"label": "Set Home View",
 					"description": "Make the camera the home view of the project, the one it opens with.",
@@ -804,6 +844,46 @@
 			"id": "scene",
 			"description": "The camera, what the viewport draws, the named views, the scene settings, what a click does, the measurement and the preferences.",
 			"operations": [
+				{
+					"id": "scene.setBackground",
+					"label": "Set Background",
+					"description": "Set the viewport background and the fog. The fog changes only the keys given. Returns { background, fog }.",
+					"kind": "action",
+					"undoable": true,
+					"params": [
+						{
+							"name": "background",
+							"type": "color",
+							"description": "#rrggbb",
+							"optional": true
+						},
+						{
+							"name": "fog",
+							"type": "object",
+							"description": "the fog keys to change",
+							"optional": true,
+							"properties": {
+								"enabled": {
+									"type": "boolean"
+								},
+								"mode": {
+									"type": "string"
+								},
+								"near": {
+									"type": "number"
+								},
+								"far": {
+									"type": "number"
+								},
+								"density": {
+									"type": "number"
+								}
+							}
+						}
+					],
+					"call": "await run( project, 'scene.setBackground' );",
+					"tool": "scene_setBackground"
+				},
 				{
 					"id": "scene.setGeoreference",
 					"label": "Set False Origin",
@@ -853,46 +933,6 @@
 					],
 					"call": "await run( project, 'scene.setUnits', { length: {} } );",
 					"tool": "scene_setUnits"
-				},
-				{
-					"id": "scene.setWorld",
-					"label": "Set World",
-					"description": "Set the viewport background and the fog. The fog changes only the keys given. Returns { background, fog }.",
-					"kind": "action",
-					"undoable": true,
-					"params": [
-						{
-							"name": "background",
-							"type": "color",
-							"description": "#rrggbb",
-							"optional": true
-						},
-						{
-							"name": "fog",
-							"type": "object",
-							"description": "the fog keys to change",
-							"optional": true,
-							"properties": {
-								"enabled": {
-									"type": "boolean"
-								},
-								"mode": {
-									"type": "string"
-								},
-								"near": {
-									"type": "number"
-								},
-								"far": {
-									"type": "number"
-								},
-								"density": {
-									"type": "number"
-								}
-							}
-						}
-					],
-					"call": "await run( project, 'scene.setWorld' );",
-					"tool": "scene_setWorld"
 				}
 			]
 		},
@@ -931,7 +971,7 @@
 			"operations": [
 				{
 					"id": "measure.addPoint",
-					"label": "Measure Click",
+					"label": "Add Measure Point",
 					"description": "Add a length measure point on the surface where the user clicked on the canvas. Returns the readout.",
 					"kind": "action",
 					"undoable": false,
@@ -1053,49 +1093,14 @@
 			"description": "The main entry: the project, the engine and the three domains. This page has the project and the engine; each domain has its own page.",
 			"items": [
 				{
-					"name": "addLocalModel",
-					"signature": "addLocalModel(saved: Saved, filename: string, modelId?: string | null): string",
-					"doc": "The entry of a file added outside a project: a local model whose path is the file name. A `.ifc` arriving after its `.ifcview` takes over the path. Returns the model id."
-				},
-				{
-					"name": "basename",
-					"signature": "basename(path: unknown): string",
-					"doc": ""
-				},
-				{
-					"name": "blankCurrent",
-					"signature": "blankCurrent(): Current",
-					"doc": ""
-				},
-				{
-					"name": "blankFederation",
-					"signature": "blankFederation(now?: string): Federation",
-					"doc": ""
-				},
-				{
-					"name": "blankSaved",
-					"signature": "blankSaved(): Saved",
-					"doc": ""
-				},
-				{
 					"name": "bonsaiError",
 					"signature": "bonsaiError(code: \"ABORTED\" | \"INVALID_ARGUMENT\" | \"NOT_FOUND\" | \"NOT_ALLOWED\" | \"NO_TRANSACTION\" | \"NOT_SUPPORTED\" | \"UNKNOWN_OPERATION\" | \"FAILED\", message: string, { cause, operation }?: { cause?: unknown; operation?: string | null | undefined; }): BonsaiError",
-					"doc": ""
-				},
-				{
-					"name": "clearColors",
-					"signature": "clearColors(saved: Saved): void",
 					"doc": ""
 				},
 				{
 					"name": "createEngine",
 					"signature": "createEngine(container: HTMLElement | null, options?: EngineOptions): Promise<Engine>",
 					"doc": "Makes the engine. `container` is where the viewer draws; null makes a headless engine, unless options.viewerApi gives a viewer."
-				},
-				{
-					"name": "createLogger",
-					"signature": "createLogger(tag: string): Logger",
-					"doc": ""
 				},
 				{
 					"name": "createProject",
@@ -1108,16 +1113,6 @@
 					"doc": "Ends the viewer, the worker and the open files, and stops following the project. The project stays as it is: plain data."
 				},
 				{
-					"name": "drawn",
-					"signature": "drawn(project: Project, modelId: string, timeoutMs?: number): Promise<void>",
-					"doc": "Resolves once a model is drawn, or after the timeout."
-				},
-				{
-					"name": "emit",
-					"signature": "emit<K extends SignalName>(project: Project, name: K, payload: Signals[K]): void",
-					"doc": "Calls every listener in order. A listener that throws is logged and the others still run."
-				},
-				{
 					"name": "ERROR_CODES",
 					"signature": "ERROR_CODES: readonly [\"ABORTED\", \"INVALID_ARGUMENT\", \"NOT_FOUND\", \"NOT_ALLOWED\", \"NO_TRANSACTION\", \"NOT_SUPPORTED\", \"UNKNOWN_OPERATION\", \"FAILED\"]",
 					"doc": ""
@@ -1128,33 +1123,13 @@
 					"doc": "Plain data, for an agent or a log."
 				},
 				{
-					"name": "findLive",
-					"signature": "findLive(project: Project, guid: string, modelId?: string | null): { modelId: string; file: File; entity: EntityInstance; } | null",
+					"name": "findEntity",
+					"signature": "findEntity(project: Project, guid: string, modelId?: string | null): { modelId: string; file: File; entity: EntityInstance; } | null",
 					"doc": "The entity with this GlobalId in a live file, and its model, or null."
-				},
-				{
-					"name": "findModel",
-					"signature": "findModel(saved: Saved, modelId: string): ModelEntry | null",
-					"doc": ""
-				},
-				{
-					"name": "IFCFED_SCHEMA",
-					"signature": "IFCFED_SCHEMA: \"ifcfed/1\"",
-					"doc": "The schema of the .ifcfed."
-				},
-				{
-					"name": "ifcPathFor",
-					"signature": "ifcPathFor(path: unknown): string",
-					"doc": "The live file is the model path. A sidecar name is only the path when there is no `.ifc`."
 				},
 				{
 					"name": "isBonsaiError",
 					"signature": "isBonsaiError(value: unknown): value is BonsaiError",
-					"doc": ""
-				},
-				{
-					"name": "isDefaultTransform",
-					"signature": "isDefaultTransform(transform: Transform | null | undefined): boolean",
 					"doc": ""
 				},
 				{
@@ -1163,79 +1138,19 @@
 					"doc": "Whether the project changed since the last save or open: its saved branch, or the IFC file of a model."
 				},
 				{
-					"name": "isModelVisible",
-					"signature": "isModelVisible(federation: Federation, model: ModelEntry | null | undefined): boolean",
-					"doc": "A model is drawn when it and every group above it are visible."
-				},
-				{
-					"name": "isObjectVisible",
-					"signature": "isObjectVisible(entry: ObjectState, guid: string): boolean",
-					"doc": ""
-				},
-				{
-					"name": "isolateObjects",
-					"signature": "isolateObjects(saved: Saved, modelIds: Iterable<string>, guidsByModel: Map<string, Iterable<string>>): void",
-					"doc": "Hides everything of these models but the objects given."
-				},
-				{
-					"name": "isProjectPath",
-					"signature": "isProjectPath(path: unknown): boolean",
-					"doc": ""
-				},
-				{
-					"name": "keepModels",
-					"signature": "keepModels(target: Saved, current: Saved): Saved",
-					"doc": "Undo puts back an earlier saved branch, but models load and close outside the undo history: keep the models that are in `current`, in its order, and take the rest of each model entry from `target`."
-				},
-				{
-					"name": "listens",
-					"signature": "listens(project: Project, name: SignalName): boolean",
-					"doc": "Whether something listens to this signal."
-				},
-				{
 					"name": "liveFile",
 					"signature": "liveFile(project: Project, modelId: string): File | null",
 					"doc": "The live file of a model, or null."
 				},
 				{
-					"name": "loadedModel",
-					"signature": "loadedModel(current: Current, modelId: string): LoadedModel | null",
-					"doc": "The loaded model with this id, or null."
-				},
-				{
-					"name": "lookupFile",
-					"signature": "lookupFile<T>(files: Map<string, T>, path: unknown): { path: string; bytes: T; } | null",
-					"doc": "Case-sensitive, then one case-insensitive match."
-				},
-				{
-					"name": "markEdited",
-					"signature": "markEdited(project: Project, modelId: string): void",
+					"name": "markFileEdited",
+					"signature": "markFileEdited(project: Project, modelId: string): void",
 					"doc": "Counts an edit of a model's live file: a save writes the file again, and panels that show the model read it again."
-				},
-				{
-					"name": "markSaved",
-					"signature": "markSaved(project: Project): void",
-					"doc": "What isDirty() compares with: the revision now, and each model's."
 				},
 				{
 					"name": "measureReadout",
 					"signature": "measureReadout(project: Project): MeasureReadout",
 					"doc": ""
-				},
-				{
-					"name": "newId",
-					"signature": "newId(): string",
-					"doc": ""
-				},
-				{
-					"name": "normalizeRelativePath",
-					"signature": "normalizeRelativePath(path: unknown): string",
-					"doc": "A path inside a project: forward slashes, no leading slash, no '..'. '' when it is not one."
-				},
-				{
-					"name": "objectState",
-					"signature": "objectState(saved: Saved, modelId: string): ObjectState",
-					"doc": "The object state of a model: every object shown when it has none."
 				},
 				{
 					"name": "off",
@@ -1253,49 +1168,9 @@
 					"doc": ""
 				},
 				{
-					"name": "produce",
-					"signature": "produce<T extends object>(base: T, recipe: (draft: T) => void | T): T",
-					"doc": "Runs `recipe( draft )` and returns the next value. The recipe changes the draft, or returns a whole new value. Returns `base` itself when nothing changed."
-				},
-				{
-					"name": "replaceSaved",
-					"signature": "replaceSaved(project: Project, saved: Saved, { revision }?: { revision?: number | undefined; }): void",
-					"doc": "Replaces the whole saved branch, as open and undo do. Open gives the revision."
-				},
-				{
 					"name": "same",
 					"signature": "same(a: unknown, b: unknown): boolean",
 					"doc": "Arrays compare item by item, so a selector may return [ a, b ]."
-				},
-				{
-					"name": "SAVED_SCHEMA",
-					"signature": "SAVED_SCHEMA: \"bonsaiweb/1\"",
-					"doc": "The schema of the .bonsaiweb.json, the part of `saved` that is not the .ifcfed."
-				},
-				{
-					"name": "setAllObjectsVisible",
-					"signature": "setAllObjectsVisible(saved: Saved, modelIds: Iterable<string>, visible: boolean): void",
-					"doc": ""
-				},
-				{
-					"name": "setObjectsColor",
-					"signature": "setObjectsColor(saved: Saved, guidsByModel: Map<string, Iterable<string>>, color: string | null): void",
-					"doc": "Paints objects with one colour; null takes their colour away."
-				},
-				{
-					"name": "setObjectsVisible",
-					"signature": "setObjectsVisible(saved: Saved, guidsByModel: Map<string, Iterable<string>>, visible: boolean): void",
-					"doc": "`guidsByModel`: model id → GlobalIds."
-				},
-				{
-					"name": "settled",
-					"signature": "settled(engine: Engine): Promise<void>",
-					"doc": "Resolves once every change so far is on screen. It reads the queue a turn later, so a caller in a subscriber waits for the change it was told about."
-				},
-				{
-					"name": "sidecarPath",
-					"signature": "sidecarPath(path: unknown): string",
-					"doc": "`.ifc` → `.ifcview` with the same directory. Anything else returns ''."
 				},
 				{
 					"name": "SIGNALS",
@@ -1313,19 +1188,19 @@
 					"doc": "`selector( project )` picks a part; `fn( part, previous )` runs when it changes. Returns the function that stops it."
 				},
 				{
-					"name": "toBonsaiError",
-					"signature": "toBonsaiError(value: unknown, operation?: string | null): BonsaiError",
-					"doc": "The error a caller gets: a BonsaiError as it is (with the operation when it has none), an AbortError as ABORTED, anything else as FAILED with the original as `cause`."
-				},
-				{
 					"name": "update",
 					"signature": "update(project: Project, recipe: (draft: ProjectData) => void | ProjectData): boolean",
 					"doc": "The recipe changes the draft, or returns a whole new { saved, current }. Returns true when the project changed. A change of `saved` counts a revision."
 				},
 				{
-					"name": "vec3",
-					"signature": "vec3(value: unknown): Vec3",
-					"doc": "Three numbers, or [ 0, 0, 0 ]."
+					"name": "whenDrawn",
+					"signature": "whenDrawn(project: Project, modelId: string, timeoutMs?: number): Promise<void>",
+					"doc": "Resolves once a model is drawn, or after the timeout."
+				},
+				{
+					"name": "whenSettled",
+					"signature": "whenSettled(engine: Engine): Promise<void>",
+					"doc": "Resolves once every change so far is on screen. It reads the queue a turn later, so a caller in a subscriber waits for the change it was told about."
 				}
 			]
 		},
@@ -1338,11 +1213,6 @@
 					"name": "addGroup",
 					"signature": "addGroup(project: Project, name: string, parentId?: string): string",
 					"doc": "A new group, at the top or in the group `parentId`. Returns its id."
-				},
-				{
-					"name": "addModel",
-					"signature": "addModel(project: Project, loaded: LoadedFiles, { modelId }?: { modelId?: string | null | undefined; }): string",
-					"doc": "Adds a loaded model to the project: its entry in the federation (a new one, or the entry `modelId` of an opening project), its record in project.current.models. Returns the model id."
 				},
 				{
 					"name": "clearProject",
@@ -1360,29 +1230,14 @@
 					"doc": "One model as a File: its .ifc (with every edit), its .ifcview, or both in one zip."
 				},
 				{
-					"name": "fetchFile",
-					"signature": "fetchFile(url: string, name?: string | undefined): Promise<File>",
-					"doc": "Fetches a URL as a File."
-				},
-				{
 					"name": "listModels",
 					"signature": "listModels(project: Project): ModelListRow[]",
 					"doc": "The loaded models."
 				},
 				{
-					"name": "loadIfc",
-					"signature": "loadIfc(engine: Engine, source: Blob & { name: string; }, { view: given, onProgress }?: LoadIfcOptions): Promise<LoadedFiles>",
-					"doc": "Draws an .ifc and opens its live file. The viewer draws the .ifcview given, or streams the geometry from the worker. With no viewer, the live file only."
-				},
-				{
 					"name": "loadModel",
 					"signature": "loadModel(project: Project, source: string | (Blob & { name: string; })): Promise<Opened>",
 					"doc": "Loads a model or a project from a File or a URL: .ifc, .ifcview, .ifcfed or .zip. A model is added; a project replaces what is there."
-				},
-				{
-					"name": "loadView",
-					"signature": "loadView(engine: Engine, source: Blob & { name: string; }): Promise<LoadedFiles>",
-					"doc": "Draws an .ifcview. It has no live file."
 				},
 				{
 					"name": "newModel",
@@ -1393,11 +1248,6 @@
 					"name": "openProject",
 					"signature": "openProject(project: Project, source: FileEntry[] | (Blob & { name: string; }), { label }?: OpenOptions): Promise<Opened>",
 					"doc": "Opens a project: the files of a dropped folder as [ { path, bytes } ], a zip, or an .ifcfed. Replaces the saved branch and every model."
-				},
-				{
-					"name": "openZip",
-					"signature": "openZip(project: Project, file: Blob & { name: string; }): Promise<Opened>",
-					"doc": "Opens a zip: a project when it holds an .ifcfed, which replaces what is there; else one model, an .ifc with the .ifcview beside it or an .ifcview alone, which is added as a model is. \"Export model\" writes such a zip."
 				},
 				{
 					"name": "removeGroup",
@@ -1433,11 +1283,6 @@
 					"name": "setModelTransform",
 					"signature": "setModelTransform(project: Project, modelId: string, transform: Partial<ViewerTransform> | null): Promise<void>",
 					"doc": "Moves, rotates or re-pivots a model: rotate about pivot, then slide so point a lands on b. null puts it back where its file puts it."
-				},
-				{
-					"name": "sidecarName",
-					"signature": "sidecarName(ifcName: string): string",
-					"doc": ""
 				}
 			]
 		},
@@ -1452,8 +1297,8 @@
 					"doc": "Removes every colour setColor gave."
 				},
 				{
-					"name": "describe",
-					"signature": "describe(project: Project, pick?: Pick | null): Promise<ElementDescription>",
+					"name": "describeObject",
+					"signature": "describeObject(project: Project, pick?: Pick | null): Promise<ElementDescription>",
 					"doc": "The attributes, storey, property sets and quantity sets of a pick (the active element by default), as the properties panel shows them. With no live file, what the viewer knows: its class and its name."
 				},
 				{
@@ -1467,8 +1312,8 @@
 					"doc": "Hides everything except these objects. Without ids, the selection."
 				},
 				{
-					"name": "list",
-					"signature": "list(project: Project, { hidden }?: { hidden?: boolean | undefined; }): Promise<ObjectListRow[]>",
+					"name": "listObjects",
+					"signature": "listObjects(project: Project, { hidden }?: { hidden?: boolean | undefined; }): Promise<ObjectListRow[]>",
 					"doc": "The objects of the viewer; with hidden, only those hidden now. Empty until a model is drawn, and with no viewer."
 				},
 				{
@@ -1512,8 +1357,8 @@
 					"doc": "Every object visible again. Models hidden in the project stay hidden."
 				},
 				{
-					"name": "summarize",
-					"signature": "summarize(project: Project, guid?: string | undefined): Promise<ObjectSummary>",
+					"name": "summarizeObject",
+					"signature": "summarizeObject(project: Project, guid?: string | undefined): Promise<ObjectSummary>",
 					"doc": "One element in names only: its class, STEP id, main attributes and the names of its property sets. Without a GlobalId, the active element."
 				}
 			]
@@ -1524,8 +1369,8 @@
 			"description": "The camera, what the viewport draws, the named views, the scene settings, what a click does, the measurement and the preferences.",
 			"items": [
 				{
-					"name": "addPoint",
-					"signature": "addPoint(project: Project, click: { x: number; y: number; }): Promise<MeasureReadout>",
+					"name": "addMeasurePoint",
+					"signature": "addMeasurePoint(project: Project, click: { x: number; y: number; }): Promise<MeasureReadout>",
 					"doc": "Adds the surface point under a click on the canvas."
 				},
 				{
@@ -1534,13 +1379,13 @@
 					"doc": "Removes every point."
 				},
 				{
-					"name": "fitView",
-					"signature": "fitView(project: Project): void",
+					"name": "fitAll",
+					"signature": "fitAll(project: Project): void",
 					"doc": "Fits every model."
 				},
 				{
-					"name": "frame",
-					"signature": "frame(project: Project): void",
+					"name": "fitSelection",
+					"signature": "fitSelection(project: Project): void",
 					"doc": "Fits the selection."
 				},
 				{
@@ -1549,39 +1394,29 @@
 					"doc": "The camera now: { target, distance, yaw, pitch, eye, ortho }."
 				},
 				{
-					"name": "look",
-					"signature": "look(project: Project, side: number | \"FRONT\" | \"BACK\" | \"LEFT\" | \"RIGHT\" | \"TOP\" | \"BOTTOM\"): void",
+					"name": "lookFrom",
+					"signature": "lookFrom(project: Project, side: number | \"FRONT\" | \"BACK\" | \"LEFT\" | \"RIGHT\" | \"TOP\" | \"BOTTOM\"): void",
 					"doc": "Looks at the models from one side, or its number 0 to 5."
 				},
 				{
-					"name": "NAV_PRESETS",
-					"signature": "NAV_PRESETS: readonly [\"blender\", \"rhino\", \"revit\", \"web\"]",
+					"name": "removeViewpoint",
+					"signature": "removeViewpoint(project: Project, id: string): void",
 					"doc": ""
 				},
 				{
-					"name": "POINTER_MODES",
-					"signature": "POINTER_MODES: readonly [\"select\", \"fly\", \"measure.length\", \"measure.volume\"]",
-					"doc": ""
-				},
-				{
-					"name": "removeView",
-					"signature": "removeView(project: Project, id: string): void",
-					"doc": ""
-				},
-				{
-					"name": "RENDER_MODES",
-					"signature": "RENDER_MODES: readonly [\"shaded\", \"shadedEdges\", \"technical\", \"clay\", \"xray\"]",
-					"doc": ""
-				},
-				{
-					"name": "restoreView",
-					"signature": "restoreView(project: Project, id: string): void",
+					"name": "restoreViewpoint",
+					"signature": "restoreViewpoint(project: Project, id: string): void",
 					"doc": "Moves the camera to a named view, or to the home view with 'home'."
 				},
 				{
-					"name": "saveView",
-					"signature": "saveView(project: Project, name?: string | undefined): View",
+					"name": "saveViewpoint",
+					"signature": "saveViewpoint(project: Project, name?: string | undefined): View",
 					"doc": "Remembers the camera as a named view. Returns the view."
+				},
+				{
+					"name": "setBackground",
+					"signature": "setBackground(project: Project, { background, fog }: Background): Promise<{ background: string | null; fog: Record<string, unknown> | null; }>",
+					"doc": "Sets the background and the fog; the fog changes only the keys given. Returns them as they are now."
 				},
 				{
 					"name": "setCamera",
@@ -1599,8 +1434,8 @@
 					"doc": "The false origin that large coordinates are drawn relative to."
 				},
 				{
-					"name": "setHomeView",
-					"signature": "setHomeView(project: Project): void",
+					"name": "setHomeViewpoint",
+					"signature": "setHomeViewpoint(project: Project): void",
 					"doc": "Makes the camera the home view, the one the project opens with."
 				},
 				{
@@ -1629,23 +1464,13 @@
 					"doc": "The IFC length unit of the federation: { name: 'METRE', prefix: 'MILLI' }."
 				},
 				{
-					"name": "setWorld",
-					"signature": "setWorld(project: Project, { background, fog }: World): Promise<{ background: string | null; fog: Record<string, unknown> | null; }>",
-					"doc": "Sets the background and the fog; the fog changes only the keys given. Returns them as they are now."
-				},
-				{
-					"name": "SIDES",
-					"signature": "SIDES: Readonly<{ FRONT: 0; BACK: 1; LEFT: 2; RIGHT: 3; TOP: 4; BOTTOM: 5; }>",
-					"doc": ""
-				},
-				{
 					"name": "snapshot",
 					"signature": "snapshot(project: Project, options?: SnapshotOptions | undefined): Promise<Blob>",
 					"doc": "Renders the view offscreen. Without options, the size and background of the preferences."
 				},
 				{
-					"name": "undoPoint",
-					"signature": "undoPoint(project: Project): MeasureReadout",
+					"name": "undoMeasurePoint",
+					"signature": "undoMeasurePoint(project: Project): MeasureReadout",
 					"doc": "Removes the last point."
 				}
 			]
@@ -1698,11 +1523,6 @@
 					"doc": "Returns the function that stops."
 				},
 				{
-					"name": "copyProjectZip",
-					"signature": "copyProjectZip(project: Project): File",
-					"doc": "The project as one zip, as it is now. Marks nothing saved."
-				},
-				{
 					"name": "download",
 					"signature": "download(blob: Blob, filename: string): void",
 					"doc": ""
@@ -1733,16 +1553,6 @@
 					"doc": "The browser's file picker: a File, or null when cancelled. Call it from a click: browsers refuse a picker that no gesture asked for."
 				},
 				{
-					"name": "projectFiles",
-					"signature": "projectFiles(project: Project, now?: string): ProjectFiles",
-					"doc": "The project as files, as it is now. Marks nothing saved: autosave and a copy use this."
-				},
-				{
-					"name": "saveProject",
-					"signature": "saveProject(project: Project, now?: string): Promise<ProjectFiles>",
-					"doc": "The project as files. Marks it saved."
-				},
-				{
 					"name": "saveProjectZip",
 					"signature": "saveProjectZip(project: Project): Promise<{ file: File; warnings: string[]; }>",
 					"doc": "The project as one zip File. Marks it saved."
@@ -1760,39 +1570,9 @@
 			"description": "The IFC helpers: elements, property sets, the spatial tree, georeferencing. They take an ifcopenshell file: liveFile( project, modelId ) gives the one of a model.",
 			"items": [
 				{
-					"name": "asEntities",
-					"signature": "asEntities(value: AttributeValueType | undefined): EntityInstance[]",
-					"doc": ""
-				},
-				{
-					"name": "asEntity",
-					"signature": "asEntity(value: AttributeValueType | undefined): EntityInstance | null",
-					"doc": ""
-				},
-				{
-					"name": "asNumber",
-					"signature": "asNumber(value: AttributeValueType | undefined, fallback: number): number\nasNumber(value: AttributeValueType | undefined, fallback?: number | undefined): number | undefined",
-					"doc": "A plain REAL is a number; a select of defined types (IfcValue, IfcMeasureValue) is an entity with a `wrappedValue`."
-				},
-				{
-					"name": "asNumbers",
-					"signature": "asNumbers(value: AttributeValueType | undefined): number[]",
-					"doc": ""
-				},
-				{
 					"name": "assemblyTree",
 					"signature": "assemblyTree(file: File): Assembly[]",
 					"doc": "The element assemblies of a file (an IfcElementAssembly such as a stair or a curtain wall). Spatial decomposition is left out, so a click never selects a whole storey."
-				},
-				{
-					"name": "asString",
-					"signature": "asString(value: AttributeValueType | undefined): string",
-					"doc": ""
-				},
-				{
-					"name": "attributeOf",
-					"signature": "attributeOf(entity: EntityInstance, name: string): AttributeValueType | EntityInstance[] | undefined",
-					"doc": "The value of attribute `name`, direct or inverse, or undefined when the class has no such attribute: for code that reads one name across classes."
 				},
 				{
 					"name": "attributesOf",
@@ -1803,16 +1583,6 @@
 					"name": "blankIfc",
 					"signature": "blankIfc(name?: string): Promise<File>",
 					"doc": "A blank IFC4 file: project, site, building and storey, with metric units and a model context, so later geometry has somewhere to live."
-				},
-				{
-					"name": "byGuidOrNull",
-					"signature": "byGuidOrNull(file: File, guid: string): EntityInstance | null",
-					"doc": ""
-				},
-				{
-					"name": "byIdOrNull",
-					"signature": "byIdOrNull(file: File, id: number): EntityInstance | null",
-					"doc": ""
 				},
 				{
 					"name": "className",
@@ -1835,39 +1605,9 @@
 					"doc": "Writes properties of one property set of an occurrence; the set is added when it is missing. A value is the value, or { value, type, kind } to choose the measure and the kind of a new property. An existing property keeps its kind and measure. null removes the property."
 				},
 				{
-					"name": "elementFilter",
-					"signature": "elementFilter(file: File, voidLimit?: number): { net: Set<number>; gross: Set<number>; }",
-					"doc": "Bonsai's IfcImporter.process_element_filter, as the desktop runs it: every IfcElement (and IfcProxy on IFC2X3 and IFC4) and spatial element, without IfcFeatureElement except IfcSurfaceFeature. An element with more openings than the void limit goes to `gross`, drawn without opening subtractions."
-				},
-				{
-					"name": "ensurePlugin",
-					"signature": "ensurePlugin(runtime: IfcOpenShell, kind: PluginKind, id: string): Promise<void>",
-					"doc": ""
-				},
-				{
-					"name": "formatScalar",
-					"signature": "formatScalar(value: unknown): string | null",
-					"doc": "A value for one table cell. References, lists and IFC null are null, as the C++ `format_scalar`."
-				},
-				{
 					"name": "georefOf",
 					"signature": "georefOf(file: File): Georef",
 					"doc": "Without a coordinate operation the matrix is the identity and the units are still given."
-				},
-				{
-					"name": "hasAttribute",
-					"signature": "hasAttribute(entity: EntityInstance, name: string): boolean",
-					"doc": "Whether the class of `entity` has attribute `name`, direct or inverse. ifcopenshell throws for a name its class does not have."
-				},
-				{
-					"name": "ifcRuntime",
-					"signature": "ifcRuntime(): Promise<IfcOpenShell>",
-					"doc": "ifcopenshell.init() starts the wasm once and gives the same runtime after."
-				},
-				{
-					"name": "inFile",
-					"signature": "inFile<T>(find: () => T): T | null",
-					"doc": ""
 				},
 				{
 					"name": "isSpatial",
@@ -1875,34 +1615,9 @@
 					"doc": "bonsai.tool.Root.get_spatial_element_class"
 				},
 				{
-					"name": "iteratorThreads",
-					"signature": "iteratorThreads(requested: number | undefined, env?: { crossOriginIsolated?: boolean | undefined; navigator?: { hardwareConcurrency?: number | undefined; } | undefined; }, threadsSupported?: boolean): number",
-					"doc": "Native iterator threads. They need a pthreads build of the wasm and cross-origin isolation; without both the count is 1, and a request is clamped the same way."
-				},
-				{
-					"name": "KERNEL",
-					"signature": "KERNEL: string",
-					"doc": ""
-				},
-				{
-					"name": "KERNEL_PLUGINS",
-					"signature": "KERNEL_PLUGINS: readonly string[]",
-					"doc": "One kernel, the fast one: each element goes to the first kernel that converts it. cgal-simple takes most faceted geometry, manifold and OpenCASCADE the rest, and passthrough gives tessellated items as they are."
-				},
-				{
-					"name": "loadSchema",
-					"signature": "loadSchema(schema: string): Promise<void>",
-					"doc": ""
-				},
-				{
 					"name": "openIfc",
 					"signature": "openIfc(bytes: Uint8Array<ArrayBufferLike>, filename: string, { lazy }?: { lazy?: boolean | undefined; }): Promise<File>",
 					"doc": "Opens IFC bytes and loads what their schema needs. `lazy` is a live file: one index pass, then each instance parses when it is first read. A file to stream also gets the mapping and the kernels."
-				},
-				{
-					"name": "prioritisedContexts",
-					"signature": "prioritisedContexts(file: File): number[]",
-					"doc": "ifcopenshell.util.representation.get_prioritised_contexts: every IfcGeometricRepresentationContext ranked by (ContextType, ContextIdentifier, TargetView, TargetScale), highest first."
 				},
 				{
 					"name": "projectLengthToMeters",
@@ -1920,16 +1635,6 @@
 					"doc": "The raw values of an occurrence's own property sets: { set: { property: value | value[] } }. Enumerated and list properties are arrays."
 				},
 				{
-					"name": "readSchema",
-					"signature": "readSchema(bytes: Uint8Array<ArrayBufferLike>): string",
-					"doc": "The schema that the FILE_SCHEMA of IFC bytes names, in lower case."
-				},
-				{
-					"name": "scalarsOf",
-					"signature": "scalarsOf(entity: EntityInstance): Record<string, string | number | boolean>",
-					"doc": "The direct attributes whose value is a text, a number or a boolean."
-				},
-				{
 					"name": "spatialElements",
 					"signature": "spatialElements(file: File, containerId: number): SpatialNode[]",
 					"doc": "The elements a container holds, for its row once it opens."
@@ -1945,11 +1650,6 @@
 					"doc": "The storey an element is in, through its containers and aggregates."
 				},
 				{
-					"name": "streamShapes",
-					"signature": "streamShapes(file: File, { only, numThreads, onShape, onProgress, signal }: StreamOptions): Promise<StreamResult>",
-					"doc": "Streams the geometry of `file` as the desktop viewer does."
-				},
-				{
 					"name": "summarizeElement",
 					"signature": "summarizeElement(element: EntityInstance): ElementSummary",
 					"doc": "An element in names only: its class, STEP id, a few attributes, and the names of its first property sets."
@@ -1958,11 +1658,6 @@
 					"name": "summarizeFile",
 					"signature": "summarizeFile(file: File): FileSummary",
 					"doc": "What a file holds, in counts and names."
-				},
-				{
-					"name": "warmIfc",
-					"signature": "warmIfc(schema?: string): Promise<IfcOpenShell>",
-					"doc": "The schema, the mapping and the kernels a geometry stream needs, so the first model does not pay for them. Never on several workers at once: parallel plugin loads contend."
 				}
 			]
 		},
@@ -1987,11 +1682,6 @@
 					"doc": "Runs a tool for an agent, which reads JSON and cannot catch: never throws."
 				},
 				{
-					"name": "checkArguments",
-					"signature": "checkArguments<P extends Params>(params: P, args: unknown, operation?: string | null): Values<P>",
-					"doc": "The arguments checked, with the defaults filled in. Throws INVALID_ARGUMENT with every problem found."
-				},
-				{
 					"name": "defineOperation",
 					"signature": "defineOperation<P extends Params = Record<string, never>, R = unknown>(spec: OperationSpec<P, R>): Operation<P, R>",
 					"doc": ""
@@ -2002,19 +1692,9 @@
 					"doc": "What each operation is, in plain data: for a reference, a terminal, a log."
 				},
 				{
-					"name": "DOMAIN_CATALOGS",
-					"signature": "DOMAIN_CATALOGS: Readonly<Record<string, () => Promise<Entries>>>",
-					"doc": "The operations of each id prefix, loaded on first use. Three domains hold them: model (model.*, project.*), object, and view (view.*, viewpoint.*, scene.*, pointer.*, measure.*, preferences.*)."
-				},
-				{
 					"name": "findOperation",
 					"signature": "findOperation(project: Project, id: string): Promise<Operation<Params, unknown> | null>",
 					"doc": "The operation with this id, or null. Loads its domain only."
-				},
-				{
-					"name": "listOperations",
-					"signature": "listOperations(project: Project): Promise<Operation<Params, unknown>[]>",
-					"doc": "Every operation, sorted by id. Loads every domain."
 				},
 				{
 					"name": "needsEngine",
@@ -2027,11 +1707,6 @@
 					"doc": "What many operations ask."
 				},
 				{
-					"name": "objectSchema",
-					"signature": "objectSchema(params: Params): JsonSchema",
-					"doc": "The JSON Schema of named arguments."
-				},
-				{
 					"name": "p",
 					"signature": "p: Readonly<{ string: () => Param<string, string>; number: () => Param<number, number>; boolean: () => Param<boolean, boolean>; color: () => Param<string, string>; ids: () => Param<IdList, IdList>; enum: <const V extends readonly string[]>(values: V) => Param<V[number], V[number]>; object: <F extends Params = Record<string, never>>(fields?: F | undefined) => Param<keyof F extends never ? Record<string, unknown> : { [K in keyof ({ [K in Exclude<keyof F, OptionalKeys<F>>]: InOf<F[K]>; } & { [K in OptionalKeys<F>]?: InOf<F[K]> | undefined; })]: ({ [K in Exclude<keyof F, OptionalKeys<F>>]: InOf<F[K]>; } & { [K in OptionalKeys<F>]?: InOf<F[K]> | undefined; })[K]; }, keyof F extends never ? Record<string, unknown> : { [K in keyof ({ [K in Exclude<keyof F, OptionalKeys<F>>]: InOf<F[K]>; } & { [K in OptionalKeys<F>]?: InOf<F[K]> | undefined; })]: ({ [K in Exclude<keyof F, OptionalKeys<F>>]: InOf<F[K]>; } & { [K in OptionalKeys<F>]?: InOf<F[K]> | undefined; })[K]; }>; array: <T = unknown>(item?: Param<T, T> | undefined) => Param<T[], T[]>; file: () => Param<string | (Blob & { name: string; }), string | (Blob & { name: string; })>; unknown: () => Param<unknown, unknown>; }>",
 					"doc": ""
@@ -2040,16 +1715,6 @@
 					"name": "run",
 					"signature": "run(project: Project, id: string, args?: Record<string, unknown>, context?: RunContext): Promise<unknown>",
 					"doc": "Runs an operation by id. Rejects with a BonsaiError: UNKNOWN_OPERATION, INVALID_ARGUMENT, NOT_ALLOWED, or what the operation threw."
-				},
-				{
-					"name": "runOperation",
-					"signature": "runOperation(project: Project, operation: Operation<Params, unknown>, args?: Record<string, unknown>, { signal, step }?: RunContext & { step?: boolean | undefined; }): Promise<unknown>",
-					"doc": "Runs an operation: checks the arguments and fills their defaults, asks whether it can run, and runs it. An undoable one is one undo step when undo is attached, unless `step` is false."
-				},
-				{
-					"name": "schemaOf",
-					"signature": "schemaOf(param: Param<unknown, unknown>): JsonSchema",
-					"doc": ""
 				}
 			]
 		},
@@ -2062,16 +1727,6 @@
 					"name": "BUILT_IN_PANELS",
 					"signature": "BUILT_IN_PANELS: readonly PanelDefinition[]",
 					"doc": ""
-				},
-				{
-					"name": "collectDrop",
-					"signature": "collectDrop(transfer: DataTransfer | null, types?: readonly DropType[]): Promise<DropPayload | null>",
-					"doc": "What a drop carries, or null."
-				},
-				{
-					"name": "confirmDiscard",
-					"signature": "confirmDiscard(project: Project): boolean",
-					"doc": "Asks before a change that would drop unsaved work."
 				},
 				{
 					"name": "createShell",
@@ -2109,11 +1764,6 @@
 					"doc": "The saved data of a plugin; its initial data when none was saved by this version."
 				},
 				{
-					"name": "reportFailure",
-					"signature": "reportFailure(project: Project, source: string, error: unknown): void",
-					"doc": ""
-				},
-				{
 					"name": "requestPanel",
 					"signature": "requestPanel(shell: Shell, id: string, data?: Record<string, unknown>): boolean",
 					"doc": "Shows a panel ({ show: false } hides it) and hands it the data."
@@ -2122,16 +1772,6 @@
 					"name": "runAction",
 					"signature": "runAction(shell: Shell, name: string, args?: Record<string, unknown> | undefined): Promise<unknown>",
 					"doc": "Runs an action. A failure is reported, not thrown; an unknown name rejects."
-				},
-				{
-					"name": "runFromUi",
-					"signature": "runFromUi(project: Project, id: string, args?: Record<string, unknown>): Promise<unknown>",
-					"doc": "Runs an operation for the GUI: resolves with its result, or with undefined once a failure is reported."
-				},
-				{
-					"name": "saveOperation",
-					"signature": "saveOperation(storage: Storage | null): Operation<Record<string, never>, { filename: string; warnings: string[]; } | null>",
-					"doc": ""
 				},
 				{
 					"name": "setPluginCurrent",

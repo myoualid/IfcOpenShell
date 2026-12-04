@@ -5,7 +5,10 @@
 
 import { readFile } from 'node:fs/promises';
 import { expect, it } from 'vitest';
-import { createEngine, engineModel, modelBytes, redrawObjects, rowsOf } from '../../src/engine/index.js';
+import { createEngine } from '../../src/engine/index.js';
+import { engineModel } from '../../src/engine/engine.js';
+import { modelBytes, rowsOf } from '../../src/engine/access.js';
+import { redrawObjects } from '../../src/engine/redraw.js';
 import { loadModel } from '../../src/model/index.js';
 import { setColor } from '../../src/object/index.js';
 import { createProject } from '../../src/project/index.js';

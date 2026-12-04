@@ -100,7 +100,7 @@ export default definePanel( {
 			const value = color.getValue();
 			if ( ! value || value === state.background ) return;
 			state.background = value;
-			if ( project.engine?.viewer ) void run( 'scene.setWorld', { background: value } );
+			if ( project.engine?.viewer ) void run( 'scene.setBackground', { background: value } );
 
 		};
 

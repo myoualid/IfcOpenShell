@@ -7,16 +7,17 @@
 //   const readout = await addPoint( project, { x, y } );   // canvas pixels
 //   readout.lines;                                          // [ 'Length: 5.000 m', … ]
 
-import { measureReadout, measurementOf, setMeasurement, viewerOf } from '../engine/index.js';
-import type { MeasureReadout } from '../engine/index.js';
-import { bonsaiError } from '../project/index.js';
-import type { Project } from '../project/index.js';
+import { measureReadout, measurementOf, setMeasurement } from '../engine/measurement.js';
+import { viewerOf } from '../engine/access.js';
+import type { MeasureReadout } from '../engine/measurement.js';
+import { bonsaiError } from '../project/errors.js';
+import type { Project } from '../project/types.js';
 
 export { measureReadout };
 export type { MeasureReadout };
 
 // Adds the surface point under a click on the canvas.
-export async function addPoint( project: Project, click: { x: number, y: number } ): Promise<MeasureReadout> {
+export async function addMeasurePoint( project: Project, click: { x: number, y: number } ): Promise<MeasureReadout> {
 
 	const api = viewerOf( project );
 	if ( measurementOf( project ).mode !== 'length' ) throw bonsaiError( 'NOT_ALLOWED', 'measure a length first' );
@@ -37,7 +38,7 @@ function measuring( project: Project ) {
 }
 
 // Removes the last point.
-export function undoPoint( project: Project ): MeasureReadout {
+export function undoMeasurePoint( project: Project ): MeasureReadout {
 
 	const m = measuring( project );
 	setMeasurement( project, { ...m, points: m.points.slice( 0, - 1 ), normals: m.normals.slice( 0, - 1 ) } );

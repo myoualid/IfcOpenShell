@@ -5,7 +5,8 @@
 
 import * as ifcopenshell from 'ifcopenshell';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { assemblyTree, blankIfc, className, loadSchema, spatialElements, spatialTree, summarizeFile } from '../../src/ifc/index.js';
+import { assemblyTree, blankIfc, className, spatialElements, spatialTree, summarizeFile } from '../../src/ifc/index.js';
+import { loadSchema } from '../../src/ifc/runtime.js';
 
 beforeAll( () => loadSchema( 'ifc4' ) );
 

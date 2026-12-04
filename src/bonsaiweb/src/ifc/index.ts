@@ -1,12 +1,14 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// The IFC layer: the only code that imports ifcopenshell. The engine loads
-// it by dynamic import, so a page that opens no IFC pays nothing for it.
+// Read and write the IFC data of a live file: elements, property sets, the
+// spatial tree, georeferencing. The only code that imports ifcopenshell.
 
-export * from './element.js';
-export * from './file.js';
-export * from './georef.js';
-export * from './runtime.js';
-export * from './spatial.js';
-export * from './stream.js';
-export * from './values.js';
+export { attributesOf, describeElement, displayName, editPset, psetsOf, psetValues, storeyOf, summarizeElement } from './element.js';
+export type { ElementDescription, ElementSummary, PropertySpec, Row, RowSet } from './element.js';
+export { assemblyTree, blankIfc, className, summarizeFile } from './file.js';
+export type { Assembly, FileSummary } from './file.js';
+export { georefOf, projectLengthToMeters } from './georef.js';
+export type { Georef } from './georef.js';
+export { openIfc } from './runtime.js';
+export { isSpatial, spatialElements, spatialTree } from './spatial.js';
+export type { SpatialNode } from './spatial.js';

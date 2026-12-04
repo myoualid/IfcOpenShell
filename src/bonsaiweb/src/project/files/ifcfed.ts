@@ -4,8 +4,9 @@
 // the bag of relative paths a project zip or a dropped folder becomes. Pure
 // functions: text and bytes in, plain data out.
 
-import { IFCFED_SCHEMA, basename, isDefaultTransform, isProjectPath, newId, normalizeRelativePath, vec3 } from '../index.js';
-import type { Camera, Federation, Group, ModelEntry, Transform, Vec3 } from '../index.js';
+import { basename, isProjectPath, newId, normalizeRelativePath } from '../paths.js';
+import { IFCFED_SCHEMA, isDefaultTransform, vec3 } from '../saved.js';
+import type { Camera, Federation, Group, ModelEntry, Transform, Vec3 } from '../types.js';
 
 type Json = Record<string, unknown>;
 

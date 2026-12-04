@@ -5,8 +5,10 @@
 // project.current and the signals.
 
 import { describe, expect, it, vi } from 'vitest';
-import { createEngine, destroyEngine, engineModel, settled, trackModel } from '../../src/engine/index.js';
-import { addLocalModel, createProject, on, setObjectsColor, setObjectsVisible, update } from '../../src/project/index.js';
+import { createEngine, destroyEngine, whenSettled } from '../../src/engine/index.js';
+import { engineModel, trackModel } from '../../src/engine/engine.js';
+import { createProject, on, update } from '../../src/project/index.js';
+import { addLocalModel, setObjectsColor, setObjectsVisible } from '../../src/project/saved.js';
 import { fakeViewer } from '../../src/testing/index.js';
 
 const tick = () => new Promise( ( done ) => setTimeout( done, 0 ) );
@@ -21,7 +23,7 @@ async function scene( guids = [ 'a', 'b', 'c' ] ) {
 	update( project, ( draft ) => { modelId = addLocalModel( draft.saved, 'house.ifcview' ); } );
 	trackModel( project, { modelId, name: 'house.ifcview', sourceId } );
 	viewer.arrive( sourceId, guids );
-	await settled( engine );
+	await whenSettled( engine );
 	return { viewer, engine, project, modelId, sourceId };
 
 }
@@ -36,7 +38,7 @@ describe( 'createEngine', () => {
 		const project = createProject( engine );
 		expect( project.engine ).toBe( engine );
 		update( project, ( draft ) => { draft.saved.render.background = '#ffffff'; } );
-		await settled( engine );
+		await whenSettled( engine );
 		destroyEngine( engine );
 		expect( engine.alive ).toBe( false );
 
@@ -70,12 +72,12 @@ describe( 'the viewer follows project.saved', () => {
 			draft.saved.render.background = '#123456';
 
 		} );
-		await settled( engine );
+		await whenSettled( engine );
 		expect( viewer.unit ).toEqual( { name: 'METRE', prefix: 'MILLI' } );
 		expect( viewer.origin ).toEqual( { xyz: [ 1, 2, 3 ], rzDeg: 5, explicit: true } );
 		expect( viewer.render.background ).toBe( '#123456' );
 		update( project, ( draft ) => { draft.saved.federation.origin = null; } );
-		await settled( engine );
+		await whenSettled( engine );
 		expect( viewer.origin ).toEqual( { xyz: [ 0, 0, 0 ], rzDeg: 0, explicit: false } );
 		destroyEngine( engine );
 
@@ -86,11 +88,11 @@ describe( 'the viewer follows project.saved', () => {
 		const { viewer, engine, project, modelId } = await scene();
 		update( project, ( draft ) => setObjectsVisible( draft.saved, new Map( [[ modelId, [ 'b' ]]] ), false ) );
 		update( project, ( draft ) => setObjectsColor( draft.saved, new Map( [[ modelId, [ 'a' ]]] ), '#ff0000' ) );
-		await settled( engine );
+		await whenSettled( engine );
 		expect( viewer.state() ).toEqual( { hidden: [ 2 ], colors: { 1: '#ff0000' } } );
 		update( project, ( draft ) => setObjectsVisible( draft.saved, new Map( [[ modelId, [ 'b' ]]] ), true ) );
 		update( project, ( draft ) => setObjectsColor( draft.saved, new Map( [[ modelId, [ 'a' ]]] ), null ) );
-		await settled( engine );
+		await whenSettled( engine );
 		expect( viewer.state() ).toEqual( { hidden: [], colors: {} } );
 		destroyEngine( engine );
 
@@ -106,7 +108,7 @@ describe( 'the viewer follows project.saved', () => {
 			model.transform = { aFrame: 'ModelGlobal', a: [ 1, 0, 0 ], b: [ 5, 0, 0 ], rxyzDeg: [ 0, 0, 0 ], pivot: [ 0, 0, 0 ] };
 
 		} );
-		await settled( engine );
+		await whenSettled( engine );
 		expect( viewer.state().hidden ).toEqual( [ 1, 2, 3 ] );
 		expect( viewer.transforms.get( sourceId ) ).toMatchObject( { aFrame: 'global', b: [ 5, 0, 0 ] } );
 		destroyEngine( engine );
@@ -131,7 +133,7 @@ describe( 'the viewer follows project.saved', () => {
 		trackModel( project, { modelId, name: 'house.ifcview', sourceId } );
 		expect( project.current.models[ 0 ]!.drawn ).toBe( false );
 		viewer.arrive( sourceId, [ 'a', 'b', 'c' ] );
-		await settled( engine );
+		await whenSettled( engine );
 		expect( project.current.models[ 0 ]!.drawn ).toBe( true );
 		expect( loaded ).toHaveBeenCalledWith( { modelId } );
 		expect( viewer.state().hidden ).toEqual( [ 3 ] );
@@ -148,7 +150,7 @@ describe( 'the viewer follows project.saved', () => {
 		let modelId = '';
 		update( project, ( draft ) => { modelId = addLocalModel( draft.saved, 'early.ifcview' ); } );
 		trackModel( project, { modelId, name: 'early.ifcview', sourceId } );
-		await settled( engine );
+		await whenSettled( engine );
 		expect( project.current.models[ 0 ]!.drawn ).toBe( true );
 		destroyEngine( engine );
 
@@ -196,7 +198,7 @@ describe( 'destroyEngine', () => {
 		expect( engine.models.size ).toBe( 0 );
 		expect( project.watchers.size ).toBe( 0 );
 		update( project, ( draft ) => { draft.saved.render.background = '#000000'; } );
-		await settled( engine );
+		await whenSettled( engine );
 		expect( viewer.render.background ).toBeUndefined();
 		destroyEngine( engine );
 

@@ -4,10 +4,11 @@
 //
 //   setPointer( project, 'measure.length' );   // returns the measure readout
 
-import { measureReadout, setFlag, setMeasureMode, viewerOf } from '../engine/index.js';
-import type { MeasureReadout } from '../engine/index.js';
-import { bonsaiError } from '../project/index.js';
-import type { Project } from '../project/index.js';
+import { measureReadout, setMeasureMode } from '../engine/measurement.js';
+import { setFlag, viewerOf } from '../engine/access.js';
+import type { MeasureReadout } from '../engine/measurement.js';
+import { bonsaiError } from '../project/errors.js';
+import type { Project } from '../project/types.js';
 
 export const POINTER_MODES = Object.freeze( [ 'select', 'fly', 'measure.length', 'measure.volume' ] as const );
 

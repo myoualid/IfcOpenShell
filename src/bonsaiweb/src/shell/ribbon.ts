@@ -5,9 +5,9 @@
 // A pressed state follows the project, as a panel does. In the compact
 // shell the work modes sit in the bottom bar and the ribbon is a tray.
 
-import { findOperation, run } from '../catalog/index.js';
-import { subscribe } from '../project/index.js';
-import type { Project } from '../project/index.js';
+import { findOperation, run } from '../catalog/catalog.js';
+import { subscribe } from '../project/project.js';
+import type { Project } from '../project/types.js';
 import { runAction } from './actions.js';
 import { TabView, World } from './gui.js';
 import { togglePanel } from './panels/host.js';

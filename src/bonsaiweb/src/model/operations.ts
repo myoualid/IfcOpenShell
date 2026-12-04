@@ -3,9 +3,10 @@
 // The model.* and project.* operations: the catalog entries of the model
 // domain. project.save belongs to the page that chose a storage.
 
-import { defineOperation, needsEngine, needsViewer, p } from '../catalog/index.js';
+import { defineOperation, needsEngine, needsViewer } from '../catalog/operation.js';
+import { p } from '../catalog/params.js';
 import { loadModel, newModel } from './load.js';
-import { exportModel, listModels, setModelHidden, setModelTransform } from './models.js';
+import { exportModel, listModels, removeModel, renameModel, setModelHidden, setModelTransform } from './models.js';
 import { clearProject, describeProject, openProject } from './project.js';
 
 // The sample model, a small house with a window and a wall: copied beside the library in the build (dist/ is flat).
@@ -43,6 +44,21 @@ export default [
 		undoable: true,
 		params: { modelId: modelId(), hidden: p.boolean().default( true ).describe( 'true hides the model, false shows it' ) },
 		run: ( project, args ) => setModelHidden( project, args.modelId, args.hidden ),
+	} ),
+	defineOperation( {
+		id: 'model.rename',
+		label: 'Rename Model',
+		description: 'Give one model the name that the project shows. The file name does not change.',
+		undoable: true,
+		params: { modelId: modelId(), name: p.string().describe( 'the new name' ) },
+		run: ( project, args ) => renameModel( project, args.modelId, args.name ),
+	} ),
+	defineOperation( {
+		id: 'model.remove',
+		label: 'Remove Model',
+		description: 'Take one model out of the project and the viewer, and close its live file. Undo does not bring it back: load it again.',
+		params: { modelId: modelId() },
+		run: ( project, args ) => removeModel( project, args.modelId ),
 	} ),
 	defineOperation( {
 		id: 'model.export',

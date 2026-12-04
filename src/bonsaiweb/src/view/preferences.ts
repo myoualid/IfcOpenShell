@@ -4,9 +4,11 @@
 //
 //   setPreferences( project, { navPreset: 'revit', snapshot: { size: 'hd' } } );
 
-import { SNAPSHOT_SIZES, viewerOf } from '../engine/index.js';
-import { bonsaiError, update } from '../project/index.js';
-import type { Project } from '../project/index.js';
+import { SNAPSHOT_SIZES } from '../engine/types.js';
+import { viewerOf } from '../engine/access.js';
+import { bonsaiError } from '../project/errors.js';
+import { update } from '../project/project.js';
+import type { Project } from '../project/types.js';
 
 export const NAV_PRESETS = Object.freeze( [ 'blender', 'rhino', 'revit', 'web' ] as const );
 

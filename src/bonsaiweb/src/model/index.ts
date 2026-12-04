@@ -3,6 +3,8 @@
 // The model domain: load models and projects, and manage the models of a
 // project.
 
-export * from './load.js';
-export * from './models.js';
-export * from './project.js';
+export { loadModel, newModel } from './load.js';
+export { addGroup, exportModel, listModels, removeGroup, removeModel, renameModel, setGroupHidden, setModelGroup, setModelHidden, setModelTransform } from './models.js';
+export type { ExportFormat, ModelListRow } from './models.js';
+export { clearProject, describeProject, openProject } from './project.js';
+export type { ModelSummary, OpenOptions, ProjectDescription } from './project.js';

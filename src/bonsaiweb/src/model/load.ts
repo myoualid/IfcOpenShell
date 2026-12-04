@@ -14,11 +14,18 @@
 //              with no .ifcfed, one model: an .ifc and its .ifcview.
 //   .ifcfed    a project with no model bytes.
 
-import { drawn, engineModel, loadIfcLayer, objectRows, reportFailure, streamGeometry, trackModel } from '../engine/index.js';
-import type { Engine, NamedBytes } from '../engine/index.js';
+import { whenDrawn, engineModel, objectRows, reportFailure, trackModel } from '../engine/engine.js';
+import { loadIfcLayer } from '../engine/access.js';
+import { streamGeometry } from '../engine/geometry.js';
+import type { Engine, NamedBytes } from '../engine/types.js';
 import type { File as IfcFile } from 'ifcopenshell';
-import { addLocalModel, bonsaiError, createLogger, emit, isProjectPath, update } from '../project/index.js';
-import type { Project } from '../project/index.js';
+import { addLocalModel } from '../project/saved.js';
+import { bonsaiError } from '../project/errors.js';
+import { createLogger } from '../project/log.js';
+import { emit } from '../project/signals.js';
+import { isProjectPath } from '../project/paths.js';
+import { update } from '../project/project.js';
+import type { Project } from '../project/types.js';
 
 const log = createLogger( 'model' );
 
@@ -175,7 +182,7 @@ async function useAssemblies( project: Project, modelId: string ): Promise<void>
 	if ( ! engine.viewer || ! model?.file || model.sourceId == null ) return;
 	const nodes = ( await loadIfcLayer() ).assemblyTree( model.file );
 	if ( ! nodes.length ) return void engine.viewer.clearAssemblies( model.sourceId );
-	await drawn( project, modelId );
+	await whenDrawn( project, modelId );
 	await objectRows( engine );
 	engine.viewer?.setAssemblies( model.sourceId, nodes );
 
