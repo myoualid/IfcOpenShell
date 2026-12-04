@@ -11,8 +11,8 @@ import type { File, IfcOpenShell, PluginKind } from 'ifcopenshell';
  * converts it. cgal-simple takes most faceted geometry, manifold and
  * OpenCASCADE the rest, and passthrough gives tessellated items as they are.
  */
-export const KERNEL_PLUGINS = Object.freeze( [ 'cgal-simple', 'manifold', 'opencascade', 'passthrough' ] );
-export const KERNEL = `hybrid-${ KERNEL_PLUGINS.join( '-' ) }`;
+export const KERNEL_PLUGINS = /* @__PURE__ */ Object.freeze( [ 'cgal-simple', 'manifold', 'opencascade', 'passthrough' ] );
+export const KERNEL = `hybrid-${ /* @__PURE__ */ KERNEL_PLUGINS.join( '-' ) }`;
 
 /** ifcopenshell.init() starts the wasm once and gives the same runtime after. */
 export const ifcRuntime = (): Promise<IfcOpenShell> => ifcopenshell.init();

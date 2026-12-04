@@ -145,7 +145,7 @@ export function addLocalModel( saved: Saved, filename: string, modelId: string |
 
 // OBJECTS
 
-const SHOWN: ObjectState = Object.freeze( { base: 'shown', except: [], colors: {} } ) as ObjectState;
+const SHOWN: ObjectState = /* @__PURE__ */ Object.freeze( { base: 'shown', except: [], colors: {} } ) as ObjectState;
 
 function objectsOf( saved: Saved, modelId: string ): ObjectState {
 

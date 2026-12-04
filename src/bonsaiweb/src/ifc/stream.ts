@@ -50,9 +50,9 @@ export interface StreamResult {
 // AppSettings defaults of the desktop viewer.
 const VOID_LIMIT = 30;
 const DEFAULT_RGBA = [ 0.75, 0.75, 0.78, 1 ];
-const EMPTY_F64 = new Float64Array( 0 );
-const EMPTY_I32 = new Int32Array( 0 );
-const EMPTY_F32 = new Float32Array( 0 );
+const EMPTY_F64 = /* @__PURE__ */ new Float64Array( 0 );
+const EMPTY_I32 = /* @__PURE__ */ new Int32Array( 0 );
+const EMPTY_F32 = /* @__PURE__ */ new Float32Array( 0 );
 
 // The desktop's iterator settings (GeometryStreamer::run).
 const baseSettings = (): Record<string, SettingInput> => ( {

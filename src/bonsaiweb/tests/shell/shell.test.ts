@@ -17,7 +17,7 @@ import { collectDrop } from '../../src/shell/drop.js';
 import { pointerMode, withPluginRibbons } from '../../src/shell/ribbon-config.js';
 import { reportFailure, runFromUi } from '../../src/shell/report.js';
 import type { RibbonConfig, Shell, UiConfig } from '../../src/shell/types.js';
-import { measure, view } from '../../src/operations/index.js';
+import { measureUndoPoint, viewFitAll } from '../../src/operations/index.js';
 import { scene } from '../helpers/scene.js';
 
 afterEach( () => vi.restoreAllMocks() );
@@ -79,7 +79,7 @@ describe( 'the ribbon of a plugin', () => {
 
 	it( 'adds its groups to the ribbon bar and its work modes once', () => {
 
-		const counts = definePlugin( { id: 'counts', name: 'Counts', ribbon: { tab: 'Review', tabName: 'Reviews', group: 'Counts', buttons: [ { operation: view.fitAll, icon: 'tag' }, { panel: 'counts' } ] } } );
+		const counts = definePlugin( { id: 'counts', name: 'Counts', ribbon: { tab: 'Review', tabName: 'Reviews', group: 'Counts', buttons: [ { operation: viewFitAll, icon: 'tag' }, { panel: 'counts' } ] } } );
 		const more = definePlugin( { id: 'more', ribbon: { tab: 'Review', groups: [ { name: 'A', buttons: [ { action: 'save' } ] }, { name: 'B', tab: 'Project', buttons: [] } ] } } );
 		const merged = withPluginRibbons( ui, ribbon, [ counts, more ] );
 		expect( merged.ribbon.workModes ).toEqual( [ { id: 'Project', name: 'Project' }, { id: 'Review', name: 'Reviews' } ] );
@@ -124,7 +124,7 @@ describe( 'the edge for failures', () => {
 		on( project, 'error', ( { message } ) => errors.push( message ) );
 		const console = vi.spyOn( globalThis.console, 'error' ).mockImplementation( () => {} );
 		// no viewer: measure.undoPoint is refused
-		expect( await runFromUi( project, measure.undoPoint ) ).toBeUndefined();
+		expect( await runFromUi( project, measureUndoPoint ) ).toBeUndefined();
 		expect( errors ).toEqual( [ 'the viewer is not ready' ] );
 		expect( console ).not.toHaveBeenCalled();
 		reportFailure( project, 'drop', new Error( 'disk on fire' ) );

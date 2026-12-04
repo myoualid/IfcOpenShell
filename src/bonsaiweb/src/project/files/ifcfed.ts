@@ -10,8 +10,8 @@ import type { Camera, Federation, Group, ModelEntry, Transform, Vec3 } from '../
 
 type Json = Record<string, unknown>;
 
-const encoder = new TextEncoder();
-const decoder = new TextDecoder();
+const encoder = /* @__PURE__ */ new TextEncoder();
+const decoder = /* @__PURE__ */ new TextDecoder();
 
 export const textOf = ( bytes: Uint8Array ): string => decoder.decode( bytes );
 export const bytesOf = ( text: string ): Uint8Array => encoder.encode( text );

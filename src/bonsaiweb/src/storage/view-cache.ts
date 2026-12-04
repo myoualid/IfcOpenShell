@@ -15,7 +15,7 @@ import { SIDECAR_FORMAT_VERSION } from '../engine/types.js';
 import type { ViewCache } from '../engine/types.js';
 import { createLogger } from '../project/log.js';
 
-const log = createLogger( 'storage' );
+const log = /* @__PURE__ */ createLogger( 'storage' );
 
 const DIR = 'bonsai-ifcview-cache';
 // magic, version, endianness

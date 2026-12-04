@@ -8,7 +8,8 @@
 // adds drag types that carry something else (a row of a cloud file list),
 // and a handler that takes such a payload.
 
-import { model, project as projectOperations } from '../operations/model.js';
+import { modelLoad } from '../operations/model.js';
+import { projectOpen } from '../operations/project.js';
 import { runOperation } from '../operations/operation.js';
 import type { FileEntry } from '../project/files/ifcfed.js';
 import { basename, isProjectPath } from '../project/paths.js';
@@ -99,7 +100,7 @@ export async function collectDrop( transfer: DataTransfer | null, types: readonl
 
 /**
  * Opens what is dropped on `target`: a project with project.open, each
- * model with model.load. Returns the function that stops.
+ * model with modelLoad. Returns the function that stops.
  */
 export function enableDrop( project: Project, target: HTMLElement, plugins: readonly PluginDefinition[] = [] ): () => void {
 
@@ -108,8 +109,8 @@ export function enableDrop( project: Project, target: HTMLElement, plugins: read
 	const report = ( promise: Promise<unknown> ): void => void promise.catch( ( error: unknown ) => reportFailure( project, 'drop', error ) );
 	const open = ( payload: DropPayload ): void => {
 
-		if ( payload.entries ) return report( runOperation( project, projectOperations.open, { entries: payload.entries, label: payload.label } ) );
-		for ( const file of payload.files ?? ( payload.file ? [ payload.file ] : [] ) ) report( runOperation( project, model.load, { source: file } ) );
+		if ( payload.entries ) return report( runOperation( project, projectOpen, { entries: payload.entries, label: payload.label } ) );
+		for ( const file of payload.files ?? ( payload.file ? [ payload.file ] : [] ) ) report( runOperation( project, modelLoad, { source: file } ) );
 
 	};
 

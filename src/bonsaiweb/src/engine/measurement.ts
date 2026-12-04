@@ -9,7 +9,7 @@ import { update } from '../project/project.js';
 import type { Measurement, Project, Vec3 } from '../project/types.js';
 import type { MeasureSegment } from './viewer-api.js';
 
-export const MEASURE_MODES = Object.freeze( [ 'length', 'volume' ] as const );
+export const MEASURE_MODES = /* @__PURE__ */ Object.freeze( [ 'length', 'volume' ] as const );
 
 export type MeasureMode = typeof MEASURE_MODES[ number ];
 

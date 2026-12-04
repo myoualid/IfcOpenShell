@@ -4,8 +4,8 @@
 // with more styles, X-ray, the selection outline and Clear colors. It
 // follows saved.render.mode and current.viewerFlags.
 
-import { object } from '../../operations/object.js';
-import { view } from '../../operations/view.js';
+import { objectClearStyle } from '../../operations/object.js';
+import { viewSetOverlay, viewSetShading } from '../../operations/view.js';
 import type { RenderMode } from '../../view/display.js';
 import { definePanel } from '../plugins.js';
 import { Operator } from '../gui.js';
@@ -43,7 +43,7 @@ export default definePanel( {
 	id: 'viewport-shading',
 	mount( { shell, run, watch, onCleanup } ) {
 
-		const setMode = ( mode: string ): void => void run( view.setShading, { mode: mode as RenderMode } );
+		const setMode = ( mode: string ): void => void run( viewSetShading, { mode: mode as RenderMode } );
 		const root = element( 'div', 'ViewportShading' );
 		root.setAttribute( 'role', 'toolbar' );
 		root.setAttribute( 'aria-label', 'Viewport shading' );
@@ -121,14 +121,14 @@ export default definePanel( {
 
 		};
 
-		const xray = check( 'X-ray', ( on ) => void run( view.setShading, { xray: on } ) );
-		const outline = check( 'Selection outline', ( on ) => void run( view.setOverlay, { selectionOutline: on } ) );
+		const xray = check( 'X-ray', ( on ) => void run( viewSetShading, { xray: on } ) );
+		const outline = check( 'Selection outline', ( on ) => void run( viewSetOverlay, { selectionOutline: on } ) );
 		const clear = element( 'button', 'ViewportShading-action' );
 		clear.type = 'button';
 		clear.append( element( 'span', 'material-symbols-outlined', 'format_color_reset' ), document.createTextNode( 'Clear colors' ) );
 		clear.addEventListener( 'click', () => {
 
-			void run( object.clearStyle );
+			void run( objectClearStyle );
 			showMenu( false );
 
 		} );

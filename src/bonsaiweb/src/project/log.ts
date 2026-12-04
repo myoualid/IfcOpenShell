@@ -3,7 +3,7 @@
 // Log lines with the wall clock and the time since the page started:
 // `[HH:MM:SS.sss +N.NNNs] [tag] …`.
 
-const START = performance.now();
+const START = /* @__PURE__ */ performance.now();
 
 function stamp(): string {
 

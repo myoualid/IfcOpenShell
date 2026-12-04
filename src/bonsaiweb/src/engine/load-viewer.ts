@@ -50,7 +50,7 @@ function appendScript( src: string ): Promise<void> {
 
 // The scripts are globals of the page, so their loading is too: it is kept
 // on the page, not in this module, and every engine waits for the same one.
-const LOADING = Symbol.for( 'bonsai.viewerScripts' );
+const LOADING = /* @__PURE__ */ Symbol.for( 'bonsai.viewerScripts' );
 
 async function loadViewerScripts(): Promise<NonNullable<ViewerGlobals[ 'IfcViewer' ]>> {
 

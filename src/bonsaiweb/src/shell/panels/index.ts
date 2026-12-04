@@ -11,6 +11,6 @@ import spatial from './spatial.js';
 import survey from './survey.js';
 import viewerTools from './viewer-tools.js';
 
-export const BUILT_IN_PANELS = Object.freeze( [ project, settings, survey, spatial, properties, viewerTools, shading ] );
+export const BUILT_IN_PANELS = /* @__PURE__ */ Object.freeze( [ project, settings, survey, spatial, properties, viewerTools, shading ] );
 
 export { project, properties, settings, shading, spatial, survey, viewerTools };

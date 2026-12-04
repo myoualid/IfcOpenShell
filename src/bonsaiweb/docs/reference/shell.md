@@ -153,8 +153,8 @@ calls fn with the project; a failure is reported and resolves undefined
 
 | Parameter | Type |
 | ------ | ------ |
-| `operation` | [`Operation`](operations/README.md#operation)\<`A`, `R`\> |
-| ...`args` | [`RunArgs`](operations/README.md#runargs)\<`A`\> |
+| `operation` | [`Operation`](operations.md#operation)\<`A`, `R`\> |
+| ...`args` | [`RunArgs`](operations.md#runargs)\<`A`\> |
 
 ###### Returns
 
@@ -370,7 +370,7 @@ several, and a group may go to another work mode.
 | <a id="property-icon-2"></a> `icon?` | `string` |
 | <a id="property-id-2"></a> `id?` | `string` |
 | <a id="property-label-2"></a> `label?` | `string` |
-| <a id="property-operation"></a> `operation?` | [`Operation`](operations/README.md#operation)\<`unknown`, `unknown`\> |
+| <a id="property-operation"></a> `operation?` | [`Operation`](operations.md#operation)\<`unknown`, `unknown`\> |
 | <a id="property-panel"></a> `panel?` | `string` |
 | <a id="property-type"></a> `type?` | `"Button"` \| `"Checkbox"` \| `"Search"` \| `"Dropdown"` |
 
@@ -454,7 +454,7 @@ flag and gives `value` its opposite. A failure goes to the footer.
 | <a id="property-icon-3"></a> `icon?` | `string` | - |
 | <a id="property-id-3"></a> `id` | `string` | - |
 | <a id="property-name-1"></a> `name?` | `string` | - |
-| <a id="property-operation-1"></a> `operation?` | [`Operation`](operations/README.md#operation)\<`unknown`, `unknown`\> | - |
+| <a id="property-operation-1"></a> `operation?` | [`Operation`](operations.md#operation)\<`unknown`, `unknown`\> | - |
 | <a id="property-panel-1"></a> `panel?` | `string` | - |
 | <a id="property-placeholder"></a> `placeholder?` | `string` | - |
 | <a id="property-pointer"></a> `pointer?` | `string` | - |

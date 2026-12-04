@@ -173,7 +173,7 @@ To give the edit a button, make it an operation: [Write a plugin](plugins.md) go
 An operation is a function as a user does it: it has a label, says when it can run, and is one undo step. The ribbon, the panels and the plugins run operations. A script can run them too:
 
 ```js
-import { object, runOperation, view } from '@aeco-dev/bonsaiweb/operations';
+import { objectSetColor, runOperation, viewFitAll } from '@aeco-dev/bonsaiweb/operations';
 
 await runOperation( project, object.setColor, { color: '#d04040' } );   // one undo step
 await runOperation( project, view.fitAll );

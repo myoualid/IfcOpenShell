@@ -16,7 +16,7 @@
 import { createLogger } from './log.js';
 import type { Listener, Project } from './types.js';
 
-const log = createLogger( 'bonsai' );
+const log = /* @__PURE__ */ createLogger( 'bonsai' );
 
 /** The payload of each signal, by name. */
 export interface Signals {

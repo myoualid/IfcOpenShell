@@ -6,7 +6,7 @@
 
 import { modelBytes } from '../../engine/access.js';
 import { listModels } from '../../model/models.js';
-import { model as modelOperations } from '../../operations/model.js';
+import { modelSetHidden, modelSetTransform } from '../../operations/model.js';
 import type { Project } from '../../project/types.js';
 import { runAction } from '../actions.js';
 import { definePanel } from '../plugins.js';
@@ -55,7 +55,7 @@ function positionDialog( { project, run }: PanelContext ) {
 		const pose = state.applying ? null : readOrigin( origin );
 		if ( ! pose ) return;
 		const pivot = project.engine?.viewer?.getFalseOrigin()?.xyz ?? [ 0, 0, 0 ];
-		void run( modelOperations.setTransform, { modelId, transform: { aFrame: 'global', a: [ 0, 0, 0 ], b: pose.xyz, rotationDeg: [ 0, 0, pose.rzDeg ], pivot } } );
+		void run( modelSetTransform, { modelId, transform: { aFrame: 'global', a: [ 0, 0, 0 ], b: pose.xyz, rotationDeg: [ 0, 0, pose.rzDeg ], pivot } } );
 
 	};
 
@@ -100,7 +100,7 @@ function positionDialog( { project, run }: PanelContext ) {
 		reset( modelId: string ): void {
 
 			state.applying = true;
-			void run( modelOperations.setTransform, { modelId, transform: null } );
+			void run( modelSetTransform, { modelId, transform: null } );
 			const known = fields.get( modelId );
 			if ( known ) {
 
@@ -202,7 +202,7 @@ export default definePanel( {
 				const label = model.name || `Model ${ model.modelId }`;
 				const item = new LabeledBoxItem( { id, label, checked: model.visible }, { [ id ]: 'folder_open', default: 'folder_open' } );
 				const checkbox = item.dom.querySelector<HTMLInputElement>( 'input[type="checkbox"]' );
-				checkbox?.addEventListener( 'change', () => void run( modelOperations.setHidden, { modelId: model.modelId, hidden: ! checkbox.checked } ) );
+				checkbox?.addEventListener( 'change', () => void run( modelSetHidden, { modelId: model.modelId, hidden: ! checkbox.checked } ) );
 				item.dom.querySelector( '.LabeledBoxItem-actions' )?.append(
 					button( 'sync', 'Reset placement', () => position.reset( model.modelId ) ).dom,
 					button( 'open_with', 'Position', () => position.toggle( model.modelId, label ) ).dom,

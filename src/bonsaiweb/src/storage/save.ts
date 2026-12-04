@@ -23,7 +23,7 @@ import { markSaved, update } from '../project/project.js';
 import type { Project, Saved } from '../project/types.js';
 import type { Storage } from './storages.js';
 
-const log = createLogger( 'storage' );
+const log = /* @__PURE__ */ createLogger( 'storage' );
 
 export interface ProjectFiles {
 	/** the project name, as the file stem */

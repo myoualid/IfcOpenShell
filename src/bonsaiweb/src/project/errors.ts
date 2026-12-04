@@ -11,7 +11,7 @@
 //
 // A cancel is an AbortError, as fetch and showOpenFilePicker give it.
 
-export const ERROR_CODES = Object.freeze( [
+export const ERROR_CODES = /* @__PURE__ */ Object.freeze( [
 	'ABORTED', // the user cancelled, or the signal aborted
 	'INVALID_ARGUMENT', // an argument is wrong
 	'NOT_FOUND', // no element, model, view or plugin has that id

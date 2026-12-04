@@ -23,7 +23,7 @@ import type { Project } from '../project/types.js';
 import { addModel, loadIfc, loadView, sidecarName } from './load.js';
 import type { LoadedFiles, Opened } from './load.js';
 
-const log = createLogger( 'model' );
+const log = /* @__PURE__ */ createLogger( 'model' );
 
 // Removes every model from the engine and the viewer.
 function clearModels( project: Project, engine: Engine ): void {

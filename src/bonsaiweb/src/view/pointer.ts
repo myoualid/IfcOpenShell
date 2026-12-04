@@ -12,7 +12,7 @@ import type { Project } from '../project/types.js';
 
 export type PointerMode = 'select' | 'fly' | 'measure.length' | 'measure.volume';
 
-const POINTER_MODES: readonly PointerMode[] = Object.freeze( [ 'select', 'fly', 'measure.length', 'measure.volume' ] );
+const POINTER_MODES: readonly PointerMode[] = /* @__PURE__ */ Object.freeze( [ 'select', 'fly', 'measure.length', 'measure.volume' ] );
 
 
 /**

@@ -25,7 +25,7 @@ import type { Drawn } from './reconcile.js';
 import type { Engine, EngineModel, EngineOptions } from './types.js';
 import type { ObjectRow, ViewerApi, ViewerPick } from './viewer-api.js';
 
-const log = createLogger( 'engine' );
+const log = /* @__PURE__ */ createLogger( 'engine' );
 
 function dispose( model: EngineModel ): void {
 

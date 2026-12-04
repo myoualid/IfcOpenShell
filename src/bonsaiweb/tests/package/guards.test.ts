@@ -3,7 +3,8 @@
 // The rules of the design, checked on the source:
 //
 //   1. Pure data and functions: no class, no `this`, no `any`, no
-//      module-level mutable state. The library is TypeScript only.
+//      module-level mutable state, no code that runs when a module loads.
+//      The library is TypeScript only.
 //   2. Layers: each folder of src imports only the folders below it. A
 //      domain never imports another domain.
 //   3. Pay for what you use: the main entry statically reaches no
@@ -73,6 +74,42 @@ describe( 'pure data and functions', () => {
 					found.push( at( source, statement ) );
 
 				}
+
+			}
+
+		}
+
+		expect( found ).toEqual( [] );
+
+	} );
+
+	// A bundler drops a module that a page does not use only if loading it
+	// does nothing: each call at the top of a module is marked pure.
+	it( 'runs no code when a module loads', () => {
+
+		const found: string[] = [];
+		for ( const file of sources() ) {
+
+			const source = parse( file );
+			for ( const statement of source.statements ) {
+
+				if ( ts.isExpressionStatement( statement ) ) found.push( `${ at( source, statement ) } statement` );
+				if ( ! ts.isVariableStatement( statement ) ) continue;
+				const visit = ( node: ts.Node ): void => {
+
+					if ( ts.isFunctionLike( node ) ) return;
+					if ( ts.isCallExpression( node ) || ts.isNewExpression( node ) ) {
+
+						if ( ! /\/\*\s*[@#]__PURE__\s*\*\//.test( source.text.slice( node.getFullStart(), node.getStart() ) ) ) found.push( `${ at( source, node ) } ${ node.getText().slice( 0, 40 ) }` );
+						return;
+
+					}
+
+					ts.forEachChild( node, visit );
+
+				};
+
+				visit( statement );
 
 			}
 

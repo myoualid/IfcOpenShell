@@ -26,7 +26,7 @@ interface DraftNode {
 	changed: boolean;
 }
 
-const NODE = Symbol( 'draft' );
+const NODE = /* @__PURE__ */ Symbol( 'draft' );
 
 function isJson( value: unknown ): value is Container {
 

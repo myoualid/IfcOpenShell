@@ -6,7 +6,7 @@
 // shell the work modes sit in the bottom bar and the ribbon is a tray.
 
 import { runOperation } from '../operations/operation.js';
-import { pointer as pointerOperations } from '../operations/view.js';
+import { pointerSet } from '../operations/pointer.js';
 import { subscribe } from '../project/project.js';
 import type { Project } from '../project/types.js';
 import type { PointerMode } from '../view/pointer.js';
@@ -27,7 +27,7 @@ function press( shell: Shell, project: Project, control: RibbonControl ): unknow
 
 	if ( control.panel ) return togglePanel( shell, control.panel );
 	if ( control.action ) return runAction( shell, control.action, control.args as Record<string, unknown> | undefined );
-	if ( control.pointer ) return runFromUi( project, pointerOperations.set, { mode: ( pointerMode( project.current ) === control.pointer ? 'select' : control.pointer ) as PointerMode } );
+	if ( control.pointer ) return runFromUi( project, pointerSet, { mode: ( pointerMode( project.current ) === control.pointer ? 'select' : control.pointer ) as PointerMode } );
 	if ( ! control.operation ) return undefined;
 	return runFromUi( project, control.operation, argsOf( control, control.state ? ! flag( project, control.state ) : undefined ) );
 

@@ -8,9 +8,10 @@
 //   await runAction( shell, 'save' );
 
 import type { ExportFormat } from '../model/models.js';
-import { model, project as projectOperations } from '../operations/model.js';
+import { modelExport, modelLoad } from '../operations/model.js';
+import { projectClear } from '../operations/project.js';
 import { runOperation } from '../operations/operation.js';
-import { view } from '../operations/view.js';
+import { viewSnapshot } from '../operations/view.js';
 import { isDirty } from '../project/project.js';
 import type { Project, UndoHooks } from '../project/types.js';
 import { download, pickFile } from '../storage/storages.js';
@@ -61,7 +62,7 @@ export function createActions( shell: Shell ): Map<string, Action> {
 			const file = shell.storage ? await shell.storage.read() : await pickFile();
 			if ( ! file ) return undefined;
 			if ( PROJECT_FILE.test( file.name ) && project.current.models.length && ! confirmDiscard( project ) ) return undefined;
-			return runOperation( project, model.load, { source: file } );
+			return runOperation( project, modelLoad, { source: file } );
 
 		} ],
 		[ 'save', () => save( projectOf( shell ), shell.storage ) ],
@@ -76,12 +77,12 @@ export function createActions( shell: Shell ): Map<string, Action> {
 			const project = projectOf( shell );
 			if ( ! confirmDiscard( project ) ) return undefined;
 			forget( shell.storage );
-			return runOperation( project, projectOperations.clear );
+			return runOperation( project, projectClear );
 
 		} ],
 		[ 'snapshot', async () => {
 
-			const image = await runOperation( projectOf( shell ), view.snapshot );
+			const image = await runOperation( projectOf( shell ), viewSnapshot );
 			const extension = ( image.type.split( '/' )[ 1 ] || 'png' ).replace( 'jpeg', 'jpg' );
 			download( image, `snapshot-${ stamp() }.${ extension }` );
 
@@ -90,7 +91,7 @@ export function createActions( shell: Shell ): Map<string, Action> {
 		[ 'exportModel', async ( args ) => {
 
 			const { modelId, format } = args as { modelId: string, format: ExportFormat };
-			const file = await runOperation( projectOf( shell ), model.export, { modelId, format } );
+			const file = await runOperation( projectOf( shell ), modelExport, { modelId, format } );
 			download( file, file.name );
 			return file;
 

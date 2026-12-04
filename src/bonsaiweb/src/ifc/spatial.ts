@@ -22,7 +22,7 @@ export interface SpatialNode {
 	children: SpatialNode[];
 }
 
-const collator = new Intl.Collator( undefined, { numeric: true, sensitivity: 'base' } );
+const collator = /* @__PURE__ */ new Intl.Collator( undefined, { numeric: true, sensitivity: 'base' } );
 
 const nameOf = ( entity: EntityInstance ): string => asString( entity.get( 'Name' ) ).trim() || 'Unnamed';
 

@@ -15,7 +15,7 @@ import type { Project, Vec3 } from '../project/types.js';
 /** A side of the models to look from. */
 export type Side = 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT' | 'TOP' | 'BOTTOM';
 
-const SIDES: Readonly<Record<Side, number>> = Object.freeze( { FRONT: 0, BACK: 1, LEFT: 2, RIGHT: 3, TOP: 4, BOTTOM: 5 } );
+const SIDES: Readonly<Record<Side, number>> = /* @__PURE__ */ Object.freeze( { FRONT: 0, BACK: 1, LEFT: 2, RIGHT: 3, TOP: 4, BOTTOM: 5 } );
 
 
 /** Fits every model. */

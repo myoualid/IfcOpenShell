@@ -10,7 +10,7 @@ import { createLogger } from '../project/log.js';
 import type { Georef, Shape } from './viewer-api.js';
 import type { Engine, Job, WorkerLike } from './types.js';
 
-const log = createLogger( 'geometry' );
+const log = /* @__PURE__ */ createLogger( 'geometry' );
 
 export interface GeometryResult {
 	georef: Georef;

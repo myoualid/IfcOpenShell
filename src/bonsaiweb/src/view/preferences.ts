@@ -12,7 +12,7 @@ import type { Project } from '../project/types.js';
 
 export type NavPreset = 'blender' | 'rhino' | 'revit' | 'web';
 
-const NAV_PRESETS: readonly NavPreset[] = Object.freeze( [ 'blender', 'rhino', 'revit', 'web' ] );
+const NAV_PRESETS: readonly NavPreset[] = /* @__PURE__ */ Object.freeze( [ 'blender', 'rhino', 'revit', 'web' ] );
 
 
 export interface Preferences {

@@ -6,7 +6,7 @@
 - [ifc](ifc.md)
 - [model](model.md)
 - [object](object.md)
-- [operations](operations/README.md)
+- [operations](operations.md)
 - [project](project.md)
 - [shell](shell.md)
 - [storage](storage.md)

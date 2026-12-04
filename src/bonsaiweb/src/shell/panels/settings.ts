@@ -4,7 +4,8 @@
 // with its controls. It follows saved.render.background and the current
 // preferences, and changes them with operations.
 
-import { preferences, scene } from '../../operations/view.js';
+import { preferencesSet } from '../../operations/preferences.js';
+import { sceneSetBackground } from '../../operations/scene.js';
 import type { NavPreset } from '../../view/preferences.js';
 import { definePanel } from '../plugins.js';
 import { hint, labeled, row } from './form.js';
@@ -102,7 +103,7 @@ export default definePanel( {
 			const value = color.getValue();
 			if ( ! value || value === state.background ) return;
 			state.background = value;
-			if ( project.engine?.viewer ) void run( scene.setBackground, { background: value } );
+			if ( project.engine?.viewer ) void run( sceneSetBackground, { background: value } );
 
 		};
 
@@ -112,12 +113,12 @@ export default definePanel( {
 		const size = dropdown( SNAPSHOT_SIZES, 'Image size the Snapshot button renders at.', project.current.snapshot.size );
 		const transparent = new Checkbox( project.current.snapshot.transparent );
 		transparent.dom.setAttribute( 'aria-label', 'Transparent background' );
-		const setSnapshot = (): void => void run( preferences.set, { snapshot: { size: size.getValue(), transparent: transparent.getValue() } } );
+		const setSnapshot = (): void => void run( preferencesSet, { snapshot: { size: size.getValue(), transparent: transparent.getValue() } } );
 		size.onChange( setSnapshot );
 		transparent.onChange( setSnapshot );
 
 		const preset = dropdown( NAV_PRESETS, 'Which mouse buttons orbit, pan and select.', 'blender' );
-		preset.onChange( () => void run( preferences.set, { navPreset: preset.getValue() as NavPreset } ) );
+		preset.onChange( () => void run( preferencesSet, { navPreset: preset.getValue() as NavPreset } ) );
 		const mouse = new StackPanel( { isVertical: true } ).gap( '0.2rem' );
 
 		const tabs = new TabView();

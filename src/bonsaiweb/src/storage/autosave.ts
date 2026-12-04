@@ -11,7 +11,7 @@ import type { Project } from '../project/types.js';
 import { copyProjectZip } from './save.js';
 import type { Storage } from './storages.js';
 
-const log = createLogger( 'storage' );
+const log = /* @__PURE__ */ createLogger( 'storage' );
 
 /** Returns the function that stops. */
 export function autosave( project: Project, storage: Storage, { delay = 5000 }: { delay?: number } = {} ): () => void {

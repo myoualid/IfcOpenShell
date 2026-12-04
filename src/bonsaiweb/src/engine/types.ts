@@ -106,7 +106,7 @@ export const SIDECAR_FORMAT_VERSION = 19;
 export const NAV_PRESET = 'blender';
 
 /** The snapshot sizes, in the options the viewer's snapshot takes. */
-export const SNAPSHOT_SIZES: Readonly<Record<string, { scale?: number, width?: number, height?: number }>> = Object.freeze( {
+export const SNAPSHOT_SIZES: Readonly<Record<string, { scale?: number, width?: number, height?: number }>> = /* @__PURE__ */ Object.freeze( {
 	viewport: {},
 	viewport2x: { scale: 2 },
 	hd: { width: 1920, height: 1080 },

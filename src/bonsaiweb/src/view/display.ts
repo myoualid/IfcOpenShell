@@ -16,7 +16,7 @@ import type { Project, Render } from '../project/types.js';
 
 export type RenderMode = 'shaded' | 'shadedEdges' | 'technical' | 'clay' | 'xray';
 
-const RENDER_MODES: readonly RenderMode[] = Object.freeze( [ 'shaded', 'shadedEdges', 'technical', 'clay', 'xray' ] );
+const RENDER_MODES: readonly RenderMode[] = /* @__PURE__ */ Object.freeze( [ 'shaded', 'shadedEdges', 'technical', 'clay', 'xray' ] );
 
 
 export interface Overlays {

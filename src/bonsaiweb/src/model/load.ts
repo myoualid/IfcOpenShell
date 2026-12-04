@@ -27,7 +27,7 @@ import { isProjectPath } from '../project/paths.js';
 import { update } from '../project/project.js';
 import type { Project } from '../project/types.js';
 
-const log = createLogger( 'model' );
+const log = /* @__PURE__ */ createLogger( 'model' );
 
 /** A model the engine has loaded, before a project takes it (addModel). */
 export interface LoadedFiles {

@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 import * as operations from '../../src/operations/index.js';
-import { defineOperation, model, object, runOperation, view } from '../../src/operations/index.js';
+import { defineOperation, modelRename, objectReveal, objectSetColor, objectSetHidden, objectShowAll, runOperation, viewFitAll } from '../../src/operations/index.js';
 import type { Operation } from '../../src/operations/index.js';
 import { createProject, isBonsaiError } from '../../src/project/index.js';
 import { attachUndo, undo } from '../../src/undo/index.js';
@@ -18,7 +18,7 @@ describe( 'runOperation', () => {
 
 	it( 'refuses with the reason when the operation cannot run now', async () => {
 
-		const error = await runOperation( createProject(), view.fitAll ).catch( ( caught: unknown ) => caught );
+		const error = await runOperation( createProject(), viewFitAll ).catch( ( caught: unknown ) => caught );
 		expect( error ).toMatchObject( { code: 'NOT_ALLOWED', message: 'the viewer is not ready', operation: 'view.fitAll' } );
 
 	} );
@@ -27,7 +27,7 @@ describe( 'runOperation', () => {
 
 		const { project, modelId } = await scene();
 		attachUndo( project );
-		await runOperation( project, model.rename, { modelId, name: 'Architecture' } );
+		await runOperation( project, modelRename, { modelId, name: 'Architecture' } );
 		expect( project.saved.federation.models[ 0 ]!.displayName ).toBe( 'Architecture' );
 		expect( undo( project ) ).toBe( 'Rename Model' );
 		expect( project.saved.federation.models[ 0 ]!.displayName ).not.toBe( 'Architecture' );
@@ -51,8 +51,15 @@ describe( 'runOperation', () => {
 
 describe( 'the operations of the library', () => {
 
-	const groups = Object.values( operations as Record<string, unknown> ).filter( ( value ): value is Record<string, Operation<unknown>> => typeof value === 'object' && value !== null );
-	const all = groups.flatMap( ( group ) => Object.values( group ) );
+	const named = Object.entries( operations as Record<string, unknown> ).filter( ( entry ): entry is [ string, Operation<unknown> ] => typeof entry[ 1 ] === 'object' && entry[ 1 ] !== null && 'run' in entry[ 1 ] );
+	const all = named.map( ( [ , operation ] ) => operation );
+
+	it( 'each is exported under its id: object.setColor is objectSetColor', () => {
+
+		const flat = ( id: string ): string => id.replace( /\.(\w)/, ( _, letter: string ) => letter.toUpperCase() );
+		expect( named.filter( ( [ name, operation ] ) => flat( operation.id ) !== name ).map( ( [ name ] ) => name ) ).toEqual( [] );
+
+	} );
 
 	it( 'each has a domain.verb id and a label of its own', () => {
 
@@ -67,13 +74,13 @@ describe( 'the operations of the library', () => {
 
 		const { project, viewer } = await scene();
 		viewer.setSelection( [ 1 ] );
-		await runOperation( project, object.setHidden, {} );
+		await runOperation( project, objectSetHidden, {} );
 		expect( viewer.state().hidden ).toEqual( [ 1 ] );
-		await runOperation( project, object.showAll );
+		await runOperation( project, objectShowAll );
 		expect( viewer.state().hidden ).toEqual( [] );
-		await runOperation( project, object.setColor, { ids: [ 'a' ], color: '#d04040' } );
+		await runOperation( project, objectSetColor, { ids: [ 'a' ], color: '#d04040' } );
 		expect( viewer.state().colors ).toMatchObject( { 1: expect.anything() } );
-		expect( await code( runOperation( project, object.reveal, { guid: 'nothing' } ) ) ).toBe( 'NOT_FOUND' );
+		expect( await code( runOperation( project, objectReveal, { guid: 'nothing' } ) ) ).toBe( 'NOT_FOUND' );
 
 	} );
 
