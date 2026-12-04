@@ -37,7 +37,7 @@ export default defineConfig( {
 	expect: { timeout: 15_000 },
 	fullyParallel: false,
 	workers: 1,
-	reporter: [ [ 'list' ] ],
+	reporter: [[ 'list' ]],
 	webServer: {
 		command: `npm run build:local && node scripts/serve.mjs ${ port } --root "${ root }"`,
 		cwd: packageDir,

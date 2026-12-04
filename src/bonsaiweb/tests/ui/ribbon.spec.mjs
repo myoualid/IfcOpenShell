@@ -30,8 +30,8 @@ test( 'Load sample loads a model into the viewer', async ( { page } ) => {
 
 	const app = await openApp( page );
 	await page.locator( '#RB_LoadSample' ).click();
-	await page.waitForFunction( () => window.bonsai.tool.Models.list().length > 0, null, { timeout: 30_000 } );
-	expect( await page.evaluate( () => window.bonsai.tool.Models.list().length ) ).toBe( 1 );
+	await page.waitForFunction( () => window.bonsai.project.current.models.length > 0, null, { timeout: 30_000 } );
+	expect( await page.evaluate( () => window.bonsai.project.current.models.length ) ).toBe( 1 );
 	expect( app.errors() ).toEqual( [] );
 
 } );
@@ -44,7 +44,7 @@ test( 'the ribbon sets overlays, the camera and the pointer mode, and shows what
 	const app = await openApp( page );
 	const context = () => page.evaluate( () => {
 
-		const { viewerFlags, measure } = window.bonsai.context.get();
+		const { viewerFlags, measure } = window.bonsai.project.current;
 		return { grid: viewerFlags?.grid, ortho: viewerFlags?.ortho, mode: measure?.mode ?? null };
 
 	} );

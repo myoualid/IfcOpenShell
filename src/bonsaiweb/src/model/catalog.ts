@@ -8,7 +8,7 @@ import { loadModel, newModel } from './load.js';
 import { exportModel, listModels, setModelHidden, setModelTransform } from './models.js';
 import { clearProject, describeProject, openProject } from './project.js';
 
-// The sample model, a small house with a window and a wall: copied beside this file in the build.
+// The sample model, a small house with a window and a wall: copied beside the library in the build (dist/ is flat).
 export const SAMPLE_IFC_URL = new URL( './window_wall.ifc', import.meta.url ).href;
 
 const modelId = () => p.string().describe( 'the model id, as model.list gives it' );

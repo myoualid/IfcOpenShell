@@ -1,6 +1,6 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// Opens the example app and waits until the session has started. Collects
+// Opens the example app and waits until the project is shown (window.bonsai). Collects
 // the console errors and page errors, so a test can check that there are
 // none.
 
@@ -26,7 +26,7 @@ export async function openApp( page, path = 'index.html' ) {
 	} );
 
 	await page.goto( path );
-	await page.waitForFunction( () => window.bonsai?.context?.get?.().ready === true || window.__bootError, null, { timeout: 30_000 } );
+	await page.waitForFunction( () => window.bonsai?.ready === true || window.__bootError, null, { timeout: 30_000 } );
 	// A stylesheet applies only once its @imports have loaded (gui.css imports
 	// its fonts from another host): until then the layout is still moving.
 	await page.waitForFunction( () => [ ...document.querySelectorAll( 'link[rel="stylesheet"]' ) ].every( ( link ) => link.sheet ), null, { timeout: 30_000 } );

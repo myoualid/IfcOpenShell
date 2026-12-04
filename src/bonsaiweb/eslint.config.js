@@ -38,10 +38,6 @@ export default tseslint.config(
 			'**/vendor/**',
 			// wasm-bindgen output of ifcview-rs
 			'**/wasm/ifcview_wasm*',
-			// written by npm run params from the JSDoc typedefs
-			'**/params.js',
-			// the code the rewrite replaces, frozen until it is deleted
-			'legacy/**',
 		]
 	},
 
@@ -85,10 +81,10 @@ export default tseslint.config(
 		},
 	},
 
-	// The JavaScript that is left: the example app and the legacy code.
+	// The JavaScript that is left: the example app, the scripts and the browser tests.
 	{
 		name: 'base rules',
-		files: [ '**/*.js' ],
+		files: [ '**/*.js', '**/*.mjs' ],
 		languageOptions: {
 			ecmaVersion: 2022,
 			sourceType: 'module',

@@ -2,7 +2,7 @@
 //
 // The Settings dialog and the viewport shading menu follow the state and
 // change it with operations: the dialog opens from the ribbon, a preset
-// choice reaches context.navPreset, and the shading menu sets the render mode.
+// choice reaches current.navPreset, and the shading menu sets the render mode.
 
 import { expect, test } from '@playwright/test';
 import { openApp } from './helpers.mjs';
@@ -20,7 +20,7 @@ test( 'Settings opens from the ribbon and sets the mouse preset', async ( { page
 
 	await dialog.locator( '.Tab', { hasText: 'Controls' } ).click();
 	await dialog.locator( 'select:visible' ).first().selectOption( 'rhino' );
-	await page.waitForFunction( () => window.bonsai.context.get().navPreset === 'rhino' );
+	await page.waitForFunction( () => window.bonsai.project.current.navPreset === 'rhino' );
 	await expect( dialog.locator( '.SettingsShortcut' ).first() ).toContainText( 'RMB' );
 
 	await page.locator( '#RB_Settings' ).click();
@@ -37,7 +37,7 @@ test( 'the shading menu sets the render mode and shows it', async ( { page } ) =
 	const item = bar.locator( '.ViewportShading-item' ).first();
 	const mode = await item.getAttribute( 'data-mode' );
 	await item.click();
-	await page.waitForFunction( ( m ) => window.bonsai.state.get().render.mode === m, mode );
+	await page.waitForFunction( ( m ) => window.bonsai.project.saved.render.mode === m, mode );
 	await expect( item ).toHaveAttribute( 'aria-checked', 'true' );
 	await expect( bar.locator( '.ViewportShading-menu' ) ).toBeHidden();
 	expect( app.errors() ).toEqual( [] );

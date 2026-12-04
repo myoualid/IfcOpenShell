@@ -92,7 +92,11 @@ export interface ViewerApi {
 	setFederationUnit( unit: Unit ): void;
 	setFalseOrigin( origin: FalseOrigin ): void;
 	clearFalseOrigin(): void;
-	getFalseOrigin(): FalseOrigin | null;
+	// the false origin, with the unit of its numbers and whether it was set rather than guessed
+	getFalseOrigin(): ( FalseOrigin & { unit?: string, explicit?: boolean } ) | null;
+	// the survey marker and the world origin, in metres
+	surveyPoint(): Vec3;
+	worldOrigin(): Vec3;
 	setModelTransform( sourceId: number, transform: ViewerTransform ): void;
 	clearModelTransform( sourceId: number ): void;
 

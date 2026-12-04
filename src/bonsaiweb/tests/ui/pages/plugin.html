@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<!-- This file was generated with the assistance of an AI coding tool. -->
+<!-- The example app with the counts plugin (counts.js), for plugin.spec.mjs. -->
+<html lang="en" data-theme="dark">
+	<head>
+		<title>Bonsai Web plugin test</title>
+		<meta charset="utf-8">
+		<link rel="stylesheet" href="../../../dist/bonsai.css">
+		<link rel="stylesheet" href="../../../app/css/main.css">
+	</head>
+	<body>
+		<script type="module">
+			import { bootBonsai } from '../../../app/boot-bonsai.js';
+			import { counts } from './counts.js';
+
+			await bootBonsai( document.body, { plugins: [ counts ] } );
+		</script>
+	</body>
+</html>

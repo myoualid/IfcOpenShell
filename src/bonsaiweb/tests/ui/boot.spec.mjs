@@ -28,14 +28,14 @@ test( 'a docked panel hides and shows by its id', async ( { page } ) => {
 	const app = await openApp( page );
 	const steps = await page.evaluate( () => {
 
-		const panels = window.shell.panels;
-		const seen = () => panels.get( 'properties' ).isVisible();
+		const { panelVisible, togglePanel, requestPanel } = window.bonsai;
+		const seen = () => panelVisible( 'properties' );
 		const out = [ seen() ];
-		panels.toggle( 'properties', false );
+		togglePanel( 'properties', false );
 		out.push( seen() );
-		panels.request( 'properties' );
+		requestPanel( 'properties' );
 		out.push( seen() );
-		panels.toggle( 'properties' );
+		togglePanel( 'properties' );
 		out.push( seen() );
 		return out;
 

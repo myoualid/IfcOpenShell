@@ -30,21 +30,17 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "node legacy/scripts/build.mjs",
-    "build:local": "node legacy/scripts/build.mjs --local",
-    "dev": "node legacy/scripts/build.mjs --watch",
+    "build": "node scripts/build.mjs",
+    "build:local": "node scripts/build.mjs --local",
+    "dev": "node scripts/build.mjs --watch",
     "serve": "node scripts/serve.mjs",
     "prepack": "npm run build",
-    "params": "node legacy/scripts/params.mjs",
-    "docs": "node legacy/scripts/params.mjs && node --import ./legacy/tests/url-imports.mjs legacy/scripts/docs.mjs",
-    "lint": "eslint --no-error-on-unmatched-pattern src app tests",
-    "lint:fix": "eslint --no-error-on-unmatched-pattern src app tests --fix",
-    "test": "vitest run && npm run test:legacy",
+    "lint": "eslint --no-error-on-unmatched-pattern src app scripts tests",
+    "lint:fix": "eslint --no-error-on-unmatched-pattern src app scripts tests --fix",
+    "test": "vitest run",
     "test:ui": "playwright test -c tests/ui/playwright.config.mjs",
-    "test:cdn": "playwright test -c legacy/tests/cdn/playwright.config.mjs",
     "check": "npm test && npm run typecheck && npm run lint && npm run test:ui",
-    "typecheck": "tsc -p tsconfig.json && tsc -p legacy/tsconfig.json",
-    "test:legacy": "node legacy/scripts/params.mjs && node --import ./legacy/tests/url-imports.mjs --test legacy/tests/**/*.test.mjs"
+    "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "@aeco-dev/gui": "^0.2.4",

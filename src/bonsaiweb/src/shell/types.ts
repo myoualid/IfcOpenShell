@@ -1,0 +1,237 @@
+// This file was generated with the assistance of an AI coding tool.
+//
+// The data of the shell: the GUI around a project. A shell is a record, as
+// a project is; the functions of this folder take it.
+//
+//   const shell = createShell( document.body, { ui, ribbon } );
+//   const engine = await createEngine( shell.canvas );
+//   const project = createProject( engine );
+//   await showProject( shell, project, { plugins: [ counts ] } );
+
+import type { Control } from '@aeco-dev/gui';
+import type { Layout, LayoutOptions, LayoutPosition, World } from '@aeco-dev/layout';
+import type { Operation } from '../catalog/index.js';
+import type { FileEntry } from '../formats/index.js';
+import type { Project, SubscribeOptions } from '../project/index.js';
+import type { Storage } from '../storage/index.js';
+
+// THE RIBBON
+
+// A ribbon control does one thing:
+//   operation: 'view.fit', args: { … }   runs an operation
+//   pointer: 'measure.length'            sets what a click does, or goes back to select
+//   action: 'save'                       runs a shell action (actions.ts)
+//   panel: 'settings'                    shows or hides a panel
+// A Checkbox, Dropdown or Search passes its value as the operation's first
+// parameter, or as `param`, through `value( v )` when given. A button with
+// `param` and `state` shows that viewer flag and passes its opposite.
+export interface RibbonControl {
+	id: string;
+	type: 'Button' | 'Checkbox' | 'Search' | 'Dropdown';
+	name?: string;
+	icon?: string;
+	workMode?: string;
+	operation?: string;
+	args?: Record<string, unknown>;
+	param?: string;
+	state?: string;
+	value?: ( value: unknown ) => unknown;
+	pointer?: string;
+	action?: string;
+	panel?: string;
+	placeholder?: string;
+	title?: string;
+}
+
+// A category of the ribbon; `name` is the label under it.
+export interface RibbonGroup {
+	id: string;
+	type: 'RibbonGroup';
+	name: string;
+	workMode?: string;
+	children: RibbonControl[];
+}
+
+export interface WorkMode {
+	id: string;
+	name: string;
+}
+
+export interface RibbonConfig {
+	workModes: WorkMode[];
+	defaultWorkMode: string;
+	buttons: RibbonGroup[];
+}
+
+// A node of the layout's World: the regions, the ribbon bar, the footer.
+export interface WorldNode {
+	id: string;
+	type?: string;
+	name?: string;
+	children?: Array<WorldNode | RibbonGroup>;
+	[ key: string ]: unknown;
+}
+
+export interface UiConfig {
+	WorldComponent: WorldNode;
+	layout: LayoutOptions;
+}
+
+export interface ShellOptions {
+	ui: UiConfig;
+	ribbon: RibbonConfig;
+	// the page title; a • marks unsaved changes
+	title?: string;
+	// Ctrl+Z / Y / S / O; on by default
+	keyboard?: boolean;
+	// ask before leaving with unsaved changes; on by default
+	confirmUnload?: boolean;
+}
+
+// THE PANELS
+
+// Where a docked panel goes.
+export interface PanelSpec {
+	position: LayoutPosition;
+	label: string;
+	icon: string;
+	title?: string;
+	group?: string;
+	// false: mounted hidden, shown from the Panels dialog
+	autoShow?: boolean;
+}
+
+// A panel in a floating dialog. The ribbon button `ribbonButton` shows
+// whether it is open.
+export interface DialogSpec {
+	title: string;
+	icon: string;
+	width?: string;
+	maxHeight?: string;
+	ribbonButton?: string;
+}
+
+// What a panel's mount() gets. watch() and onCleanup() end with the panel.
+export interface PanelContext {
+	project: Project;
+	shell: Shell;
+	// runs an operation; a failure is reported and resolves undefined
+	run( id: string, args?: Record<string, unknown> ): Promise<unknown>;
+	watch<T>( selector: ( project: Project ) => T, fn: ( next: T, previous: T | undefined ) => void, options?: SubscribeOptions<T> ): void;
+	onCleanup( fn: () => void ): void;
+}
+
+// What mount() returns. With no root, the panel draws itself (over the
+// viewport, in the footer).
+export interface MountedPanel {
+	root?: Control | null;
+	// shell.panels request( id, data ) hands it data
+	request?( data: Record<string, unknown> ): void;
+	// the dialog opened
+	shown?(): void;
+	destroy?(): void;
+}
+
+export interface PanelDefinition {
+	id: string;
+	spec?: PanelSpec;
+	dialog?: DialogSpec;
+	mount( context: PanelContext ): MountedPanel | void;
+}
+
+// Where a mounted panel shows: a docked panel, a dialog, or nowhere.
+export interface PanelHost {
+	visible(): boolean;
+	show( show: boolean ): void;
+	destroy(): void;
+}
+
+export interface PanelEntry {
+	definition: PanelDefinition;
+	mounted: MountedPanel;
+	host: PanelHost | null;
+	cleanups: Array<() => void>;
+	// the plugin that gave it, or null
+	owner: string | null;
+}
+
+// THE PLUGINS
+
+// A drop that carries something other than files: [ drag type, parse( text ) ].
+export type DropType = [ string, ( text: string ) => DropPayload | null ];
+
+export interface DropPayload {
+	file?: File;
+	files?: File[];
+	entries?: FileEntry[];
+	label?: string;
+	[ key: string ]: unknown;
+}
+
+export interface PluginRibbonButton {
+	operation?: string;
+	args?: Record<string, unknown>;
+	panel?: string;
+	action?: string;
+	icon?: string;
+	label?: string;
+	id?: string;
+	type?: RibbonControl[ 'type' ];
+}
+
+// `{ tab, group, buttons }` is one group; `{ tab, tabName, groups }` is
+// several, and a group may go to another work mode.
+export interface PluginRibbon {
+	tab: string;
+	tabName?: string;
+	group?: string;
+	buttons?: PluginRibbonButton[];
+	groups?: Array<{ name?: string, tab?: string, buttons: PluginRibbonButton[] }>;
+}
+
+export interface PluginDefinition<S = unknown> {
+	id: string;
+	name?: string;
+	// what the plugin keeps in the project file: saved.plugins[ id ]
+	saved?: { version: number, initial: S };
+	operations?: () => Promise<{ default: readonly Operation[] }>;
+	panels?: Array<() => Promise<{ default: PanelDefinition }>>;
+	ribbon?: PluginRibbon;
+	drop?: { types?: DropType[], handle?( payload: DropPayload, project: Project ): boolean };
+	// once its panels are up; returns what undoes it
+	setup?( context: { project: Project, shell: Shell } ): ( () => void ) | void;
+}
+
+// THE SHELL
+
+export type Action = ( args?: Record<string, unknown> ) => unknown;
+
+export interface Progress {
+	// ratio 0 to 1, or null while the end is not known
+	show( message: string, ratio?: number | null ): void;
+	// a last message, then the bar hides
+	settle( message: string, delay?: number ): void;
+}
+
+export interface Shell {
+	options: ShellOptions;
+	world: World;
+	layout: Layout;
+	// where the viewer draws: createEngine( shell.canvas )
+	canvas: HTMLElement;
+	footer: HTMLElement;
+	progress: Progress;
+	// the ribbon with the plugins' groups
+	ribbon: RibbonConfig;
+	workMode: string;
+	// by panel id
+	panels: Map<string, PanelEntry>;
+	// by action name: open, save, saveAs, new, snapshot, exportModel, undo, redo, panels
+	actions: Map<string, Action>;
+	// the project showProject() shows, and where it saves
+	project: Project | null;
+	storage: Storage | null;
+	plugins: PluginDefinition[];
+	// what destroyShell() undoes
+	cleanups: Array<() => void>;
+}

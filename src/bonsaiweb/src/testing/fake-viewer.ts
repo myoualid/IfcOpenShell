@@ -9,6 +9,7 @@
 //   const sourceId = await viewer.loadObjects( 'house.ifcview', [ 'g1', 'g2' ] );
 
 import type { ObjectRow, Shape, ViewerApi, ViewerPick } from '../engine/index.js';
+import type { Vec3 } from '../project/index.js';
 
 type Id = number | string;
 
@@ -236,6 +237,8 @@ export function fakeViewer(): FakeViewer {
 
 		},
 		getFalseOrigin: () => api.origin as ReturnType<ViewerApi[ 'getFalseOrigin' ]>,
+		surveyPoint: () => [ ...( ( api.origin as { xyz?: Vec3 } | null )?.xyz ?? [ 0, 0, 0 ] ) ] as Vec3,
+		worldOrigin: () => [ 0, 0, 0 ],
 		setModelTransform( sourceId, xf ) {
 
 			api.transforms.set( sourceId, xf );

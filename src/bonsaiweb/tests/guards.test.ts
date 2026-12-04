@@ -38,7 +38,7 @@ describe( 'pure data and functions', () => {
 
 	it( 'the library is TypeScript only', () => {
 
-		expect( files( 'src', ( file ) => /\.(c|m)?jsx?$/.test( file ) && ! file.startsWith( 'src/legacy/' ) ) ).toEqual( [] );
+		expect( files( 'src', ( file ) => /\.(c|m)?jsx?$/.test( file ) ) ).toEqual( [] );
 
 	} );
 

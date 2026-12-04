@@ -25,10 +25,11 @@ export interface GeometryError extends Error {
 	bytes?: Uint8Array;
 }
 
-// The worker module is ifc/worker.js beside this file in the build. It
+// The worker module is ifc-worker.js beside the library in the build
+// (scripts/build.mjs writes every file flat in dist/). It
 // starts from a blob, so it is same-origin even when the library comes from
 // a CDN; the module it imports can come from anywhere with CORS.
-export function createConvertWorker( moduleUrl = new URL( '../ifc/worker.js', import.meta.url ).href ): WorkerLike {
+export function createConvertWorker( moduleUrl = new URL( './ifc-worker.js', import.meta.url ).href ): WorkerLike {
 
 	const source = `
 		import { createHandler } from ${ JSON.stringify( moduleUrl ) };

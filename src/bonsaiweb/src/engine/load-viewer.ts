@@ -31,8 +31,8 @@ interface ViewerGlobals {
 const viewerGlobals = (): ViewerGlobals => globalThis as unknown as ViewerGlobals;
 
 // The scripts of the viewer package. The build serves them beside the
-// library: dist/viewer/.
-const SCRIPTS = [ '../viewer/IfcViewerWeb.js', '../viewer/ifcviewer.js' ];
+// library: dist/viewer/, and every file of the library is flat in dist/.
+const SCRIPTS = [ './viewer/IfcViewerWeb.js', './viewer/ifcviewer.js' ];
 
 function appendScript( src: string ): Promise<void> {
 
