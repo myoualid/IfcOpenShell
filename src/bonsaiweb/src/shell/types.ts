@@ -149,6 +149,12 @@ export interface PanelDefinition {
 	mount( context: PanelContext ): MountedPanel | void;
 }
 
+/**
+ * Loads a panel module: `() => import( './panel.js' )`. A panel's code
+ * loads only when the shell mounts it.
+ */
+export type PanelLoader = () => Promise<{ default: PanelDefinition }>;
+
 /** Where a mounted panel shows: a docked panel, a dialog, or nowhere. */
 export interface PanelHost {
 	visible(): boolean;
@@ -206,7 +212,7 @@ export interface PluginDefinition<S = unknown> {
 	name?: string;
 	/** what the plugin keeps in the project file: saved.plugins[ id ] */
 	saved?: { version: number, initial: S };
-	panels?: Array<() => Promise<{ default: PanelDefinition }>>;
+	panels?: PanelLoader[];
 	ribbon?: PluginRibbon;
 	drop?: { types?: DropType[], handle?( payload: DropPayload, project: Project ): boolean };
 	/** once its panels are up; returns what undoes it */
@@ -214,6 +220,15 @@ export interface PluginDefinition<S = unknown> {
 }
 
 // THE SHELL
+
+/** What showProject() takes besides the shell and the project. */
+export interface ShowOptions {
+	plugins?: PluginDefinition[];
+	/** where Save writes and Open reads; with none, Save downloads a zip */
+	storage?: Storage | null;
+	/** the panels besides the plugins'; BUILT_IN_PANELS by default */
+	panels?: readonly PanelLoader[];
+}
 
 export type Action = ( args?: Record<string, unknown> ) => unknown;
 

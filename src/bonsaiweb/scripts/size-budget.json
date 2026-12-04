@@ -1,10 +1,12 @@
 {
-	"ifc": 8200,
-	"ifc-worker": 5600,
-	"operations": 19500,
-	"index": 20800,
-	"shell": 42400,
-	"storage": 18200,
-	"testing": 15200,
-	"undo": 12100
+	"index": 36900,
+	"index on use": 31700,
+	"viewer": 17600,
+	"viewer on use": 12200,
+	"editor": 26200,
+	"editor on use": 7500,
+	"app": 24100,
+	"app on use": 33900,
+	"headless": 300,
+	"headless on use": 7100
 }

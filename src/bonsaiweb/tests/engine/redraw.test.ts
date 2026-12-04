@@ -12,7 +12,7 @@ import { redrawObjects } from '../../src/engine/redraw.js';
 import { loadModel } from '../../src/model/index.js';
 import { setColor } from '../../src/object/index.js';
 import { createProject } from '../../src/project/index.js';
-import { fakeViewer } from '../../src/testing/index.js';
+import { fakeViewer } from '../../src/testing/fake-viewer.js';
 import { inlineWorker } from '../helpers/inline-worker.js';
 
 it( 'replaces the objects of the products it draws again, and of those removed', async () => {

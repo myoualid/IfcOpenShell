@@ -1,23 +1,22 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// Builds Bonsai Web into dist/, one module per entry and the code they
-// share in chunks, every file flat in dist/ so a URL relative to
-// import.meta.url means the same from any of them:
+// Builds Bonsai Web into dist/: the one entry, the chunks it loads by
+// dynamic import, and the worker. Every file is flat in dist/, so a URL
+// relative to import.meta.url means the same from any of them:
 //
-//   index.js           the project, the engine and the domains: model, object, view
-//   undo.js, storage.js, operations.js, testing.js, shell.js
-//   ifc.js             the IFC helpers: elements, property sets, the spatial tree
+//   index.js           the package: everything it exports
+//   chunk-*.js         what index.js loads on first use: the IFC layer, the shell, each panel
 //   ifc-worker.js      the convert worker the engine starts by URL
-//   chunk-*.js         the code entries share
-//   bonsai.css         the styles of the shell (src/shell/css/bonsai.css)
 //   viewer/            the scripts and wasm of @aeco-dev/viewer
+//
+// The shell's styles (src/shell/css) go into the shell's chunk as text,
+// which createShell() puts in a <style>.
 //
 // Only our code is bundled. Each dependency (ifcopenshell, @aeco-dev/gui,
 // @aeco-dev/layout) is imported by URL, so a page needs no import map
 // (../ts/build/browser-imports.mjs).
 //
-// It also writes the declarations into types/ (tsconfig.build.json), one
-// .d.ts beside each module, which package.json exports per entry.
+// It also writes the declarations into types/ (tsconfig.build.json).
 //
 //   node scripts/build.mjs               minified; dependencies on jsDelivr, at the installed versions
 //   node scripts/build.mjs --local       dependencies from node_modules and linked checkouts
@@ -42,7 +41,6 @@ export const DOMAINS = [ 'model', 'object', 'view' ];
 
 export const ENTRIES = {
 	index: 'src/index.ts',
-	...Object.fromEntries( [ 'undo', 'storage', 'operations', 'testing', 'shell', 'ifc' ].map( ( name ) => [ name, `src/${ name }/index.ts` ] ) ),
 	'ifc-worker': 'src/ifc/worker.ts',
 };
 
@@ -53,6 +51,23 @@ async function copyAssets() {
 	await cp( resolve( root, 'node_modules/@aeco-dev/viewer/dist' ), resolve( outdir, 'viewer' ), { recursive: true } );
 
 }
+
+// `import css from './file.css?inline'`: the file's text, its @imports
+// bundled in.
+const inlineCss = ( minify ) => ( {
+	name: 'inline-css',
+	setup( build ) {
+
+		build.onResolve( { filter: /\?inline$/ }, ( args ) => ( { path: resolve( args.resolveDir, args.path.replace( /\?inline$/, '' ) ), namespace: 'inline-css' } ) );
+		build.onLoad( { filter: /.*/, namespace: 'inline-css' }, async ( args ) => {
+
+			const result = await esbuild.build( { entryPoints: [ args.path ], bundle: true, write: false, metafile: true, minify, logLevel: 'silent' } );
+			return { contents: `export default ${ JSON.stringify( result.outputFiles[ 0 ].text ) };`, loader: 'js', watchFiles: Object.keys( result.metafile?.inputs ?? {} ) };
+
+		} );
+
+	},
+} );
 
 const assets = {
 	name: 'assets',
@@ -87,20 +102,10 @@ export function codeOptions( { local = false, minify = true, sourcemap = false, 
 		write,
 		metafile: ! write,
 		logLevel: write ? 'info' : 'warning',
-		plugins: [ browserImports( { mode: local ? 'local' : 'cdn', packages: Object.keys( dependencies ), outputDir: () => outdir } ), ...( write ? [ assets ] : [] ) ],
+		plugins: [ inlineCss( minify ), browserImports( { mode: local ? 'local' : 'cdn', packages: Object.keys( dependencies ), outputDir: () => outdir } ), ...( write ? [ assets ] : [] ) ],
 	};
 
 }
-
-const styles = ( minify ) => ( {
-	absWorkingDir: root,
-	entryPoints: { bonsai: 'src/shell/css/bonsai.css' },
-	bundle: true,
-	outdir,
-	entryNames: '[name]',
-	minify,
-	logLevel: 'info',
-} );
 
 function declarations() {
 
@@ -119,14 +124,12 @@ if ( import.meta.url === pathToFileURL( process.argv[ 1 ] ).href ) {
 	if ( watch ) {
 
 		await ( await esbuild.context( code ) ).watch();
-		await ( await esbuild.context( styles( false ) ) ).watch();
 
 	} else {
 
 		await rm( outdir, { recursive: true, force: true } );
 		await rm( resolve( root, 'types' ), { recursive: true, force: true } );
 		await esbuild.build( code );
-		await esbuild.build( styles( true ) );
 		declarations();
 
 	}

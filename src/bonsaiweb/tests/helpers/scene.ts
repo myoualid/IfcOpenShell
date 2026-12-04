@@ -9,11 +9,12 @@ import * as ifcopenshell from 'ifcopenshell';
 import { createEngine } from '../../src/engine/index.js';
 import { loadSchema } from '../../src/ifc/runtime.js';
 import { createProject } from '../../src/project/index.js';
-import { addTestModel, createTestProject, fakeViewer } from '../../src/testing/index.js';
+import { fakeViewer } from '../../src/testing/fake-viewer.js';
+import { addFakeModel, createFakeScene } from '../../src/testing/test-project.js';
 
 export const tick = (): Promise<void> => new Promise( ( done ) => setTimeout( done, 0 ) );
 
-export const scene = createTestProject;
+export const scene = createFakeScene;
 
 // A live IFC4 file of two walls and a window, drawn by the fake viewer.
 export async function liveScene() {
@@ -26,7 +27,7 @@ export async function liveScene() {
 	const viewer = fakeViewer();
 	const engine = await createEngine( null, { viewerApi: viewer } );
 	const project = createProject( engine );
-	const { modelId, sourceId } = await addTestModel( project, viewer, 'house.ifc', [ ...walls, window ].map( ( entity ) => String( entity.get( 'GlobalId' ) ) ), file );
+	const { modelId, sourceId } = await addFakeModel( project, viewer, 'house.ifc', [ ...walls, window ].map( ( entity ) => String( entity.get( 'GlobalId' ) ) ), file );
 	return { viewer, engine, project, modelId, sourceId, file, walls, window };
 
 }

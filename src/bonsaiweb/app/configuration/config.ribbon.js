@@ -1,6 +1,6 @@
 // This file was generated with the assistance of an AI coding tool.
 
-import { measureClear, measureUndoPoint, modelLoad, modelNew, objectHideAll, objectIsolate, objectReveal, objectSelectAll, objectSetHidden, objectShowAll, sceneSetBackground, viewFitAll, viewFitSelection, viewLookFrom, viewpointRestore, viewpointSave, viewpointSetHome, viewSetCamera, viewSetClipping, viewSetOverlay } from '../../dist/operations.js';
+import { measureClear, measureUndoPoint, modelLoad, modelNew, objectHideAll, objectIsolate, objectReveal, objectSelectAll, objectSetHidden, objectShowAll, sceneSetBackground, viewFitAll, viewFitSelection, viewLookFrom, viewpointRestore, viewpointSave, viewpointSetHome, viewSetCamera, viewSetClipping, viewSetOverlay } from '../../dist/index.js';
 
 /**
  * Work modes swap the ribbon. A group or control with `workMode` is shown

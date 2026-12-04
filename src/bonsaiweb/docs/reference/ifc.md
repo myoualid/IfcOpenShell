@@ -164,7 +164,7 @@ How a property holds its value: one value, one of a list, or a list.
 ### assemblyTree()
 
 ```ts
-function assemblyTree(file): Assembly[];
+function assemblyTree(file): Promise<Assembly[]>;
 ```
 
 The element assemblies of a file (an IfcElementAssembly such as a stair
@@ -179,14 +179,14 @@ selects a whole storey.
 
 #### Returns
 
-[`Assembly`](#assembly)[]
+`Promise`\<[`Assembly`](#assembly)[]\>
 
 ***
 
 ### attributesOf()
 
 ```ts
-function attributesOf(entity): Row[];
+function attributesOf(entity): Promise<Row[]>;
 ```
 
 The direct attributes with a text, number or boolean value, in
@@ -200,7 +200,7 @@ declaration order.
 
 #### Returns
 
-[`Row`](#row)[]
+`Promise`\<[`Row`](#row)[]\>
 
 ***
 
@@ -215,9 +215,9 @@ and a model context, so later geometry has somewhere to live.
 
 #### Parameters
 
-| Parameter | Type | Default value |
-| ------ | ------ | ------ |
-| `name?` | `string` | `'Project'` |
+| Parameter | Type |
+| ------ | ------ |
+| `name?` | `string` |
 
 #### Returns
 
@@ -228,7 +228,7 @@ and a model context, so later geometry has somewhere to live.
 ### className()
 
 ```ts
-function className(value): string;
+function className(value): Promise<string>;
 ```
 
 'window' → 'IfcWindow'; an empty name gives ''.
@@ -241,14 +241,14 @@ function className(value): string;
 
 #### Returns
 
-`string`
+`Promise`\<`string`\>
 
 ***
 
 ### describeElement()
 
 ```ts
-function describeElement(element): ElementDescription;
+function describeElement(element): Promise<ElementDescription>;
 ```
 
 Everything the properties panel shows of an element. Its type and storey
@@ -262,14 +262,14 @@ only: a full inverse walk stalls the panel on large models.
 
 #### Returns
 
-[`ElementDescription`](#elementdescription)
+`Promise`\<[`ElementDescription`](#elementdescription)\>
 
 ***
 
 ### displayName()
 
 ```ts
-function displayName(entity): string;
+function displayName(entity): Promise<string>;
 ```
 
 #### Parameters
@@ -280,7 +280,7 @@ function displayName(entity): string;
 
 #### Returns
 
-`string`
+`Promise`\<`string`\>
 
 ***
 
@@ -292,7 +292,7 @@ function editPset(
    element, 
    name, 
    properties
-): EntityInstance;
+): Promise<EntityInstance>;
 ```
 
 Writes properties of one property set of an occurrence; the set is added
@@ -311,14 +311,14 @@ keeps its kind and measure. null removes the property.
 
 #### Returns
 
-`EntityInstance`
+`Promise`\<`EntityInstance`\>
 
 ***
 
 ### georefOf()
 
 ```ts
-function georefOf(file): Georef;
+function georefOf(file): Promise<Georef>;
 ```
 
 Without a coordinate operation the matrix is the identity and the units
@@ -332,14 +332,14 @@ are still given.
 
 #### Returns
 
-[`Georef`](#georef)
+`Promise`\<[`Georef`](#georef)\>
 
 ***
 
 ### isSpatial()
 
 ```ts
-function isSpatial(entity): boolean;
+function isSpatial(entity): Promise<boolean>;
 ```
 
 bonsai.tool.Root.get_spatial_element_class
@@ -352,7 +352,7 @@ bonsai.tool.Root.get_spatial_element_class
 
 #### Returns
 
-`boolean`
+`Promise`\<`boolean`\>
 
 ***
 
@@ -362,7 +362,7 @@ bonsai.tool.Root.get_spatial_element_class
 function openIfc(
    bytes, 
    filename, 
-   __namedParameters?
+   options?
 ): Promise<File>;
 ```
 
@@ -376,8 +376,8 @@ to stream also gets the mapping and the kernels.
 | ------ | ------ |
 | `bytes` | `Uint8Array` |
 | `filename` | `string` |
-| `__namedParameters?` | \{ `lazy?`: `boolean`; \} |
-| `__namedParameters.lazy?` | `boolean` |
+| `options?` | \{ `lazy?`: `boolean`; \} |
+| `options.lazy?` | `boolean` |
 
 #### Returns
 
@@ -388,7 +388,7 @@ to stream also gets the mapping and the kernels.
 ### projectLengthToMeters()
 
 ```ts
-function projectLengthToMeters(file): number;
+function projectLengthToMeters(file): Promise<number>;
 ```
 
 Metres per project length unit (calculate_unit_scale for LENGTHUNIT).
@@ -401,14 +401,14 @@ Metres per project length unit (calculate_unit_scale for LENGTHUNIT).
 
 #### Returns
 
-`number`
+`Promise`\<`number`\>
 
 ***
 
 ### psetsOf()
 
 ```ts
-function psetsOf(element, __namedParameters?): Record<string, Record<string, string>>;
+function psetsOf(element, options?): Promise<Record<string, Record<string, string>>>;
 ```
 
 The property or quantity sets of an element, with the values of its type
@@ -419,21 +419,21 @@ under those of the occurrence (util.element.get_psets).
 | Parameter | Type |
 | ------ | ------ |
 | `element` | `EntityInstance` |
-| `__namedParameters?` | \{ `psetsOnly?`: `boolean`; `qtosOnly?`: `boolean`; `shouldInherit?`: `boolean`; \} |
-| `__namedParameters.psetsOnly?` | `boolean` |
-| `__namedParameters.qtosOnly?` | `boolean` |
-| `__namedParameters.shouldInherit?` | `boolean` |
+| `options?` | \{ `psetsOnly?`: `boolean`; `qtosOnly?`: `boolean`; `shouldInherit?`: `boolean`; \} |
+| `options.psetsOnly?` | `boolean` |
+| `options.qtosOnly?` | `boolean` |
+| `options.shouldInherit?` | `boolean` |
 
 #### Returns
 
-`Record`\<`string`, `Record`\<`string`, `string`\>\>
+`Promise`\<`Record`\<`string`, `Record`\<`string`, `string`\>\>\>
 
 ***
 
 ### psetValues()
 
 ```ts
-function psetValues(element): Record<string, Record<string, unknown>>;
+function psetValues(element): Promise<Record<string, Record<string, unknown>>>;
 ```
 
 The raw values of an occurrence's own property sets: { set: { property:
@@ -447,14 +447,14 @@ value | value[] } }. Enumerated and list properties are arrays.
 
 #### Returns
 
-`Record`\<`string`, `Record`\<`string`, `unknown`\>\>
+`Promise`\<`Record`\<`string`, `Record`\<`string`, `unknown`\>\>\>
 
 ***
 
 ### spatialElements()
 
 ```ts
-function spatialElements(file, containerId): SpatialNode[];
+function spatialElements(file, containerId): Promise<SpatialNode[]>;
 ```
 
 The elements a container holds, for its row once it opens.
@@ -468,14 +468,14 @@ The elements a container holds, for its row once it opens.
 
 #### Returns
 
-[`SpatialNode`](#spatialnode)[]
+`Promise`\<[`SpatialNode`](#spatialnode)[]\>
 
 ***
 
 ### spatialTree()
 
 ```ts
-function spatialTree(file): SpatialNode[];
+function spatialTree(file): Promise<SpatialNode[]>;
 ```
 
 The project and its spatial parts; no elements yet.
@@ -488,14 +488,14 @@ The project and its spatial parts; no elements yet.
 
 #### Returns
 
-[`SpatialNode`](#spatialnode)[]
+`Promise`\<[`SpatialNode`](#spatialnode)[]\>
 
 ***
 
 ### storeyOf()
 
 ```ts
-function storeyOf(element): EntityInstance | null;
+function storeyOf(element): Promise<EntityInstance | null>;
 ```
 
 The storey an element is in, through its containers and aggregates.
@@ -508,14 +508,14 @@ The storey an element is in, through its containers and aggregates.
 
 #### Returns
 
-`EntityInstance` \| `null`
+`Promise`\<`EntityInstance` \| `null`\>
 
 ***
 
 ### summarizeElement()
 
 ```ts
-function summarizeElement(element): ElementSummary;
+function summarizeElement(element): Promise<ElementSummary>;
 ```
 
 An element in names only: its class, STEP id, a few attributes, and the
@@ -529,14 +529,14 @@ names of its first property sets.
 
 #### Returns
 
-[`ElementSummary`](#elementsummary)
+`Promise`\<[`ElementSummary`](#elementsummary)\>
 
 ***
 
 ### summarizeFile()
 
 ```ts
-function summarizeFile(file): FileSummary;
+function summarizeFile(file): Promise<FileSummary>;
 ```
 
 What a file holds, in counts and names.
@@ -549,4 +549,4 @@ What a file holds, in counts and names.
 
 #### Returns
 
-[`FileSummary`](#filesummary)
+`Promise`\<[`FileSummary`](#filesummary)\>

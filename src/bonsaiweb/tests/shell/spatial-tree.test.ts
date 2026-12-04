@@ -4,7 +4,7 @@
 // drawn elements under each row, and finding a row.
 
 import { expect, it } from 'vitest';
-import type { SpatialNode } from '../../src/ifc/index.js';
+import type { SpatialNode } from '../../src/ifc/spatial.js';
 import { assignDrawn, findRow, hiddenCount, modelRow, navigationRoot, pathToRow } from '../../src/shell/panels/spatial-tree.js';
 
 const node = ( id: number, type: string, guid: string, children: SpatialNode[] = [], isContainer = false ): SpatialNode => ( { id, type, name: `${ type } ${ id }`, guid, isContainer, children } );

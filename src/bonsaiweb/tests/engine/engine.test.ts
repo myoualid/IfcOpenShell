@@ -9,7 +9,7 @@ import { createEngine, destroyEngine, whenSettled } from '../../src/engine/index
 import { engineModel, trackModel } from '../../src/engine/engine.js';
 import { createProject, on, update } from '../../src/project/index.js';
 import { addLocalModel, setObjectsColor, setObjectsVisible } from '../../src/project/saved.js';
-import { fakeViewer } from '../../src/testing/index.js';
+import { fakeViewer } from '../../src/testing/fake-viewer.js';
 
 const tick = () => new Promise( ( done ) => setTimeout( done, 0 ) );
 

@@ -5,7 +5,7 @@
 
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
-import { openIfc } from '../../src/ifc/index.js';
+import { openIfc } from '../../src/ifc/layer.js';
 import { KERNEL, KERNEL_PLUGINS } from '../../src/ifc/runtime.js';
 import { elementFilter, iteratorThreads, prioritisedContexts, streamShapes } from '../../src/ifc/stream.js';
 import type { Shape } from '../../src/ifc/stream.js';

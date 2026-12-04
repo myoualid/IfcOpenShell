@@ -181,15 +181,18 @@ describe( 'layers', () => {
 describe( 'pay for what you use', () => {
 
 	const LAZY = [ /^ifcopenshell/, /^@ifcopenshell\//, /^@aeco-dev\/(gui|layout)/ ];
+	// the folders a domain does not need
 	const OPT_IN = [ 'undo', 'storage', 'operations', 'shell', 'testing' ];
 
-	it( 'the main entry reaches no optional feature', () => {
+	// The package has one entry. What a page does not import, the bundler
+	// drops (scripts/size.mjs measures the pages); what is heavy loads by
+	// dynamic import, so the entry itself never imports it.
+	it( 'the entry reaches ifcopenshell, the gui and the layout by dynamic import only', () => {
 
-		if ( ! files( 'src', ( file ) => file === 'src/index.ts' ).length ) return;
 		const { files: reached, packages } = reach( 'src/index.ts' );
 		expect( packages.filter( ( name ) => LAZY.some( ( pattern ) => pattern.test( name ) ) ) ).toEqual( [] );
-		expect( reached.filter( ( file ) => OPT_IN.includes( folderOf( file ) ) ) ).toEqual( [] );
-		expect( reached.filter( ( file ) => /zip/.test( file ) ) ).toEqual( [] );
+		expect( reached.filter( ( file ) => folderOf( file ) === 'ifc' && ! file.endsWith( '/helpers.ts' ) && ! file.endsWith( '/index.ts' ) ) ).toEqual( [] );
+		expect( reached.filter( ( file ) => /^src\/shell\/(shell|gui|ribbon|progress|drop)\.ts$|^src\/shell\/panels\/(?!index)/.test( file ) ) ).toEqual( [] );
 
 	} );
 

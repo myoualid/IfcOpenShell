@@ -2,35 +2,41 @@
 //
 // The shell: the GUI around a project. The layout, the ribbon, the panels,
 // the progress bar, drops, keyboard shortcuts and the unsaved-changes
-// prompt.
-//
-//   const shell = createShell( document.body, { ui, ribbon } );
-//   const engine = await createEngine( shell.canvas );
-//   const project = createProject( engine );
-//   attachUndo( project );
-//   await showProject( shell, project, { plugins: [ counts ], storage: fileSystemStorage() } );
+// prompt. The package loads this module, and the gui with it, in the first
+// createShell() (load.ts).
 //
 // createShell() draws the page before the viewer loads, so the page shows
 // at once; showProject() wires it to the project.
 
 import guiCss from '@aeco-dev/gui/gui.css?url';
 import layoutCss from '@aeco-dev/layout/layout.css?url';
+import shellCss from './css/bonsai.css?inline';
 import { isDirty, subscribe } from '../project/project.js';
 import { on } from '../project/signals.js';
 import type { Project } from '../project/types.js';
-import type { Storage } from '../storage/storages.js';
 import { bindKeyboard, createActions } from './actions.js';
 import { enableDrop } from './drop.js';
 import { Layout, World } from './gui.js';
-import { destroyPanel, mountPanel, panelsDialog, requestPanel } from './panels/host.js';
+import { mountPanel, panelsDialog } from './panels/host.js';
 import { BUILT_IN_PANELS } from './panels/index.js';
 import { createProgress, followProgress } from './progress.js';
 import { addRibbonGroups, bindRibbon } from './ribbon.js';
 import { withPluginRibbons } from './ribbon-config.js';
-import type { PanelDefinition, PluginDefinition, Shell, ShellOptions } from './types.js';
+import { requestPanel } from './state.js';
+import type { PluginDefinition, Shell, ShellOptions, ShowOptions } from './types.js';
 
-// The gui and layout stylesheets, first in <head> so the page overrides them.
+// The styles of the gui, the layout and the shell, first in <head> so the
+// page overrides them: gui, layout, then the shell's own.
 function addStylesheets(): void {
+
+	if ( ! document.querySelector( 'style[data-bonsai]' ) ) {
+
+		const style = document.createElement( 'style' );
+		style.dataset.bonsai = '';
+		style.textContent = shellCss;
+		document.head.prepend( style );
+
+	}
 
 	for ( const href of [ layoutCss, guiCss ] ) {
 
@@ -123,14 +129,6 @@ async function mountPlugin( shell: Shell, project: Project, plugin: PluginDefini
 
 }
 
-export interface ShowOptions {
-	plugins?: PluginDefinition[];
-	/** where Save writes and Open reads; with none, Save downloads a zip */
-	storage?: Storage | null;
-	/** the panels besides the plugins'; the built-in ones by default */
-	panels?: readonly PanelDefinition[];
-}
-
 /**
  * Shows a project in the shell: the ribbon changes it, the panels
  * follow it, a drop opens into it. Resolves once the plugins' panels are up.
@@ -155,7 +153,7 @@ export async function showProject( shell: Shell, project: Project, { plugins = [
 	);
 	if ( shell.options.keyboard !== false ) shell.cleanups.push( bindKeyboard( shell ) );
 	if ( shell.options.confirmUnload !== false ) shell.cleanups.push( confirmUnload( project ) );
-	for ( const panel of panels ) mountPanel( shell, project, panel );
+	for ( const panel of await Promise.all( panels.map( async ( load ) => ( await load() ).default ) ) ) mountPanel( shell, project, panel );
 	for ( const plugin of plugins ) {
 
 		try {
@@ -171,16 +169,5 @@ export async function showProject( shell: Shell, project: Project, { plugins = [
 	}
 
 	shell.progress.settle( 'Ready', 400 );
-
-}
-
-/** Removes the shell from the page. The project and the engine stay. */
-export function destroyShell( shell: Shell ): void {
-
-	for ( const id of [ ...shell.panels.keys() ] ) destroyPanel( shell, id );
-	for ( const cleanup of shell.cleanups.splice( 0 ).reverse() ) cleanup();
-	shell.layout.destroy();
-	shell.world.dom?.remove();
-	shell.project = null;
 
 }

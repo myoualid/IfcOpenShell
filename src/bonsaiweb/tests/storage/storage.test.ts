@@ -17,7 +17,7 @@ import { autosave, opfsStorage, opfsViewCache, saveProjectZip, writeProject } fr
 import { projectFiles, saveProject } from '../../src/storage/save.js';
 import type { Storage } from '../../src/storage/index.js';
 import { saveViewpoint } from '../../src/view/index.js';
-import { fakeViewer } from '../../src/testing/index.js';
+import { fakeViewer } from '../../src/testing/fake-viewer.js';
 import { inlineWorker } from '../helpers/inline-worker.js';
 import { scene } from '../helpers/scene.js';
 

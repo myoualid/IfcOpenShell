@@ -12,7 +12,7 @@ import type { Project } from '../project/types.js';
 import type { PointerMode } from '../view/pointer.js';
 import { runAction } from './actions.js';
 import { TabView, World } from './gui.js';
-import { togglePanel } from './panels/host.js';
+import { setWorkMode, togglePanel } from './state.js';
 import { reportFailure, runFromUi } from './report.js';
 import { pointerMode } from './ribbon-config.js';
 import type { RibbonControl, RibbonGroup, Shell } from './types.js';
@@ -123,22 +123,6 @@ export function addRibbonGroups( shell: Shell, groups: RibbonGroup[] ): void {
 	const built = new World( { id: 'World', type: 'World', children: [ { id: 'PluginRibbonBar', type: 'RibbonBar', children: groups } ] } );
 	const source = built.dom?.querySelector( '.RibbonBar' );
 	for ( const group of [ ...( source?.children ?? [] ) ] ) bar.appendChild( group );
-
-}
-
-export function setWorkMode( shell: Shell, id: string ): void {
-
-	shell.workMode = id;
-	for ( const group of shell.ribbon.buttons ) {
-
-		for ( const node of [ group, ...group.children ] ) {
-
-			const element = document.getElementById( node.id );
-			if ( element && node.workMode ) element.hidden = node.workMode !== id;
-
-		}
-
-	}
 
 }
 

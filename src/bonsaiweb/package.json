@@ -1,7 +1,7 @@
 {
   "name": "@aeco-dev/bonsaiweb",
   "version": "0.1.0",
-  "description": "Browser BIM library in TypeScript: a project of plain data, an engine (IfcOpenShell and a WebGPU viewer), domains of functions, and opt-in undo, storage, operations and shell entries. Each entry loads only what it uses.",
+  "description": "Browser BIM library in TypeScript: a project of plain data, an engine (IfcOpenShell and a WebGPU viewer), and plain functions over them. One entry; a page pays only for what it imports.",
   "license": "LGPL-3.0-or-later",
   "type": "module",
   "main": "./dist/index.js",
@@ -12,36 +12,9 @@
       "types": "./types/index.d.ts",
       "default": "./dist/index.js"
     },
-    "./undo": {
-      "types": "./types/undo/index.d.ts",
-      "default": "./dist/undo.js"
-    },
-    "./storage": {
-      "types": "./types/storage/index.d.ts",
-      "default": "./dist/storage.js"
-    },
-    "./operations": {
-      "types": "./types/operations/index.d.ts",
-      "default": "./dist/operations.js"
-    },
-    "./testing": {
-      "types": "./types/testing/index.d.ts",
-      "default": "./dist/testing.js"
-    },
-    "./shell": {
-      "types": "./types/shell/index.d.ts",
-      "default": "./dist/shell.js"
-    },
-    "./ifc": {
-      "types": "./types/ifc/index.d.ts",
-      "default": "./dist/ifc.js"
-    },
-    "./bonsai.css": "./dist/bonsai.css",
     "./package.json": "./package.json"
   },
-  "sideEffects": [
-    "**/*.css"
-  ],
+  "sideEffects": false,
   "files": [
     "dist",
     "types",

@@ -8,7 +8,7 @@
 
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
-import { georefOf, openIfc } from '../../src/ifc/index.js';
+import { georefOf, openIfc } from '../../src/ifc/layer.js';
 
 const fixture = ( name: string ) => new URL( `../fixtures/${ name }`, import.meta.url );
 const WINDOW_WALL = new URL( '../../app/files/ifc/window_wall.ifc', import.meta.url );

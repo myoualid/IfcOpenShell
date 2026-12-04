@@ -9,22 +9,17 @@
 
 export async function bootBonsai( container = document.body, { plugins = [] } = {} ) {
 
-	const [ lib, { attachUndo }, storage, { createShell, showProject, togglePanel, panelVisible, requestPanel } ] = await Promise.all( [
-		import( '../dist/index.js' ),
-		import( '../dist/undo.js' ),
-		import( '../dist/storage.js' ),
-		import( '../dist/shell.js' ),
-	] );
-	const { createEngine, createProject, loadModel, measureReadout, on } = lib;
+	const lib = await import( '../dist/index.js' );
+	const { attachUndo, autosave, createEngine, createProject, createShell, fileSystemStorage, loadModel, measureReadout, on, opfsStorage, opfsViewCache, panelVisible, requestPanel, showProject, togglePanel } = lib;
 	const { fetchSharedFile, sharedSrc } = await import( './remote.js' );
 	const { BonsaiWebConfiguration: configuration } = await import( './configuration/config.js' );
 
 	// The page draws at once; the viewer loads into it.
-	const shell = createShell( container, configuration );
-	const engine = await createEngine( shell.canvas, { viewCache: storage.opfsViewCache() } );
+	const shell = await createShell( container, configuration );
+	const engine = await createEngine( shell.canvas, { viewCache: opfsViewCache() } );
 	const project = createProject( engine );
 	attachUndo( project );
-	await showProject( shell, project, { plugins, storage: storage.fileSystemStorage() } );
+	await showProject( shell, project, { plugins, storage: fileSystemStorage() } );
 	window.bonsai = {
 		shell,
 		engine,
@@ -39,7 +34,7 @@ export async function bootBonsai( container = document.body, { plugins = [] } = 
 	};
 
 	// A shared link (?src=) opens that file. Otherwise offer the autosave.
-	const recovery = storage.opfsStorage();
+	const recovery = opfsStorage();
 	const src = sharedSrc( location.search );
 	if ( src ) {
 
@@ -72,7 +67,7 @@ export async function bootBonsai( container = document.body, { plugins = [] } = 
 	// after each change, and dropped once the project is saved.
 	if ( recovery.supported ) {
 
-		storage.autosave( project, recovery );
+		autosave( project, recovery );
 		on( project, 'projectSaved', () => void recovery.clear() );
 
 	}

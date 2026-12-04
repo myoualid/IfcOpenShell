@@ -13,7 +13,8 @@ import { addGroup, clearProject, describeProject, exportModel, listModels, loadM
 import { addModel, loadIfc } from '../../src/model/load.js';
 import { createProject, isBonsaiError, isDirty, on } from '../../src/project/index.js';
 import type { Project } from '../../src/project/index.js';
-import { addTestModel, fakeViewer } from '../../src/testing/index.js';
+import { fakeViewer } from '../../src/testing/fake-viewer.js';
+import { addFakeModel } from '../../src/testing/test-project.js';
 import { attachUndo, undo } from '../../src/undo/index.js';
 import { inlineWorker } from '../helpers/inline-worker.js';
 
@@ -145,8 +146,8 @@ describe( 'placing and showing models', () => {
 
 		const viewer = fakeViewer();
 		const project = createProject( await createEngine( null, { viewerApi: viewer } ) );
-		const { modelId, sourceId } = await addTestModel( project, viewer, 'a.ifcview', [ 'a1', 'a2' ] );
-		await addTestModel( project, viewer, 'b.ifcview', [ 'b1' ] );
+		const { modelId, sourceId } = await addFakeModel( project, viewer, 'a.ifcview', [ 'a1', 'a2' ] );
+		await addFakeModel( project, viewer, 'b.ifcview', [ 'b1' ] );
 		await setModelHidden( project, modelId );
 		expect( viewer.state().hidden ).toEqual( [ 1, 2 ] );
 		await setModelHidden( project, modelId, false );
@@ -169,7 +170,7 @@ describe( 'placing and showing models', () => {
 		const viewer = fakeViewer();
 		const project = createProject( await createEngine( null, { viewerApi: viewer } ) );
 		attachUndo( project );
-		const { modelId } = await addTestModel( project, viewer, 'a.ifcview', [ 'a1' ] );
+		const { modelId } = await addFakeModel( project, viewer, 'a.ifcview', [ 'a1' ] );
 		renameModel( project, modelId, 'Architecture' );
 		expect( listModels( project )[ 0 ]!.name ).toBe( 'Architecture' );
 		undo( project );
@@ -184,7 +185,7 @@ describe( 'placing and showing models', () => {
 
 		const viewer = fakeViewer();
 		const project = createProject( await createEngine( null, { viewerApi: viewer } ) );
-		const { modelId } = await addTestModel( project, viewer, 'a.ifcview', [ 'a1' ] );
+		const { modelId } = await addFakeModel( project, viewer, 'a.ifcview', [ 'a1' ] );
 		const site = addGroup( project, 'Site' );
 		const block = addGroup( project, 'Block A', site );
 		setModelGroup( project, modelId, block );

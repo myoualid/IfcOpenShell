@@ -1,20 +1,25 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// Bonsai Web: an IFC viewer as plain data and functions.
+// Bonsai Web: a browser BIM library of plain data and functions. The one
+// entry of the package. It has no side effects, so a bundler keeps only
+// what a page imports; ifcopenshell, the GUI and zip code load the first
+// time a page uses them.
 //
-//   import { createEngine, createProject, loadModel, setColor } from '@aeco-dev/bonsaiweb';
+//   import { addModel, createEngine, createProject, loadIfc, setColor } from '@aeco-dev/bonsaiweb';
 //
 //   const engine = await createEngine( container );
 //   const project = createProject( engine );
-//   await loadModel( project, file );
+//   addModel( project, await loadIfc( engine, file ) );
 //   await setColor( project, undefined, '#d04040' );
-//
-// This entry holds the project, the engine and the three domains: model,
-// object and view. A bundler keeps only the functions a page imports. Undo,
-// storage, the IFC helpers and the shell are their own entries, and the IFC library loads only when a file opens.
 
 export * from './project/index.js';
 export * from './engine/index.js';
 export * from './model/index.js';
 export * from './object/index.js';
 export * from './view/index.js';
+export * from './undo/index.js';
+export * from './storage/index.js';
+export * from './operations/index.js';
+export * from './ifc/index.js';
+export * from './shell/index.js';
+export * from './testing/index.js';

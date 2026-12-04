@@ -1,10 +1,6 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// Mounting panels, and showing them by id from anywhere:
-//
-//   togglePanel( shell, 'settings' );          // show or hide
-//   togglePanel( shell, 'properties', true );  // show
-//   requestPanel( shell, 'counts', { guid } ); // show it and hand it data
+// Mounting panels (state.ts shows and hides them by id).
 //
 // A panel with a spec docks into the layout; with a dialog spec it lives in
 // a floating dialog; with neither it draws itself. Its watch() and
@@ -15,6 +11,7 @@ import type { Project } from '../../project/types.js';
 import { FloatingDialog, InputList, LabeledBoxItem, LayoutPanel } from '../gui.js';
 import type { Control, LayoutPanel as DockedPanel } from '../gui.js';
 import { runFromUi } from '../report.js';
+import { togglePanel } from '../state.js';
 import type { DialogSpec, PanelDefinition, PanelEntry, PanelHost, PanelSpec, Shell } from '../types.js';
 
 function dockedHost( shell: Shell, id: string, spec: PanelSpec, root: Control ): PanelHost {
@@ -98,40 +95,6 @@ export function mountPanel( shell: Shell, project: Project, definition: PanelDef
 	const entry: PanelEntry = { definition, mounted, host, cleanups, owner };
 	shell.panels.set( definition.id, entry );
 	return entry;
-
-}
-
-export function destroyPanel( shell: Shell, id: string ): void {
-
-	const entry = shell.panels.get( id );
-	if ( ! entry ) return;
-	shell.panels.delete( id );
-	for ( const cleanup of entry.cleanups.splice( 0 ) ) cleanup();
-	entry.mounted.destroy?.();
-	entry.host?.destroy();
-
-}
-
-export const panelVisible = ( shell: Shell, id: string ): boolean => Boolean( shell.panels.get( id )?.host?.visible() );
-
-/** true shows, false hides, nothing flips. Returns false when there is no such panel. */
-export function togglePanel( shell: Shell, id: string, show?: boolean ): boolean {
-
-	const host = shell.panels.get( id )?.host;
-	if ( ! host ) return false;
-	host.show( show ?? ! host.visible() );
-	return true;
-
-}
-
-/** Shows a panel ({ show: false } hides it) and hands it the data. */
-export function requestPanel( shell: Shell, id: string, data: Record<string, unknown> = {} ): boolean {
-
-	const entry = shell.panels.get( id );
-	if ( ! entry ) return false;
-	entry.host?.show( data.show !== false );
-	entry.mounted.request?.( data );
-	return true;
 
 }
 

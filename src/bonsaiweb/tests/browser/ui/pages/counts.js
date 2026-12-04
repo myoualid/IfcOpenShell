@@ -3,8 +3,7 @@
 // A plugin for the browser tests: a panel that counts the selection, an
 // operation that pins it, a ribbon group, and the pins in the project file.
 
-import { defineOperation } from '../../../../dist/operations.js';
-import { definePanel, definePlugin, pluginSaved, setPluginSaved } from '../../../../dist/shell.js';
+import { defineOperation, definePanel, definePlugin, pluginSaved, setPluginSaved } from '../../../../dist/index.js';
 
 // Keeps the size of the selection in the project file: one undo step.
 const pin = defineOperation( {

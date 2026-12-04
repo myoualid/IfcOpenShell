@@ -3,14 +3,15 @@
 The shell: the GUI around a project, and what a plugin defines.
 
 ```ts
-const shell = createShell( document.body, { ui, ribbon } );
+const shell = await createShell( document.body, { ui, ribbon } );
 const engine = await createEngine( shell.canvas );
 const project = createProject( engine );
 attachUndo( project );
 await showProject( shell, project, { plugins: [ counts ] } );
 ```
 
-Import it from `@aeco-dev/bonsaiweb/shell`.
+Import it from `@aeco-dev/bonsaiweb`. The gui code loads in the first
+createShell(), each panel when it mounts.
 
 ## Interfaces
 
@@ -312,7 +313,7 @@ Where a docked panel goes.
 | `drop.handle?` | (`payload`, `project`) => `boolean` | - |
 | <a id="property-id-1"></a> `id` | `string` | - |
 | <a id="property-name"></a> `name?` | `string` | - |
-| <a id="property-panels"></a> `panels?` | (() => `Promise`\<\{ `default`: [`PanelDefinition`](#paneldefinition); \}\>)[] | - |
+| <a id="property-panels"></a> `panels?` | [`PanelLoader`](#panelloader)[] | - |
 | <a id="property-ribbon"></a> `ribbon?` | [`PluginRibbon`](#pluginribbon) | - |
 | <a id="property-saved"></a> `saved?` | `object` | what the plugin keeps in the project file: saved.plugins[ id ] |
 | `saved.initial` | `S` | - |
@@ -521,11 +522,13 @@ A category of the ribbon; `name` is the label under it.
 
 ### ShowOptions
 
+What showProject() takes besides the shell and the project.
+
 #### Properties
 
 | Property | Type | Description |
 | ------ | ------ | ------ |
-| <a id="property-panels-2"></a> `panels?` | readonly [`PanelDefinition`](#paneldefinition)[] | the panels besides the plugins'; the built-in ones by default |
+| <a id="property-panels-2"></a> `panels?` | readonly [`PanelLoader`](#panelloader)[] | the panels besides the plugins'; BUILT_IN_PANELS by default |
 | <a id="property-plugins-1"></a> `plugins?` | [`PluginDefinition`](#plugindefinition)\<`unknown`\>[] | - |
 | <a id="property-storage-1"></a> `storage?` | [`Storage`](storage.md#storage) \| `null` | where Save writes and Open reads; with none, Save downloads a zip |
 
@@ -600,23 +603,48 @@ type DropType = [string, (text) => DropPayload | null];
 
 A drop that carries something other than files: [ drag type, parse( text ) ].
 
+***
+
+### PanelLoader
+
+```ts
+type PanelLoader = () => Promise<{
+  default: PanelDefinition;
+}>;
+```
+
+Loads a panel module: `() => import( './panel.js' )`. A panel's code
+loads only when the shell mounts it.
+
+#### Returns
+
+`Promise`\<\{
+  `default`: [`PanelDefinition`](#paneldefinition);
+\}\>
+
 ## Variables
 
 ### BUILT\_IN\_PANELS
 
 ```ts
-const BUILT_IN_PANELS: readonly PanelDefinition[];
+const BUILT_IN_PANELS: readonly PanelLoader[];
 ```
+
+The panels of the shell, in the order they mount: project, settings,
+survey, spatial tree, properties, viewer tools, shading. Give
+showProject() a list of your own to leave some out.
 
 ## Functions
 
 ### createShell()
 
 ```ts
-function createShell(container, options): Shell;
+function createShell(container, options): Promise<Shell>;
 ```
 
-Draws the layout in `container`. The viewer goes in shell.canvas.
+Draws the layout, the ribbon and the progress bar in `container`, before
+the viewer loads, so the page shows at once. The viewer goes in
+shell.canvas: `createEngine( shell.canvas )`.
 
 #### Parameters
 
@@ -627,7 +655,7 @@ Draws the layout in `container`. The viewer goes in shell.canvas.
 
 #### Returns
 
-[`Shell`](#shell)
+`Promise`\<[`Shell`](#shell)\>
 
 ***
 
@@ -698,6 +726,8 @@ Removes the shell from the page. The project and the engine stay.
 ```ts
 function panelVisible(shell, id): boolean;
 ```
+
+true when the panel `id` is mounted and shows.
 
 #### Parameters
 
@@ -781,7 +811,7 @@ function requestPanel(
 ): boolean;
 ```
 
-Shows a panel ({ show: false } hides it) and hands it the data.
+Shows a panel ({ show: false } hides it) and hands it the data. Returns false when there is no such panel.
 
 #### Parameters
 
@@ -889,6 +919,8 @@ function setPluginSaved<S>(
 function setWorkMode(shell, id): void;
 ```
 
+Shows the ribbon groups of the work mode `id` and hides the others.
+
 #### Parameters
 
 | Parameter | Type |
@@ -908,12 +940,13 @@ function setWorkMode(shell, id): void;
 function showProject(
    shell, 
    project, 
-   __namedParameters?
+   options?
 ): Promise<void>;
 ```
 
-Shows a project in the shell: the ribbon changes it, the panels
-follow it, a drop opens into it. Resolves once the plugins' panels are up.
+Shows a project in the shell: the ribbon changes it, the panels follow
+it, a drop opens into it. Resolves once the panels and the plugins' panels
+are up.
 
 #### Parameters
 
@@ -921,7 +954,7 @@ follow it, a drop opens into it. Resolves once the plugins' panels are up.
 | ------ | ------ |
 | `shell` | [`Shell`](#shell) |
 | `project` | [`Project`](project.md#project) |
-| `__namedParameters?` | [`ShowOptions`](#showoptions) |
+| `options?` | [`ShowOptions`](#showoptions) |
 
 #### Returns
 

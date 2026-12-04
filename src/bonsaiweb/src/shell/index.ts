@@ -4,23 +4,22 @@
  * The shell: the GUI around a project, and what a plugin defines.
  *
  * ```ts
- * const shell = createShell( document.body, { ui, ribbon } );
+ * const shell = await createShell( document.body, { ui, ribbon } );
  * const engine = await createEngine( shell.canvas );
  * const project = createProject( engine );
  * attachUndo( project );
  * await showProject( shell, project, { plugins: [ counts ] } );
  * ```
  *
- * Import it from `@aeco-dev/bonsaiweb/shell`.
+ * Import it from `@aeco-dev/bonsaiweb`. The gui code loads in the first
+ * createShell(), each panel when it mounts.
  *
  * @module shell
  */
 
 export { runAction } from './actions.js';
 export { definePanel, definePlugin, pluginCurrent, pluginSaved, setPluginCurrent, setPluginSaved } from './plugins.js';
-export { panelVisible, requestPanel, togglePanel } from './panels/host.js';
+export { createShell, showProject } from './load.js';
 export { BUILT_IN_PANELS } from './panels/index.js';
-export { setWorkMode } from './ribbon.js';
-export { createShell, destroyShell, showProject } from './shell.js';
-export type { ShowOptions } from './shell.js';
+export { destroyShell, panelVisible, requestPanel, setWorkMode, togglePanel } from './state.js';
 export type * from './types.js';

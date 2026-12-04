@@ -11,7 +11,7 @@ import { isolate, setColor, setHidden } from '../../src/object/index.js';
 import { update } from '../../src/project/index.js';
 import { setBackground } from '../../src/view/index.js';
 import { addUndo, attachUndo, clearUndo, redo, step, undo } from '../../src/undo/index.js';
-import { addTestModel } from '../../src/testing/index.js';
+import { addTestModel } from '../../src/testing/test-project.js';
 import { liveScene, scene } from '../helpers/scene.js';
 
 describe( 'single changes', () => {
@@ -151,14 +151,14 @@ describe( 'models', () => {
 
 	it( 'keeps a model that was loaded after the step, and records no load or removal', async () => {
 
-		const { project, viewer, modelId } = await scene();
+		const { project, modelId } = await scene();
 		attachUndo( project );
 		await setHidden( project, [ 'a' ] );
-		const later = await addTestModel( project, viewer, 'b.ifcview', [ 'x' ] );
+		const later = await addTestModel( project, 'b.ifcview', [ 'x' ] );
 		expect( project.current.undo.undo ).toBe( 1 );
 		undo( project );
-		expect( project.saved.federation.models.map( ( model ) => model.id ) ).toEqual( [ modelId, later.modelId ] );
-		await removeModel( project, later.modelId );
+		expect( project.saved.federation.models.map( ( model ) => model.id ) ).toEqual( [ modelId, later ] );
+		await removeModel( project, later );
 		expect( project.current.undo ).toEqual( { undo: 0, redo: 1 } );
 
 	} );

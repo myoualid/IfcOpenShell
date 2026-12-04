@@ -177,10 +177,6 @@ put(ifc, view): Promise<void>;
 
 ### ViewerApi
 
-#### Extended by
-
-- [`FakeViewer`](testing.md#fakeviewer)
-
 #### Methods
 
 ##### addFile()

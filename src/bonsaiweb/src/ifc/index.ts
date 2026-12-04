@@ -9,13 +9,9 @@
  * @module ifc
  */
 
-export { attributesOf, describeElement, displayName, editPset, psetsOf, psetValues, storeyOf, summarizeElement } from './element.js';
+export { assemblyTree, attributesOf, blankIfc, className, describeElement, displayName, editPset, georefOf, isSpatial, openIfc, projectLengthToMeters, psetsOf, psetValues, spatialElements, spatialTree, storeyOf, summarizeElement, summarizeFile } from './helpers.js';
 export type { ElementDescription, ElementSummary, PropertyKind, PropertySpec, Row, RowSet } from './element.js';
-export { assemblyTree, blankIfc, className, summarizeFile } from './file.js';
 export type { Assembly, FileSummary } from './file.js';
-export { georefOf, projectLengthToMeters } from './georef.js';
 export type { Georef } from './georef.js';
-export { openIfc } from './runtime.js';
-export { isSpatial, spatialElements, spatialTree } from './spatial.js';
 export type { SpatialNode } from './spatial.js';
 export type { Shape } from './stream.js';

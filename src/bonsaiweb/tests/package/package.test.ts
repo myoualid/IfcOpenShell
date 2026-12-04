@@ -1,16 +1,16 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// The entries of the package: each export of package.json is a folder
-// entry of src that scripts/build.mjs builds, with its declarations beside
-// it in types/. Nothing has a side effect on import but the stylesheet.
+// The package has one entry, src/index.ts, built to dist/index.js with its
+// declarations in types/. No module has a side effect on import, so a
+// bundler keeps only what a page imports.
 
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { files, ROOT } from '../helpers/source.js';
+import { ROOT } from '../helpers/source.js';
 
 interface Package {
 	exports: Record<string, string | { types: string, default: string }>;
-	sideEffects: string[];
+	sideEffects: boolean;
 	main: string;
 	types: string;
 }
@@ -18,34 +18,23 @@ interface Package {
 const pkg = JSON.parse( readFileSync( `${ ROOT }/package.json`, 'utf8' ) ) as Package;
 const build = readFileSync( `${ ROOT }/scripts/build.mjs`, 'utf8' );
 
-it( 'exports each entry of src with its declarations', () => {
+it( 'exports one entry, with its declarations, and no side effects', () => {
 
-	const entries = Object.entries( pkg.exports ).filter( ( [ , target ] ) => typeof target === 'object' ) as Array<[ string, { types: string, default: string } ]>;
-	for ( const [ key, { types, default: module } ] of entries ) {
-
-		const name = key === '.' ? 'index' : key.slice( 2 );
-		const source = name === 'index' ? 'src/index.ts' : `src/${ name }/index.ts`;
-		expect( files( 'src', ( file ) => file === source ), source ).toEqual( [ source ] );
-		expect( module ).toBe( `./dist/${ name }.js` );
-		expect( types ).toBe( `./${ source.replace( /^src/, 'types' ).replace( /\.ts$/, '.d.ts' ) }` );
-
-	}
-
-	// the build makes the same entries, and the worker
-	const built = build.match( /\.\.\.Object\.fromEntries\( \[ ([^\]]+) \]/ )?.[ 1 ]?.match( /'([a-z]+)'/g )?.map( ( item ) => item.slice( 1, - 1 ) ) ?? [];
-	expect( [ 'index', ...built ].sort() ).toEqual( entries.map( ( [ key ] ) => ( key === '.' ? 'index' : key.slice( 2 ) ) ).sort() );
+	expect( pkg.exports ).toEqual( {
+		'.': { types: './types/index.d.ts', default: './dist/index.js' },
+		'./package.json': './package.json',
+	} );
 	expect( pkg.main ).toBe( './dist/index.js' );
 	expect( pkg.types ).toBe( './types/index.d.ts' );
-	expect( pkg.exports[ './bonsai.css' ] ).toBe( './dist/bonsai.css' );
-	expect( pkg.sideEffects ).toEqual( [ '**/*.css' ] );
+	expect( pkg.sideEffects ).toBe( false );
+	// the build makes the entry and the worker the engine starts by URL
+	expect( build ).toMatch( /ENTRIES = \{\s*index: 'src\/index\.ts',\s*'ifc-worker': 'src\/ifc\/worker\.ts',\s*\};/ );
 
 } );
 
-it( 'gives a page the live IFC files and the IFC helpers', async () => {
+it( 'gives every part from the one entry', async () => {
 
 	const main = await import( '../../src/index.js' );
-	expect( typeof main.liveFile ).toBe( 'function' );
-	expect( typeof main.findEntity ).toBe( 'function' );
-	expect( pkg.exports[ './ifc' ] ).toEqual( { types: './types/ifc/index.d.ts', default: './dist/ifc.js' } );
+	for ( const name of [ 'createProject', 'createEngine', 'liveFile', 'psetValues', 'attachUndo', 'writeProject', 'objectSetColor', 'createShell', 'createTestProject' ] ) expect( typeof ( main as Record<string, unknown> )[ name ], name ).not.toBe( 'undefined' );
 
 } );
