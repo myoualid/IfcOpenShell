@@ -60,8 +60,11 @@ export default tseslint.config(
 		},
 		rules: {
 			...layout,
+			// TypeScript checks the names; `import type` is a line of its own
+			'no-undef': 'off',
+			'no-duplicate-imports': [ 'error', { allowSeparateTypeImports: true } ],
 			'no-unused-vars': 'off',
-			'@typescript-eslint/no-unused-vars': [ 'error', { caughtErrors: 'none', argsIgnorePattern: '^_' } ],
+			'@typescript-eslint/no-unused-vars': [ 'error', { caughtErrors: 'none', argsIgnorePattern: '^_', ignoreRestSiblings: true } ],
 			'@typescript-eslint/no-explicit-any': 'error',
 			'@typescript-eslint/consistent-type-imports': 'error',
 			'no-restricted-syntax': [ 'error',
