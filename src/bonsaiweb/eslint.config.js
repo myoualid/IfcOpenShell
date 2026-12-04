@@ -72,6 +72,16 @@ export default tseslint.config(
 		},
 	},
 
+	// Tests: a recipe or a callback may be one line.
+	{
+		name: 'tests',
+		files: [ 'tests/**/*.ts' ],
+		rules: {
+			'padded-blocks': 'off',
+			'semi': [ 'error', 'always' ],
+		},
+	},
+
 	// The JavaScript that is left: the example app and the legacy code.
 	{
 		name: 'base rules',
