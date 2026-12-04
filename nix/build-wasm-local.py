@@ -150,7 +150,6 @@ def bindgen_python(cache: Path) -> Path:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--threads", action="store_true", help="build with pthreads (WASM_THREADS)")
     parser.add_argument("--schemas", default="4", help="SCHEMA_VERSIONS, e.g. '2x3;4' (default: 4)")
     parser.add_argument("--no-geometry", action="store_true", help="IfcParse only, no kernel")
     parser.add_argument("--reconfigure", action="store_true", help="configure IfcOpenShell again")
@@ -168,8 +167,8 @@ def main() -> int:
     if args.llvm_bin:
         env["PATH"] = os.pathsep.join([str(args.llvm_bin), env["PATH"]])
 
-    flags = "-fwasm-exceptions -sSUPPORT_LONGJMP=wasm" + (" -pthread" if args.threads else "")
-    # The emscripten toolchain reads these; IfcOpenShell adds -pthread itself.
+    flags = "-fwasm-exceptions -sSUPPORT_LONGJMP=wasm"
+    # The emscripten toolchain reads these.
     env["CFLAGS"] = env["CXXFLAGS"] = flags
 
     boost = boost_headers(cache)
@@ -183,12 +182,12 @@ def main() -> int:
 
     python = bindgen_python(cache)
 
-    variant = ("threads" if args.threads else "single") + ("-parse" if args.no_geometry else "")
+    variant = "parse" if args.no_geometry else "geometry"
     build = cache / "build" / f"ifcopenshell-{variant}"
     if args.reconfigure or not (build / "CMakeCache.txt").exists():
         run(["emcmake", "cmake", "-G", "Ninja", "-S", str(REPO / "cmake"), "-B", str(build),
              "-DCMAKE_BUILD_TYPE=Release",
-             "-DWASM_BUILD=ON", f"-DWASM_THREADS={'ON' if args.threads else 'OFF'}",
+             "-DWASM_BUILD=ON",
              f"-DIFCOPENSHELL_WASM_LINK_OPTIMIZATION={args.optimization}",
              "-DBUILD_IFCAPI=ON", "-DBUILD_IFCPYTHON=OFF", f"-DPYTHON_EXECUTABLE={python}", *geometry_args,
              f"-DBUILD_IFCGEOM={'OFF' if args.no_geometry else 'ON'}",

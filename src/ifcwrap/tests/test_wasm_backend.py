@@ -78,56 +78,6 @@ def test_wasm_glue_wraps_handles() -> None:
     assert "Cyclic WASM plugin dependency" in javascript
 
 
-def test_threaded_glue_opens_on_a_worker_thread(tmp_path: Path) -> None:
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node is required to execute generated JavaScript")
-    javascript, declarations = render_wasm_bindings(make_metadata())
-    assert "openBytesAsync(bytes: Uint8Array | ArrayBuffer | ArrayBufferView" in declarations
-    assert "readonly threaded: boolean;" in declarations
-    (tmp_path / "api.mjs").write_text(javascript)
-    # A module with the WASM_THREADS exports: the parse finishes on the third poll.
-    (tmp_path / "test.mjs").write_text("""
-import assert from 'node:assert/strict';
-const { createIfcOpenshellModule } = await import('./api.mjs');
-const calls = [];
-const files = new Map();
-let polls = 0;
-const fake = {
-    FS: {
-        writeFile: (path, bytes) => files.set(path, Array.from(bytes)),
-        unlink: (path) => { calls.push(['unlink', files.has(path)]); files.delete(path); },
-    },
-    lengthBytesUTF8: (text) => text.length,
-    stringToUTF8() {},
-    _malloc: () => 8,
-    _free: (ptr) => calls.push(['free', ptr]),
-    _ifcopenshell_wasm_dlopen_async() {},
-    _ifcopenshell_wasm_open_start: (ptr, readonly) => {
-        calls.push(['start', [...files.values()][0], readonly]);
-        return 7;
-    },
-    _ifcopenshell_wasm_open_state: () => (++polls < 3 ? 0 : 1),
-    _ifcopenshell_wasm_open_take: () => 99,
-    _ifcopenshell_wasm_open_error: () => 0,
-    _ifcopenshell_wasm_open_free: (job) => calls.push(['job freed', job]),
-    _ifcopenshell_file_destroy() {},
-};
-const api = await createIfcOpenshellModule(async () => fake, '');
-assert.equal(api.threaded, true);
-const file = await api.openBytesAsync(new Uint8Array([1, 2, 3]), 'a.ifc', true, { pollMs: 0 });
-assert.equal(file.ptr, 99);
-assert.equal(polls, 3);
-// The file is on the virtual file system until the job is done.
-assert.deepEqual(calls, [['start', [1, 2, 3], 1], ['job freed', 7], ['free', 8], ['unlink', true]]);
-assert.equal(files.size, 0);
-
-const single = await createIfcOpenshellModule(async () => ({ FS: fake.FS }), '');
-assert.equal(single.threaded, false);
-""")
-    subprocess.run([node, str(tmp_path / "test.mjs")], check=True, capture_output=True, text=True)
-
-
 def test_typescript_declares_low_level_contract() -> None:
     _, declarations = render_wasm_bindings(make_metadata())
 

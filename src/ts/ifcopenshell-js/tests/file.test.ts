@@ -42,7 +42,6 @@ describeOrSkip('file and EntityInstance', () => {
   });
 
   it('opens asynchronously into a file used synchronously', async () => {
-    // On a worker thread in a WASM_THREADS build, as open() otherwise.
     const bytes = new TextEncoder().encode(`ISO-10303-21;
 HEADER;
 FILE_DESCRIPTION((''),'2;1');
@@ -233,6 +232,22 @@ END-ISO-10303-21;`);
     wall.set('Name', 'Edited');
     lazy.create('IfcWall', { Name: 'New' });
     expect(lazy.byType('IfcWall').map(item => item.get('Name'))).toEqual(['Edited', 'New']);
+  });
+
+  it('opens lazily with openAsync', async () => {
+    const bytes = model(`#1=IFCBUILDING('2O2Fr$t4X7Zf8NOew3FNr2',$,'Building',$,$,$,$,$,$,$,$,$);
+#2=IFCWALL('1kTvXnbbzCWw8lcMd1dR4o',$,'Wall',$,$,$,$,$,$);
+#3=IFCRELAGGREGATES('0eA6m4fELI9QBIhP3wiLAp',$,$,$,#1,(#2));`);
+    using strict = await ifcopenshell.openAsync(bytes);
+    using lazy = await ifcopenshell.openAsync(bytes, 'model.ifc', { lazy: true });
+    expect(strict.lazyLoading()).toBe(false);
+    expect(lazy.lazyLoading()).toBe(true);
+    expect(lazy.ids).toEqual(strict.ids);
+    for (const id of strict.ids) {
+      expect(lazy.byId(id).getInfo({ recursive: true })).toEqual(strict.byId(id).getInfo({ recursive: true }));
+    }
+    expect([...lazy.getInverse(lazy.byId(2))].map(inverse => inverse.id())).toEqual([3]);
+    await expect(ifcopenshell.openAsync(new TextEncoder().encode('not ifc'), 'bad.ifc', { lazy: true })).rejects.toThrow();
   });
 
   it('parses in full when the lazy index pass finds syntax it does not handle', () => {

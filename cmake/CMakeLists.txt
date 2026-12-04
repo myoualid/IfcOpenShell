@@ -76,18 +76,11 @@ endif()
 
 option(MINIMAL_BUILD "The build is to make a minimal version of IFC converter from OCCT into IFC." OFF)
 option(WASM_BUILD "Build a WebAssembly binary." OFF)
-option(WASM_THREADS "Build the WebAssembly binary with pthreads (shared memory; needs a cross-origin isolated page)." OFF)
 
 if(WASM_BUILD)
     set(CMAKE_SHARED_LIBRARY_SUFFIX ".wasm")
     set(BUILD_SHARED_LIBS OFF)
     add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fwasm-exceptions>)
-    if(WASM_THREADS)
-        # Every object shares one memory, so the main module, its side modules
-        # and the dependencies they link must all be compiled with -pthread.
-        add_compile_options(-pthread)
-        add_link_options(-pthread)
-    endif()
     # Emscripten optimization level used when linking the main module and the
     # plugins, which is what drives wasm-opt. `-Oz` keeps the side modules small,
     # `-O1` trades size for a considerably shorter link stage.
