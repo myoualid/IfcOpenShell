@@ -21,6 +21,15 @@ export interface FakeViewer extends ViewerApi {
 	origin: unknown;
 	transforms: Map<number, unknown>;
 	render: Record<string, unknown>;
+	// what the viewer has on: fly, xray, section, grid, originAxes, outline
+	flags: Record<string, boolean>;
+	// the last standard view, the last snapshot options, the assemblies by source
+	look: number | null;
+	snapshots: Array<Record<string, unknown>>;
+	assemblies: Map<number, unknown[]>;
+	// what pickSurface() gives next, and the volume of each object
+	hits: Array<{ objectId: number, point: [ number, number, number ], normal: [ number, number, number ] } | null>;
+	volumes: Map<number, number>;
 	state(): { hidden: number[], colors: Record<number, string> };
 	loadObjects( name: string, guids: string[] ): Promise<number>;
 	arrive( sourceId: number, guids: string[] ): void;
@@ -34,6 +43,7 @@ export function fakeViewer(): FakeViewer {
 	// never used twice, as in the viewer
 	let nextObject = 1;
 	let selection: number[] = [];
+	let navPreset = 'blender';
 	let camera: Record<string, unknown> = { target: [ 0, 0, 0 ], distance: 50, yaw: 45, pitch: 30 };
 	const listeners = {
 		select: [] as Array<( pick: ViewerPick ) => void>,
@@ -59,6 +69,12 @@ export function fakeViewer(): FakeViewer {
 		origin: { xyz: [ 0, 0, 0 ], rzDeg: 0 },
 		transforms: new Map(),
 		render: {},
+		flags: { fly: false, xray: false, section: false, grid: true, originAxes: false, outline: true },
+		look: null,
+		snapshots: [],
+		assemblies: new Map(),
+		hits: [],
+		volumes: new Map(),
 		state: () => ( { hidden: [ ...api.hidden ].sort( ( a, b ) => a - b ), colors: Object.fromEntries( api.colors ) } ),
 
 		async loadObjects( name, guids ) {
@@ -89,6 +105,17 @@ export function fakeViewer(): FakeViewer {
 			return nextSource ++;
 
 		},
+		registerFileSource() {
+
+			return nextSource ++;
+
+		},
+		setAssemblies( sourceId, nodes ) {
+
+			api.assemblies.set( sourceId, nodes );
+
+		},
+		getModelGeoref: () => null,
 		streamBegin( { name, sourceId } = {} ) {
 
 			api.calls.push( [ 'streamBegin', name ?? sourceId ] );
@@ -142,6 +169,7 @@ export function fakeViewer(): FakeViewer {
 		},
 		getSelectedObjects: () => api.objects.filter( ( row ) => selection.includes( row.objectId ) ),
 		getActiveObject: () => selection[ 0 ] ?? 0,
+		getSelection: () => [ ...selection ],
 		setSelection( ids ) {
 
 			selection = resolve( ids );
@@ -153,6 +181,18 @@ export function fakeViewer(): FakeViewer {
 			api.setSelection( [ ...selection, ...resolve( ids ) ] );
 
 		},
+		removeFromSelection( ids ) {
+
+			const gone = new Set( resolve( ids ) );
+			api.setSelection( selection.filter( ( id ) => ! gone.has( id ) ) );
+
+		},
+		clearSelection() {
+
+			api.setSelection( [] );
+
+		},
+		getHidden: () => [ ...api.hidden ],
 		setVisible( ids, on ) {
 
 			for ( const id of resolve( ids ) ) {
@@ -164,7 +204,12 @@ export function fakeViewer(): FakeViewer {
 
 		},
 		showAll: () => api.hidden.clear(),
-		clearAssemblies() {},
+		clearAssemblies( sourceId ) {
+
+			if ( sourceId == null ) api.assemblies.clear();
+			else api.assemblies.delete( sourceId );
+
+		},
 		setColor( ids, color ) {
 
 			for ( const id of resolve( ids ) ) {
@@ -207,6 +252,93 @@ export function fakeViewer(): FakeViewer {
 			camera = { ...camera, ...next };
 
 		},
+		viewAll() {
+
+			api.calls.push( [ 'viewAll' ] );
+
+		},
+		frameSelection() {
+
+			api.calls.push( [ 'frameSelection', [ ...selection ]] );
+
+		},
+		setStandardView( side ) {
+
+			api.look = side;
+
+		},
+		projectWorld: ( xyz ) => ( { x: xyz[ 0 ], y: xyz[ 1 ] } ),
+		setNavPreset( preset ) {
+
+			navPreset = preset;
+
+		},
+		flyActive: () => api.flags.fly!,
+		toggleFly() {
+
+			api.flags.fly = ! api.flags.fly;
+
+		},
+		fog: () => ( { mode: 'linear', near: 10, far: 100 } ),
+		fogVisible: () => false,
+		getShading: () => ( { light: 1, contrast: 1 } ),
+		getEdges: () => ( { width: 1, antialias: false } ),
+		getAmbientOcclusion: () => ( { radius: 1, intensity: 1 } ),
+		xrayActive: () => api.flags.xray!,
+		toggleXray() {
+
+			api.flags.xray = ! api.flags.xray;
+
+		},
+		async snapshot( options ) {
+
+			api.snapshots.push( options );
+			return new Blob( [ 'png' ], { type: 'image/png' } );
+
+		},
+		setGridVisible( visible ) {
+
+			api.flags.grid = visible;
+
+		},
+		setOriginAxesVisible( visible ) {
+
+			api.flags.originAxes = visible;
+
+		},
+		setSelectionOutline( enabled ) {
+
+			api.flags.outline = enabled;
+
+		},
+		toggleSection() {
+
+			api.flags.section = ! api.flags.section;
+
+		},
+		clearSection() {
+
+			api.render.sections = [];
+
+		},
+		async pickSurface() {
+
+			return api.hits.shift() ?? null;
+
+		},
+		measure( points ) {
+
+			const segments = points.slice( 1 ).map( ( b, i ) => {
+
+				const a = points[ i ]!;
+				const label = Math.hypot( b[ 0 ] - a[ 0 ], b[ 1 ] - a[ 1 ], b[ 2 ] - a[ 2 ] ).toFixed( 3 );
+				return { a, b, color: '#fff', dashed: false, label };
+
+			} );
+			return { lines: segments.map( ( segment ) => `Length: ${ segment.label }` ), segments };
+
+		},
+		volumeOf: ( ids ) => ids.reduce( ( sum, id ) => sum + ( api.volumes.get( id ) ?? 0 ), 0 ),
 		setBackground( color ) {
 
 			api.render.background = color;
@@ -237,7 +369,7 @@ export function fakeViewer(): FakeViewer {
 			api.render.ambientOcclusion = settings;
 
 		},
-		sectionActive: () => false,
+		sectionActive: () => api.flags.section!,
 		getSectionPlanes: () => [],
 		setSectionPlanes( planes ) {
 
@@ -245,7 +377,7 @@ export function fakeViewer(): FakeViewer {
 
 		},
 		requestRedraw() {},
-		navPreset: () => 'blender',
+		navPreset: () => navPreset,
 		destroy() {
 
 			api.calls.push( [ 'destroy' ] );

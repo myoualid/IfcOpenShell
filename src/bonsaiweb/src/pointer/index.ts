@@ -1,0 +1,26 @@
+// This file was generated with the assistance of an AI coding tool.
+//
+// The pointer domain: what a click in the viewport does.
+//
+//   setPointer( project, 'measure.length' );   // returns the measure readout
+
+import { measureReadout, setFlag, setMeasureMode, viewerOf } from '../engine/index.js';
+import type { MeasureReadout } from '../engine/index.js';
+import { bonsaiError } from '../project/index.js';
+import type { Project } from '../project/index.js';
+
+export const POINTER_MODES = Object.freeze( [ 'select', 'fly', 'measure.length', 'measure.volume' ] as const );
+
+export type PointerMode = typeof POINTER_MODES[ number ];
+
+// Select, fly, measure lengths from the points clicked, or give the volume
+// of the selection. Returns the measure readout.
+export function setPointer( project: Project, mode: PointerMode ): MeasureReadout {
+
+	const api = viewerOf( project );
+	if ( ! POINTER_MODES.includes( mode ) ) throw bonsaiError( 'INVALID_ARGUMENT', `unknown mode "${ String( mode ) }"` );
+	setFlag( mode === 'fly', () => api.flyActive(), () => api.toggleFly() );
+	setMeasureMode( project, mode === 'measure.length' ? 'length' : mode === 'measure.volume' ? 'volume' : null );
+	return measureReadout( project );
+
+}

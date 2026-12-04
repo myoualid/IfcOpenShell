@@ -146,8 +146,8 @@ export interface Measurement {
 	mode: 'length' | 'volume' | null;
 	points: Vec3[];
 	normals: Vec3[];
-	volume: number | null;
-	[ key: string ]: unknown;
+	// the volume of the selection in volume mode
+	volume: { total: number, count: number } | null;
 }
 
 export interface Current {

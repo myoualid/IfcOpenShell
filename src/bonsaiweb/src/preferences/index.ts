@@ -1,0 +1,38 @@
+// This file was generated with the assistance of an AI coding tool.
+//
+// The preferences domain: the settings of the page, in project.current.
+//
+//   setPreferences( project, { navPreset: 'revit', snapshot: { size: 'hd' } } );
+
+import { SNAPSHOT_SIZES, viewerOf } from '../engine/index.js';
+import { bonsaiError, update } from '../project/index.js';
+import type { Project } from '../project/index.js';
+
+export const NAV_PRESETS = Object.freeze( [ 'blender', 'rhino', 'revit', 'web' ] as const );
+
+export type NavPreset = typeof NAV_PRESETS[ number ];
+
+export interface Preferences {
+	// which mouse buttons orbit, pan and select: the program whose controls to copy
+	navPreset?: NavPreset;
+	// what snapshot() uses without options: viewport is the size on screen
+	snapshot?: { size?: string, transparent?: boolean };
+}
+
+// Changes the keys given. Returns the preferences now.
+export function setPreferences( project: Project, { navPreset, snapshot }: Preferences ): { navPreset: string | null, snapshot: { size: string, transparent: boolean } } {
+
+	if ( navPreset !== undefined && ! NAV_PRESETS.includes( navPreset ) ) throw bonsaiError( 'INVALID_ARGUMENT', `unknown preset "${ String( navPreset ) }"` );
+	const next = { ...project.current.snapshot, ...snapshot };
+	if ( ! SNAPSHOT_SIZES[ next.size ] ) throw bonsaiError( 'INVALID_ARGUMENT', `unknown size "${ next.size }"` );
+	if ( typeof next.transparent !== 'boolean' ) throw bonsaiError( 'INVALID_ARGUMENT', 'snapshot.transparent is true or false' );
+	if ( navPreset !== undefined ) viewerOf( project ).setNavPreset( navPreset );
+	update( project, ( draft ) => {
+
+		if ( navPreset !== undefined ) draft.current.navPreset = navPreset;
+		if ( snapshot ) draft.current.snapshot = next;
+
+	} );
+	return { navPreset: project.current.navPreset, snapshot: project.current.snapshot };
+
+}

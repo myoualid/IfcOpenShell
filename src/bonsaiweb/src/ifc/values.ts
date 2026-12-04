@@ -28,7 +28,39 @@ export function asNumber( value: AttributeValueType | undefined, fallback?: numb
 
 }
 
-export const hasAttribute = ( entity: EntityInstance, name: string ): boolean => entity.attributes().includes( name );
+// Whether the class of `entity` has attribute `name`, direct or inverse.
+// ifcopenshell throws for a name its class does not have.
+export function hasAttribute( entity: EntityInstance, name: string ): boolean {
+
+	if ( entity.attributes().includes( name ) ) return true;
+	const declaration = entity.declaration()?.asEntity();
+	return !! declaration?.allInverseAttributes().some( ( attribute ) => attribute.name() === name );
+
+}
+
+// The value of attribute `name`, direct or inverse, or undefined when the
+// class has no such attribute: for code that reads one name across classes.
+export function attributeOf( entity: EntityInstance, name: string ): AttributeValueType | EntityInstance[] | undefined {
+
+	if ( entity.attributes().includes( name ) ) return entity.get( name );
+	return hasAttribute( entity, name ) ? entity.inverse( name ) : undefined;
+
+}
+
+// The direct attributes whose value is a text, a number or a boolean.
+export function scalarsOf( entity: EntityInstance ): Record<string, string | number | boolean> {
+
+	const out: Record<string, string | number | boolean> = {};
+	for ( const name of entity.attributes() ) {
+
+		const value = entity.get( name );
+		if ( typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ) out[ name ] = value;
+
+	}
+
+	return out;
+
+}
 
 export function inFile<T>( find: () => T ): T | null {
 

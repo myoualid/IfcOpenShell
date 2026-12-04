@@ -1,0 +1,82 @@
+// This file was generated with the assistance of an AI coding tool.
+//
+// The spatial tree of an IFC file, as Bonsai's spatial panel builds it: the
+// spatial parts of the project by elevation then name, and under a
+// container its elements by class then name. The elements of a container
+// are read when it opens: spatialElements( file, id ).
+//
+//   node: { id, type, name, guid, isContainer, children }
+
+import type { EntityInstance, File } from 'ifcopenshell';
+import { getDecomposition, getParts } from 'ifcopenshell/util/element';
+import { getStoreyElevation } from 'ifcopenshell/util/placement';
+import { asString, byIdOrNull } from './values.js';
+
+export interface SpatialNode {
+	id: number;
+	type: string;
+	name: string;
+	guid: string;
+	// a spatial element: its elements come from spatialElements()
+	isContainer: boolean;
+	children: SpatialNode[];
+}
+
+const collator = new Intl.Collator( undefined, { numeric: true, sensitivity: 'base' } );
+
+const nameOf = ( entity: EntityInstance ): string => asString( entity.get( 'Name' ) ).trim() || 'Unnamed';
+
+const childrenOf = ( entity: EntityInstance ): EntityInstance[] => [ ...getDecomposition( entity, { isRecursive: false } ) ];
+
+// bonsai.tool.Root.get_spatial_element_class
+export function isSpatial( entity: EntityInstance ): boolean {
+
+	return entity.isA( entity.file()?.schema() === 'IFC2X3' ? 'IfcSpatialStructureElement' : 'IfcSpatialElement' );
+
+}
+
+function node( entity: EntityInstance, isContainer: boolean, children: SpatialNode[] ): SpatialNode {
+
+	return { id: entity.id(), type: entity.isA(), name: nameOf( entity ), guid: asString( entity.get( 'GlobalId' ) ), isContainer, children };
+
+}
+
+// bonsai.tool.Spatial.load_contained_elements_by_decomposition: by class and
+// name; feature elements (openings) are not listed.
+function elementNodes( elements: EntityInstance[] ): SpatialNode[] {
+
+	return elements
+		.map( ( element ) => ( { element, key: `${ element.isA() }/${ nameOf( element ) }` } ) )
+		.sort( ( a, b ) => collator.compare( a.key, b.key ) )
+		.map( ( { element } ) => node( element, false, elementNodes( childrenOf( element ).filter( ( child ) => ! child.isA( 'IfcFeatureElement' ) ) ) ) );
+
+}
+
+// bonsai.tool.Spatial.import_spatial_element: the spatial parts of a
+// container, by elevation then name.
+function containerNode( container: EntityInstance ): SpatialNode {
+
+	const parts = getParts( container )
+		.filter( isSpatial )
+		.map( ( part ) => ( { part, elevation: getStoreyElevation( part ), name: nameOf( part ) } ) )
+		.sort( ( a, b ) => ( a.elevation - b.elevation ) || collator.compare( a.name, b.name ) )
+		.map( ( { part } ) => containerNode( part ) );
+	return node( container, true, parts );
+
+}
+
+// The project and its spatial parts; no elements yet.
+export function spatialTree( file: File ): SpatialNode[] {
+
+	const [ project ] = file.byType( 'IfcProject' );
+	return project ? [ containerNode( project ) ] : [];
+
+}
+
+// The elements a container holds, for its row once it opens.
+export function spatialElements( file: File, containerId: number ): SpatialNode[] {
+
+	const container = byIdOrNull( file, containerId );
+	return container ? elementNodes( childrenOf( container ).filter( ( child ) => ! isSpatial( child ) ) ) : [];
+
+}

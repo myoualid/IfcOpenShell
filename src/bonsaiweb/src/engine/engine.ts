@@ -17,6 +17,7 @@ import { createLogger, emit, subscribe, update } from '../project/index.js';
 import type { LoadedModel, Pick, Project } from '../project/index.js';
 import { createConvertWorker, stopGeometry, warmGeometry } from './geometry.js';
 import { createIfcViewer } from './load-viewer.js';
+import { syncVolume } from './measure.js';
 import { applyModel, applyRender, reconcile, setOrigin } from './reconcile.js';
 import type { Drawn } from './reconcile.js';
 import type { Engine, EngineModel, EngineOptions } from './types.js';
@@ -99,8 +100,9 @@ async function elementRow( api: ViewerApi, objectId: number ): Promise<ObjectRow
 	if ( row && ( row.guid || row.name || row.type ) ) return row;
 	try {
 
-		await api.getObjects();
-		return find();
+		// an object made active by a panel need not be selected
+		const rows = await api.getObjects();
+		return find() ?? rows.find( ( item ) => item.objectId === objectId );
 
 	} catch {
 
@@ -126,9 +128,10 @@ function setActive( engine: Engine, pick: ( Partial<ObjectRow> & { modelId?: unk
 
 }
 
-// The active object of a click. Clicks can overlap: a slower lookup for an
-// earlier one does not publish after a later one.
-async function onPick( engine: Engine, pick: ViewerPick | null ): Promise<void> {
+// Makes a pick the active object, with the name and class of its element
+// row. A click calls it; so does a panel row. Clicks can overlap: a slower
+// lookup for an earlier one does not publish after a later one.
+export async function publishPick( engine: Engine, pick: ViewerPick | null ): Promise<void> {
 
 	const serial = ++ engine.pickSerial;
 	const row = pick?.objectId && engine.viewer ? await elementRow( engine.viewer, pick.objectId ) : undefined;
@@ -139,12 +142,19 @@ async function onPick( engine: Engine, pick: ViewerPick | null ): Promise<void> 
 function onSelection( engine: Engine, ids: number[] | null ): void {
 
 	const project = engine.project;
-	if ( project ) update( project, ( draft ) => {
+	if ( project ) {
 
-		draft.current.selection = ids ?? [];
+		update( project, ( draft ) => {
 
-	} );
-	// A click runs this, then onPick, in the same turn. A box selection runs
+			draft.current.selection = ids ?? [];
+
+		} );
+		// in volume mode, the measurement follows the selection
+		syncVolume( project, ids ?? [] );
+
+	}
+
+	// A click runs this, then publishPick, in the same turn. A box selection runs
 	// only this: its active object is published here.
 	const pickSerial = engine.pickSerial;
 	const boxSerial = ++ engine.boxSerial;
@@ -208,7 +218,7 @@ function onModelLoaded( engine: Engine, sourceId: number ): void {
 
 function listen( engine: Engine, api: ViewerApi ): void {
 
-	api.onSelect( ( pick ) => void onPick( engine, pick ) );
+	api.onSelect( ( pick ) => void publishPick( engine, pick ) );
 	api.onSelectionChange( ( ids ) => onSelection( engine, ids ) );
 	api.onModelLoaded( ( { sourceId } ) => onModelLoaded( engine, sourceId ) );
 

@@ -1,0 +1,55 @@
+// This file was generated with the assistance of an AI coding tool.
+//
+// The measure domain: the points of a length measurement. setPointer( project,
+// 'measure.length' ) starts one (pointer/). The measurement is in
+// project.current, never saved; each function returns the readout.
+//
+//   const readout = await addPoint( project, { x, y } );   // canvas pixels
+//   readout.lines;                                          // [ 'Length: 5.000 m', … ]
+
+import { measureReadout, measurementOf, setMeasurement, viewerOf } from '../engine/index.js';
+import type { MeasureReadout } from '../engine/index.js';
+import { bonsaiError } from '../project/index.js';
+import type { Project } from '../project/index.js';
+
+export { measureReadout };
+export type { MeasureReadout };
+
+// Adds the surface point under a click on the canvas.
+export async function addPoint( project: Project, click: { x: number, y: number } ): Promise<MeasureReadout> {
+
+	const api = viewerOf( project );
+	if ( measurementOf( project ).mode !== 'length' ) throw bonsaiError( 'NOT_ALLOWED', 'measure a length first' );
+	const hit = await api.pickSurface( click.x, click.y );
+	if ( ! hit ) throw bonsaiError( 'NOT_FOUND', 'nothing under the click' );
+	const m = measurementOf( project );
+	if ( m.mode === 'length' ) setMeasurement( project, { ...m, points: [ ...m.points, hit.point ], normals: [ ...m.normals, hit.normal ] } );
+	return measureReadout( project );
+
+}
+
+function measuring( project: Project ) {
+
+	const m = measurementOf( project );
+	if ( ! m.mode ) throw bonsaiError( 'NOT_ALLOWED', 'not measuring' );
+	return m;
+
+}
+
+// Removes the last point.
+export function undoPoint( project: Project ): MeasureReadout {
+
+	const m = measuring( project );
+	setMeasurement( project, { ...m, points: m.points.slice( 0, - 1 ), normals: m.normals.slice( 0, - 1 ) } );
+	return measureReadout( project );
+
+}
+
+// Removes every point.
+export function clearMeasure( project: Project ): MeasureReadout {
+
+	const m = measuring( project );
+	setMeasurement( project, { ...m, points: [], normals: [] } );
+	return measureReadout( project );
+
+}

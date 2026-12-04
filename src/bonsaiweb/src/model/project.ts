@@ -1,0 +1,185 @@
+// This file was generated with the assistance of an AI coding tool.
+//
+// A whole project: open one, describe it, start an empty one.
+//
+//   const { modelIds, warnings } = await openProject( project, zipFile );
+//   clearProject( project );
+//
+// An open replaces the saved branch and every model. Undo (undo/) forgets
+// its history on projectOpened.
+
+import { applyPlacement, applyProject, drawn, loadIfcLayer, untrackModel } from '../engine/index.js';
+import type { Engine } from '../engine/index.js';
+import type { FileEntry } from '../formats/ifcfed.js';
+import { basename, blankSaved, createLogger, emit, isDirty, lookupFile, markSaved, replaceSaved, sidecarPath, update } from '../project/index.js';
+import type { ModelEntry, Project } from '../project/index.js';
+import { addModel, loadIfc, loadView, sidecarName } from './load.js';
+import type { LoadedFiles, Opened } from './load.js';
+
+const log = createLogger( 'model' );
+
+// Removes every model from the engine and the viewer.
+function clearModels( project: Project, engine: Engine ): void {
+
+	for ( const modelId of [ ...engine.models.keys() ] ) untrackModel( project, modelId );
+	engine.early.clear();
+	const api = engine.viewer;
+	if ( ! api ) return;
+	// clearScene keeps the hidden ids; a new model reuses none of them
+	api.showAll();
+	api.clearScene();
+	api.clearAssemblies();
+
+}
+
+// The files of a project: those given, a zip's, or one .ifcfed.
+async function entriesOf( source: FileEntry[] | ( Blob & { name: string } ) ): Promise<FileEntry[]> {
+
+	if ( Array.isArray( source ) ) return source;
+	const bytes = new Uint8Array( await source.arrayBuffer() );
+	if ( ! source.name.toLowerCase().endsWith( '.zip' ) ) return [ { path: source.name, bytes } ];
+	const { listZipEntries, readZipEntry } = await import( '../formats/zip.js' );
+	const entries: FileEntry[] = [];
+	for ( const entry of listZipEntries( bytes ) ) {
+
+		if ( entry.name && ! entry.name.endsWith( '/' ) ) entries.push( { path: entry.name, bytes: await readZipEntry( bytes, entry ) } );
+
+	}
+
+	return entries;
+
+}
+
+// One model of a project: its .ifcview alone, its .ifc with the .ifcview
+// beside it, or its .ifc alone. null when the files do not have it.
+async function loadEntry( engine: Engine, files: Map<string, Uint8Array>, model: ModelEntry ): Promise<LoadedFiles | null> {
+
+	const main = lookupFile( files, model.path );
+	if ( ! main ) return null;
+	const name = basename( model.path );
+	const file = new File( [ main.bytes as BlobPart ], name );
+	if ( /\.ifcview$/i.test( name ) ) return loadView( engine, file );
+	const side = lookupFile( files, sidecarPath( model.path ) );
+	return loadIfc( engine, file, { view: side ? { name: sidecarName( name ), data: side.bytes } : null } );
+
+}
+
+export interface OpenOptions {
+	// the project name when the files have none
+	label?: string;
+}
+
+// Opens a project: the files of a dropped folder as [ { path, bytes } ], a
+// zip, or an .ifcfed. Replaces the saved branch and every model.
+export async function openProject( project: Project, source: FileEntry[] | ( Blob & { name: string } ), { label }: OpenOptions = {} ): Promise<Opened> {
+
+	const engine = project.engine;
+	if ( ! engine?.alive ) throw new Error( 'openProject: the project has no engine' );
+	const name = label ?? ( Array.isArray( source ) ? 'project.ifcfed' : source.name );
+	emit( project, 'modelLoadStarted', { source: 'project', name } );
+	const entries = await entriesOf( source );
+	const { readProjectFiles } = await import( '../formats/project-files.js' );
+	const { saved, files, warnings } = readProjectFiles( entries, name );
+	clearModels( project, engine );
+	replaceSaved( project, saved, { revision: 0 } );
+	update( project, ( draft ) => {
+
+		draft.current.active = null;
+		draft.current.selection = [];
+
+	} );
+	applyPlacement( engine );
+	const modelIds: string[] = [];
+	for ( const model of saved.federation.models ) {
+
+		if ( model.connector !== 'local' ) {
+
+			warnings.push( `${ model.displayName }: connector '${ model.connector }' is not loaded in the browser.` );
+			continue;
+
+		}
+
+		const loaded = await loadEntry( engine, files, model );
+		if ( ! loaded ) {
+
+			warnings.push( `${ model.displayName }: missing ${ model.path }.` );
+			continue;
+
+		}
+
+		modelIds.push( addModel( project, loaded, { modelId: model.id } ) );
+		applyPlacement( engine );
+
+	}
+
+	// the home view goes on after the viewer's own framing of the last model
+	const home = saved.federation.homeView;
+	if ( home && engine.viewer ) void Promise.all( modelIds.map( ( id ) => drawn( project, id ) ) ).then( () => engine.viewer?.setCamera( home ) );
+	await applyProject( engine );
+	markSaved( project );
+	if ( warnings.length ) log.warn( warnings.join( '\n' ) );
+	emit( project, 'projectOpened', { name: saved.federation.name, warnings } );
+	return { name: saved.federation.name, modelIds, warnings };
+
+}
+
+// Removes every model and starts an empty, untitled project.
+export function clearProject( project: Project ): void {
+
+	if ( project.engine ) clearModels( project, project.engine );
+	replaceSaved( project, blankSaved(), { revision: 0 } );
+	update( project, ( draft ) => {
+
+		draft.current.active = null;
+		draft.current.selection = [];
+		draft.current.measure = null;
+
+	} );
+	markSaved( project );
+	emit( project, 'projectOpened', { name: project.saved.federation.name, warnings: [] } );
+
+}
+
+export interface ModelSummary {
+	modelId: string;
+	name: string;
+	schema: string | null;
+	project: string | null;
+	products: number | null;
+	types: Record<string, number> | null;
+}
+
+export interface ProjectDescription {
+	project: string;
+	dirty: boolean;
+	models: ModelSummary[];
+	views: Array<{ id: string, name: string }>;
+	selected: number;
+	active: { guid: string, type: string | null, name: string | null } | null;
+}
+
+// What is loaded, in names and counts: each model with its schema, project
+// name and product classes, the views, the selection and the active element.
+export async function describeProject( project: Project ): Promise<ProjectDescription> {
+
+	const { saved, current } = project;
+	const live = current.models.some( ( model ) => model.live );
+	const layer = live ? await loadIfcLayer() : null;
+	const models = current.models.map( ( model ): ModelSummary => {
+
+		const file = project.engine?.models.get( model.id )?.file;
+		const summary = file && layer ? layer.summarizeFile( file ) : { schema: null, project: null, products: null, types: null };
+		return { modelId: model.id, name: model.name, ...summary };
+
+	} );
+	const { active } = current;
+	return {
+		project: saved.federation.name,
+		dirty: isDirty( project ),
+		models,
+		views: saved.views.map( ( view ) => ( { id: view.id, name: view.name } ) ),
+		selected: current.selection.length,
+		active: active?.guid ? { guid: active.guid, type: active.type ?? null, name: active.name ?? null } : null,
+	};
+
+}

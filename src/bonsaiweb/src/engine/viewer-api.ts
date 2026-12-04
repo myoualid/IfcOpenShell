@@ -43,9 +43,29 @@ export interface ViewerCamera {
 	[ key: string ]: unknown;
 }
 
+// A surface under a canvas point.
+export interface SurfaceHit {
+	objectId: number;
+	point: Vec3;
+	normal: Vec3;
+}
+
+// A measure line, its label at its middle.
+export interface MeasureSegment {
+	a: Vec3;
+	b: Vec3;
+	color: string;
+	dashed: boolean;
+	label: string;
+}
+
 export interface ViewerApi {
 	// models
 	addFile( file: File, options?: { replace?: boolean } ): Promise<number>;
+	// reserves a source id for a model that streams nothing yet
+	registerFileSource( blob: Blob ): number;
+	setAssemblies( sourceId: number, assemblies: unknown[] ): void;
+	getModelGeoref( sourceId: number ): unknown;
 	streamBegin( options?: { name?: string, sourceId?: number } ): { sourceId: number, sessionModelId: number };
 	streamShapes( sessionModelId: number, shapes: Shape[] ): void;
 	streamEnd( sessionModelId: number, options?: { georef?: Georef, sidecar?: boolean } ): Promise<Uint8Array | null>;
@@ -58,9 +78,13 @@ export interface ViewerApi {
 	getObjects(): Promise<ObjectRow[]>;
 	getSelectedObjects(): ObjectRow[];
 	getActiveObject(): number;
+	getSelection(): number[];
 	setSelection( ids: Array<number | string> ): void;
 	addToSelection( ids: Array<number | string> ): void;
+	removeFromSelection( ids: Array<number | string> ): void;
+	clearSelection(): void;
 	setVisible( ids: number[], visible: boolean ): void;
+	getHidden(): number[];
 	showAll(): void;
 	setColor( ids: number[], color: string | null ): void;
 
@@ -72,20 +96,49 @@ export interface ViewerApi {
 	setModelTransform( sourceId: number, transform: ViewerTransform ): void;
 	clearModelTransform( sourceId: number ): void;
 
-	// camera and render
+	// camera
 	getCamera(): ViewerCamera;
 	setCamera( camera: Partial<ViewerCamera> ): void;
+	viewAll(): void;
+	frameSelection(): void;
+	setStandardView( side: number ): void;
+	projectWorld( xyz: Vec3 ): { x: number, y: number } | null;
+	navPreset(): string;
+	setNavPreset( preset: string ): void;
+	flyActive(): boolean;
+	toggleFly(): void;
+
+	// render
 	setBackground( color: unknown ): void;
 	setRenderMode( mode: unknown ): void;
+	fog(): Record<string, unknown>;
+	fogVisible(): boolean;
 	setFog( fog: unknown ): void;
+	getShading(): Record<string, unknown>;
 	setShading( shading: unknown ): void;
+	getEdges(): Record<string, unknown>;
 	setEdges( edges: unknown ): void;
+	getAmbientOcclusion(): Record<string, unknown>;
 	setAmbientOcclusion( settings: unknown ): void;
+	xrayActive(): boolean;
+	toggleXray(): void;
+	snapshot( options: Record<string, unknown> ): Promise<Blob>;
+	requestRedraw(): void;
+
+	// overlays and sections
+	setGridVisible( visible: boolean ): void;
+	setOriginAxesVisible( visible: boolean ): void;
+	setSelectionOutline( enabled: boolean ): void;
 	sectionActive(): boolean;
+	toggleSection(): void;
+	clearSection(): void;
 	getSectionPlanes(): unknown;
 	setSectionPlanes( planes: unknown ): void;
-	requestRedraw(): void;
-	navPreset(): string;
+
+	// measure
+	pickSurface( x: number, y: number ): Promise<SurfaceHit | null>;
+	measure( points: Vec3[], normals: Vec3[] ): { lines: string[], segments: MeasureSegment[] };
+	volumeOf( ids: number[] ): number;
 
 	// lifecycle and events
 	destroy(): void;
