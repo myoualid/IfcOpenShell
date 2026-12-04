@@ -24,6 +24,8 @@ One element the viewer draws.
 
 ### ObjectSummary
 
+One element in names only, with its GlobalId and the file of its model.
+
 #### Extends
 
 - [`ElementSummary`](ifc.md#elementsummary)
@@ -46,6 +48,8 @@ One element the viewer draws.
 ```ts
 type SelectMode = "set" | "add" | "remove";
 ```
+
+How select() changes the selection: it sets it, adds to it, or removes from it.
 
 ## Functions
 
@@ -97,6 +101,8 @@ live file, what the viewer knows: its class and its name.
 ```ts
 function hideAll(project): Promise<void>;
 ```
+
+Hides every element of every model. One revision.
 
 #### Parameters
 

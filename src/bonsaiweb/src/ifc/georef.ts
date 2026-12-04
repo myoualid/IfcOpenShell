@@ -6,6 +6,7 @@
 import type { EntityInstance, File } from 'ifcopenshell';
 import { asEntities, asEntity, asNumber, asNumbers, asString, hasAttribute } from './values.js';
 
+/** Where an IFC file is on the map: its map conversion as a matrix, and its units. */
 export interface Georef {
 	hasCoordinateOperation: boolean;
 	/** 4x4, column-major, in metres */

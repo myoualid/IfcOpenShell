@@ -14,14 +14,19 @@ import { bonsaiError } from '../project/errors.js';
 import { update } from '../project/project.js';
 import type { Project, Render } from '../project/types.js';
 
+/** How the viewer draws the models, as the render menu of BonsaiViewer names it. */
 export type RenderMode = 'shaded' | 'shadedEdges' | 'technical' | 'clay' | 'xray';
 
 const RENDER_MODES: readonly RenderMode[] = /* @__PURE__ */ Object.freeze( [ 'shaded', 'shadedEdges', 'technical', 'clay', 'xray' ] );
 
 
+/** What the viewport draws over the models: the keys given change. */
 export interface Overlays {
+	/** the ground grid */
 	grid?: boolean;
+	/** the axes at the false origin */
 	originAxes?: boolean;
+	/** the outline of the selected elements */
 	selectionOutline?: boolean;
 }
 
@@ -35,6 +40,7 @@ export function setOverlay( project: Project, { grid, originAxes, selectionOutli
 
 }
 
+/** What setClipping() changes: the section tool and its cuts. */
 export interface Clipping {
 	/** the section tool on or off */
 	enabled?: boolean;
@@ -53,6 +59,7 @@ export function setClipping( project: Project, { enabled, planes }: Clipping ): 
 
 }
 
+/** What setShading() changes: the render mode and its settings. */
 export interface Shading {
 	mode?: RenderMode;
 	/** partial settings, merged into the saved ones */
@@ -89,6 +96,7 @@ export async function setShading( project: Project, { mode, shading, edges, ambi
 
 }
 
+/** The size and background of a snapshot. Without them, the preferences say. */
 export interface SnapshotOptions {
 	width?: number;
 	height?: number;

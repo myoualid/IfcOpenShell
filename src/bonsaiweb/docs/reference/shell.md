@@ -34,6 +34,9 @@ whether it is open.
 
 ### DropPayload
 
+What a drop gives: the files, the entries of a dropped folder, or what a
+drop type parsed.
+
 #### Indexable
 
 ```ts
@@ -69,6 +72,8 @@ viewport, in the footer).
 ```ts
 destroy?(): void;
 ```
+
+the panel is removed; what it made outside its root goes
 
 ###### Returns
 
@@ -125,6 +130,8 @@ What a panel's mount() gets. watch() and onCleanup() end with the panel.
 onCleanup(fn): void;
 ```
 
+runs fn when the panel is destroyed
+
 ###### Parameters
 
 | Parameter | Type |
@@ -171,6 +178,8 @@ watch<T>(
 ): void;
 ```
 
+subscribe() for the life of the panel: calls fn when what selector picks changes
+
 ###### Type Parameters
 
 | Type Parameter |
@@ -193,6 +202,9 @@ watch<T>(
 
 ### PanelDefinition
 
+A panel: its id, where it shows, and mount(), which draws it. definePanel()
+checks one.
+
 #### Properties
 
 | Property | Type |
@@ -209,6 +221,8 @@ watch<T>(
 mount(context): void | MountedPanel;
 ```
 
+draws the panel; watch() and onCleanup() of the context end with it
+
 ###### Parameters
 
 | Parameter | Type |
@@ -218,64 +232,6 @@ mount(context): void | MountedPanel;
 ###### Returns
 
 `void` \| [`MountedPanel`](#mountedpanel)
-
-***
-
-### PanelEntry
-
-#### Properties
-
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| <a id="property-cleanups"></a> `cleanups` | (() => `void`)[] | - |
-| <a id="property-definition"></a> `definition` | [`PanelDefinition`](#paneldefinition) | - |
-| <a id="property-host"></a> `host` | [`PanelHost`](#panelhost) \| `null` | - |
-| <a id="property-mounted"></a> `mounted` | [`MountedPanel`](#mountedpanel) | - |
-| <a id="property-owner"></a> `owner` | `string` \| `null` | the plugin that gave it, or null |
-
-***
-
-### PanelHost
-
-Where a mounted panel shows: a docked panel, a dialog, or nowhere.
-
-#### Methods
-
-##### destroy()
-
-```ts
-destroy(): void;
-```
-
-###### Returns
-
-`void`
-
-##### show()
-
-```ts
-show(show): void;
-```
-
-###### Parameters
-
-| Parameter | Type |
-| ------ | ------ |
-| `show` | `boolean` |
-
-###### Returns
-
-`void`
-
-##### visible()
-
-```ts
-visible(): boolean;
-```
-
-###### Returns
-
-`boolean`
 
 ***
 
@@ -298,6 +254,9 @@ Where a docked panel goes.
 
 ### PluginDefinition
 
+A plugin: what it saves, its panels, its ribbon buttons, the drops it takes,
+and setup(). definePlugin() checks one; showProject() mounts it.
+
 #### Type Parameters
 
 | Type Parameter | Default type |
@@ -308,9 +267,9 @@ Where a docked panel goes.
 
 | Property | Type | Description |
 | ------ | ------ | ------ |
-| <a id="property-drop"></a> `drop?` | `object` | - |
-| `drop.types?` | [`DropType`](#droptype)[] | - |
-| `drop.handle?` | (`payload`, `project`) => `boolean` | - |
+| <a id="property-drop"></a> `drop?` | `object` | the drops it takes |
+| `drop.types?` | [`DropType`](#droptype)[] | the drag types it reads besides files |
+| `drop.handle?` | (`payload`, `project`) => `boolean` | takes a drop; true when it did, so the shell does not open it |
 | <a id="property-id-1"></a> `id` | `string` | - |
 | <a id="property-name"></a> `name?` | `string` | - |
 | <a id="property-panels"></a> `panels?` | [`PanelLoader`](#panelloader)[] | - |
@@ -362,6 +321,9 @@ several, and a group may go to another work mode.
 
 ### PluginRibbonButton
 
+A button a plugin adds to the ribbon. It runs `operation` with `args`,
+shows or hides `panel`, or runs the shell's `action`.
+
 #### Properties
 
 | Property | Type |
@@ -378,6 +340,8 @@ several, and a group may go to another work mode.
 ***
 
 ### Progress
+
+The progress bar in the footer.
 
 #### Methods
 
@@ -422,6 +386,8 @@ ratio 0 to 1, or null while the end is not known
 ***
 
 ### RibbonConfig
+
+The ribbon: its work modes, the one it opens on, and its groups.
 
 #### Properties
 
@@ -485,17 +451,17 @@ A category of the ribbon; `name` is the label under it.
 
 ### Shell
 
+The GUI around a project, as createShell() made it. Pass it to the shell
+functions; its fields are for reading.
+
 #### Properties
 
 | Property | Type | Description |
 | ------ | ------ | ------ |
-| <a id="property-actions"></a> `actions` | `Map`\<`string`, [`Action`](#action)\> | by action name: open, save, saveAs, new, snapshot, exportModel, undo, redo, panels |
 | <a id="property-canvas"></a> `canvas` | `HTMLElement` | where the viewer draws: createEngine( shell.canvas ) |
-| <a id="property-cleanups-1"></a> `cleanups` | (() => `void`)[] | what destroyShell() undoes |
 | <a id="property-footer"></a> `footer` | `HTMLElement` | - |
 | <a id="property-layout"></a> `layout` | `Layout` | - |
 | <a id="property-options"></a> `options` | [`ShellOptions`](#shelloptions) | - |
-| <a id="property-panels-1"></a> `panels` | `Map`\<`string`, [`PanelEntry`](#panelentry)\> | by panel id |
 | <a id="property-plugins"></a> `plugins` | [`PluginDefinition`](#plugindefinition)\<`unknown`\>[] | - |
 | <a id="property-progress"></a> `progress` | [`Progress`](#progress) | - |
 | <a id="property-project-1"></a> `project` | [`Project`](project.md#project) \| `null` | the project showProject() shows, and where it saves |
@@ -507,6 +473,9 @@ A category of the ribbon; `name` is the label under it.
 ***
 
 ### ShellOptions
+
+What createShell() takes: the layout, the ribbon, and the behaviour of the
+page.
 
 #### Properties
 
@@ -528,13 +497,16 @@ What showProject() takes besides the shell and the project.
 
 | Property | Type | Description |
 | ------ | ------ | ------ |
-| <a id="property-panels-2"></a> `panels?` | readonly [`PanelLoader`](#panelloader)[] | the panels besides the plugins'; BUILT_IN_PANELS by default |
+| <a id="property-panels-1"></a> `panels?` | readonly [`PanelLoader`](#panelloader)[] | the panels besides the plugins'; BUILT_IN_PANELS by default |
 | <a id="property-plugins-1"></a> `plugins?` | [`PluginDefinition`](#plugindefinition)\<`unknown`\>[] | - |
 | <a id="property-storage-1"></a> `storage?` | [`Storage`](storage.md#storage) \| `null` | where Save writes and Open reads; with none, Save downloads a zip |
 
 ***
 
 ### UiConfig
+
+The page layout: the World of regions and the layout options of
+@aeco-dev/layout.
 
 #### Properties
 
@@ -546,6 +518,8 @@ What showProject() takes besides the shell and the project.
 ***
 
 ### WorkMode
+
+A tab of the ribbon: its groups show when it is the work mode.
 
 #### Properties
 
@@ -582,6 +556,9 @@ A node of the layout's World: the regions, the ribbon bar, the footer.
 ```ts
 type Action = (args?) => unknown;
 ```
+
+A command of the shell, by name in shell.actions: open, save, undo… runAction()
+runs one.
 
 #### Parameters
 
@@ -665,6 +642,16 @@ shell.canvas: `createEngine( shell.canvas )`.
 function definePanel(definition): PanelDefinition;
 ```
 
+Checks a panel and freezes it. A panel module exports one as default.
+
+```ts
+export default definePanel( {
+	id: 'counts',
+	spec: { position: 'right', label: 'Counts', icon: 'tag' },
+	mount( { project, watch } ) { … },
+} );
+```
+
 #### Parameters
 
 | Parameter | Type |
@@ -682,6 +669,8 @@ function definePanel(definition): PanelDefinition;
 ```ts
 function definePlugin<S>(definition): PluginDefinition<S>;
 ```
+
+Checks a plugin and freezes it. Its id is lowercase-with-dashes.
 
 #### Type Parameters
 
@@ -863,6 +852,8 @@ function setPluginCurrent<C>(
 ): void;
 ```
 
+Sets the working state of a plugin: it is never saved.
+
 #### Type Parameters
 
 | Type Parameter |
@@ -892,6 +883,8 @@ function setPluginSaved<S>(
    data
 ): void;
 ```
+
+Sets the saved data of a plugin: it goes in the project file. One revision.
 
 #### Type Parameters
 

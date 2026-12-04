@@ -25,6 +25,10 @@ import type { Storage } from './storages.js';
 
 const log = /* @__PURE__ */ createLogger( 'storage' );
 
+/**
+ * The files of a project as a save writes them: the .ifcfed, the
+ * .bonsaiweb.json and the models.
+ */
 export interface ProjectFiles {
 	/** the project name, as the file stem */
 	name: string;

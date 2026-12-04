@@ -8,6 +8,7 @@ import type { EntityInstance, File } from 'ifcopenshell';
 import { loadSchema } from './runtime.js';
 import { asEntities, asEntity, asString } from './values.js';
 
+/** What summarizeFile() gives: an IFC file in names and counts. */
 export interface FileSummary {
 	schema: string;
 	project: string | null;

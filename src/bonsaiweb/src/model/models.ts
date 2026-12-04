@@ -42,6 +42,7 @@ function changeModel( project: Project, modelId: string, change: ( model: ModelE
 
 }
 
+/** One model as listModels() gives it. */
 export interface ModelListRow {
 	modelId: string;
 	name: string;
@@ -92,6 +93,7 @@ export async function setModelTransform( project: Project, modelId: string, tran
 
 }
 
+/** Renames a model in the federation. One revision. */
 export function renameModel( project: Project, modelId: string, name: string ): void {
 
 	const displayName = String( name ?? '' ).trim();
@@ -210,6 +212,7 @@ export function setModelGroup( project: Project, modelId: string, groupId: strin
 
 // EXPORT
 
+/** What exportModel() writes: the IFC, the .ifcview, or both in a zip. */
 export type ExportFormat = 'ifc' | 'view' | 'zip';
 
 /** One model as a File: its .ifc (with every edit), its .ifcview, or both in one zip. */

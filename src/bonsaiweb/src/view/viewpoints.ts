@@ -47,6 +47,7 @@ export function restoreViewpoint( project: Project, id: string ): void {
 
 }
 
+/** Removes the saved view `id`. One revision. */
 export function removeViewpoint( project: Project, id: string ): void {
 
 	if ( ! project.saved.views.some( ( view ) => view.id === id ) ) throw bonsaiError( 'NOT_FOUND', `no view "${ id }"` );

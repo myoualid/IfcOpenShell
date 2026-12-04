@@ -14,9 +14,16 @@
 //   opfsStorage( name )   the browser's private file system: autosave and
 //                         recovery, no dialog
 
+/**
+ * Where Save writes a project and Open reads one. fileSystemStorage(),
+ * downloadStorage() and opfsStorage() make one; a page can give its own.
+ */
 export interface Storage {
+	/** what it is, for a log: download, file-system, opfs */
 	name: string;
+	/** writes the project zip; false when the user cancelled */
 	write( file: { filename: string, blob: Blob } ): Promise<boolean>;
+	/** reads a project or a model file; null when the user cancelled */
 	read(): Promise<File | null>;
 }
 
@@ -39,6 +46,7 @@ interface Pickers {
 
 const aborted = ( error: unknown ): boolean => ( error as Error | null )?.name === 'AbortError';
 
+/** Downloads a blob as a file. */
 export function download( blob: Blob, filename: string ): void {
 
 	const anchor = document.createElement( 'a' );
@@ -89,6 +97,7 @@ export function pickFile( accept = '.ifc,.ifcview,.ifcfed,.zip,application/zip' 
 
 }
 
+/** A storage that downloads each save and opens with a file picker. */
 export function downloadStorage(): Storage {
 
 	return {
@@ -104,6 +113,7 @@ export function downloadStorage(): Storage {
 
 }
 
+/** A storage on a file the user picks; later saves write back to it. */
 export interface FileSystemStorage extends Storage {
 	/** the file a save writes back to, or null */
 	filename(): string | null;
@@ -111,6 +121,11 @@ export interface FileSystemStorage extends Storage {
 	forget(): void;
 }
 
+/**
+ * A storage on the user's files, through the File System Access API: Save writes
+ * back to the file of the last Save As or Open. Where the browser has no such
+ * API, it downloads.
+ */
 export function fileSystemStorage(): FileSystemStorage {
 
 	const page = ( typeof window === 'undefined' ? {} : window ) as Pickers;
@@ -172,8 +187,11 @@ export function fileSystemStorage(): FileSystemStorage {
 
 }
 
+/** A storage in the origin-private file system. */
 export interface OpfsStorage extends Storage {
+	/** false where the browser has no origin-private file system */
 	supported: boolean;
+	/** removes the zip it keeps */
 	clear(): Promise<void>;
 }
 

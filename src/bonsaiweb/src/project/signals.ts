@@ -40,6 +40,7 @@ export interface Signals {
 	panelRequested: { panel: string, show?: boolean, [ key: string ]: unknown };
 }
 
+/** The name of a signal: a key of Signals. */
 export type SignalName = keyof Signals & string;
 
 /** What each signal means, for a log and the reference. */
@@ -68,6 +69,7 @@ export function on<K extends SignalName>( project: Project, name: K, fn: ( paylo
 
 }
 
+/** Calls `fn` at the next signal `name` only. Returns what removes it before. */
 export function once<K extends SignalName>( project: Project, name: K, fn: ( payload: Signals[ K ] ) => void ): () => void {
 
 	const stop = on( project, name, ( payload ) => {
@@ -80,6 +82,7 @@ export function once<K extends SignalName>( project: Project, name: K, fn: ( pay
 
 }
 
+/** Removes a function that on() added. */
 export function off<K extends SignalName>( project: Project, name: K, fn: ( payload: Signals[ K ] ) => void ): void {
 
 	project.listeners.get( name )?.delete( fn as Listener );

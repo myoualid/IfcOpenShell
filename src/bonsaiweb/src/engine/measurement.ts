@@ -61,6 +61,10 @@ export function setMeasureMode( project: Project, mode: MeasureMode | null ): vo
 
 }
 
+/**
+ * The measurement as the viewport shows it: its lines with their labels,
+ * and the total.
+ */
 export function measureReadout( project: Project ): MeasureReadout {
 
 	const { mode, points, normals, volume } = measurementOf( project );

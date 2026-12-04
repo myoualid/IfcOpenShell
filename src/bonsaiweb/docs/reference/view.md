@@ -10,6 +10,8 @@ Import it from `@aeco-dev/bonsaiweb`.
 
 ### Background
 
+What setBackground() changes: the colour behind the models and the fog.
+
 #### Properties
 
 | Property | Type | Description |
@@ -20,6 +22,8 @@ Import it from `@aeco-dev/bonsaiweb`.
 ***
 
 ### CameraChange
+
+What setCamera() changes: the keys given; the others stay.
 
 #### Properties
 
@@ -34,6 +38,8 @@ Import it from `@aeco-dev/bonsaiweb`.
 ***
 
 ### Clipping
+
+What setClipping() changes: the section tool and its cuts.
 
 #### Properties
 
@@ -62,17 +68,21 @@ their label at the middle.
 
 ### Overlays
 
+What the viewport draws over the models: the keys given change.
+
 #### Properties
 
-| Property | Type |
-| ------ | ------ |
-| <a id="property-grid"></a> `grid?` | `boolean` |
-| <a id="property-originaxes"></a> `originAxes?` | `boolean` |
-| <a id="property-selectionoutline"></a> `selectionOutline?` | `boolean` |
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-grid"></a> `grid?` | `boolean` | the ground grid |
+| <a id="property-originaxes"></a> `originAxes?` | `boolean` | the axes at the false origin |
+| <a id="property-selectionoutline"></a> `selectionOutline?` | `boolean` | the outline of the selected elements |
 
 ***
 
 ### Preferences
+
+The preferences of the page: never saved in the project.
 
 #### Properties
 
@@ -87,6 +97,8 @@ their label at the middle.
 
 ### Shading
 
+What setShading() changes: the render mode and its settings.
+
 #### Properties
 
 | Property | Type | Description |
@@ -100,6 +112,8 @@ their label at the middle.
 ***
 
 ### SnapshotOptions
+
+The size and background of a snapshot. Without them, the preferences say.
 
 #### Properties
 
@@ -121,6 +135,8 @@ their label at the middle.
 type NavPreset = "blender" | "rhino" | "revit" | "web";
 ```
 
+The mouse controls of the viewer: those of Blender, Rhino, Revit, or a web map.
+
 ***
 
 ### PointerMode
@@ -129,6 +145,8 @@ type NavPreset = "blender" | "rhino" | "revit" | "web";
 type PointerMode = "select" | "fly" | "measure.length" | "measure.volume";
 ```
 
+What a click in the viewport does: select, fly, or measure.
+
 ***
 
 ### RenderMode
@@ -136,6 +154,8 @@ type PointerMode = "select" | "fly" | "measure.length" | "measure.volume";
 ```ts
 type RenderMode = "shaded" | "shadedEdges" | "technical" | "clay" | "xray";
 ```
+
+How the viewer draws the models, as the render menu of BonsaiViewer names it.
 
 ***
 
@@ -279,6 +299,9 @@ Looks at the models from one side, or its number 0 to 5.
 function measureReadout(project): MeasureReadout;
 ```
 
+The measurement as the viewport shows it: its lines with their labels,
+and the total.
+
 #### Parameters
 
 | Parameter | Type |
@@ -296,6 +319,8 @@ function measureReadout(project): MeasureReadout;
 ```ts
 function removeViewpoint(project, id): void;
 ```
+
+Removes the saved view `id`. One revision.
 
 #### Parameters
 

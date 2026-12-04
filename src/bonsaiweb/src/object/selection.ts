@@ -15,6 +15,7 @@ import { setObjectsVisible } from '../project/saved.js';
 import { update } from '../project/project.js';
 import type { Pick, Project } from '../project/types.js';
 
+/** How select() changes the selection: it sets it, adds to it, or removes from it. */
 export type SelectMode = 'set' | 'add' | 'remove';
 
 /** set replaces the selection (an empty list clears it), add adds, remove takes out. */

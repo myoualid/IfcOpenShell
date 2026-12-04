@@ -10,6 +10,7 @@ import type { MeasureReadout } from '../engine/measurement.js';
 import { bonsaiError } from '../project/errors.js';
 import type { Project } from '../project/types.js';
 
+/** What a click in the viewport does: select, fly, or measure. */
 export type PointerMode = 'select' | 'fly' | 'measure.length' | 'measure.volume';
 
 const POINTER_MODES: readonly PointerMode[] = /* @__PURE__ */ Object.freeze( [ 'select', 'fly', 'measure.length', 'measure.volume' ] );

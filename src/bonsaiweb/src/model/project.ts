@@ -71,6 +71,7 @@ async function loadEntry( engine: Engine, files: Map<string, Uint8Array>, path: 
 
 }
 
+/** What openProject() takes besides the files. */
 export interface OpenOptions {
 	/** the project name when the files have none */
 	label?: string;
@@ -167,6 +168,10 @@ export function clearProject( project: Project ): void {
 
 }
 
+/**
+ * One model in names and counts: its schema, IFC project, and products by class.
+ * null where its IFC file is not open.
+ */
 export interface ModelSummary {
 	modelId: string;
 	name: string;
@@ -176,6 +181,7 @@ export interface ModelSummary {
 	types: Record<string, number> | null;
 }
 
+/** What describeProject() gives: the project in names and counts. */
 export interface ProjectDescription {
 	project: string;
 	dirty: boolean;

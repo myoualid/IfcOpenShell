@@ -276,6 +276,10 @@ export function serializeIfcfed( federation: Federation, now = new Date().toISOS
 
 }
 
+/**
+ * A file of a project folder or zip: its path, relative to the .ifcfed, and
+ * its bytes.
+ */
 export interface FileEntry {
 	path: string;
 	bytes: Uint8Array;

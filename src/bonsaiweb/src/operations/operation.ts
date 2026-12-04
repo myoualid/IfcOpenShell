@@ -24,6 +24,7 @@ export interface Operation<A = void, R = unknown> {
 	readonly undoable: boolean;
 	/** true when it can run now, or the reason it cannot */
 	available( project: Project ): true | string;
+	/** does the work; `args` are those runOperation() was given */
 	run( project: Project, args: A ): R | Promise<R>;
 }
 

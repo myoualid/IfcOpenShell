@@ -10,6 +10,9 @@ Import it from `@aeco-dev/bonsaiweb`.
 
 ### BonsaiError
 
+The error the library throws: an Error with a code and the operation that
+failed.
+
 #### Extends
 
 - `Error`
@@ -50,11 +53,14 @@ An orbit camera: what a view and the home view keep.
 
 ### Current
 
+What is current and never saved: the selection, the active element, the
+loaded models, the measurement, the undo depth.
+
 #### Properties
 
 | Property | Type | Description |
 | ------ | ------ | ------ |
-| <a id="property-active"></a> `active` | [`Pick`](#pick) \| `null` | - |
+| <a id="property-active"></a> `active` | [`Pick`](#pick) \| `null` | the element the properties panel shows, or null |
 | <a id="property-lastsave"></a> `lastSave` | `object` | what the last save or open wrote: the project revision and each model's |
 | `lastSave.models` | `Record`\<`string`, `number`\> | - |
 | `lastSave.revision` | `number` | - |
@@ -75,6 +81,8 @@ An orbit camera: what a view and the home view keep.
 
 ### ErrorData
 
+A BonsaiError as plain data, to log or to send.
+
 #### Properties
 
 | Property | Type |
@@ -86,6 +94,9 @@ An orbit camera: what a view and the home view keep.
 ***
 
 ### FalseOrigin
+
+The false origin of the federation: where its coordinates start, and its
+turn about Z in degrees.
 
 #### Properties
 
@@ -118,6 +129,9 @@ The .ifcfed: the part of a project that BonsaiViewer reads and writes.
 
 ### FileEntry
 
+A file of a project folder or zip: its path, relative to the .ifcfed, and
+its bytes.
+
 #### Properties
 
 | Property | Type |
@@ -128,6 +142,8 @@ The .ifcfed: the part of a project that BonsaiViewer reads and writes.
 ***
 
 ### Group
+
+A folder of models in the federation. Groups nest.
 
 #### Properties
 
@@ -158,6 +174,8 @@ One loaded model. Its open IFC file and its bytes are in the engine.
 ***
 
 ### Measurement
+
+The measurement in progress: the points picked so far.
 
 #### Properties
 
@@ -221,6 +239,9 @@ An element: what a click picked, or the active object.
 
 ### Project
 
+A project: plain data the functions read and change. createProject()
+makes one. A panel or a plugin watches it with subscribe() and on().
+
 #### Extends
 
 - [`ProjectData`](#projectdata)
@@ -238,6 +259,8 @@ An element: what a click picked, or the active object.
 
 ### ProjectData
 
+The two branches of a project: `saved` and `current`.
+
 #### Extended by
 
 - [`Project`](#project)
@@ -253,6 +276,9 @@ An element: what a click picked, or the active object.
 
 ### Render
 
+How the viewer draws: background, render mode and effects, as the viewer gives
+them. null keeps the default of the viewer.
+
 #### Properties
 
 | Property | Type |
@@ -267,6 +293,9 @@ An element: what a click picked, or the active object.
 ***
 
 ### Saved
+
+What the project files hold: the .ifcfed (federation) and the
+.bonsaiweb.json (the rest). Change it with update(), which counts a revision.
 
 #### Properties
 
@@ -319,6 +348,8 @@ The payload of each signal, by name.
 
 ### SubscribeOptions
 
+How subscribe() compares and when it first calls.
+
 #### Type Parameters
 
 | Type Parameter |
@@ -329,26 +360,31 @@ The payload of each signal, by name.
 
 | Property | Type | Description |
 | ------ | ------ | ------ |
-| <a id="property-equals"></a> `equals?` | (`a`, `b`) => `boolean` | - |
+| <a id="property-equals"></a> `equals?` | (`a`, `b`) => `boolean` | true when two values are the same; same() by default, which compares arrays and plain objects by their items |
 | <a id="property-immediate"></a> `immediate?` | `boolean` | call `fn` once now, with no previous value |
 
 ***
 
 ### Transform
 
+The placement of a model in the federation, as the .ifcfed keeps it: it moves
+point `a` of the model to point `b`, then turns it by `rxyzDeg` about `pivot`.
+
 #### Properties
 
-| Property | Type |
-| ------ | ------ |
-| <a id="property-a"></a> `a` | [`Vec3`](#vec3) |
-| <a id="property-aframe"></a> `aFrame` | `"ModelGlobal"` \| `"ModelLocal"` |
-| <a id="property-b"></a> `b` | [`Vec3`](#vec3) |
-| <a id="property-pivot"></a> `pivot` | [`Vec3`](#vec3) |
-| <a id="property-rxyzdeg"></a> `rxyzDeg` | [`Vec3`](#vec3) |
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-a"></a> `a` | [`Vec3`](#vec3) | - |
+| <a id="property-aframe"></a> `aFrame` | `"ModelGlobal"` \| `"ModelLocal"` | the frame of `a`: the model's global axes or its local ones |
+| <a id="property-b"></a> `b` | [`Vec3`](#vec3) | - |
+| <a id="property-pivot"></a> `pivot` | [`Vec3`](#vec3) | - |
+| <a id="property-rxyzdeg"></a> `rxyzDeg` | [`Vec3`](#vec3) | - |
 
 ***
 
 ### Unit
+
+The length unit of the federation, as IFC names it: name METRE, prefix MILLI.
 
 #### Properties
 
@@ -360,6 +396,8 @@ The payload of each signal, by name.
 ***
 
 ### View
+
+A saved view: a named camera.
 
 #### Properties
 
@@ -377,6 +415,8 @@ The payload of each signal, by name.
 type ErrorCode = typeof ERROR_CODES[number];
 ```
 
+One of ERROR_CODES.
+
 ***
 
 ### SignalName
@@ -384,6 +424,8 @@ type ErrorCode = typeof ERROR_CODES[number];
 ```ts
 type SignalName = keyof Signals & string;
 ```
+
+The name of a signal: a key of Signals.
 
 ***
 
@@ -393,6 +435,8 @@ type SignalName = keyof Signals & string;
 type Vec3 = [number, number, number];
 ```
 
+A point or a direction: x, y, z.
+
 ## Variables
 
 ### ERROR\_CODES
@@ -400,6 +444,8 @@ type Vec3 = [number, number, number];
 ```ts
 const ERROR_CODES: readonly ["ABORTED", "INVALID_ARGUMENT", "NOT_FOUND", "NOT_ALLOWED", "NO_TRANSACTION", "NOT_SUPPORTED", "FAILED"];
 ```
+
+The codes of a BonsaiError: what went wrong, for a program to test.
 
 ***
 
@@ -421,6 +467,12 @@ function bonsaiError(
    message, 
    __namedParameters?
 ): BonsaiError;
+```
+
+Makes a BonsaiError. A plugin throws one so the shell shows its message.
+
+```ts
+throw bonsaiError( 'NOT_FOUND', `no element ${ guid }` );
 ```
 
 #### Parameters
@@ -485,6 +537,8 @@ Plain data, for a log.
 function isBonsaiError(value): value is BonsaiError;
 ```
 
+true for a BonsaiError, also one from another copy of the library.
+
 #### Parameters
 
 | Parameter | Type |
@@ -527,6 +581,8 @@ function off<K>(
    fn
 ): void;
 ```
+
+Removes a function that on() added.
 
 #### Type Parameters
 
@@ -590,6 +646,8 @@ function once<K>(
    fn
 ): () => void;
 ```
+
+Calls `fn` at the next signal `name` only. Returns what removes it before.
 
 #### Type Parameters
 

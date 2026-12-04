@@ -50,9 +50,11 @@ export interface Opened {
 	warnings: string[];
 }
 
+/** What loadIfc() takes besides the file. */
 export interface LoadIfcOptions {
 	/** an .ifcview of these bytes (a project's, a cache's): drawn in place of a stream */
 	view?: NamedBytes | null;
+	/** called as the viewer streams the geometry, from 0 to 1 */
 	onProgress?: ( ratio: number ) => void;
 }
 

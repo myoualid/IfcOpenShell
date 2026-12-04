@@ -11,7 +11,9 @@ import type { Project, Saved, UndoHooks } from '../project/types.js';
 
 /** A change outside the saved branch and the IFC files: a plugin's own data. */
 export interface UndoChange {
+	/** puts the data back as it was before the change */
 	undo: () => void;
+	/** makes the change again */
 	redo: () => void;
 }
 
@@ -267,6 +269,10 @@ function move( project: Project, direction: 'undo' | 'redo' ): string | null {
  */
 export const undo = ( project: Project ): string | null => move( project, 'undo' );
 
+/**
+ * Redoes the last undone step. Returns its label, or null when there is none or
+ * a step runs.
+ */
 export const redo = ( project: Project ): string | null => move( project, 'redo' );
 
 /** Forgets every step. */

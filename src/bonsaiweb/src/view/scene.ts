@@ -14,6 +14,7 @@ import type { FalseOrigin, Project, Unit } from '../project/types.js';
 
 const done = ( project: Project ): Promise<void> => ( project.engine ? whenSettled( project.engine ) : Promise.resolve() );
 
+/** What setBackground() changes: the colour behind the models and the fog. */
 export interface Background {
 	/** #rrggbb */
 	background?: string;

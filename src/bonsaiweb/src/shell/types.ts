@@ -58,11 +58,13 @@ export interface RibbonGroup {
 	children: RibbonControl[];
 }
 
+/** A tab of the ribbon: its groups show when it is the work mode. */
 export interface WorkMode {
 	id: string;
 	name: string;
 }
 
+/** The ribbon: its work modes, the one it opens on, and its groups. */
 export interface RibbonConfig {
 	workModes: WorkMode[];
 	defaultWorkMode: string;
@@ -78,11 +80,19 @@ export interface WorldNode {
 	[ key: string ]: unknown;
 }
 
+/**
+ * The page layout: the World of regions and the layout options of
+ * @aeco-dev/layout.
+ */
 export interface UiConfig {
 	WorldComponent: WorldNode;
 	layout: LayoutOptions;
 }
 
+/**
+ * What createShell() takes: the layout, the ribbon, and the behaviour of the
+ * page.
+ */
 export interface ShellOptions {
 	ui: UiConfig;
 	ribbon: RibbonConfig;
@@ -125,7 +135,9 @@ export interface PanelContext {
 	shell: Shell;
 	/** calls fn with the project; a failure is reported and resolves undefined */
 	run<A, R>( operation: Operation<A, R>, ...args: RunArgs<A> ): Promise<R | undefined>;
+	/** subscribe() for the life of the panel: calls fn when what selector picks changes */
 	watch<T>( selector: ( project: Project ) => T, fn: ( next: T, previous: T | undefined ) => void, options?: SubscribeOptions<T> ): void;
+	/** runs fn when the panel is destroyed */
 	onCleanup( fn: () => void ): void;
 }
 
@@ -139,13 +151,19 @@ export interface MountedPanel {
 	request?( data: Record<string, unknown> ): void;
 	/** the dialog opened */
 	shown?(): void;
+	/** the panel is removed; what it made outside its root goes */
 	destroy?(): void;
 }
 
+/**
+ * A panel: its id, where it shows, and mount(), which draws it. definePanel()
+ * checks one.
+ */
 export interface PanelDefinition {
 	id: string;
 	spec?: PanelSpec;
 	dialog?: DialogSpec;
+	/** draws the panel; watch() and onCleanup() of the context end with it */
 	mount( context: PanelContext ): MountedPanel | void;
 }
 
@@ -155,13 +173,22 @@ export interface PanelDefinition {
  */
 export type PanelLoader = () => Promise<{ default: PanelDefinition }>;
 
-/** Where a mounted panel shows: a docked panel, a dialog, or nowhere. */
+/**
+ * Where a mounted panel shows: a docked panel, a dialog, or nowhere.
+ *
+ * @internal
+ */
 export interface PanelHost {
 	visible(): boolean;
 	show( show: boolean ): void;
 	destroy(): void;
 }
 
+/**
+ * A mounted panel, in shell.panels.
+ *
+ * @internal
+ */
 export interface PanelEntry {
 	definition: PanelDefinition;
 	mounted: MountedPanel;
@@ -176,6 +203,10 @@ export interface PanelEntry {
 /** A drop that carries something other than files: [ drag type, parse( text ) ]. */
 export type DropType = [ string, ( text: string ) => DropPayload | null ];
 
+/**
+ * What a drop gives: the files, the entries of a dropped folder, or what a
+ * drop type parsed.
+ */
 export interface DropPayload {
 	file?: File;
 	files?: File[];
@@ -184,6 +215,10 @@ export interface DropPayload {
 	[ key: string ]: unknown;
 }
 
+/**
+ * A button a plugin adds to the ribbon. It runs `operation` with `args`,
+ * shows or hides `panel`, or runs the shell's `action`.
+ */
 export interface PluginRibbonButton {
 	operation?: Operation<unknown>;
 	args?: unknown;
@@ -207,6 +242,10 @@ export interface PluginRibbon {
 	groups?: Array<{ name?: string, tab?: string, buttons: PluginRibbonButton[] }>;
 }
 
+/**
+ * A plugin: what it saves, its panels, its ribbon buttons, the drops it takes,
+ * and setup(). definePlugin() checks one; showProject() mounts it.
+ */
 export interface PluginDefinition<S = unknown> {
 	id: string;
 	name?: string;
@@ -214,7 +253,13 @@ export interface PluginDefinition<S = unknown> {
 	saved?: { version: number, initial: S };
 	panels?: PanelLoader[];
 	ribbon?: PluginRibbon;
-	drop?: { types?: DropType[], handle?( payload: DropPayload, project: Project ): boolean };
+	/** the drops it takes */
+	drop?: {
+		/** the drag types it reads besides files */
+		types?: DropType[],
+		/** takes a drop; true when it did, so the shell does not open it */
+		handle?( payload: DropPayload, project: Project ): boolean,
+	};
 	/** once its panels are up; returns what undoes it */
 	setup?( context: { project: Project, shell: Shell } ): ( () => void ) | void;
 }
@@ -230,8 +275,13 @@ export interface ShowOptions {
 	panels?: readonly PanelLoader[];
 }
 
+/**
+ * A command of the shell, by name in shell.actions: open, save, undo… runAction()
+ * runs one.
+ */
 export type Action = ( args?: Record<string, unknown> ) => unknown;
 
+/** The progress bar in the footer. */
 export interface Progress {
 	/** ratio 0 to 1, or null while the end is not known */
 	show( message: string, ratio?: number | null ): void;
@@ -239,6 +289,10 @@ export interface Progress {
 	settle( message: string, delay?: number ): void;
 }
 
+/**
+ * The GUI around a project, as createShell() made it. Pass it to the shell
+ * functions; its fields are for reading.
+ */
 export interface Shell {
 	options: ShellOptions;
 	world: World;
@@ -250,14 +304,14 @@ export interface Shell {
 	/** the ribbon with the plugins' groups */
 	ribbon: RibbonConfig;
 	workMode: string;
-	/** by panel id */
+	/** @internal by panel id */
 	panels: Map<string, PanelEntry>;
-	/** by action name: open, save, saveAs, new, snapshot, exportModel, undo, redo, panels */
+	/** @internal by action name: open, save, saveAs, new, snapshot, exportModel, undo, redo, panels */
 	actions: Map<string, Action>;
 	/** the project showProject() shows, and where it saves */
 	project: Project | null;
 	storage: Storage | null;
 	plugins: PluginDefinition[];
-	/** what destroyShell() undoes */
+	/** @internal what destroyShell() undoes */
 	cleanups: Array<() => void>;
 }

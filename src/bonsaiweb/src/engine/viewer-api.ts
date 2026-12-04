@@ -35,6 +35,7 @@ export interface ViewerTransform {
 	pivot: Vec3;
 }
 
+/** The orbit camera of the viewer: where it looks, how far, and from which angle. */
 export interface ViewerCamera {
 	target: Vec3;
 	distance: number;

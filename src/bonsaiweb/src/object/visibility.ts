@@ -46,6 +46,7 @@ export async function showAll( project: Project ): Promise<void> {
 
 }
 
+/** Hides every element of every model. One revision. */
 export async function hideAll( project: Project ): Promise<void> {
 
 	update( project, ( draft ) => setAllObjectsVisible( draft.saved, modelIds( project ), false ) );

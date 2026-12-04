@@ -13,11 +13,17 @@
 
 import type { Engine } from '../engine/types.js';
 
+/** A point or a direction: x, y, z. */
 export type Vec3 = [ number, number, number ];
 
 // THE SAVED BRANCH
 
+/**
+ * The placement of a model in the federation, as the .ifcfed keeps it: it moves
+ * point `a` of the model to point `b`, then turns it by `rxyzDeg` about `pivot`.
+ */
 export interface Transform {
+	/** the frame of `a`: the model's global axes or its local ones */
 	aFrame: 'ModelGlobal' | 'ModelLocal';
 	a: Vec3;
 	b: Vec3;
@@ -39,6 +45,7 @@ export interface ModelEntry {
 	groupId: string;
 }
 
+/** A folder of models in the federation. Groups nest. */
 export interface Group {
 	id: string;
 	displayName: string;
@@ -55,11 +62,16 @@ export interface Camera {
 	[ key: string ]: unknown;
 }
 
+/** The length unit of the federation, as IFC names it: name METRE, prefix MILLI. */
 export interface Unit {
 	name: string;
 	prefix: string;
 }
 
+/**
+ * The false origin of the federation: where its coordinates start, and its
+ * turn about Z in degrees.
+ */
 export interface FalseOrigin {
 	xyz: Vec3;
 	rzDeg: number;
@@ -89,12 +101,17 @@ export interface ObjectState {
 	colors: Record<string, string[]>;
 }
 
+/** A saved view: a named camera. */
 export interface View {
 	id: string;
 	name: string;
 	camera: Camera;
 }
 
+/**
+ * How the viewer draws: background, render mode and effects, as the viewer gives
+ * them. null keeps the default of the viewer.
+ */
 export interface Render {
 	background: string | null;
 	mode: string | null;
@@ -104,6 +121,10 @@ export interface Render {
 	ambientOcclusion: unknown;
 }
 
+/**
+ * What the project files hold: the .ifcfed (federation) and the
+ * .bonsaiweb.json (the rest). Change it with update(), which counts a revision.
+ */
 export interface Saved {
 	federation: Federation;
 	views: View[];
@@ -146,6 +167,7 @@ export interface LoadedModel {
 	revision: number;
 }
 
+/** The measurement in progress: the points picked so far. */
 export interface Measurement {
 	mode: 'length' | 'volume' | null;
 	points: Vec3[];
@@ -154,9 +176,14 @@ export interface Measurement {
 	volume: { total: number, count: number } | null;
 }
 
+/**
+ * What is current and never saved: the selection, the active element, the
+ * loaded models, the measurement, the undo depth.
+ */
 export interface Current {
 	/** the GlobalIds of the selected elements, once each */
 	selection: string[];
+	/** the element the properties panel shows, or null */
 	active: Pick | null;
 	/** what the viewer has on: { fly, section, grid, ortho, … }, or null before it is up */
 	viewerFlags: Record<string, boolean> | null;
@@ -176,6 +203,7 @@ export interface Current {
 
 // THE PROJECT
 
+/** The two branches of a project: `saved` and `current`. */
 export interface ProjectData {
 	saved: Saved;
 	current: Current;
@@ -196,6 +224,10 @@ export interface UndoHooks {
 	redo(): string | null;
 }
 
+/**
+ * A project: plain data the functions read and change. createProject()
+ * makes one. A panel or a plugin watches it with subscribe() and on().
+ */
 export interface Project extends ProjectData {
 	/** counts the changes of `saved` */
 	revision: number;

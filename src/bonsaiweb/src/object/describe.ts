@@ -34,6 +34,7 @@ export async function describeObject( project: Project, pick: Pick | null = proj
 
 }
 
+/** One element in names only, with its GlobalId and the file of its model. */
 export interface ObjectSummary extends ElementSummary {
 	guid: string;
 	/** the file name of its model */

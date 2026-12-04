@@ -50,10 +50,13 @@ export interface Job {
  * viewer keeps <stem>.ifcview beside an IFC. storage/ gives one.
  */
 export interface ViewCache {
+	/** the .ifcview kept for these IFC bytes, or null */
 	get( ifc: Uint8Array ): Promise<NamedBytes | null>;
+	/** keeps the .ifcview of these IFC bytes */
 	put( ifc: Uint8Array, view: NamedBytes ): Promise<void>;
 }
 
+/** What createEngine() takes besides the container. */
 export interface EngineOptions {
 	/** @internal an object with the IfcViewer methods, used in place of it (the tests) */
 	viewerApi?: ViewerApi;

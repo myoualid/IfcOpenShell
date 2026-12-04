@@ -10,11 +10,13 @@ import { bonsaiError } from '../project/errors.js';
 import { update } from '../project/project.js';
 import type { Project } from '../project/types.js';
 
+/** The mouse controls of the viewer: those of Blender, Rhino, Revit, or a web map. */
 export type NavPreset = 'blender' | 'rhino' | 'revit' | 'web';
 
 const NAV_PRESETS: readonly NavPreset[] = /* @__PURE__ */ Object.freeze( [ 'blender', 'rhino', 'revit', 'web' ] );
 
 
+/** The preferences of the page: never saved in the project. */
 export interface Preferences {
 	/** which mouse buttons orbit, pan and select: the program whose controls to copy */
 	navPreset?: NavPreset;

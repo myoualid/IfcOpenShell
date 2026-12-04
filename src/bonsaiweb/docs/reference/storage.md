@@ -9,15 +9,17 @@ Import it from `@aeco-dev/bonsaiweb/storage`.
 
 ### FileSystemStorage
 
+A storage on a file the user picks; later saves write back to it.
+
 #### Extends
 
 - [`Storage`](#storage)
 
 #### Properties
 
-| Property | Type | Inherited from |
-| ------ | ------ | ------ |
-| <a id="property-name"></a> `name` | `string` | [`Storage`](#storage).[`name`](#property-name-3) |
+| Property | Type | Description | Inherited from |
+| ------ | ------ | ------ | ------ |
+| <a id="property-name"></a> `name` | `string` | what it is, for a log: download, file-system, opfs | [`Storage`](#storage).[`name`](#property-name-3) |
 
 #### Methods
 
@@ -51,6 +53,8 @@ the next save asks for a place: Save As
 read(): Promise<File | null>;
 ```
 
+reads a project or a model file; null when the user cancelled
+
 ###### Returns
 
 `Promise`\<`File` \| `null`\>
@@ -64,6 +68,8 @@ read(): Promise<File | null>;
 ```ts
 write(file): Promise<boolean>;
 ```
+
+writes the project zip; false when the user cancelled
 
 ###### Parameters
 
@@ -85,16 +91,18 @@ write(file): Promise<boolean>;
 
 ### OpfsStorage
 
+A storage in the origin-private file system.
+
 #### Extends
 
 - [`Storage`](#storage)
 
 #### Properties
 
-| Property | Type | Inherited from |
-| ------ | ------ | ------ |
-| <a id="property-name-1"></a> `name` | `string` | [`Storage`](#storage).[`name`](#property-name-3) |
-| <a id="property-supported"></a> `supported` | `boolean` | - |
+| Property | Type | Description | Inherited from |
+| ------ | ------ | ------ | ------ |
+| <a id="property-name-1"></a> `name` | `string` | what it is, for a log: download, file-system, opfs | [`Storage`](#storage).[`name`](#property-name-3) |
+| <a id="property-supported"></a> `supported` | `boolean` | false where the browser has no origin-private file system | - |
 
 #### Methods
 
@@ -103,6 +111,8 @@ write(file): Promise<boolean>;
 ```ts
 clear(): Promise<void>;
 ```
+
+removes the zip it keeps
 
 ###### Returns
 
@@ -113,6 +123,8 @@ clear(): Promise<void>;
 ```ts
 read(): Promise<File | null>;
 ```
+
+reads a project or a model file; null when the user cancelled
 
 ###### Returns
 
@@ -127,6 +139,8 @@ read(): Promise<File | null>;
 ```ts
 write(file): Promise<boolean>;
 ```
+
+writes the project zip; false when the user cancelled
 
 ###### Parameters
 
@@ -148,6 +162,9 @@ write(file): Promise<boolean>;
 
 ### ProjectFiles
 
+The files of a project as a save writes them: the .ifcfed, the
+.bonsaiweb.json and the models.
+
 #### Properties
 
 | Property | Type | Description |
@@ -160,6 +177,9 @@ write(file): Promise<boolean>;
 
 ### Storage
 
+Where Save writes a project and Open reads one. fileSystemStorage(),
+downloadStorage() and opfsStorage() make one; a page can give its own.
+
 #### Extended by
 
 - [`FileSystemStorage`](#filesystemstorage)
@@ -167,9 +187,9 @@ write(file): Promise<boolean>;
 
 #### Properties
 
-| Property | Type |
-| ------ | ------ |
-| <a id="property-name-3"></a> `name` | `string` |
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-name-3"></a> `name` | `string` | what it is, for a log: download, file-system, opfs |
 
 #### Methods
 
@@ -178,6 +198,8 @@ write(file): Promise<boolean>;
 ```ts
 read(): Promise<File | null>;
 ```
+
+reads a project or a model file; null when the user cancelled
 
 ###### Returns
 
@@ -188,6 +210,8 @@ read(): Promise<File | null>;
 ```ts
 write(file): Promise<boolean>;
 ```
+
+writes the project zip; false when the user cancelled
 
 ###### Parameters
 
@@ -204,6 +228,8 @@ write(file): Promise<boolean>;
 ***
 
 ### ZipFile
+
+A file to write in a zip, or read from one.
 
 #### Properties
 
@@ -247,6 +273,8 @@ Returns the function that stops.
 function download(blob, filename): void;
 ```
 
+Downloads a blob as a file.
+
 #### Parameters
 
 | Parameter | Type |
@@ -266,6 +294,8 @@ function download(blob, filename): void;
 function downloadStorage(): Storage;
 ```
 
+A storage that downloads each save and opens with a file picker.
+
 #### Returns
 
 [`Storage`](#storage)
@@ -277,6 +307,10 @@ function downloadStorage(): Storage;
 ```ts
 function fileSystemStorage(): FileSystemStorage;
 ```
+
+A storage on the user's files, through the File System Access API: Save writes
+back to the file of the last Save As or Open. Where the browser has no such
+API, it downloads.
 
 #### Returns
 

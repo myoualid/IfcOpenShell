@@ -12,6 +12,7 @@ import { getDecomposition, getParts } from 'ifcopenshell/util/element';
 import { getStoreyElevation } from 'ifcopenshell/util/placement';
 import { asString, byIdOrNull } from './values.js';
 
+/** A node of the spatial tree: a site, building, storey, space, or element. */
 export interface SpatialNode {
 	id: number;
 	type: string;

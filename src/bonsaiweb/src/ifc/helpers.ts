@@ -38,6 +38,7 @@ export async function describeElement( element: EntityInstance ): Promise<Elemen
 }
 
 
+/** The Name of an entity, or its class when it has none. */
 export async function displayName( entity: EntityInstance ): Promise<string> {
 
 	return ( await layer() ).displayName( entity );

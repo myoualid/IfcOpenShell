@@ -31,10 +31,10 @@ A change outside the saved branch and the IFC files: a plugin's own data.
 
 #### Properties
 
-| Property | Type |
-| ------ | ------ |
-| <a id="property-redo"></a> `redo` | () => `void` |
-| <a id="property-undo"></a> `undo` | () => `void` |
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-redo"></a> `redo` | () => `void` | makes the change again |
+| <a id="property-undo"></a> `undo` | () => `void` | puts the data back as it was before the change |
 
 ## Functions
 
@@ -108,6 +108,9 @@ Forgets every step.
 ```ts
 function redo(project): string | null;
 ```
+
+Redoes the last undone step. Returns its label, or null when there is none or
+a step runs.
 
 #### Parameters
 

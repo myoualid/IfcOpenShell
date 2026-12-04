@@ -24,16 +24,20 @@ A model the engine has loaded, before a project takes it (addModel).
 
 ### LoadIfcOptions
 
+What loadIfc() takes besides the file.
+
 #### Properties
 
 | Property | Type | Description |
 | ------ | ------ | ------ |
-| <a id="property-onprogress"></a> `onProgress?` | (`ratio`) => `void` | - |
+| <a id="property-onprogress"></a> `onProgress?` | (`ratio`) => `void` | called as the viewer streams the geometry, from 0 to 1 |
 | <a id="property-view-1"></a> `view?` | [`NamedBytes`](engine.md#namedbytes) \| `null` | an .ifcview of these bytes (a project's, a cache's): drawn in place of a stream |
 
 ***
 
 ### ModelListRow
+
+One model as listModels() gives it.
 
 #### Properties
 
@@ -48,6 +52,9 @@ A model the engine has loaded, before a project takes it (addModel).
 ***
 
 ### ModelSummary
+
+One model in names and counts: its schema, IFC project, and products by class.
+null where its IFC file is not open.
 
 #### Properties
 
@@ -78,6 +85,8 @@ What an open gives.
 
 ### OpenOptions
 
+What openProject() takes besides the files.
+
 #### Properties
 
 | Property | Type | Description |
@@ -87,6 +96,8 @@ What an open gives.
 ***
 
 ### ProjectDescription
+
+What describeProject() gives: the project in names and counts.
 
 #### Properties
 
@@ -106,6 +117,8 @@ What an open gives.
 ```ts
 type ExportFormat = "ifc" | "view" | "zip";
 ```
+
+What exportModel() writes: the IFC, the .ifcview, or both in a zip.
 
 ## Functions
 
@@ -446,6 +459,8 @@ function renameModel(
    name
 ): void;
 ```
+
+Renames a model in the federation. One revision.
 
 #### Parameters
 

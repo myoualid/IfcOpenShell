@@ -33,6 +33,17 @@ import type { PanelDefinition, PluginDefinition } from './types.js';
 
 const PLUGIN_ID = /^[a-z][a-z0-9-]*$/;
 
+/**
+ * Checks a panel and freezes it. A panel module exports one as default.
+ *
+ * ```ts
+ * export default definePanel( {
+ * 	id: 'counts',
+ * 	spec: { position: 'right', label: 'Counts', icon: 'tag' },
+ * 	mount( { project, watch } ) { … },
+ * } );
+ * ```
+ */
 export function definePanel( definition: PanelDefinition ): PanelDefinition {
 
 	if ( ! definition.id ) throw new TypeError( 'definePanel: a panel needs an id' );
@@ -40,6 +51,7 @@ export function definePanel( definition: PanelDefinition ): PanelDefinition {
 
 }
 
+/** Checks a plugin and freezes it. Its id is lowercase-with-dashes. */
 export function definePlugin<S = unknown>( definition: PluginDefinition<S> ): PluginDefinition<S> {
 
 	if ( ! PLUGIN_ID.test( definition.id ) ) throw new TypeError( `definePlugin: "${ definition.id }" is not an id in lowercase-with-dashes` );
@@ -65,6 +77,7 @@ export function pluginSaved<S>( project: Project, plugin: PluginDefinition<S> ):
 
 }
 
+/** Sets the saved data of a plugin: it goes in the project file. One revision. */
 export function setPluginSaved<S>( project: Project, plugin: PluginDefinition<S>, data: S ): void {
 
 	if ( ! plugin.saved ) throw new Error( `setPluginSaved: the plugin "${ plugin.id }" saves nothing` );
@@ -84,6 +97,7 @@ export function pluginCurrent<C>( project: Project, plugin: PluginDefinition, in
 
 }
 
+/** Sets the working state of a plugin: it is never saved. */
 export function setPluginCurrent<C>( project: Project, plugin: PluginDefinition, data: C ): void {
 
 	update( project, ( draft ) => {

@@ -13,16 +13,19 @@ import type { AttributeValueType, EntityInstance, File } from 'ifcopenshell';
 import { getContainer, getPredefinedType, getPsets, getType } from 'ifcopenshell/util/element';
 import { asEntities, asEntity, asString } from './values.js';
 
+/** One row of a property table: a name and its value as text. */
 export interface Row {
 	key: string;
 	value: string;
 }
 
+/** A titled table of rows: a property set, a quantity set. */
 export interface RowSet {
 	title: string;
 	rows: Row[];
 }
 
+/** What describeElement() gives: an element as the properties panel shows it. */
 export interface ElementDescription {
 	entity: { entity_class: string, predefined_type: string };
 	attributes: Row[];
@@ -31,6 +34,7 @@ export interface ElementDescription {
 	quantity_sets: RowSet[];
 }
 
+/** What summarizeElement() gives: an element in names only. */
 export interface ElementSummary {
 	class: string;
 	step: number;
@@ -69,6 +73,7 @@ export function attributesOf( entity: EntityInstance ): Row[] {
 
 }
 
+/** The Name of an entity, or its class when it has none. */
 export const displayName = ( entity: EntityInstance ): string => asString( entity.get( 'Name' ) ) || entity.isA();
 
 /** The storey an element is in, through its containers and aggregates. */
@@ -225,6 +230,7 @@ function measureFor( value: unknown ): string {
 
 }
 
+/** A property to write with editPset(): its value, and the measure of a new one. */
 export interface PropertySpec {
 	value: unknown;
 	/** the measure of a new property, as 'IfcIdentifier' */

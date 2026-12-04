@@ -11,6 +11,7 @@
 //
 // A cancel is an AbortError, as fetch and showOpenFilePicker give it.
 
+/** The codes of a BonsaiError: what went wrong, for a program to test. */
 export const ERROR_CODES = /* @__PURE__ */ Object.freeze( [
 	'ABORTED', // the user cancelled, or the signal aborted
 	'INVALID_ARGUMENT', // an argument is wrong
@@ -21,20 +22,33 @@ export const ERROR_CODES = /* @__PURE__ */ Object.freeze( [
 	'FAILED', // any other error: `cause` has it
 ] as const );
 
+/** One of ERROR_CODES. */
 export type ErrorCode = typeof ERROR_CODES[number];
 
+/**
+ * The error the library throws: an Error with a code and the operation that
+ * failed.
+ */
 export interface BonsaiError extends Error {
 	code: ErrorCode;
 	/** the operation that failed, or null */
 	operation: string | null;
 }
 
+/** A BonsaiError as plain data, to log or to send. */
 export interface ErrorData {
 	code: ErrorCode;
 	message: string;
 	operation: string | null;
 }
 
+/**
+ * Makes a BonsaiError. A plugin throws one so the shell shows its message.
+ *
+ * ```ts
+ * throw bonsaiError( 'NOT_FOUND', `no element ${ guid }` );
+ * ```
+ */
 export function bonsaiError( code: ErrorCode, message: string, { cause, operation = null }: { cause?: unknown, operation?: string | null } = {} ): BonsaiError {
 
 	if ( ! ( ERROR_CODES as readonly string[] ).includes( code ) ) throw new TypeError( `bonsaiError: unknown code "${ code }"` );
@@ -43,6 +57,7 @@ export function bonsaiError( code: ErrorCode, message: string, { cause, operatio
 
 }
 
+/** true for a BonsaiError, also one from another copy of the library. */
 export function isBonsaiError( value: unknown ): value is BonsaiError {
 
 	if ( ! ( value instanceof Error ) ) return false;

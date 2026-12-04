@@ -21,6 +21,7 @@ export interface ZipEntry {
 	localHeaderOffset: number;
 }
 
+/** A file to write in a zip, or read from one. */
 export interface ZipFile {
 	name: string;
 	data: Uint8Array;

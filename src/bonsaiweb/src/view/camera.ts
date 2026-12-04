@@ -41,6 +41,7 @@ export function lookFrom( project: Project, side: Side | number ): void {
 
 }
 
+/** What setCamera() changes: the keys given; the others stay. */
 export interface CameraChange {
 	target?: Vec3;
 	distance?: number;

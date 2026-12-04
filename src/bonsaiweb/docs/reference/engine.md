@@ -22,6 +22,8 @@ worker. createEngine() makes it; its fields are the library's own.
 
 ### EngineOptions
 
+What createEngine() takes besides the container.
+
 #### Properties
 
 | Property | Type | Description |
@@ -72,6 +74,8 @@ viewer keeps <stem>.ifcview beside an IFC. storage/ gives one.
 get(ifc): Promise<NamedBytes | null>;
 ```
 
+the .ifcview kept for these IFC bytes, or null
+
 ###### Parameters
 
 | Parameter | Type |
@@ -88,6 +92,8 @@ get(ifc): Promise<NamedBytes | null>;
 put(ifc, view): Promise<void>;
 ```
 
+keeps the .ifcview of these IFC bytes
+
 ###### Parameters
 
 | Parameter | Type |
@@ -102,6 +108,8 @@ put(ifc, view): Promise<void>;
 ***
 
 ### ViewerCamera
+
+The orbit camera of the viewer: where it looks, how far, and from which angle.
 
 #### Indexable
 

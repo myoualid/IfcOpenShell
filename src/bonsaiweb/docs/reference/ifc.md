@@ -23,6 +23,8 @@ parts that have no parts of their own, and its sub-assemblies.
 
 ### ElementDescription
 
+What describeElement() gives: an element as the properties panel shows it.
+
 #### Properties
 
 | Property | Type |
@@ -38,6 +40,8 @@ parts that have no parts of their own, and its sub-assemblies.
 ***
 
 ### ElementSummary
+
+What summarizeElement() gives: an element in names only.
 
 #### Extended by
 
@@ -56,6 +60,8 @@ parts that have no parts of their own, and its sub-assemblies.
 
 ### FileSummary
 
+What summarizeFile() gives: an IFC file in names and counts.
+
 #### Properties
 
 | Property | Type | Description |
@@ -68,6 +74,8 @@ parts that have no parts of their own, and its sub-assemblies.
 ***
 
 ### Georef
+
+Where an IFC file is on the map: its map conversion as a matrix, and its units.
 
 #### Properties
 
@@ -82,6 +90,8 @@ parts that have no parts of their own, and its sub-assemblies.
 
 ### PropertySpec
 
+A property to write with editPset(): its value, and the measure of a new one.
+
 #### Properties
 
 | Property | Type | Description |
@@ -94,6 +104,8 @@ parts that have no parts of their own, and its sub-assemblies.
 
 ### Row
 
+One row of a property table: a name and its value as text.
+
 #### Properties
 
 | Property | Type |
@@ -104,6 +116,8 @@ parts that have no parts of their own, and its sub-assemblies.
 ***
 
 ### RowSet
+
+A titled table of rows: a property set, a quantity set.
 
 #### Properties
 
@@ -137,6 +151,8 @@ geometry id came before carries empty arrays.
 ***
 
 ### SpatialNode
+
+A node of the spatial tree: a site, building, storey, space, or element.
 
 #### Properties
 
@@ -271,6 +287,8 @@ only: a full inverse walk stalls the panel on large models.
 ```ts
 function displayName(entity): Promise<string>;
 ```
+
+The Name of an entity, or its class when it has none.
 
 #### Parameters
 

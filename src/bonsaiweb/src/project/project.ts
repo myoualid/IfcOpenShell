@@ -91,7 +91,12 @@ export function same( a: unknown, b: unknown ): boolean {
 
 }
 
+/** How subscribe() compares and when it first calls. */
 export interface SubscribeOptions<T> {
+	/**
+	 * true when two values are the same; same() by default, which compares
+	 * arrays and plain objects by their items
+	 */
 	equals?: ( a: T, b: T ) => boolean;
 	/** call `fn` once now, with no previous value */
 	immediate?: boolean;
