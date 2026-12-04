@@ -1,5 +1,5 @@
 # This file was generated with the assistance of an AI coding tool.
-"""Write wasm-ld export flags for one side module.
+"""Write emcc response-file lines with wasm-ld export flags for one side module.
 
 Emscripten appends --no-export-dynamic when SIDE_MODULE=2, which cancels a
 user --export-dynamic flag. Symbols that only another plugin references are
@@ -9,6 +9,10 @@ then stripped. Explicit --export-if-defined flags are not cancelled.
 reference are pulled in, then --export-if-defined so they are visible at
 runtime. Exporting an entire static archive exceeds the JS engine's
 100000-export limit.
+
+Each line is a whole emcc argument (-Wl,<flag>), and the file goes to emcc
+as @file. emcc expands response files itself: emscripten 5 drops -Wl,@file,
+and -Xlinker @file keeps only the first expanded line.
 """
 
 from __future__ import annotations
@@ -102,7 +106,7 @@ def main() -> None:
             if symbol in seen:
                 continue
             seen.add(symbol)
-            lines.append(f"--export-if-defined={symbol}\n")
+            lines.append(f"-Wl,--export-if-defined={symbol}\n")
 
     # Symbols referenced by other side modules. --undefined pulls the defining
     # archive member into this module; --export-if-defined publishes it when
@@ -119,8 +123,8 @@ def main() -> None:
             if symbol in seen:
                 continue
             seen.add(symbol)
-            lines.append(f"--undefined={symbol}\n")
-            lines.append(f"--export-if-defined={symbol}\n")
+            lines.append(f"-Wl,--undefined={symbol}\n")
+            lines.append(f"-Wl,--export-if-defined={symbol}\n")
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     if args.append and args.output.is_file():

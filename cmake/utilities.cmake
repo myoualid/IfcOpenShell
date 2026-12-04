@@ -297,10 +297,10 @@ function(ifcopenshell_wasm_plugin_link_options TARGET REGISTRATION_SYMBOL)
                 VERBATIM
             )
         endif()
-        # -Wl,@file is expanded by emcc into one linker flag per symbol.
-        # LINKER:/ -Xlinker consumes only the following argument, so the rest
-        # of the response file would never reach wasm-ld.
-        target_link_options(${TARGET} PRIVATE "SHELL:-Wl,@${export_rsp_link}")
+        # emcc expands @file into its lines, each a -Wl,<flag> argument.
+        # Emscripten 5 drops -Wl,@file, and -Xlinker @file passes on only the
+        # first line.
+        target_link_options(${TARGET} PRIVATE "SHELL:@${export_rsp_link}")
         set_property(TARGET ${TARGET} PROPERTY IFCOPENSHELL_WASM_EXPORT_RSP "${export_rsp}")
     endif()
     foreach(symbol IN LISTS plugin_symbols)
