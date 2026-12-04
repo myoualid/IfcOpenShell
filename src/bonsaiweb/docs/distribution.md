@@ -22,12 +22,11 @@ import { attachUndo } from 'https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.1
 | File | What it is |
 | --- | --- |
 | `index.js` | The main entry: the project, the engine and the three domains (model, object, view) |
-| `<entry>.js` | `undo`, `storage`, `catalog`, `ifc`, `shell`, `testing` |
+| `<entry>.js` | `undo`, `storage`, `operations`, `ifc`, `shell`, `testing` |
 | `chunk-*.js` | The code that entries share. An entry imports only the chunks it needs |
 | `ifc-worker.js` | The worker that makes the geometry of an `.ifc`; the engine starts it by URL |
 | `bonsai.css` | The styles of the shell, the viewer overlays and the built-in panels |
 | `viewer/` | The scripts and the wasm of the viewer |
-| `window_wall.ifc` | The sample model that `model.loadSample` opens |
 
 Serve `dist/` as it is, with the page. The declarations are in `types/`, one `.d.ts` beside each module; `package.json` gives each entry its own.
 

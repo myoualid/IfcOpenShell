@@ -10,12 +10,15 @@ import type { MeasureReadout } from '../engine/measurement.js';
 import { bonsaiError } from '../project/errors.js';
 import type { Project } from '../project/types.js';
 
-export const POINTER_MODES = Object.freeze( [ 'select', 'fly', 'measure.length', 'measure.volume' ] as const );
+export type PointerMode = 'select' | 'fly' | 'measure.length' | 'measure.volume';
 
-export type PointerMode = typeof POINTER_MODES[ number ];
+const POINTER_MODES: readonly PointerMode[] = Object.freeze( [ 'select', 'fly', 'measure.length', 'measure.volume' ] );
 
-// Select, fly, measure lengths from the points clicked, or give the volume
-// of the selection. Returns the measure readout.
+
+/**
+ * Select, fly, measure lengths from the points clicked, or give the volume
+ * of the selection. Returns the measure readout.
+ */
 export function setPointer( project: Project, mode: PointerMode ): MeasureReadout {
 
 	const api = viewerOf( project );

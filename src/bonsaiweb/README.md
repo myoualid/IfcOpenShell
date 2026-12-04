@@ -59,7 +59,7 @@ Seven entries. A bundler keeps only the functions a page imports; a page with no
 | `…/undo` | Steps, undo and redo |
 | `…/storage` | Save to a folder, the browser's private storage or a download; autosave |
 | `…/ifc` | Read and write IFC data: elements, property sets, the spatial tree |
-| `…/catalog` | Operations: run a function by name, and give them to an AI agent |
+| `…/operations` | The functions as a user does them: a label, when each can run, one undo step |
 | `…/shell` | The GUI: layout, ribbon, panels, plugins |
 | `…/testing` | A project on a fake viewer, for tests |
 
@@ -70,7 +70,7 @@ The bundles hold only Bonsai Web's own code. They import `ifcopenshell`, `@aeco-
 - [Getting started](docs/getting-started.md)
 - [Write a plugin](docs/plugins.md)
 - [Architecture](docs/architecture.md)
-- [Reference](docs/reference/README.md), written from the code by `npm run docs`, and the [API explorer](docs/explorer.html)
+- [Reference](docs/reference/README.md), written from the code and its TSDoc comments by `npm run docs` (TypeDoc)
 - [Distribution](docs/distribution.md)
 
 ## Development

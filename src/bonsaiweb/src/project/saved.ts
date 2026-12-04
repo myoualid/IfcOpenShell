@@ -11,9 +11,9 @@
 import { basename, newId, normalizeRelativePath } from './paths.js';
 import type { Federation, ModelEntry, ObjectState, Saved, Transform, Vec3 } from './types.js';
 
-// The schema of the .bonsaiweb.json, the part of `saved` that is not the .ifcfed.
+/** The schema of the .bonsaiweb.json, the part of `saved` that is not the .ifcfed. */
 export const SAVED_SCHEMA = 'bonsaiweb/1';
-// The schema of the .ifcfed.
+/** The schema of the .ifcfed. */
 export const IFCFED_SCHEMA = 'ifcfed/1';
 
 export function blankFederation( now = new Date().toISOString() ): Federation {
@@ -45,7 +45,7 @@ export function blankSaved(): Saved {
 
 }
 
-// Three numbers, or [ 0, 0, 0 ].
+/** Three numbers, or [ 0, 0, 0 ]. */
 export function vec3( value: unknown ): Vec3 {
 
 	if ( ! Array.isArray( value ) || value.length !== 3 ) return [ 0, 0, 0 ];
@@ -98,7 +98,7 @@ function groupOpen( federation: Federation, groupId: string ): boolean {
 
 }
 
-// A model is drawn when it and every group above it are visible.
+/** A model is drawn when it and every group above it are visible. */
 export function isModelVisible( federation: Federation, model: ModelEntry | null | undefined ): boolean {
 
 	if ( ! model || model.visible === false ) return false;
@@ -106,9 +106,11 @@ export function isModelVisible( federation: Federation, model: ModelEntry | null
 
 }
 
-// The entry of a file added outside a project: a local model whose path is
-// the file name. A `.ifc` arriving after its `.ifcview` takes over the path.
-// Returns the model id.
+/**
+ * The entry of a file added outside a project: a local model whose path is
+ * the file name. A `.ifc` arriving after its `.ifcview` takes over the path.
+ * Returns the model id.
+ */
 export function addLocalModel( saved: Saved, filename: string, modelId: string | null = null ): string {
 
 	const path = normalizeRelativePath( filename ) || 'model.ifc';
@@ -152,7 +154,7 @@ function objectsOf( saved: Saved, modelId: string ): ObjectState {
 
 }
 
-// The object state of a model: every object shown when it has none.
+/** The object state of a model: every object shown when it has none. */
 export function objectState( saved: Saved, modelId: string ): ObjectState {
 
 	return saved.objects[ modelId ] ?? { ...SHOWN, except: [], colors: {} };
@@ -166,7 +168,7 @@ export function isObjectVisible( entry: ObjectState, guid: string ): boolean {
 
 }
 
-// `guidsByModel`: model id → GlobalIds.
+/** `guidsByModel`: model id → GlobalIds. */
 export function setObjectsVisible( saved: Saved, guidsByModel: Map<string, Iterable<string>>, visible: boolean ): void {
 
 	for ( const [ modelId, guids ] of guidsByModel ) {
@@ -199,7 +201,7 @@ export function setAllObjectsVisible( saved: Saved, modelIds: Iterable<string>, 
 
 }
 
-// Hides everything of these models but the objects given.
+/** Hides everything of these models but the objects given. */
 export function isolateObjects( saved: Saved, modelIds: Iterable<string>, guidsByModel: Map<string, Iterable<string>> ): void {
 
 	for ( const modelId of modelIds ) {
@@ -212,7 +214,7 @@ export function isolateObjects( saved: Saved, modelIds: Iterable<string>, guidsB
 
 }
 
-// Paints objects with one colour; null takes their colour away.
+/** Paints objects with one colour; null takes their colour away. */
 export function setObjectsColor( saved: Saved, guidsByModel: Map<string, Iterable<string>>, color: string | null ): void {
 
 	for ( const [ modelId, guids ] of guidsByModel ) {
@@ -241,9 +243,11 @@ export function clearColors( saved: Saved ): void {
 
 // UNDO
 
-// Undo puts back an earlier saved branch, but models load and close outside
-// the undo history: keep the models that are in `current`, in its order,
-// and take the rest of each model entry from `target`.
+/**
+ * Undo puts back an earlier saved branch, but models load and close outside
+ * the undo history: keep the models that are in `current`, in its order,
+ * and take the rest of each model entry from `target`.
+ */
 export function keepModels( target: Saved, current: Saved ): Saved {
 
 	const earlier = new Map( target.federation.models.map( ( model ) => [ model.id, model ] ) );

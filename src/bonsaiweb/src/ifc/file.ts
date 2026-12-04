@@ -12,18 +12,20 @@ export interface FileSummary {
 	schema: string;
 	project: string | null;
 	products: number;
-	// the 12 most frequent product classes
+	/** the 12 most frequent product classes */
 	types: Record<string, number>;
 }
 
-// An assembly as IfcViewer.setAssemblies takes it: the assembly and its
-// parts that have no parts of their own, and its sub-assemblies.
+/**
+ * An assembly as IfcViewer.setAssemblies takes it: the assembly and its
+ * parts that have no parts of their own, and its sub-assemblies.
+ */
 export interface Assembly {
 	objects: string[];
 	children: Assembly[];
 }
 
-// 'window' → 'IfcWindow'; an empty name gives ''.
+/** 'window' → 'IfcWindow'; an empty name gives ''. */
 export function className( value: unknown ): string {
 
 	const raw = String( value ?? '' ).trim();
@@ -32,8 +34,10 @@ export function className( value: unknown ): string {
 
 }
 
-// A blank IFC4 file: project, site, building and storey, with metric units
-// and a model context, so later geometry has somewhere to live.
+/**
+ * A blank IFC4 file: project, site, building and storey, with metric units
+ * and a model context, so later geometry has somewhere to live.
+ */
 export async function blankIfc( name = 'Project' ): Promise<File> {
 
 	await loadSchema( 'ifc4' );
@@ -66,7 +70,7 @@ export async function blankIfc( name = 'Project' ): Promise<File> {
 
 }
 
-// What a file holds, in counts and names.
+/** What a file holds, in counts and names. */
 export function summarizeFile( file: File ): FileSummary {
 
 	const products = file.byType( 'IfcProduct' );
@@ -83,9 +87,11 @@ export function summarizeFile( file: File ): FileSummary {
 
 }
 
-// The element assemblies of a file (an IfcElementAssembly such as a stair
-// or a curtain wall). Spatial decomposition is left out, so a click never
-// selects a whole storey.
+/**
+ * The element assemblies of a file (an IfcElementAssembly such as a stair
+ * or a curtain wall). Spatial decomposition is left out, so a click never
+ * selects a whole storey.
+ */
 export function assemblyTree( file: File ): Assembly[] {
 
 	const parts = new Map<number, EntityInstance[]>();

@@ -10,18 +10,19 @@ import { bonsaiError } from '../project/errors.js';
 import { update } from '../project/project.js';
 import type { Project } from '../project/types.js';
 
-export const NAV_PRESETS = Object.freeze( [ 'blender', 'rhino', 'revit', 'web' ] as const );
+export type NavPreset = 'blender' | 'rhino' | 'revit' | 'web';
 
-export type NavPreset = typeof NAV_PRESETS[ number ];
+const NAV_PRESETS: readonly NavPreset[] = Object.freeze( [ 'blender', 'rhino', 'revit', 'web' ] );
+
 
 export interface Preferences {
-	// which mouse buttons orbit, pan and select: the program whose controls to copy
+	/** which mouse buttons orbit, pan and select: the program whose controls to copy */
 	navPreset?: NavPreset;
-	// what snapshot() uses without options: viewport is the size on screen
+	/** what snapshot() uses without options: viewport is the size on screen */
 	snapshot?: { size?: string, transparent?: boolean };
 }
 
-// Changes the keys given. Returns the preferences now.
+/** Changes the keys given. Returns the preferences now. */
 export function setPreferences( project: Project, { navPreset, snapshot }: Preferences ): { navPreset: string | null, snapshot: { size: string, transparent: boolean } } {
 
 	if ( navPreset !== undefined && ! NAV_PRESETS.includes( navPreset ) ) throw bonsaiError( 'INVALID_ARGUMENT', `unknown preset "${ String( navPreset ) }"` );

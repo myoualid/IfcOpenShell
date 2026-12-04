@@ -45,15 +45,15 @@ function changeModel( project: Project, modelId: string, change: ( model: ModelE
 export interface ModelListRow {
 	modelId: string;
 	name: string;
-	// the project setting
+	/** the project setting */
 	visible: boolean;
-	// its IFC file is open
+	/** its IFC file is open */
 	live: boolean;
-	// its IFC file was edited
+	/** its IFC file was edited */
 	edited: boolean;
 }
 
-// The loaded models.
+/** The loaded models. */
 export function listModels( project: Project ): ModelListRow[] {
 
 	return project.current.models.map( ( model ) => {
@@ -65,7 +65,7 @@ export function listModels( project: Project ): ModelListRow[] {
 
 }
 
-// Hides a whole model, or shows it with hidden false.
+/** Hides a whole model, or shows it with hidden false. */
 export async function setModelHidden( project: Project, modelId: string, hidden = true ): Promise<void> {
 
 	changeModel( project, modelId, ( model ) => {
@@ -77,8 +77,10 @@ export async function setModelHidden( project: Project, modelId: string, hidden 
 
 }
 
-// Moves, rotates or re-pivots a model: rotate about pivot, then slide so
-// point a lands on b. null puts it back where its file puts it.
+/**
+ * Moves, rotates or re-pivots a model: rotate about pivot, then slide so
+ * point a lands on b. null puts it back where its file puts it.
+ */
 export async function setModelTransform( project: Project, modelId: string, transform: Partial<ViewerTransform> | null ): Promise<void> {
 
 	changeModel( project, modelId, ( model ) => {
@@ -102,7 +104,7 @@ export function renameModel( project: Project, modelId: string, name: string ): 
 
 }
 
-// Takes a model out of the project and the viewer, and closes its live file.
+/** Takes a model out of the project and the viewer, and closes its live file. */
 export async function removeModel( project: Project, modelId: string ): Promise<void> {
 
 	entryOf( project, modelId );
@@ -149,7 +151,7 @@ function groupIds( group: Group ): string[] {
 
 }
 
-// A new group, at the top or in the group `parentId`. Returns its id.
+/** A new group, at the top or in the group `parentId`. Returns its id. */
 export function addGroup( project: Project, name: string, parentId = '' ): string {
 
 	if ( parentId && ! findGroup( project.saved.federation.groups, parentId ) ) throw bonsaiError( 'NOT_FOUND', `no group "${ parentId }"` );
@@ -164,7 +166,7 @@ export function addGroup( project: Project, name: string, parentId = '' ): strin
 
 }
 
-// Removes a group and the groups in it; their models belong to no group.
+/** Removes a group and the groups in it; their models belong to no group. */
 export function removeGroup( project: Project, groupId: string ): void {
 
 	const group = findGroup( project.saved.federation.groups, groupId );
@@ -181,7 +183,7 @@ export function removeGroup( project: Project, groupId: string ): void {
 
 }
 
-// Hides a group and every model in it, or shows it with hidden false.
+/** Hides a group and every model in it, or shows it with hidden false. */
 export async function setGroupHidden( project: Project, groupId: string, hidden = true ): Promise<void> {
 
 	if ( ! findGroup( project.saved.federation.groups, groupId ) ) throw bonsaiError( 'NOT_FOUND', `no group "${ groupId }"` );
@@ -194,7 +196,7 @@ export async function setGroupHidden( project: Project, groupId: string, hidden 
 
 }
 
-// Puts a model in a group; '' takes it out of any.
+/** Puts a model in a group; '' takes it out of any. */
 export function setModelGroup( project: Project, modelId: string, groupId: string ): void {
 
 	if ( groupId && ! findGroup( project.saved.federation.groups, groupId ) ) throw bonsaiError( 'NOT_FOUND', `no group "${ groupId }"` );
@@ -210,7 +212,7 @@ export function setModelGroup( project: Project, modelId: string, groupId: strin
 
 export type ExportFormat = 'ifc' | 'view' | 'zip';
 
-// One model as a File: its .ifc (with every edit), its .ifcview, or both in one zip.
+/** One model as a File: its .ifc (with every edit), its .ifcview, or both in one zip. */
 export async function exportModel( project: Project, modelId: string, format: ExportFormat ): Promise<File> {
 
 	if ( ! project.current.models.some( ( model ) => model.id === modelId ) ) throw bonsaiError( 'NOT_FOUND', `no model "${ modelId }"` );

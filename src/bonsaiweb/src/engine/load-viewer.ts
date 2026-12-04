@@ -93,9 +93,11 @@ function overlay( container: HTMLElement, name: string ): HTMLElement {
 
 }
 
-// Creates an IfcViewer in `container`. onFlags( flags ) runs when the tool
-// flags change. Resolves { api, dispose }: dispose removes the canvas and
-// the overlays, then ends the viewer.
+/**
+ * Creates an IfcViewer in `container`. onFlags( flags ) runs when the tool
+ * flags change. Resolves { api, dispose }: dispose removes the canvas and
+ * the overlays, then ends the viewer.
+ */
 export async function createIfcViewer( container: HTMLElement, onFlags: ( flags: Record<string, boolean> ) => void ): Promise<{ api: ViewerApi, dispose: () => void }> {
 
 	// The viewer draws with WebGPU only: say so, rather than fail in the wasm.

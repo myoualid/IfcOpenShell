@@ -24,7 +24,7 @@ export function hint<T extends Control>( control: T, text: string ): T {
 
 }
 
-// A caption above a control. Label a control once: each tip adds a tooltip.
+/** A caption above a control. Label a control once: each tip adds a tooltip. */
 export function labeled( label: string, control: Control, tip?: string ): Control {
 
 	const caption = new Text( label ).setStyle( 'fontSize', [ '0.7rem' ] );
@@ -46,9 +46,11 @@ function numberField( precision: number, nudge: number, width: string ): InputNu
 
 }
 
-// x, y, z and north. `hold` is true while the user types, so a redraw from
-// the project does not overwrite the field being edited; `seed` is what the
-// fields were last filled from.
+/**
+ * x, y, z and north. `hold` is true while the user types, so a redraw from
+ * the project does not overwrite the field being edited; `seed` is what the
+ * fields were last filled from.
+ */
 export interface OriginFields {
 	x: InputNumber;
 	y: InputNumber;
@@ -93,7 +95,7 @@ export function fillOrigin( fields: OriginFields, xyz: readonly number[], north:
 
 }
 
-// What the fields hold as typed, or null while one is not yet a number.
+/** What the fields hold as typed, or null while one is not yet a number. */
 export function readOrigin( fields: OriginFields ): { xyz: [ number, number, number ], rzDeg: number } | null {
 
 	const numbers = [ fields.x, fields.y, fields.z, fields.north ].map( ( input ) => {
@@ -110,7 +112,7 @@ export function readOrigin( fields: OriginFields ): { xyz: [ number, number, num
 
 }
 
-// A button made of an icon, which does not pass its click to the row under it.
+/** A button made of an icon, which does not pass its click to the row under it. */
 export function iconButton<T extends { onClick( fn: ( event?: Event ) => void ): unknown, setTooltip( text: string ): unknown, setStyle( name: string, values: string[] ): unknown }>( button: T, tooltip: string, onClick: () => void ): T {
 
 	button.setTooltip( tooltip );

@@ -1,180 +1,552 @@
-<!-- This file was generated with the assistance of an AI coding tool. -->
+# ifc
 
-# `ifc`
+Read and write the IFC data of a live file: elements, property sets, the
+spatial tree, georeferencing. The only code that imports ifcopenshell.
 
-The IFC helpers: elements, property sets, the spatial tree, georeferencing. They take an ifcopenshell file: liveFile( project, modelId ) gives the one of a model.
+Import it from `@aeco-dev/bonsaiweb/ifc`.
 
-```js
-import { … } from '@aeco-dev/bonsaiweb/ifc';
+## Interfaces
+
+### Assembly
+
+An assembly as IfcViewer.setAssemblies takes it: the assembly and its
+parts that have no parts of their own, and its sub-assemblies.
+
+#### Properties
+
+| Property | Type |
+| ------ | ------ |
+| <a id="property-children"></a> `children` | [`Assembly`](#assembly)[] |
+| <a id="property-objects"></a> `objects` | `string`[] |
+
+***
+
+### ElementDescription
+
+#### Properties
+
+| Property | Type |
+| ------ | ------ |
+| <a id="property-attributes"></a> `attributes` | [`Row`](#row)[] |
+| <a id="property-entity"></a> `entity` | `object` |
+| `entity.entity_class` | `string` |
+| `entity.predefined_type` | `string` |
+| <a id="property-property_sets"></a> `property_sets` | [`RowSet`](#rowset)[] |
+| <a id="property-quantity_sets"></a> `quantity_sets` | [`RowSet`](#rowset)[] |
+| <a id="property-relationships"></a> `relationships` | [`Row`](#row)[] |
+
+***
+
+### ElementSummary
+
+#### Extended by
+
+- [`ObjectSummary`](object.md#objectsummary)
+
+#### Properties
+
+| Property | Type |
+| ------ | ------ |
+| <a id="property-attrs"></a> `attrs` | `Record`\<`string`, `string`\> |
+| <a id="property-class"></a> `class` | `string` |
+| <a id="property-psets"></a> `psets` | `string`[] |
+| <a id="property-step"></a> `step` | `number` |
+
+***
+
+### FileSummary
+
+#### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-products"></a> `products` | `number` | - |
+| <a id="property-project"></a> `project` | `string` \| `null` | - |
+| <a id="property-schema"></a> `schema` | `string` | - |
+| <a id="property-types"></a> `types` | `Record`\<`string`, `number`\> | the 12 most frequent product classes |
+
+***
+
+### Georef
+
+#### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-hascoordinateoperation"></a> `hasCoordinateOperation` | `boolean` | - |
+| <a id="property-mapunittometers"></a> `mapUnitToMeters` | `number` | - |
+| <a id="property-matrix"></a> `matrix` | `Float64Array` | 4x4, column-major, in metres |
+| <a id="property-projectlengthtometers"></a> `projectLengthToMeters` | `number` | - |
+
+***
+
+### PropertySpec
+
+#### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-kind"></a> `kind?` | [`PropertyKind`](#propertykind) | - |
+| <a id="property-type"></a> `type?` | `string` | the measure of a new property, as 'IfcIdentifier' |
+| <a id="property-value"></a> `value` | `unknown` | - |
+
+***
+
+### Row
+
+#### Properties
+
+| Property | Type |
+| ------ | ------ |
+| <a id="property-key"></a> `key` | `string` |
+| <a id="property-value-1"></a> `value` | `string` |
+
+***
+
+### RowSet
+
+#### Properties
+
+| Property | Type |
+| ------ | ------ |
+| <a id="property-rows"></a> `rows` | [`Row`](#row)[] |
+| <a id="property-title"></a> `title` | `string` |
+
+***
+
+### Shape
+
+One shape in the form the viewer's streamShapes takes. A shape whose
+geometry id came before carries empty arrays.
+
+#### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-faces"></a> `faces` | `Int32Array` | - |
+| <a id="property-geometryid"></a> `geometryId` | `string` | - |
+| <a id="property-guid"></a> `guid` | `string` | - |
+| <a id="property-id"></a> `id` | `number` | - |
+| <a id="property-materialids"></a> `materialIds` | `Int32Array` | - |
+| <a id="property-materials"></a> `materials` | `Float32Array` | rgba per material |
+| <a id="property-name"></a> `name` | `string` | - |
+| <a id="property-placement"></a> `placement` | `Float64Array` | 4x4, column-major |
+| <a id="property-type-1"></a> `type` | `string` | - |
+| <a id="property-verts"></a> `verts` | `Float64Array` | - |
+
+***
+
+### SpatialNode
+
+#### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-children-1"></a> `children` | [`SpatialNode`](#spatialnode)[] | - |
+| <a id="property-guid-1"></a> `guid` | `string` | - |
+| <a id="property-id-1"></a> `id` | `number` | - |
+| <a id="property-iscontainer"></a> `isContainer` | `boolean` | a spatial element: its elements come from spatialElements() |
+| <a id="property-name-1"></a> `name` | `string` | - |
+| <a id="property-type-2"></a> `type` | `string` | - |
+
+## Type Aliases
+
+### PropertyKind
+
+```ts
+type PropertyKind = "single" | "enum" | "list";
 ```
 
-Written by `npm run docs` from the code. Do not edit it by hand: change the comment or the code and run it again.
+How a property holds its value: one value, one of a list, or a list.
 
 ## Functions
 
-| Function | |
-| --- | --- |
-| [`assemblyTree`](#assemblytree) | The element assemblies of a file (an IfcElementAssembly such as a stair or a curtain wall). |
-| [`attributesOf`](#attributesof) | The direct attributes with a text, number or boolean value, in declaration order. |
-| [`blankIfc`](#blankifc) | A blank IFC4 file: project, site, building and storey, with metric units and a model context, so later geometry has somewhere to live. |
-| [`className`](#classname) | 'window' → 'IfcWindow'; an empty name gives ''. |
-| [`describeElement`](#describeelement) | Everything the properties panel shows of an element. |
-| [`displayName`](#displayname) |  |
-| [`editPset`](#editpset) | Writes properties of one property set of an occurrence; the set is added when it is missing. |
-| [`georefOf`](#georefof) | Without a coordinate operation the matrix is the identity and the units are still given. |
-| [`isSpatial`](#isspatial) | bonsai.tool.Root.get_spatial_element_class |
-| [`openIfc`](#openifc) | Opens IFC bytes and loads what their schema needs. |
-| [`projectLengthToMeters`](#projectlengthtometers) | Metres per project length unit (calculate_unit_scale for LENGTHUNIT). |
-| [`psetsOf`](#psetsof) | The property or quantity sets of an element, with the values of its type under those of the occurrence (util.element.get_psets). |
-| [`psetValues`](#psetvalues) | The raw values of an occurrence's own property sets: { set: { property: value \| value[] } }. |
-| [`spatialElements`](#spatialelements) | The elements a container holds, for its row once it opens. |
-| [`spatialTree`](#spatialtree) | The project and its spatial parts; no elements yet. |
-| [`storeyOf`](#storeyof) | The storey an element is in, through its containers and aggregates. |
-| [`summarizeElement`](#summarizeelement) | An element in names only: its class, STEP id, a few attributes, and the names of its first property sets. |
-| [`summarizeFile`](#summarizefile) | What a file holds, in counts and names. |
-
-### `assemblyTree`
+### assemblyTree()
 
 ```ts
-assemblyTree(file: File): Assembly[]
+function assemblyTree(file): Assembly[];
 ```
 
-The element assemblies of a file (an IfcElementAssembly such as a stair or a curtain wall). Spatial decomposition is left out, so a click never selects a whole storey.
+The element assemblies of a file (an IfcElementAssembly such as a stair
+or a curtain wall). Spatial decomposition is left out, so a click never
+selects a whole storey.
 
-### `attributesOf`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `file` | `File` |
+
+#### Returns
+
+[`Assembly`](#assembly)[]
+
+***
+
+### attributesOf()
 
 ```ts
-attributesOf(entity: EntityInstance): Row[]
+function attributesOf(entity): Row[];
 ```
 
-The direct attributes with a text, number or boolean value, in declaration order.
+The direct attributes with a text, number or boolean value, in
+declaration order.
 
-### `blankIfc`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `entity` | `EntityInstance` |
+
+#### Returns
+
+[`Row`](#row)[]
+
+***
+
+### blankIfc()
 
 ```ts
-blankIfc(name?: string): Promise<File>
+function blankIfc(name?): Promise<File>;
 ```
 
-A blank IFC4 file: project, site, building and storey, with metric units and a model context, so later geometry has somewhere to live.
+A blank IFC4 file: project, site, building and storey, with metric units
+and a model context, so later geometry has somewhere to live.
 
-### `className`
+#### Parameters
+
+| Parameter | Type | Default value |
+| ------ | ------ | ------ |
+| `name?` | `string` | `'Project'` |
+
+#### Returns
+
+`Promise`\<`File`\>
+
+***
+
+### className()
 
 ```ts
-className(value: unknown): string
+function className(value): string;
 ```
 
 'window' → 'IfcWindow'; an empty name gives ''.
 
-### `describeElement`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `value` | `unknown` |
+
+#### Returns
+
+`string`
+
+***
+
+### describeElement()
 
 ```ts
-describeElement(element: EntityInstance): ElementDescription
+function describeElement(element): ElementDescription;
 ```
 
-Everything the properties panel shows of an element. Its type and storey only: a full inverse walk stalls the panel on large models.
+Everything the properties panel shows of an element. Its type and storey
+only: a full inverse walk stalls the panel on large models.
 
-### `displayName`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `element` | `EntityInstance` |
+
+#### Returns
+
+[`ElementDescription`](#elementdescription)
+
+***
+
+### displayName()
 
 ```ts
-displayName(entity: EntityInstance): string
+function displayName(entity): string;
 ```
 
-### `editPset`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `entity` | `EntityInstance` |
+
+#### Returns
+
+`string`
+
+***
+
+### editPset()
 
 ```ts
-editPset(file: File, element: EntityInstance, name: string, properties: Record<string, unknown>): EntityInstance
+function editPset(
+   file, 
+   element, 
+   name, 
+   properties
+): EntityInstance;
 ```
 
-Writes properties of one property set of an occurrence; the set is added when it is missing. A value is the value, or { value, type, kind } to choose the measure and the kind of a new property. An existing property keeps its kind and measure. null removes the property.
+Writes properties of one property set of an occurrence; the set is added
+when it is missing. A value is the value, or { value, type, kind } to
+choose the measure and the kind of a new property. An existing property
+keeps its kind and measure. null removes the property.
 
-### `georefOf`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `file` | `File` |
+| `element` | `EntityInstance` |
+| `name` | `string` |
+| `properties` | `Record`\<`string`, `unknown`\> |
+
+#### Returns
+
+`EntityInstance`
+
+***
+
+### georefOf()
 
 ```ts
-georefOf(file: File): Georef
+function georefOf(file): Georef;
 ```
 
-Without a coordinate operation the matrix is the identity and the units are still given.
+Without a coordinate operation the matrix is the identity and the units
+are still given.
 
-### `isSpatial`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `file` | `File` |
+
+#### Returns
+
+[`Georef`](#georef)
+
+***
+
+### isSpatial()
 
 ```ts
-isSpatial(entity: EntityInstance): boolean
+function isSpatial(entity): boolean;
 ```
 
 bonsai.tool.Root.get_spatial_element_class
 
-### `openIfc`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `entity` | `EntityInstance` |
+
+#### Returns
+
+`boolean`
+
+***
+
+### openIfc()
 
 ```ts
-openIfc(bytes: Uint8Array<ArrayBufferLike>, filename: string, { lazy }?: { lazy?: boolean | undefined; }): Promise<File>
+function openIfc(
+   bytes, 
+   filename, 
+   __namedParameters?
+): Promise<File>;
 ```
 
-Opens IFC bytes and loads what their schema needs. `lazy` is a live file: one index pass, then each instance parses when it is first read. A file to stream also gets the mapping and the kernels.
+Opens IFC bytes and loads what their schema needs. `lazy` is a live file:
+one index pass, then each instance parses when it is first read. A file
+to stream also gets the mapping and the kernels.
 
-### `projectLengthToMeters`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `bytes` | `Uint8Array` |
+| `filename` | `string` |
+| `__namedParameters?` | \{ `lazy?`: `boolean`; \} |
+| `__namedParameters.lazy?` | `boolean` |
+
+#### Returns
+
+`Promise`\<`File`\>
+
+***
+
+### projectLengthToMeters()
 
 ```ts
-projectLengthToMeters(file: File): number
+function projectLengthToMeters(file): number;
 ```
 
 Metres per project length unit (calculate_unit_scale for LENGTHUNIT).
 
-### `psetsOf`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `file` | `File` |
+
+#### Returns
+
+`number`
+
+***
+
+### psetsOf()
 
 ```ts
-psetsOf(element: EntityInstance, { psetsOnly, qtosOnly, shouldInherit }?: { psetsOnly?: boolean | undefined; qtosOnly?: boolean | undefined; shouldInherit?: boolean | undefined; }): Record<string, Record<string, string>>
+function psetsOf(element, __namedParameters?): Record<string, Record<string, string>>;
 ```
 
-The property or quantity sets of an element, with the values of its type under those of the occurrence (util.element.get_psets).
+The property or quantity sets of an element, with the values of its type
+under those of the occurrence (util.element.get_psets).
 
-### `psetValues`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `element` | `EntityInstance` |
+| `__namedParameters?` | \{ `psetsOnly?`: `boolean`; `qtosOnly?`: `boolean`; `shouldInherit?`: `boolean`; \} |
+| `__namedParameters.psetsOnly?` | `boolean` |
+| `__namedParameters.qtosOnly?` | `boolean` |
+| `__namedParameters.shouldInherit?` | `boolean` |
+
+#### Returns
+
+`Record`\<`string`, `Record`\<`string`, `string`\>\>
+
+***
+
+### psetValues()
 
 ```ts
-psetValues(element: EntityInstance): Record<string, Record<string, unknown>>
+function psetValues(element): Record<string, Record<string, unknown>>;
 ```
 
-The raw values of an occurrence's own property sets: { set: { property: value | value[] } }. Enumerated and list properties are arrays.
+The raw values of an occurrence's own property sets: { set: { property:
+value | value[] } }. Enumerated and list properties are arrays.
 
-### `spatialElements`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `element` | `EntityInstance` |
+
+#### Returns
+
+`Record`\<`string`, `Record`\<`string`, `unknown`\>\>
+
+***
+
+### spatialElements()
 
 ```ts
-spatialElements(file: File, containerId: number): SpatialNode[]
+function spatialElements(file, containerId): SpatialNode[];
 ```
 
 The elements a container holds, for its row once it opens.
 
-### `spatialTree`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `file` | `File` |
+| `containerId` | `number` |
+
+#### Returns
+
+[`SpatialNode`](#spatialnode)[]
+
+***
+
+### spatialTree()
 
 ```ts
-spatialTree(file: File): SpatialNode[]
+function spatialTree(file): SpatialNode[];
 ```
 
 The project and its spatial parts; no elements yet.
 
-### `storeyOf`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `file` | `File` |
+
+#### Returns
+
+[`SpatialNode`](#spatialnode)[]
+
+***
+
+### storeyOf()
 
 ```ts
-storeyOf(element: EntityInstance): EntityInstance | null
+function storeyOf(element): EntityInstance | null;
 ```
 
 The storey an element is in, through its containers and aggregates.
 
-### `summarizeElement`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `element` | `EntityInstance` |
+
+#### Returns
+
+`EntityInstance` \| `null`
+
+***
+
+### summarizeElement()
 
 ```ts
-summarizeElement(element: EntityInstance): ElementSummary
+function summarizeElement(element): ElementSummary;
 ```
 
-An element in names only: its class, STEP id, a few attributes, and the names of its first property sets.
+An element in names only: its class, STEP id, a few attributes, and the
+names of its first property sets.
 
-### `summarizeFile`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `element` | `EntityInstance` |
+
+#### Returns
+
+[`ElementSummary`](#elementsummary)
+
+***
+
+### summarizeFile()
 
 ```ts
-summarizeFile(file: File): FileSummary
+function summarizeFile(file): FileSummary;
 ```
 
 What a file holds, in counts and names.
 
-## Types
+#### Parameters
 
-`Assembly`, `ElementDescription`, `ElementSummary`, `FileSummary`, `Georef`, `PropertySpec`, `Row`, `RowSet`, `SpatialNode`
+| Parameter | Type |
+| ------ | ------ |
+| `file` | `File` |
+
+#### Returns
+
+[`FileSummary`](#filesummary)

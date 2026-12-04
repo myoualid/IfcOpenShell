@@ -5,13 +5,12 @@
 // import.meta.url means the same from any of them:
 //
 //   index.js           the project, the engine and the domains: model, object, view
-//   undo.js, storage.js, catalog.js, testing.js, shell.js
+//   undo.js, storage.js, operations.js, testing.js, shell.js
 //   ifc.js             the IFC helpers: elements, property sets, the spatial tree
 //   ifc-worker.js      the convert worker the engine starts by URL
 //   chunk-*.js         the code entries share
 //   bonsai.css         the styles of the shell (src/shell/css/bonsai.css)
 //   viewer/            the scripts and wasm of @aeco-dev/viewer
-//   window_wall.ifc    the sample model model.loadSample opens
 //
 // Only our code is bundled. Each dependency (ifcopenshell, @aeco-dev/gui,
 // @aeco-dev/layout) is imported by URL, so a page needs no import map
@@ -43,7 +42,7 @@ export const DOMAINS = [ 'model', 'object', 'view' ];
 
 export const ENTRIES = {
 	index: 'src/index.ts',
-	...Object.fromEntries( [ 'undo', 'storage', 'catalog', 'testing', 'shell', 'ifc' ].map( ( name ) => [ name, `src/${ name }/index.ts` ] ) ),
+	...Object.fromEntries( [ 'undo', 'storage', 'operations', 'testing', 'shell', 'ifc' ].map( ( name ) => [ name, `src/${ name }/index.ts` ] ) ),
 	'ifc-worker': 'src/ifc/worker.ts',
 };
 
@@ -52,7 +51,6 @@ const { dependencies } = JSON.parse( await readFile( resolve( root, 'package.jso
 async function copyAssets() {
 
 	await cp( resolve( root, 'node_modules/@aeco-dev/viewer/dist' ), resolve( outdir, 'viewer' ), { recursive: true } );
-	await cp( resolve( root, 'app/files/ifc/window_wall.ifc' ), resolve( outdir, 'window_wall.ifc' ) );
 
 }
 

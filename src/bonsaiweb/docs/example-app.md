@@ -111,8 +111,8 @@ A second file is added; it does not replace the first. New starts an empty proje
 
 Pressing **Hide** on the View tab:
 
-1. The ribbon calls `run( project, 'object.setHidden', { hidden: true } )` from the catalog.
-2. The catalog loads the object domain (the first time), checks the arguments, and asks `available`: the viewer must be ready.
+1. The ribbon calls `runOperation( project, object.setHidden, { hidden: true } )`: the button holds the operation itself.
+2. `runOperation` asks `available`: the viewer must be ready.
 3. `setHidden` writes the GlobalIds of the selection into `project.saved.objects`. Undo records the step.
 4. The engine sees the change of `saved` and hides those objects. The Project panel and the title (`•` for unsaved) follow the project.
 5. Ctrl+Z puts the earlier `saved` back, and the engine shows them again.
@@ -120,8 +120,8 @@ Pressing **Hide** on the View tab:
 ## Adding a button
 
 1. Add a `button( … )` row to `config.ribbon.js`, in the group of the work mode where it shows.
-2. Give it an `operation` and its `args`. If the operation exists ([reference/](reference/README.md) lists them), that is all.
-3. For a new operation, write it in a plugin ([plugins.md](plugins.md)), or add a `defineOperation` to the `operations.ts` of its domain.
+2. Give it an `operation`, imported from `dist/operations.js`, and its `args`. If the operation exists ([reference/operations](reference/operations/README.md) lists them), that is all.
+3. For a new operation, write it in a plugin ([plugins.md](plugins.md)), or add a `defineOperation` to its group in `src/operations/`.
 4. Reload. A change in `src/` needs `npm run build:local` first, or `npm run dev`.
 
 The button id must be unique: it is the DOM id of the button.

@@ -17,7 +17,7 @@ export interface SpatialNode {
 	type: string;
 	name: string;
 	guid: string;
-	// a spatial element: its elements come from spatialElements()
+	/** a spatial element: its elements come from spatialElements() */
 	isContainer: boolean;
 	children: SpatialNode[];
 }
@@ -28,7 +28,7 @@ const nameOf = ( entity: EntityInstance ): string => asString( entity.get( 'Name
 
 const childrenOf = ( entity: EntityInstance ): EntityInstance[] => [ ...getDecomposition( entity, { isRecursive: false } ) ];
 
-// bonsai.tool.Root.get_spatial_element_class
+/** bonsai.tool.Root.get_spatial_element_class */
 export function isSpatial( entity: EntityInstance ): boolean {
 
 	return entity.isA( entity.file()?.schema() === 'IFC2X3' ? 'IfcSpatialStructureElement' : 'IfcSpatialElement' );
@@ -65,7 +65,7 @@ function containerNode( container: EntityInstance ): SpatialNode {
 
 }
 
-// The project and its spatial parts; no elements yet.
+/** The project and its spatial parts; no elements yet. */
 export function spatialTree( file: File ): SpatialNode[] {
 
 	const [ project ] = file.byType( 'IfcProject' );
@@ -73,7 +73,7 @@ export function spatialTree( file: File ): SpatialNode[] {
 
 }
 
-// The elements a container holds, for its row once it opens.
+/** The elements a container holds, for its row once it opens. */
 export function spatialElements( file: File, containerId: number ): SpatialNode[] {
 
 	const container = byIdOrNull( file, containerId );

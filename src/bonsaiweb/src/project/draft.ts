@@ -184,9 +184,11 @@ function finish( value: unknown ): unknown {
 
 }
 
-// Runs `recipe( draft )` and returns the next value. The recipe changes the
-// draft, or returns a whole new value. Returns `base` itself when nothing
-// changed.
+/**
+ * Runs `recipe( draft )` and returns the next value. The recipe changes the
+ * draft, or returns a whole new value. Returns `base` itself when nothing
+ * changed.
+ */
 export function produce<T extends object>( base: T, recipe: ( draft: T ) => T | void ): T {
 
 	const draft = draftOf( base as Container, null ) as T;

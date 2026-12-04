@@ -5,11 +5,10 @@
 //   1. Pure data and functions: no class, no `this`, no `any`, no
 //      module-level mutable state. The library is TypeScript only.
 //   2. Layers: each folder of src imports only the folders below it. A
-//      domain never imports another domain; the catalog reaches the domains
-//      by dynamic import only.
+//      domain never imports another domain.
 //   3. Pay for what you use: the main entry statically reaches no
-//      ifcopenshell, no zip, no undo, no catalog, no storage, no shell and
-//      no gui, and no operations: those load with the catalog.
+//      ifcopenshell, no zip, no undo, no storage, no operations, no shell
+//      and no gui.
 
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
@@ -25,9 +24,9 @@ const BELOW: Record<string, string[]> = {
 	engine: [ 'project', 'ifc' ],
 	undo: [ 'project', 'engine' ],
 	storage: [ 'project', 'engine' ],
-	catalog: [ 'project', 'engine' ],
-	testing: [ 'project', 'engine', 'catalog' ],
-	shell: [ 'project', 'ifc', 'engine', 'undo', 'storage', 'catalog', ...DOMAINS ],
+	operations: [ 'project', 'engine', ...DOMAINS ],
+	testing: [ 'project', 'engine' ],
+	shell: [ 'project', 'ifc', 'engine', 'undo', 'storage', 'operations', ...DOMAINS ],
 	...Object.fromEntries( DOMAINS.map( ( domain ) => [ domain, [ 'project', 'ifc', 'engine' ]] ) ),
 };
 
@@ -100,9 +99,7 @@ describe( 'layers', () => {
 				const target = resolveImport( file, specifier );
 				if ( ! target || ! target.startsWith( 'src/' ) || target.split( '/' ).length < 3 ) continue;
 				const other = folderOf( target );
-				// a domain's operations.ts is its entry in the catalog
-				const entry = DOMAINS.includes( folder ) && file.endsWith( '/operations.ts' ) && other === 'catalog';
-				if ( other !== folder && ! allowed.includes( other ) && ! entry ) found.push( `${ file } → ${ target }` );
+				if ( other !== folder && ! allowed.includes( other ) ) found.push( `${ file } → ${ target }` );
 
 			}
 
@@ -142,30 +139,12 @@ describe( 'layers', () => {
 
 	} );
 
-	it( 'the catalog reaches the domains by dynamic import only', () => {
-
-		const found: string[] = [];
-		for ( const file of sources().filter( ( file ) => folderOf( file ) === 'catalog' ) ) {
-
-			for ( const specifier of imports( file ).static ) {
-
-				const target = resolveImport( file, specifier );
-				if ( target && DOMAINS.includes( folderOf( target ) ) && ! target.endsWith( '/operations.ts' ) ) found.push( `${ file } → ${ target }` );
-
-			}
-
-		}
-
-		expect( found ).toEqual( [] );
-
-	} );
-
 } );
 
 describe( 'pay for what you use', () => {
 
 	const LAZY = [ /^ifcopenshell/, /^@ifcopenshell\//, /^@aeco-dev\/(gui|layout)/ ];
-	const OPT_IN = [ 'undo', 'catalog', 'storage', 'shell', 'testing' ];
+	const OPT_IN = [ 'undo', 'storage', 'operations', 'shell', 'testing' ];
 
 	it( 'the main entry reaches no optional feature', () => {
 
@@ -174,11 +153,10 @@ describe( 'pay for what you use', () => {
 		expect( packages.filter( ( name ) => LAZY.some( ( pattern ) => pattern.test( name ) ) ) ).toEqual( [] );
 		expect( reached.filter( ( file ) => OPT_IN.includes( folderOf( file ) ) ) ).toEqual( [] );
 		expect( reached.filter( ( file ) => /zip/.test( file ) ) ).toEqual( [] );
-		expect( reached.filter( ( file ) => file.endsWith( '/operations.ts' ) ) ).toEqual( [] );
 
 	} );
 
-	it( 'a domain entry reaches no catalog and no other opt-in module', () => {
+	it( 'a domain entry reaches no opt-in module', () => {
 
 		const found: string[] = [];
 		for ( const domain of DOMAINS ) {

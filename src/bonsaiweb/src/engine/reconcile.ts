@@ -13,7 +13,7 @@ import { objectIdsOf } from './objects.js';
 import type { Row } from './objects.js';
 import type { ViewerApi, ViewerTransform } from './viewer-api.js';
 
-// A model the viewer draws.
+/** A model the viewer draws. */
 export interface Drawn {
 	modelId: string;
 	sourceId: number;
@@ -35,7 +35,7 @@ const RENDER_SETTERS = {
 	ambientOcclusion: 'setAmbientOcclusion',
 } as const satisfies Record<keyof Render, keyof ViewerApi>;
 
-// A stored transform in the form the viewer takes; null is the identity.
+/** A stored transform in the form the viewer takes; null is the identity. */
 export function viewerTransform( xf: Transform | null | undefined ): ViewerTransform | null {
 
 	if ( ! xf || isDefaultTransform( xf ) ) return null;
@@ -43,7 +43,7 @@ export function viewerTransform( xf: Transform | null | undefined ): ViewerTrans
 
 }
 
-// A transform as the viewer gives it, as the project keeps it.
+/** A transform as the viewer gives it, as the project keeps it. */
 export function fromViewerTransform( xf: Partial<ViewerTransform> | null | undefined ): Transform | null {
 
 	if ( ! xf ) return null;
@@ -58,7 +58,7 @@ export function fromViewerTransform( xf: Partial<ViewerTransform> | null | undef
 
 }
 
-// The viewer guesses a false origin from the first model until one is set.
+/** The viewer guesses a false origin from the first model until one is set. */
 export function setOrigin( api: ViewerApi, origin: FalseOrigin | null ): void {
 
 	if ( origin ) api.setFalseOrigin( origin );
@@ -129,8 +129,10 @@ export function applyRender( api: ViewerApi, before: Render | null | undefined, 
 
 }
 
-// Applies what changed from `previous` to `next`. `rows` reads the element
-// rows, only when visibility or colours changed.
+/**
+ * Applies what changed from `previous` to `next`. `rows` reads the element
+ * rows, only when visibility or colours changed.
+ */
 export async function reconcile( api: ViewerApi, drawn: Iterable<Drawn>, rows: Rows, previous: Saved | undefined, next: Saved ): Promise<void> {
 
 	const before = previous?.federation;
@@ -158,7 +160,7 @@ export async function reconcile( api: ViewerApi, drawn: Iterable<Drawn>, rows: R
 
 }
 
-// Everything the saved branch says about one model that has just been drawn.
+/** Everything the saved branch says about one model that has just been drawn. */
 export async function applyModel( api: ViewerApi, rows: Rows, { modelId, sourceId }: Drawn, saved: Saved ): Promise<void> {
 
 	const model = modelOf( saved, modelId );

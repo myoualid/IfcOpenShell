@@ -29,7 +29,7 @@ async function guidsOf( project: Project, ids: Ids | undefined ): Promise<Map<st
 
 }
 
-// Hides objects, or shows them with hidden false. Without ids, the selection.
+/** Hides objects, or shows them with hidden false. Without ids, the selection. */
 export async function setHidden( project: Project, ids?: Ids, hidden = true ): Promise<void> {
 
 	const guids = await guidsOf( project, ids );
@@ -38,7 +38,7 @@ export async function setHidden( project: Project, ids?: Ids, hidden = true ): P
 
 }
 
-// Every object visible again. Models hidden in the project stay hidden.
+/** Every object visible again. Models hidden in the project stay hidden. */
 export async function showAll( project: Project ): Promise<void> {
 
 	update( project, ( draft ) => setAllObjectsVisible( draft.saved, modelIds( project ), true ) );
@@ -53,7 +53,7 @@ export async function hideAll( project: Project ): Promise<void> {
 
 }
 
-// Hides everything except these objects. Without ids, the selection.
+/** Hides everything except these objects. Without ids, the selection. */
 export async function isolate( project: Project, ids?: Ids ): Promise<void> {
 
 	const guids = await guidsOf( project, ids );
@@ -62,7 +62,7 @@ export async function isolate( project: Project, ids?: Ids ): Promise<void> {
 
 }
 
-// Paints objects with one colour (#rrggbb). Without ids, the selection.
+/** Paints objects with one colour (#rrggbb). Without ids, the selection. */
 export async function setColor( project: Project, ids: Ids | undefined, color: string ): Promise<void> {
 
 	const guids = await guidsOf( project, ids );
@@ -71,7 +71,7 @@ export async function setColor( project: Project, ids: Ids | undefined, color: s
 
 }
 
-// Removes every colour setColor gave.
+/** Removes every colour setColor gave. */
 export async function clearStyle( project: Project ): Promise<void> {
 
 	update( project, ( draft ) => clearColors( draft.saved ) );

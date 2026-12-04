@@ -20,11 +20,13 @@ import type { ObjectRow, ViewerApi } from './viewer-api.js';
 
 export type IfcLayer = typeof ifc;
 
-// The IFC layer, loaded on first use: a page that opens no IFC file never
-// downloads ifcopenshell.
+/**
+ * The IFC layer, loaded on first use: a page that opens no IFC file never
+ * downloads ifcopenshell.
+ */
 export const loadIfcLayer = (): Promise<IfcLayer> => import( '../ifc/layer.js' );
 
-// Viewer objectIds, GlobalIds or picks; one or a list.
+/** Viewer objectIds, GlobalIds or picks; one or a list. */
 export type Ids = ObjectRef | ObjectRef[];
 
 export const asList = ( ids: Ids | null | undefined ): ObjectRef[] => ( ids == null ? [] : Array.isArray( ids ) ? [ ...ids ] : [ ids ] );
@@ -36,7 +38,7 @@ export function engineOf( project: Project ): Engine {
 
 }
 
-// The viewer of the project's engine.
+/** The viewer of the project's engine. */
 export function viewerOf( project: Project ): ViewerApi {
 
 	const api = project.engine?.alive ? project.engine.viewer : null;
@@ -45,7 +47,7 @@ export function viewerOf( project: Project ): ViewerApi {
 
 }
 
-// The ids given, or the selection when none are given.
+/** The ids given, or the selection when none are given. */
 export function targetsOf( project: Project, ids: Ids | null | undefined ): ObjectRef[] {
 
 	const list = asList( ids );
@@ -53,8 +55,10 @@ export function targetsOf( project: Project, ids: Ids | null | undefined ): Obje
 
 }
 
-// Every element row, with the id of the model it belongs to (null for a
-// source with no model).
+/**
+ * Every element row, with the id of the model it belongs to (null for a
+ * source with no model).
+ */
 export async function rowsOf( project: Project ): Promise<Array<Omit<ObjectRow, 'sourceId'> & { modelId: string | null }>> {
 
 	const engine = project.engine;
@@ -63,7 +67,7 @@ export async function rowsOf( project: Project ): Promise<Array<Omit<ObjectRow, 
 
 }
 
-// objectIds, GlobalIds or picks → model id → GlobalIds.
+/** objectIds, GlobalIds or picks → model id → GlobalIds. */
 export async function guidsByModelOf( project: Project, ids: Iterable<ObjectRef> ): Promise<Map<string, string[]>> {
 
 	const engine = project.engine;
@@ -72,7 +76,7 @@ export async function guidsByModelOf( project: Project, ids: Iterable<ObjectRef>
 
 }
 
-// The viewer objectIds of GlobalIds of one model.
+/** The viewer objectIds of GlobalIds of one model. */
 export async function objectIdsOfModel( project: Project, modelId: string, guids: Iterable<string> ): Promise<number[]> {
 
 	const engine = project.engine;
@@ -82,13 +86,13 @@ export async function objectIdsOfModel( project: Project, modelId: string, guids
 
 }
 
-// The ids of the models of the project, in its order.
+/** The ids of the models of the project, in its order. */
 export const modelIds = ( project: Project ): string[] => project.saved.federation.models.map( ( model ) => model.id );
 
-// The live file of a model, or null.
+/** The live file of a model, or null. */
 export const liveFile = ( project: Project, modelId: string ): IfcFile | null => project.engine?.models.get( modelId )?.file ?? null;
 
-// The entity with this GlobalId in a live file, and its model, or null.
+/** The entity with this GlobalId in a live file, and its model, or null. */
 export function findEntity( project: Project, guid: string, modelId: string | null = null ): { modelId: string, file: IfcFile, entity: EntityInstance } | null {
 
 	if ( ! guid || ! project.engine ) return null;
@@ -111,8 +115,10 @@ export function findEntity( project: Project, guid: string, modelId: string | nu
 
 }
 
-// Counts an edit of a model's live file: a save writes the file again, and
-// panels that show the model read it again.
+/**
+ * Counts an edit of a model's live file: a save writes the file again, and
+ * panels that show the model read it again.
+ */
 export function markFileEdited( project: Project, modelId: string ): void {
 
 	update( project, ( draft ) => {
@@ -124,9 +130,11 @@ export function markFileEdited( project: Project, modelId: string ): void {
 
 }
 
-// The bytes of a model as they are now: what a save or an export writes.
-// The .ifc is the bytes as loaded while there is no edit, else the live
-// file written out; the .ifcview is there while it matches the live file.
+/**
+ * The bytes of a model as they are now: what a save or an export writes.
+ * The .ifc is the bytes as loaded while there is no edit, else the live
+ * file written out; the .ifcview is there while it matches the live file.
+ */
 export function modelBytes( project: Project, modelId: string ): { ifc: NamedBytes | null, view: NamedBytes | null } {
 
 	const held = project.engine?.models.get( modelId );
@@ -143,7 +151,7 @@ export function modelBytes( project: Project, modelId: string ): { ifc: NamedByt
 
 }
 
-// Sets a flag that the viewer can only flip: flips it when it differs.
+/** Sets a flag that the viewer can only flip: flips it when it differs. */
 export function setFlag( value: boolean | undefined, read: () => boolean, flip: () => void ): void {
 
 	if ( typeof value === 'boolean' && value !== Boolean( read() ) ) flip();

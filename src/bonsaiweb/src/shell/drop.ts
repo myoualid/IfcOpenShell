@@ -8,7 +8,8 @@
 // adds drag types that carry something else (a row of a cloud file list),
 // and a handler that takes such a payload.
 
-import { run } from '../catalog/catalog.js';
+import { model, project as projectOperations } from '../operations/model.js';
+import { runOperation } from '../operations/operation.js';
 import type { FileEntry } from '../project/files/ifcfed.js';
 import { basename, isProjectPath } from '../project/paths.js';
 import type { Project } from '../project/types.js';
@@ -62,7 +63,7 @@ async function walk( entry: Entry, prefix: string, out: Walked[] ): Promise<void
 
 }
 
-// What a drop carries, or null.
+/** What a drop carries, or null. */
 export async function collectDrop( transfer: DataTransfer | null, types: readonly DropType[] = [] ): Promise<DropPayload | null> {
 
 	if ( ! transfer ) return null;
@@ -96,8 +97,10 @@ export async function collectDrop( transfer: DataTransfer | null, types: readonl
 
 }
 
-// Opens what is dropped on `target`: a project with project.open, each
-// model with model.load. Returns the function that stops.
+/**
+ * Opens what is dropped on `target`: a project with project.open, each
+ * model with model.load. Returns the function that stops.
+ */
 export function enableDrop( project: Project, target: HTMLElement, plugins: readonly PluginDefinition[] = [] ): () => void {
 
 	const types = plugins.flatMap( ( plugin ) => plugin.drop?.types ?? [] );
@@ -105,8 +108,8 @@ export function enableDrop( project: Project, target: HTMLElement, plugins: read
 	const report = ( promise: Promise<unknown> ): void => void promise.catch( ( error: unknown ) => reportFailure( project, 'drop', error ) );
 	const open = ( payload: DropPayload ): void => {
 
-		if ( payload.entries ) return report( run( project, 'project.open', { entries: payload.entries, label: payload.label } ) );
-		for ( const file of payload.files ?? ( payload.file ? [ payload.file ] : [] ) ) report( run( project, 'model.load', { source: file } ) );
+		if ( payload.entries ) return report( runOperation( project, projectOperations.open, { entries: payload.entries, label: payload.label } ) );
+		for ( const file of payload.files ?? ( payload.file ? [ payload.file ] : [] ) ) report( runOperation( project, model.load, { source: file } ) );
 
 	};
 

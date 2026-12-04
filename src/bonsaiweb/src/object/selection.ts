@@ -17,7 +17,7 @@ import type { Pick, Project } from '../project/types.js';
 
 export type SelectMode = 'set' | 'add' | 'remove';
 
-// set replaces the selection (an empty list clears it), add adds, remove takes out.
+/** set replaces the selection (an empty list clears it), add adds, remove takes out. */
 export function select( project: Project, ids: Ids, mode: SelectMode = 'set' ): void {
 
 	const api = viewerOf( project );
@@ -29,7 +29,7 @@ export function select( project: Project, ids: Ids, mode: SelectMode = 'set' ): 
 
 }
 
-// Selects every object, or none with `on` false.
+/** Selects every object, or none with `on` false. */
 export async function selectAll( project: Project, on = true ): Promise<void> {
 
 	const api = viewerOf( project );
@@ -38,7 +38,7 @@ export async function selectAll( project: Project, on = true ): Promise<void> {
 
 }
 
-// Selects every element of one IFC class of the live files: 'IfcWindow' or 'window'.
+/** Selects every element of one IFC class of the live files: 'IfcWindow' or 'window'. */
 export async function selectByClass( project: Project, ifcClass: string ): Promise<{ class: string, matched: number, selected: number }> {
 
 	const api = viewerOf( project );
@@ -61,7 +61,7 @@ export async function selectByClass( project: Project, ifcClass: string ): Promi
 
 }
 
-// Shows, selects and frames the element with this GlobalId.
+/** Shows, selects and frames the element with this GlobalId. */
 export async function reveal( project: Project, guid: string ): Promise<void> {
 
 	const api = viewerOf( project );
@@ -82,8 +82,10 @@ export async function reveal( project: Project, guid: string ): Promise<void> {
 
 }
 
-// Makes an object active, as a click would, without changing the selection:
-// { objectId } or { guid, modelId }. The viewer fills in its name and class.
+/**
+ * Makes an object active, as a click would, without changing the selection:
+ * { objectId } or { guid, modelId }. The viewer fills in its name and class.
+ */
 export async function setActive( project: Project, pick: Pick ): Promise<void> {
 
 	viewerOf( project );
@@ -100,8 +102,10 @@ export interface ObjectListRow {
 	modelId: string | null;
 }
 
-// The objects of the viewer; with hidden, only those hidden now. Empty until
-// a model is drawn, and with no viewer.
+/**
+ * The objects of the viewer; with hidden, only those hidden now. Empty until
+ * a model is drawn, and with no viewer.
+ */
 export async function listObjects( project: Project, { hidden = false }: { hidden?: boolean } = {} ): Promise<ObjectListRow[]> {
 
 	const rows = await rowsOf( project );

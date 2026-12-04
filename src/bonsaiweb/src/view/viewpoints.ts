@@ -21,7 +21,7 @@ function cameraOf( project: Project ): Camera {
 
 }
 
-// Remembers the camera as a named view. Returns the view.
+/** Remembers the camera as a named view. Returns the view. */
 export function saveViewpoint( project: Project, name?: string ): View {
 
 	const used = new Set( project.saved.views.map( ( view ) => view.name ) );
@@ -37,7 +37,7 @@ export function saveViewpoint( project: Project, name?: string ): View {
 
 }
 
-// Moves the camera to a named view, or to the home view with 'home'.
+/** Moves the camera to a named view, or to the home view with 'home'. */
 export function restoreViewpoint( project: Project, id: string ): void {
 
 	const api = viewerOf( project );
@@ -58,7 +58,7 @@ export function removeViewpoint( project: Project, id: string ): void {
 
 }
 
-// Makes the camera the home view, the one the project opens with.
+/** Makes the camera the home view, the one the project opens with. */
 export function setHomeViewpoint( project: Project ): void {
 
 	const { ortho: _ortho, ...camera } = cameraOf( project );

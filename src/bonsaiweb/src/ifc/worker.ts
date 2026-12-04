@@ -28,8 +28,10 @@ type Post = ( message: object, transfer?: Transferable[] ) => void;
 const BATCH_MS = 30;
 const BATCH_BYTES = 8 * 1024 * 1024;
 
-// A trap inside the wasm (out-of-bounds access, unreachable) leaves its
-// heap in an unknown state, so every later call is suspect too.
+/**
+ * A trap inside the wasm (out-of-bounds access, unreachable) leaves its
+ * heap in an unknown state, so every later call is suspect too.
+ */
 export function isFatalWasmError( error: unknown ): boolean {
 
 	for ( let e: unknown = error; e; e = ( e as { cause?: unknown } ).cause ) {
@@ -101,8 +103,10 @@ async function stream( id: number, bytes: Uint8Array, filename: string, post: Po
 
 }
 
-// The handler of one worker: a crash poisons it, and it refuses every later
-// job with the bytes back, for a retry on a new worker.
+/**
+ * The handler of one worker: a crash poisons it, and it refuses every later
+ * job with the bytes back, for a retry on a new worker.
+ */
 export function createHandler( post: Post ): ( request: WorkerRequest ) => Promise<void> {
 
 	let poisoned = false;

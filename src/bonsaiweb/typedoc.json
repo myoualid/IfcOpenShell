@@ -1,0 +1,44 @@
+{
+	"$schema": "https://typedoc.org/schema.json",
+	"name": "@aeco-dev/bonsaiweb",
+	"entryPoints": [
+		"src/project/index.ts",
+		"src/engine/index.ts",
+		"src/model/index.ts",
+		"src/object/index.ts",
+		"src/view/index.ts",
+		"src/undo/index.ts",
+		"src/storage/index.ts",
+		"src/operations/index.ts",
+		"src/ifc/index.ts",
+		"src/shell/index.ts",
+		"src/testing/index.ts"
+	],
+	"tsconfig": "tsconfig.build.json",
+	"plugin": [
+		"typedoc-plugin-markdown"
+	],
+	"out": "docs/reference",
+	"readme": "none",
+	"entryFileName": "README.md",
+	"outputFileStrategy": "modules",
+	"excludePrivate": true,
+	"excludeInternal": true,
+	"disableSources": true,
+	"hidePageHeader": true,
+	"hideBreadcrumbs": true,
+	"useCodeBlocks": true,
+	"parametersFormat": "table",
+	"interfacePropertiesFormat": "table",
+	"typeDeclarationFormat": "table",
+	"sort": [
+		"kind",
+		"alphabetical"
+	],
+	"validation": {
+		"notExported": true,
+		"invalidLink": true,
+		"notDocumented": false
+	},
+	"treatWarningsAsErrors": false
+}

@@ -12,8 +12,10 @@ import type { GridRows } from '../gui.js';
 
 const gridRows = ( rows: Row[] ): GridRows => Object.fromEntries( rows.map( ( item, index ) => [ `row-${ index }`, { label: String( item.key ), value: item.value == null ? '' : String( item.value ) } ] ) );
 
-// A set whose name matches keeps every row; otherwise only the rows that
-// match. Null when nothing matches.
+/**
+ * A set whose name matches keeps every row; otherwise only the rows that
+ * match. Null when nothing matches.
+ */
 export function filterSet( set: RowSet, text: string ): RowSet | null {
 
 	if ( ! text || set.title.toLowerCase().includes( text ) ) return set;

@@ -5,33 +5,31 @@
 // A pressed state follows the project, as a panel does. In the compact
 // shell the work modes sit in the bottom bar and the ribbon is a tray.
 
-import { findOperation, run } from '../catalog/catalog.js';
+import { runOperation } from '../operations/operation.js';
+import { pointer as pointerOperations } from '../operations/view.js';
 import { subscribe } from '../project/project.js';
 import type { Project } from '../project/types.js';
+import type { PointerMode } from '../view/pointer.js';
 import { runAction } from './actions.js';
 import { TabView, World } from './gui.js';
 import { togglePanel } from './panels/host.js';
 import { reportFailure, runFromUi } from './report.js';
-import { pointerMode, valueArgs } from './ribbon-config.js';
+import { pointerMode } from './ribbon-config.js';
 import type { RibbonControl, RibbonGroup, Shell } from './types.js';
 
 const flag = ( project: Project, name: string ): boolean => Boolean( project.current.viewerFlags?.[ name ] );
 
-async function argsOf( project: Project, control: RibbonControl, value: unknown ): Promise<Record<string, unknown>> {
-
-	return valueArgs( control.operation ? await findOperation( project, control.operation ) : null, control, value );
-
-}
+// The arguments of the operation: from the value of the control, or fixed.
+const argsOf = ( control: RibbonControl, value: unknown ): unknown => ( control.value ? control.value( value ) : control.args );
 
 // What a click on a plain button does.
-async function press( shell: Shell, project: Project, control: RibbonControl ): Promise<unknown> {
+function press( shell: Shell, project: Project, control: RibbonControl ): unknown {
 
 	if ( control.panel ) return togglePanel( shell, control.panel );
-	if ( control.action ) return runAction( shell, control.action, control.args );
-	if ( control.pointer ) return runFromUi( project, 'pointer.set', { mode: pointerMode( project.current ) === control.pointer ? 'select' : control.pointer } );
+	if ( control.action ) return runAction( shell, control.action, control.args as Record<string, unknown> | undefined );
+	if ( control.pointer ) return runFromUi( project, pointerOperations.set, { mode: ( pointerMode( project.current ) === control.pointer ? 'select' : control.pointer ) as PointerMode } );
 	if ( ! control.operation ) return undefined;
-	if ( control.param && control.state ) return runFromUi( project, control.operation, await argsOf( project, control, ! flag( project, control.state ) ) );
-	return runFromUi( project, control.operation, control.args ?? {} );
+	return runFromUi( project, control.operation, argsOf( control, control.state ? ! flag( project, control.state ) : undefined ) );
 
 }
 
@@ -39,15 +37,15 @@ async function press( shell: Shell, project: Project, control: RibbonControl ): 
 function bindSearch( project: Project, element: HTMLElement, control: RibbonControl ): void {
 
 	const input = element.querySelector( 'input' );
-	if ( ! input || ! control.operation ) return;
 	const operation = control.operation;
+	if ( ! input || ! operation ) return;
 	input.addEventListener( 'keydown', ( event ) => {
 
 		if ( event.key !== 'Enter' ) return;
 		event.preventDefault();
 		const value = input.value.trim();
 		if ( ! value ) return;
-		void argsOf( project, control, value ).then( ( args ) => run( project, operation, args ) ).then( () => input.setCustomValidity( '' ), ( error: unknown ) => {
+		void runOperation( project, operation, argsOf( control, value ) ).then( () => input.setCustomValidity( '' ), ( error: unknown ) => {
 
 			if ( ( error as Error | null )?.name === 'AbortError' ) return;
 			input.setCustomValidity( ( error as Error | null )?.message || 'Not found' );
@@ -60,19 +58,19 @@ function bindSearch( project: Project, element: HTMLElement, control: RibbonCont
 
 }
 
-// A change of a Checkbox sends the checked value; the box follows the viewer flag.
+// A change of a Checkbox runs the operation with the checked value; the box follows the viewer flag.
 function bindCheckbox( project: Project, element: HTMLElement, control: RibbonControl ): Array<() => void> {
 
 	const input = element.querySelector( 'input' );
-	if ( ! input || ! control.operation ) return [];
 	const operation = control.operation;
+	if ( ! input || ! operation ) return [];
 	input.addEventListener( 'change', () => {
 
 		const want = input.checked;
-		void argsOf( project, control, want ).then( ( args ) => run( project, operation, args ) ).catch( ( error: unknown ) => {
+		void runOperation( project, operation, argsOf( control, want ) ).catch( ( error: unknown ) => {
 
 			input.checked = ! want;
-			reportFailure( project, operation, error );
+			reportFailure( project, operation.id, error );
 
 		} );
 
@@ -98,7 +96,7 @@ function bindControl( shell: Shell, project: Project, control: RibbonControl ): 
 	if ( control.type === 'Dropdown' ) {
 
 		const operation = control.operation;
-		if ( operation ) element.addEventListener( 'change', () => void argsOf( project, control, ( element as HTMLSelectElement ).value ).then( ( args ) => runFromUi( project, operation, args ) ) );
+		if ( operation ) element.addEventListener( 'change', () => void runFromUi( project, operation, argsOf( control, ( element as HTMLSelectElement ).value ) ) );
 		return [];
 
 	}
@@ -108,14 +106,16 @@ function bindControl( shell: Shell, project: Project, control: RibbonControl ): 
 	element.addEventListener( 'click', () => void press( shell, project, control ) );
 	const state = control.state;
 	const pressed = control.pointer ? ( p: Project ) => pointerMode( p.current ) === control.pointer
-		: control.param && state ? ( p: Project ) => flag( p, state )
+		: state ? ( p: Project ) => flag( p, state )
 			: null;
 	return pressed ? [ subscribe( project, pressed, ( on ) => void element.classList.toggle( 'selected', on ), { immediate: true } ) ] : [];
 
 }
 
-// The ribbon groups of the plugins, built by the gui as it builds the
-// page's (a World is the only builder it has), then moved into the bar.
+/**
+ * The ribbon groups of the plugins, built by the gui as it builds the
+ * page's (a World is the only builder it has), then moved into the bar.
+ */
 export function addRibbonGroups( shell: Shell, groups: RibbonGroup[] ): void {
 
 	const bar = shell.world.dom?.querySelector( '.RibbonBar' );
@@ -142,7 +142,7 @@ export function setWorkMode( shell: Shell, id: string ): void {
 
 }
 
-// Wires every control and builds the work-mode tabs. Returns the functions that unwire.
+/** Wires every control and builds the work-mode tabs. Returns the functions that unwire. */
 export function bindRibbon( shell: Shell, project: Project ): Array<() => void> {
 
 	const cleanups = shell.ribbon.buttons.flatMap( ( group ) => group.children.flatMap( ( control ) => bindControl( shell, project, control ) ) );

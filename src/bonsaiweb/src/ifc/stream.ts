@@ -14,16 +14,18 @@ import type { Georef } from './georef.js';
 import { KERNEL, KERNEL_PLUGINS, ensurePlugin, ifcRuntime } from './runtime.js';
 import { asNumber, asString } from './values.js';
 
-// One shape in the form the viewer's streamShapes takes. A shape whose
-// geometry id came before carries empty arrays.
+/**
+ * One shape in the form the viewer's streamShapes takes. A shape whose
+ * geometry id came before carries empty arrays.
+ */
 export interface Shape {
 	geometryId: string;
 	verts: Float64Array;
 	faces: Int32Array;
 	materialIds: Int32Array;
-	// rgba per material
+	/** rgba per material */
 	materials: Float32Array;
-	// 4x4, column-major
+	/** 4x4, column-major */
 	placement: Float64Array;
 	id: number;
 	guid: string;
@@ -32,7 +34,7 @@ export interface Shape {
 }
 
 export interface StreamOptions {
-	// only these entity ids
+	/** only these entity ids */
 	only?: Iterable<number> | null;
 	numThreads?: number;
 	onShape: ( shape: Shape ) => void;
@@ -136,9 +138,11 @@ function materialColours( geometry: Triangulation ): Float32Array {
 
 }
 
-// Native iterator threads. They need a pthreads build of the wasm and
-// cross-origin isolation; without both the count is 1, and a request is
-// clamped the same way.
+/**
+ * Native iterator threads. They need a pthreads build of the wasm and
+ * cross-origin isolation; without both the count is 1, and a request is
+ * clamped the same way.
+ */
 export function iteratorThreads( requested: number | undefined, env: { crossOriginIsolated?: boolean, navigator?: { hardwareConcurrency?: number } } = globalThis, threadsSupported = false ): number {
 
 	if ( ! threadsSupported || ! env.crossOriginIsolated ) return 1;
@@ -149,10 +153,12 @@ export function iteratorThreads( requested: number | undefined, env: { crossOrig
 
 }
 
-// Bonsai's IfcImporter.process_element_filter, as the desktop runs it: every
-// IfcElement (and IfcProxy on IFC2X3 and IFC4) and spatial element, without
-// IfcFeatureElement except IfcSurfaceFeature. An element with more openings
-// than the void limit goes to `gross`, drawn without opening subtractions.
+/**
+ * Bonsai's IfcImporter.process_element_filter, as the desktop runs it: every
+ * IfcElement (and IfcProxy on IFC2X3 and IFC4) and spatial element, without
+ * IfcFeatureElement except IfcSurfaceFeature. An element with more openings
+ * than the void limit goes to `gross`, drawn without opening subtractions.
+ */
 export function elementFilter( file: File, voidLimit = VOID_LIMIT ): { net: Set<number>, gross: Set<number> } {
 
 	const schema = file.schema();
@@ -173,9 +179,11 @@ export function elementFilter( file: File, voidLimit = VOID_LIMIT ): { net: Set<
 
 }
 
-// ifcopenshell.util.representation.get_prioritised_contexts: every
-// IfcGeometricRepresentationContext ranked by (ContextType,
-// ContextIdentifier, TargetView, TargetScale), highest first.
+/**
+ * ifcopenshell.util.representation.get_prioritised_contexts: every
+ * IfcGeometricRepresentationContext ranked by (ContextType,
+ * ContextIdentifier, TargetView, TargetScale), highest first.
+ */
 export function prioritisedContexts( file: File ): number[] {
 
 	const infos = file.byType( 'IfcGeometricRepresentationContext' ).map( ( context ) => {
@@ -195,7 +203,7 @@ export function prioritisedContexts( file: File ): number[] {
 
 }
 
-// Streams the geometry of `file` as the desktop viewer does.
+/** Streams the geometry of `file` as the desktop viewer does. */
 export async function streamShapes( file: File, { only = null, numThreads, onShape, onProgress, signal }: StreamOptions ): Promise<StreamResult> {
 
 	const runtime = await ifcRuntime();

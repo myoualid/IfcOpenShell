@@ -2,52 +2,51 @@
 //
 // The guides name only what the package has: each name a code sample of
 // README.md or docs/*.md imports from @aeco-dev/bonsaiweb is an export of
-// that entry, as the reference (docs/reference/api.json) lists them. npm run
-// docs:check keeps the reference itself in step with the code.
+// that entry, as the TypeScript checker reads it. npm run docs:check keeps
+// the reference (TypeDoc) in step with the code.
 
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import ts from 'typescript';
 import { expect, it } from 'vitest';
 import { ROOT } from '../helpers/source.js';
 
-interface Api {
-	functions: Array<{ module: string, items: Array<{ name: string }> }>;
-}
-
-const api = JSON.parse( readFileSync( `${ ROOT }/docs/reference/api.json`, 'utf8' ) ) as Api;
-// the main entry has several pages: the project and engine, and each domain
-const exported = new Map<string, Set<string>>();
-for ( const entry of api.functions ) {
-
-	const names = exported.get( entry.module ) ?? new Set();
-	for ( const item of entry.items ) names.add( item.name );
-	exported.set( entry.module, names );
-
-}
+const PACKAGE = '@aeco-dev/bonsaiweb';
+const entryFile = ( module: string ): string => module === PACKAGE ? `${ ROOT }/src/index.ts` : `${ ROOT }/src/${ module.slice( PACKAGE.length + 1 ) }/index.ts`;
 
 const guides = [ 'README.md', ...readdirSync( `${ ROOT }/docs` ).filter( ( name ) => name.endsWith( '.md' ) ).map( ( name ) => `docs/${ name }` ) ];
+const imports = guides.flatMap( ( guide ) => [ ...readFileSync( `${ ROOT }/${ guide }`, 'utf8' ).matchAll( /import \{([^}]+)\} from '(@aeco-dev\/bonsaiweb(?:\/[a-z]+)?)'/g ) ]
+	.map( ( [ , names, module ] ) => ( { guide, module: module!, names: names!.split( ',' ).map( ( item ) => item.trim() ).filter( ( item ) => item && item !== '…' ) } ) ) );
 
-it( 'imports in the guides name exports of the package', () => {
+function exportsOf( modules: string[] ): Map<string, Set<string>> {
 
-	const wrong: string[] = [];
-	let count = 0;
-	for ( const guide of guides ) {
+	const files = modules.map( entryFile ).filter( ( file ) => existsSync( file ) );
+	const config = ts.getParsedCommandLineOfConfigFile( `${ ROOT }/tsconfig.json`, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} } );
+	const program = ts.createProgram( files, config?.options ?? {} );
+	const checker = program.getTypeChecker();
+	const out = new Map<string, Set<string>>();
+	for ( const module of modules ) {
 
-		const text = readFileSync( `${ ROOT }/${ guide }`, 'utf8' );
-		for ( const [ , names, module ] of text.matchAll( /import \{([^}]+)\} from '(@aeco-dev\/bonsaiweb(?:\/[a-z]+)?)'/g ) ) {
-
-			const known = exported.get( module! );
-			for ( const name of names!.split( ',' ).map( ( item ) => item.trim() ).filter( ( item ) => item && item !== '…' ) ) {
-
-				count += 1;
-				if ( ! known?.has( name ) ) wrong.push( `${ guide }: ${ name } from ${ module }` );
-
-			}
-
-		}
+		const source = program.getSourceFile( entryFile( module ) );
+		const symbol = source && checker.getSymbolAtLocation( source );
+		out.set( module, new Set( symbol ? checker.getExportsOfModule( symbol ).map( ( item ) => item.name ) : [] ) );
 
 	}
 
-	expect( count ).toBeGreaterThan( 30 );
+	return out;
+
+}
+
+it( 'imports in the guides name exports of the package', () => {
+
+	const exported = exportsOf( [ ...new Set( imports.map( ( item ) => item.module ) ) ] );
+	const wrong: string[] = [];
+	for ( const { guide, module, names } of imports ) {
+
+		for ( const name of names ) if ( ! exported.get( module )?.has( name ) ) wrong.push( `${ guide }: ${ name } from ${ module }` );
+
+	}
+
+	expect( imports.flatMap( ( item ) => item.names ).length ).toBeGreaterThan( 30 );
 	expect( wrong ).toEqual( [] );
 
-} );
+}, 60_000 );

@@ -22,7 +22,7 @@ export function blankCurrent(): Current {
 
 }
 
-// The loaded model with this id, or null.
+/** The loaded model with this id, or null. */
 export function loadedModel( current: Current, modelId: string ): LoadedModel | null {
 
 	return current.models.find( ( model ) => model.id === modelId ) ?? null;

@@ -13,8 +13,10 @@ export interface Row {
 
 export type ObjectRef = number | string | Pick;
 
-// Viewer objectIds of a source, all of them or those with these GlobalIds.
-// One product can be drawn as several objects that share its GlobalId.
+/**
+ * Viewer objectIds of a source, all of them or those with these GlobalIds.
+ * One product can be drawn as several objects that share its GlobalId.
+ */
 export function objectIdsOf( rows: readonly Row[], sourceId: number | null | undefined, guids: Iterable<string> | null = null ): number[] {
 
 	const want = guids ? new Set( guids ) : null;
@@ -24,15 +26,17 @@ export function objectIdsOf( rows: readonly Row[], sourceId: number | null | und
 
 }
 
-// The GlobalIds of the rows of one source, once each.
+/** The GlobalIds of the rows of one source, once each. */
 export function guidsOf( rows: readonly Row[], sourceId: number | null | undefined ): string[] {
 
 	return [ ...new Set( rows.filter( ( row ) => row.sourceId === sourceId && row.guid ).map( ( row ) => row.guid ) ) ];
 
 }
 
-// objectIds, GlobalIds or picks → model id → GlobalIds. modelIdOf( sourceId )
-// gives the model of a row; a row of a source with no model (meshes) is left out.
+/**
+ * objectIds, GlobalIds or picks → model id → GlobalIds. modelIdOf( sourceId )
+ * gives the model of a row; a row of a source with no model (meshes) is left out.
+ */
 export function guidsByModel( rows: readonly Row[], ids: Iterable<ObjectRef> | null | undefined, modelIdOf: ( sourceId: number | null | undefined ) => string | null ): Map<string, string[]> {
 
 	const byId = new Map( rows.map( ( row ) => [ row.objectId, row ] ) );

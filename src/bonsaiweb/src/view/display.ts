@@ -14,9 +14,10 @@ import { bonsaiError } from '../project/errors.js';
 import { update } from '../project/project.js';
 import type { Project, Render } from '../project/types.js';
 
-export const RENDER_MODES = Object.freeze( [ 'shaded', 'shadedEdges', 'technical', 'clay', 'xray' ] as const );
+export type RenderMode = 'shaded' | 'shadedEdges' | 'technical' | 'clay' | 'xray';
 
-export type RenderMode = typeof RENDER_MODES[ number ];
+const RENDER_MODES: readonly RenderMode[] = Object.freeze( [ 'shaded', 'shadedEdges', 'technical', 'clay', 'xray' ] );
+
 
 export interface Overlays {
 	grid?: boolean;
@@ -24,7 +25,7 @@ export interface Overlays {
 	selectionOutline?: boolean;
 }
 
-// Shows or hides what the viewport draws over the models. Only the keys given change.
+/** Shows or hides what the viewport draws over the models. Only the keys given change. */
 export function setOverlay( project: Project, { grid, originAxes, selectionOutline }: Overlays ): void {
 
 	const api = viewerOf( project );
@@ -35,13 +36,13 @@ export function setOverlay( project: Project, { grid, originAxes, selectionOutli
 }
 
 export interface Clipping {
-	// the section tool on or off
+	/** the section tool on or off */
 	enabled?: boolean;
-	// the cuts, as the viewer gives them; [] removes every cut
+	/** the cuts, as the viewer gives them; [] removes every cut */
 	planes?: unknown[];
 }
 
-// Turns the section tool on or off, and sets or removes the cuts. Only the keys given change.
+/** Turns the section tool on or off, and sets or removes the cuts. Only the keys given change. */
 export function setClipping( project: Project, { enabled, planes }: Clipping ): void {
 
 	const api = viewerOf( project );
@@ -54,16 +55,18 @@ export function setClipping( project: Project, { enabled, planes }: Clipping ): 
 
 export interface Shading {
 	mode?: RenderMode;
-	// partial settings, merged into the saved ones
+	/** partial settings, merged into the saved ones */
 	shading?: Record<string, unknown>;
 	edges?: Record<string, unknown>;
 	ambientOcclusion?: Record<string, unknown>;
-	// x-ray display, for this page only
+	/** x-ray display, for this page only */
 	xray?: boolean;
 }
 
-// Chooses how surfaces are drawn and changes their settings. Only the keys
-// given change. The project keeps all but x-ray.
+/**
+ * Chooses how surfaces are drawn and changes their settings. Only the keys
+ * given change. The project keeps all but x-ray.
+ */
 export async function setShading( project: Project, { mode, shading, edges, ambientOcclusion, xray }: Shading ): Promise<void> {
 
 	const api = viewerOf( project );
@@ -91,15 +94,17 @@ export interface SnapshotOptions {
 	height?: number;
 	scale?: number;
 	transparent?: boolean;
-	// #rrggbb
+	/** #rrggbb */
 	background?: string;
-	// image MIME type
+	/** image MIME type */
 	type?: string;
 	quality?: number;
 }
 
-// Renders the view offscreen. Without options, the size and background of
-// the preferences.
+/**
+ * Renders the view offscreen. Without options, the size and background of
+ * the preferences.
+ */
 export function snapshot( project: Project, options?: SnapshotOptions ): Promise<Blob> {
 
 	const api = viewerOf( project );

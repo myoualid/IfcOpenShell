@@ -23,13 +23,13 @@ export interface FakeViewer extends ViewerApi {
 	origin: unknown;
 	transforms: Map<number, unknown>;
 	render: Record<string, unknown>;
-	// what the viewer has on: fly, xray, section, grid, originAxes, outline
+	/** what the viewer has on: fly, xray, section, grid, originAxes, outline */
 	flags: Record<string, boolean>;
-	// the last standard view, the last snapshot options, the assemblies by source
+	/** the last standard view, the last snapshot options, the assemblies by source */
 	look: number | null;
 	snapshots: Array<Record<string, unknown>>;
 	assemblies: Map<number, unknown[]>;
-	// what pickSurface() gives next, and the volume of each object
+	/** what pickSurface() gives next, and the volume of each object */
 	hits: Array<{ objectId: number, point: [ number, number, number ], normal: [ number, number, number ] } | null>;
 	volumes: Map<number, number>;
 	state(): { hidden: number[], colors: Record<number, string> };

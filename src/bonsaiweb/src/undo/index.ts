@@ -1,23 +1,31 @@
 // This file was generated with the assistance of an AI coding tool.
-//
-// Undo, for a page that wants it.
-//
-//   attachUndo( project );
-//   await step( project, 'Paint walls', async () => {
-//       await setColor( project, walls, '#ff0000' );
-//       await isolate( project, walls );
-//   } );
-//   undo( project );                 // both changes go back as one step
-//
-// Once attached, each change of project.saved is a step, and a step()
-// makes the changes made in it one step. A step also records the edits of
-// the live IFC files in an ifcopenshell transaction: undo reverts them, and
-// a step that throws puts the files back as they were. An IFC edit outside
-// a step cannot be undone.
-//
-// Models load and close outside the history: a change that adds or removes
-// a model is no step, and undo keeps the models that are there now. Opening
-// a project forgets every step. project.current.undo counts the steps.
+
+/**
+ * Undo, for a page that wants it.
+ *
+ * ```ts
+ * attachUndo( project );
+ * await step( project, 'Paint walls', async () => {
+ *     await setColor( project, walls, '#ff0000' );
+ *     await isolate( project, walls );
+ * } );
+ * undo( project );                 // both changes go back as one step
+ * ```
+ *
+ * Once attached, each change of project.saved is a step, and a step()
+ * makes the changes made in it one step. A step also records the edits of
+ * the live IFC files in an ifcopenshell transaction: undo reverts them, and
+ * a step that throws puts the files back as they were. An IFC edit outside
+ * a step cannot be undone.
+ *
+ * Models load and close outside the history: a change that adds or removes
+ * a model is no step, and undo keeps the models that are there now. Opening
+ * a project forgets every step. project.current.undo counts the steps.
+ *
+ * Import it from `@aeco-dev/bonsaiweb/undo`.
+ *
+ * @module undo
+ */
 
 import type { File as IfcFile } from 'ifcopenshell';
 import { markFileEdited } from '../engine/access.js';
@@ -26,7 +34,7 @@ import { on } from '../project/signals.js';
 import { replaceSaved, subscribe, update } from '../project/project.js';
 import type { Project, Saved, UndoHooks } from '../project/types.js';
 
-// A change outside the saved branch and the IFC files: a plugin's own data.
+/** A change outside the saved branch and the IFC files: a plugin's own data. */
 export interface UndoChange {
 	undo: () => void;
 	redo: () => void;
@@ -142,8 +150,10 @@ function endIfc( owned: Edited[], keep: boolean ): Edited[] {
 
 }
 
-// Records the steps of a project from now on. Returns the function that
-// stops; attaching again returns the same one.
+/**
+ * Records the steps of a project from now on. Returns the function that
+ * stops; attaching again returns the same one.
+ */
 export function attachUndo( project: Project, { limit = 50 }: { limit?: number } = {} ): () => void {
 
 	const attached = historyOf( project );
@@ -180,8 +190,10 @@ export function attachUndo( project: Project, { limit = 50 }: { limit?: number }
 
 }
 
-// Runs `fn` as one undo step. A step inside a step joins the outer one.
-// Without undo attached, it runs `fn`.
+/**
+ * Runs `fn` as one undo step. A step inside a step joins the outer one.
+ * Without undo attached, it runs `fn`.
+ */
 export async function step<T>( project: Project, label: string, fn: () => T | Promise<T> ): Promise<T> {
 
 	const history = historyOf( project );
@@ -216,8 +228,10 @@ export async function step<T>( project: Project, label: string, fn: () => T | Pr
 
 }
 
-// Adds a change made outside the saved branch and the IFC files to the step
-// that runs. Outside a step it cannot be undone.
+/**
+ * Adds a change made outside the saved branch and the IFC files to the step
+ * that runs. Outside a step it cannot be undone.
+ */
 export function addUndo( project: Project, change: UndoChange ): void {
 
 	const open = historyOf( project )?.open;
@@ -272,13 +286,15 @@ function move( project: Project, direction: 'undo' | 'redo' ): string | null {
 
 }
 
-// Undoes the last step. Returns its label, or null when there is none or a
-// step runs.
+/**
+ * Undoes the last step. Returns its label, or null when there is none or a
+ * step runs.
+ */
 export const undo = ( project: Project ): string | null => move( project, 'undo' );
 
 export const redo = ( project: Project ): string | null => move( project, 'redo' );
 
-// Forgets every step.
+/** Forgets every step. */
 export function clearUndo( project: Project ): void {
 
 	const history = historyOf( project );

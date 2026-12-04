@@ -79,7 +79,7 @@ function dialogHost( spec: DialogSpec, root: Control, shown: () => void ): Panel
 
 }
 
-// Mounts a panel for the project the shell shows. `owner` is the plugin that gave it.
+/** Mounts a panel for the project the shell shows. `owner` is the plugin that gave it. */
 export function mountPanel( shell: Shell, project: Project, definition: PanelDefinition, owner: string | null = null ): PanelEntry {
 
 	if ( shell.panels.has( definition.id ) ) throw new Error( `mountPanel: a panel "${ definition.id }" is already mounted` );
@@ -87,7 +87,7 @@ export function mountPanel( shell: Shell, project: Project, definition: PanelDef
 	const mounted = definition.mount( {
 		project,
 		shell,
-		run: ( id, args ) => runFromUi( project, id, args ),
+		run: ( operation, ...args ) => runFromUi( project, operation, ...args ),
 		watch: ( selector, fn, options ) => void cleanups.push( subscribe( project, selector, fn, options ) ),
 		onCleanup: ( fn ) => void cleanups.push( fn ),
 	} ) ?? {};
@@ -114,7 +114,7 @@ export function destroyPanel( shell: Shell, id: string ): void {
 
 export const panelVisible = ( shell: Shell, id: string ): boolean => Boolean( shell.panels.get( id )?.host?.visible() );
 
-// true shows, false hides, nothing flips. Returns false when there is no such panel.
+/** true shows, false hides, nothing flips. Returns false when there is no such panel. */
 export function togglePanel( shell: Shell, id: string, show?: boolean ): boolean {
 
 	const host = shell.panels.get( id )?.host;
@@ -124,7 +124,7 @@ export function togglePanel( shell: Shell, id: string, show?: boolean ): boolean
 
 }
 
-// Shows a panel ({ show: false } hides it) and hands it the data.
+/** Shows a panel ({ show: false } hides it) and hands it the data. */
 export function requestPanel( shell: Shell, id: string, data: Record<string, unknown> = {} ): boolean {
 
 	const entry = shell.panels.get( id );
@@ -135,7 +135,7 @@ export function requestPanel( shell: Shell, id: string, data: Record<string, unk
 
 }
 
-// The Panels dialog: a checkbox for each docked panel. Returns its toggle.
+/** The Panels dialog: a checkbox for each docked panel. Returns its toggle. */
 export function panelsDialog( shell: Shell ): () => void {
 
 	const list = new InputList();

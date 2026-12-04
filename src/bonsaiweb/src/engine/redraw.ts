@@ -18,8 +18,10 @@ import { loadIfcLayer, objectIdsOfModel } from './access.js';
 import { whenSettled } from './engine.js';
 import type { Shape } from './viewer-api.js';
 
-// `ids` are the entity ids of the products in the live file; `removed` the
-// GlobalIds of the products the edit deleted.
+/**
+ * `ids` are the entity ids of the products in the live file; `removed` the
+ * GlobalIds of the products the edit deleted.
+ */
 export async function redrawObjects( project: Project, modelId: string, ids: number[], removed: string[] = [] ): Promise<void> {
 
 	const engine = project.engine;

@@ -16,7 +16,7 @@ import type { Project } from '../project/types.js';
 export { measureReadout };
 export type { MeasureReadout };
 
-// Adds the surface point under a click on the canvas.
+/** Adds the surface point under a click on the canvas. */
 export async function addMeasurePoint( project: Project, click: { x: number, y: number } ): Promise<MeasureReadout> {
 
 	const api = viewerOf( project );
@@ -37,7 +37,7 @@ function measuring( project: Project ) {
 
 }
 
-// Removes the last point.
+/** Removes the last point. */
 export function undoMeasurePoint( project: Project ): MeasureReadout {
 
 	const m = measuring( project );
@@ -46,7 +46,7 @@ export function undoMeasurePoint( project: Project ): MeasureReadout {
 
 }
 
-// Removes every point.
+/** Removes every point. */
 export function clearMeasure( project: Project ): MeasureReadout {
 
 	const m = measuring( project );

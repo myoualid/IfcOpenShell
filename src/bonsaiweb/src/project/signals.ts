@@ -18,31 +18,31 @@ import type { Listener, Project } from './types.js';
 
 const log = createLogger( 'bonsai' );
 
-// The payload of each signal, by name.
+/** The payload of each signal, by name. */
 export interface Signals {
-	// the engine is attached and ifcopenshell is up
+	/** the engine is attached and ifcopenshell is up */
 	ready: undefined;
-	// the engine was destroyed; release what you hold
+	/** the engine was destroyed; release what you hold */
 	destroyed: undefined;
-	// a model or project started loading, or a conversion progressed
+	/** a model or project started loading, or a conversion progressed */
 	modelLoadStarted: { source: 'file' | 'url' | 'project' | 'convert', name?: string, phase?: string, ratio?: number, message?: string };
-	// the geometry of a model is drawn
+	/** the geometry of a model is drawn */
 	modelLoaded: { modelId: string };
-	// the IFC file of a model is open
+	/** the IFC file of a model is open */
 	liveIfcReady: { modelId: string, name: string };
-	// a project replaced the models
+	/** a project replaced the models */
 	projectOpened: { name: string, warnings: string[] };
-	// the project was written
+	/** the project was written */
 	projectSaved: { name: string, warnings: string[] };
-	// something failed with no caller to throw to
+	/** something failed with no caller to throw to */
 	error: { source: string, message: string };
-	// something asks the shell, if there is one, to show a panel
+	/** something asks the shell, if there is one, to show a panel */
 	panelRequested: { panel: string, show?: boolean, [ key: string ]: unknown };
 }
 
 export type SignalName = keyof Signals & string;
 
-// What each signal means: a log, the reference and an agent read it.
+/** What each signal means, for a log and the reference. */
 export const SIGNALS: Record<SignalName, string> = {
 	ready: 'the engine is attached and ifcopenshell is up',
 	destroyed: 'the engine was destroyed; release what you hold',
@@ -55,8 +55,10 @@ export const SIGNALS: Record<SignalName, string> = {
 	panelRequested: 'something asks the shell, if there is one, to show a panel',
 };
 
-// Calls `fn` with the payload of each signal `name`. Returns the function
-// that stops it.
+/**
+ * Calls `fn` with the payload of each signal `name`. Returns the function
+ * that stops it.
+ */
 export function on<K extends SignalName>( project: Project, name: K, fn: ( payload: Signals[ K ] ) => void ): () => void {
 
 	let set = project.listeners.get( name );
@@ -84,8 +86,10 @@ export function off<K extends SignalName>( project: Project, name: K, fn: ( payl
 
 }
 
-// Calls every listener in order. A listener that throws is logged and the
-// others still run.
+/**
+ * Calls every listener in order. A listener that throws is logged and the
+ * others still run.
+ */
 export function emit<K extends SignalName>( project: Project, name: K, payload: Signals[ K ] ): void {
 
 	const set = project.listeners.get( name );
@@ -106,7 +110,7 @@ export function emit<K extends SignalName>( project: Project, name: K, payload: 
 
 }
 
-// Whether something listens to this signal.
+/** Whether something listens to this signal. */
 export function listens( project: Project, name: SignalName ): boolean {
 
 	return Boolean( project.listeners.get( name )?.size );

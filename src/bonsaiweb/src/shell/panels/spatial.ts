@@ -5,6 +5,7 @@
 // properties, as a pick in the viewer does; Shift adds, Ctrl removes.
 // Hide, show and isolate act on every object under the row.
 
+import { object } from '../../operations/object.js';
 import { liveFile, loadIfcLayer } from '../../engine/access.js';
 import { whenSettled } from '../../engine/engine.js';
 import { listObjects } from '../../object/selection.js';
@@ -104,7 +105,7 @@ export default definePanel( {
 
 		};
 
-		const activate = ( row: SpatialRow, objectId?: number ): Promise<unknown> => run( 'object.setActive', { pick: {
+		const activate = ( row: SpatialRow, objectId?: number ): Promise<unknown> => run( object.setActive, { pick: {
 			...( objectId ? { objectId } : {} ),
 			guid: row.guid,
 			modelId: row.modelId,
@@ -120,7 +121,7 @@ export default definePanel( {
 			// the row is one entity; the objects under it stay with hide, show and isolate
 			if ( row.objectId ) {
 
-				await run( 'object.select', { ids: [ row.objectId ], mode } );
+				await run( object.select, { ids: [ row.objectId! ], mode } );
 				await activate( row, row.objectId );
 
 			} else if ( row.guid ) await activate( row );
@@ -134,7 +135,7 @@ export default definePanel( {
 			if ( ! ids.length ) return;
 			if ( action !== 'isolate' ) {
 
-				await run( 'object.setHidden', { ids, hidden: action === 'hide' } );
+				await run( object.setHidden, { ids, hidden: action === 'hide' } );
 				return;
 
 			}
@@ -142,7 +143,7 @@ export default definePanel( {
 			state.fromPanel = true;
 			state.selectedNodeId = row.nodeId;
 			selectRow( row.nodeId );
-			await run( 'object.isolate', { ids } );
+			await run( object.isolate, { ids } );
 			await activate( row, ids[ 0 ] );
 
 		};
@@ -213,7 +214,7 @@ export default definePanel( {
 		viewBar.dom.setAttribute( 'aria-label', 'Spatial view' );
 		const hiddenCaption = new Text( '' );
 		const summary = new StackPanel( { isVertical: false } ).addClass( 'SpatialTree-summary' ).gap( '0.25rem' ).setStyle( 'alignItems', [ 'center' ] )
-			.add( hiddenCaption, actionsRow( actionButton( 'visibility', 'Show all', () => void run( 'object.showAll' ) ) ) );
+			.add( hiddenCaption, actionsRow( actionButton( 'visibility', 'Show all', () => void run( object.showAll ) ) ) );
 		summary.dom.hidden = true;
 
 		const paintChrome = (): void => {

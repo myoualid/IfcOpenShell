@@ -2,7 +2,7 @@
 
 # Architecture
 
-Bonsai Web is a browser library of plain data and functions. A **project** is one record of data. An **engine** draws it in a WebGPU viewer and opens its IFC files. The functions of each domain change the project. A shell (the GUI) is optional: it is one more caller of the same functions, as a script, a test or an agent is.
+Bonsai Web is a browser library of plain data and functions. A **project** is one record of data. An **engine** draws it in a WebGPU viewer and opens its IFC files. The functions of each domain change the project. A shell (the GUI) is optional: it is one more caller of the same functions, as a script or a test is.
 
 This page is the one description of the structure. [getting-started.md](getting-started.md) shows it in use. [reference/](reference/README.md) lists each function and operation.
 
@@ -14,7 +14,7 @@ This page is the one description of the structure. [getting-started.md](getting-
 4. **The viewer follows `project.saved`.** No function tells the viewer to hide or to paint. It changes `saved`, and the engine draws the difference.
 5. **Signals are for occurrences.** A signal says that something happened and is not data: a model finished loading, a save was written, a failure had no caller. Never use a signal for a value: put it in `current`.
 6. **One name for each thing.** A model is its `modelId`. An element is its GlobalId. The viewer's own numbers (`sourceId`, `objectId`) stay in the engine.
-7. **Pay for what you use.** The package has no side effects, so a bundler keeps only the functions a page imports. The heavy parts load only when used: ifcopenshell the first time an IFC file opens, zip code with a zip, the GUI with the shell. Undo, storage and the catalog are their own entries.
+7. **Pay for what you use.** The package has no side effects, so a bundler keeps only the functions a page imports. The heavy parts load only when used: ifcopenshell the first time an IFC file opens, zip code with a zip, the GUI with the shell. Undo, storage and the operations are their own entries.
 
 ## Folders
 
@@ -27,12 +27,12 @@ Each folder of `src/` imports only the folders above it in this list. `tests/pac
 | `engine/` | The viewer, the open IFC files, the worker; `reconcile` draws the saved branch | project, ifc |
 | `undo/` | Steps, undo and redo | project, engine |
 | `storage/` | Where a project is written: a folder on disk, the origin private file system, a download | project, engine |
-| `catalog/` | Operations: functions with a name, a label and checked arguments | project, engine |
-| `model/`, `object/`, `view/` | The domains: plain functions over the project, and each domain's `operations.ts` | project, ifc, engine |
-| `testing/` | A fake viewer and a test project, for the tests of a plugin | project, engine, catalog |
+| `model/`, `object/`, `view/` | The domains: plain functions over the project | project, ifc, engine |
+| `operations/` | The operations: the domain functions with a label, when each can run, and whether it is one undo step | project, engine, the domains |
+| `testing/` | A fake viewer and a test project, for the tests of a plugin | project, engine |
 | `shell/` | The GUI: layout, ribbon, panels, plugins, drops, keyboard | every folder |
 
-A domain never imports another domain. The catalog reaches the domains by dynamic import only, so `run( project, 'object.setColor' )` loads the object domain the first time it runs.
+A domain never imports another domain. A folder imports the modules of another folder, never its `index.ts`: the index is what the entries give to the users.
 
 ## The project
 
@@ -52,7 +52,7 @@ interface Project {
 
 **Following.** `subscribe( project, selector, fn, { immediate } )` calls `fn( next, previous )` when the part that `selector` picks changes. It returns the function that stops. A selector may return an array: it compares item by item, so `( p ) => [ p.current.selection, p.saved.objects ]` is one subscription.
 
-**Attachments.** A feature that needs its own data per project keeps it in `project.attached`, by key: undo keeps its history there, the catalog the operations a plugin added. A module keeps nothing at the top level.
+**Attachments.** A feature that needs its own data per project keeps it in `project.attached`, by key: undo keeps its history there. A module keeps nothing at the top level.
 
 ## The engine
 
@@ -86,24 +86,21 @@ An id list (`Ids`) holds GlobalIds or the viewer's object ids, mixed. With no id
 
 ## Operations
 
-An operation is a domain function with a name, a label and checked arguments. Only callers that work by name need one: the ribbon, a terminal, an agent.
+An operation is a domain function as a user does it: a label, when it can run, and whether it is one undo step. The ribbon, the panels and the plugins need that; a script can call the function directly.
 
-```js
-export const objectSetColor = defineOperation( {
+```ts
+setColor: defineOperation( {
 	id: 'object.setColor',
 	label: 'Set Color',
-	description: 'Paint objects with one colour.',
 	undoable: true,
-	params: { ids: p.ids().optional(), color: p.color() },
 	available: needsViewer,
-	run: ( project, { ids, color } ) => setColor( project, ids, color ),
-} );
+	run: ( project, { ids, color }: { ids?: Ids, color: string } ) => setColor( project, ids, color ),
+} ),
 ```
 
-- The `params` are written once. The run-time check, the TypeScript type of the arguments and the JSON Schema an agent reads all come from them.
-- `run( project, id, args )` finds the operation, checks the arguments, asks `available`, and runs it. With undo attached, an `undoable` run is one step.
-- `agentTools( project )` gives the operations as tools with a JSON Schema; `callTool( project, name, args )` runs one and never throws.
-- A plugin adds its own with `addOperations( project, operations )`, which returns the function that takes them out.
+- An operation is a value, in a group: `object.setColor`, `view.fitAll`. A ribbon button, a panel and a plugin take the value itself, so a bundler sees what a page uses and TypeScript checks the arguments.
+- `runOperation( project, operation, args )` asks `available` and runs it. When it cannot run, it rejects with `NOT_ALLOWED` and the reason. With undo attached, an `undoable` run is one step, named by the label.
+- A plugin makes its own with `defineOperation` and gives them to its ribbon buttons and panels.
 
 ## Undo
 
@@ -123,14 +120,13 @@ The library throws one kind of error: a `BonsaiError`, an `Error` with a `code` 
 | `NOT_ALLOWED` | It cannot run in this state |
 | `NO_TRANSACTION` | An IFC write outside a step |
 | `NOT_SUPPORTED` | The browser cannot do it: no WebGPU for the viewer |
-| `UNKNOWN_OPERATION` | No operation has that id |
 | `FAILED` | Any other error: `cause` has it |
 
-A caller catches it. Where there is no caller (a click in the viewer, a background load), the failure becomes the `error` signal. `errorData( error )` gives it as plain data for a log or an agent.
+A caller catches it. Where there is no caller (a click in the viewer, a background load), the failure becomes the `error` signal. `errorData( error )` gives it as plain data for a log.
 
 ## Signals
 
-`on( project, name, fn )` returns the function that stops; `once` and `off` are there too. The signals, with their payloads, are in [reference/signals.md](reference/signals.md). `SIGNALS` says what each one means.
+`on( project, name, fn )` returns the function that stops; `once` and `off` are there too. The signals, with their payloads, are the `Signals` interface in [reference/project](reference/project.md#signals). `SIGNALS` says what each one means.
 
 ## Save and open
 
@@ -142,11 +138,11 @@ A project is files: the `.ifcfed` (the federation, read by the desktop app too),
 
 ## Plugins
 
-A plugin is data: `definePlugin( { id, name, saved, operations, panels, ribbon, drop, setup } )`. Its operations and panels are dynamic imports, so a plugin costs nothing until the shell shows it.
+A plugin is data: `definePlugin( { id, name, saved, panels, ribbon, drop, setup } )`. Its panels are dynamic imports, so their code loads only when the shell shows the plugin.
 
 - Its saved data is `project.saved.plugins[ id ] = { version, data }`. `pluginSaved( project, plugin )` reads it, and gives `saved.initial` when the file was written by another version. `setPluginSaved` writes it: it is part of the project file, and undo covers it.
 - Its working data is `project.current.plugins[ id ]`: `pluginCurrent` and `setPluginCurrent`.
-- Its ribbon group names operations and panels; the labels come from the operations.
+- Its ribbon group takes operations and panels; the labels come from the operations.
 
 [plugins.md](plugins.md) writes one, step by step.
 
@@ -174,7 +170,7 @@ Each entry is one module of `dist/`, with its declarations in `types/`:
 | `@aeco-dev/bonsaiweb/undo` | Steps, undo and redo |
 | `@aeco-dev/bonsaiweb/storage` | Storages, save, autosave |
 | `@aeco-dev/bonsaiweb/ifc` | The IFC helpers |
-| `@aeco-dev/bonsaiweb/catalog` | Operations, `run`, agent tools |
+| `@aeco-dev/bonsaiweb/operations` | The operations, `defineOperation`, `runOperation` |
 | `@aeco-dev/bonsaiweb/shell` | The GUI |
 | `@aeco-dev/bonsaiweb/testing` | A fake viewer and a test project |
 | `@aeco-dev/bonsaiweb/bonsai.css` | The styles of the shell |
@@ -187,9 +183,9 @@ While the version is `0.x`, a patch release changes no exported name, and a mino
 
 | Test | What it keeps |
 | --- | --- |
-| `tests/package/guards.test.ts` | No class, no `this`, no `any`, no module-level mutable state; the folder layers; the main entry reaches no IFC library, zip, undo, catalog, storage or GUI |
+| `tests/package/guards.test.ts` | No class, no `this`, no `any`, no module-level mutable state; the folder layers; the main entry reaches no IFC library, zip, undo, storage, operations or GUI |
 | `tests/package/package.test.ts` | Each export of `package.json` has its build entry and its declarations |
 | `npm run size` | Each entry within its gzip budget (`scripts/size-budget.json`) |
-| `npm run docs:check` | The reference is what the code says |
+| `npm run docs:check` | The reference (TypeDoc) is what the code says |
 | `npm run test:ui` | The example app in a browser: boot, ribbon, panels, settings, measure, a plugin |
 | `npm run test:cdn` | `docs/examples/headless.html` on a release build, with its dependencies from the CDN |

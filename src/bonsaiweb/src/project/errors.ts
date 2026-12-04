@@ -18,7 +18,6 @@ export const ERROR_CODES = Object.freeze( [
 	'NOT_ALLOWED', // it cannot run in this state
 	'NO_TRANSACTION', // an IFC write outside a step
 	'NOT_SUPPORTED', // the browser cannot do it: no WebGPU for the viewer
-	'UNKNOWN_OPERATION', // no operation has that id
 	'FAILED', // any other error: `cause` has it
 ] as const );
 
@@ -26,7 +25,7 @@ export type ErrorCode = typeof ERROR_CODES[number];
 
 export interface BonsaiError extends Error {
 	code: ErrorCode;
-	// the operation that failed, or null
+	/** the operation that failed, or null */
 	operation: string | null;
 }
 
@@ -52,9 +51,11 @@ export function isBonsaiError( value: unknown ): value is BonsaiError {
 
 }
 
-// The error a caller gets: a BonsaiError as it is (with the operation when it
-// has none), an AbortError as ABORTED, anything else as FAILED with the
-// original as `cause`.
+/**
+ * The error a caller gets: a BonsaiError as it is (with the operation when it
+ * has none), an AbortError as ABORTED, anything else as FAILED with the
+ * original as `cause`.
+ */
 export function toBonsaiError( value: unknown, operation: string | null = null ): BonsaiError {
 
 	if ( isBonsaiError( value ) ) {
@@ -70,7 +71,7 @@ export function toBonsaiError( value: unknown, operation: string | null = null )
 
 }
 
-// Plain data, for an agent or a log.
+/** Plain data, for a log. */
 export function errorData( error: BonsaiError ): ErrorData {
 
 	return { code: error.code, message: error.message, operation: error.operation };

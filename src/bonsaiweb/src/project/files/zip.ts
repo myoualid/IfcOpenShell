@@ -14,7 +14,7 @@ const EOCD_MAX_SIZE = EOCD_MIN_SIZE + 0xffff;
 
 export interface ZipEntry {
 	name: string;
-	// 0 store, 8 deflate
+	/** 0 store, 8 deflate */
 	compressionMethod: number;
 	compressedSize: number;
 	uncompressedSize: number;
@@ -41,7 +41,7 @@ function findEocdOffset( view: DataView ): number {
 
 }
 
-// The entries of the central directory, in order.
+/** The entries of the central directory, in order. */
 export function listZipEntries( bytes: Uint8Array ): ZipEntry[] {
 
 	const view = viewOf( bytes );
@@ -92,7 +92,7 @@ async function inflateRaw( deflated: Uint8Array ): Promise<Uint8Array> {
 
 }
 
-// The bytes of one entry.
+/** The bytes of one entry. */
 export async function readZipEntry( bytes: Uint8Array, entry: ZipEntry ): Promise<Uint8Array> {
 
 	const view = viewOf( bytes );
@@ -120,7 +120,7 @@ function crc32( data: Uint8Array ): number {
 
 }
 
-// A zip of the files, not compressed.
+/** A zip of the files, not compressed. */
 export function writeStoredZip( files: ZipFile[] ): Uint8Array {
 
 	const encoder = new TextEncoder();

@@ -1,10 +1,10 @@
 // This file was generated with the assistance of an AI coding tool.
 //
 // The ribbon runs operations, and it is one of the edges where an error
-// becomes something a person sees (docs/architecture.md, Errors). A refused
-// operation shows its reason in the footer and logs no console error. A
-// model loads from the ribbon. The overlay, camera and tool buttons run set
-// operations and show their state.
+// becomes something a person sees (docs/architecture.md, Errors). A refusal
+// shows its reason in the footer and logs no console error. A model loads
+// from the ribbon. The overlay, camera and tool buttons run set operations
+// and show their state.
 
 import { expect, test } from '@playwright/test';
 import { openApp } from './helpers.mjs';
@@ -15,7 +15,7 @@ async function workMode( page, label ) {
 
 }
 
-test( 'a refused operation shows its reason in the footer, not in the console', async ( { page } ) => {
+test( 'a refusal shows its reason in the footer, not in the console', async ( { page } ) => {
 
 	const app = await openApp( page );
 	await workMode( page, 'View' );

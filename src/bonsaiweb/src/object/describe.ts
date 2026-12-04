@@ -12,9 +12,11 @@ import type { Pick, Project } from '../project/types.js';
 
 const NOTHING: ElementDescription = { entity: { entity_class: 'No item selected', predefined_type: '' }, attributes: [], relationships: [], property_sets: [], quantity_sets: [] };
 
-// The attributes, storey, property sets and quantity sets of a pick (the
-// active element by default), as the properties panel shows them. With no
-// live file, what the viewer knows: its class and its name.
+/**
+ * The attributes, storey, property sets and quantity sets of a pick (the
+ * active element by default), as the properties panel shows them. With no
+ * live file, what the viewer knows: its class and its name.
+ */
 export async function describeObject( project: Project, pick: Pick | null = project.current.active ): Promise<ElementDescription> {
 
 	if ( ! pick?.objectId && ! pick?.guid ) return structuredClone( NOTHING );
@@ -34,12 +36,14 @@ export async function describeObject( project: Project, pick: Pick | null = proj
 
 export interface ObjectSummary extends ElementSummary {
 	guid: string;
-	// the file name of its model
+	/** the file name of its model */
 	model: string;
 }
 
-// One element in names only: its class, STEP id, main attributes and the
-// names of its property sets. Without a GlobalId, the active element.
+/**
+ * One element in names only: its class, STEP id, main attributes and the
+ * names of its property sets. Without a GlobalId, the active element.
+ */
 export async function summarizeObject( project: Project, guid?: string ): Promise<ObjectSummary> {
 
 	const target = guid || project.current.active?.guid;

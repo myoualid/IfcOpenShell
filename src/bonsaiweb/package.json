@@ -1,7 +1,7 @@
 {
   "name": "@aeco-dev/bonsaiweb",
   "version": "0.1.0",
-  "description": "Browser BIM library in TypeScript: a project of plain data, an engine (IfcOpenShell and a WebGPU viewer), domains of functions, and opt-in undo, storage, catalog and shell entries. Each entry loads only what it uses.",
+  "description": "Browser BIM library in TypeScript: a project of plain data, an engine (IfcOpenShell and a WebGPU viewer), domains of functions, and opt-in undo, storage, operations and shell entries. Each entry loads only what it uses.",
   "license": "LGPL-3.0-or-later",
   "type": "module",
   "main": "./dist/index.js",
@@ -20,9 +20,9 @@
       "types": "./types/storage/index.d.ts",
       "default": "./dist/storage.js"
     },
-    "./catalog": {
-      "types": "./types/catalog/index.d.ts",
-      "default": "./dist/catalog.js"
+    "./operations": {
+      "types": "./types/operations/index.d.ts",
+      "default": "./dist/operations.js"
     },
     "./testing": {
       "types": "./types/testing/index.d.ts",
@@ -80,6 +80,8 @@
     "eslint": "^10.12.0",
     "eslint-config-mdcs": "^5.0.0",
     "globals": "^17.13.0",
+    "typedoc": "^0.28.20",
+    "typedoc-plugin-markdown": "^4.14.1",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.74.0",
     "vitest": "^4.1.12"

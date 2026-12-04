@@ -14,7 +14,6 @@ import { addModel, loadIfc } from '../../src/model/load.js';
 import { createProject, isBonsaiError, isDirty, on } from '../../src/project/index.js';
 import type { Project } from '../../src/project/index.js';
 import { addTestModel, fakeViewer } from '../../src/testing/index.js';
-import { run } from '../../src/catalog/index.js';
 import { attachUndo, undo } from '../../src/undo/index.js';
 import { inlineWorker } from '../helpers/inline-worker.js';
 
@@ -165,17 +164,17 @@ describe( 'placing and showing models', () => {
 
 	} );
 
-	it( 'renames a model by name with undo, and removes it for good', async () => {
+	it( 'renames a model with undo, and removes it for good', async () => {
 
 		const viewer = fakeViewer();
 		const project = createProject( await createEngine( null, { viewerApi: viewer } ) );
 		attachUndo( project );
 		const { modelId } = await addTestModel( project, viewer, 'a.ifcview', [ 'a1' ] );
-		await run( project, 'model.rename', { modelId, name: 'Architecture' } );
+		renameModel( project, modelId, 'Architecture' );
 		expect( listModels( project )[ 0 ]!.name ).toBe( 'Architecture' );
 		undo( project );
 		expect( listModels( project )[ 0 ]!.name ).toBe( 'a.ifcview' );
-		await run( project, 'model.remove', { modelId } );
+		await removeModel( project, modelId );
 		expect( project.saved.federation.models ).toEqual( [] );
 		expect( project.current.undo.undo ).toBe( 0 );
 

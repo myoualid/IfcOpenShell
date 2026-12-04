@@ -72,12 +72,14 @@ async function loadEntry( engine: Engine, files: Map<string, Uint8Array>, path: 
 }
 
 export interface OpenOptions {
-	// the project name when the files have none
+	/** the project name when the files have none */
 	label?: string;
 }
 
-// Opens a project: the files of a dropped folder as [ { path, bytes } ], a
-// zip, or an .ifcfed. Replaces the saved branch and every model.
+/**
+ * Opens a project: the files of a dropped folder as [ { path, bytes } ], a
+ * zip, or an .ifcfed. Replaces the saved branch and every model.
+ */
 export async function openProject( project: Project, source: FileEntry[] | ( Blob & { name: string } ), { label }: OpenOptions = {} ): Promise<Opened> {
 
 	const engine = project.engine;
@@ -130,9 +132,11 @@ export async function openProject( project: Project, source: FileEntry[] | ( Blo
 
 }
 
-// Opens a zip: a project when it holds an .ifcfed, which replaces what is
-// there; else one model, an .ifc with the .ifcview beside it or an .ifcview
-// alone, which is added as a model is. "Export model" writes such a zip.
+/**
+ * Opens a zip: a project when it holds an .ifcfed, which replaces what is
+ * there; else one model, an .ifc with the .ifcview beside it or an .ifcview
+ * alone, which is added as a model is. "Export model" writes such a zip.
+ */
 export async function openZip( project: Project, file: Blob & { name: string } ): Promise<Opened> {
 
 	const engine = project.engine;
@@ -146,7 +150,7 @@ export async function openZip( project: Project, file: Blob & { name: string } )
 
 }
 
-// Removes every model and starts an empty, untitled project.
+/** Removes every model and starts an empty, untitled project. */
 export function clearProject( project: Project ): void {
 
 	if ( project.engine ) clearModels( project, project.engine );
@@ -181,8 +185,10 @@ export interface ProjectDescription {
 	active: { guid: string, type: string | null, name: string | null } | null;
 }
 
-// What is loaded, in names and counts: each model with its schema, project
-// name and product classes, the views, the selection and the active element.
+/**
+ * What is loaded, in names and counts: each model with its schema, project
+ * name and product classes, the views, the selection and the active element.
+ */
 export async function describeProject( project: Project ): Promise<ProjectDescription> {
 
 	const { saved, current } = project;

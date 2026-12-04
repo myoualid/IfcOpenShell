@@ -56,16 +56,20 @@ export function modelIdOfSource( engine: Engine, sourceId: number | null | undef
 
 }
 
-// Every element row: { objectId, guid, name, type, sourceId }. Empty until a
-// model is drawn, and with no viewer.
+/**
+ * Every element row: { objectId, guid, name, type, sourceId }. Empty until a
+ * model is drawn, and with no viewer.
+ */
 export async function objectRows( engine: Engine ): Promise<ObjectRow[]> {
 
 	return engine.viewer ? engine.viewer.getObjects() : [];
 
 }
 
-// Resolves once every change so far is on screen. It reads the queue a turn
-// later, so a caller in a subscriber waits for the change it was told about.
+/**
+ * Resolves once every change so far is on screen. It reads the queue a turn
+ * later, so a caller in a subscriber waits for the change it was told about.
+ */
 export async function whenSettled( engine: Engine ): Promise<void> {
 
 	await null;
@@ -130,9 +134,11 @@ function setActive( engine: Engine, pick: ( Partial<ObjectRow> & { modelId?: unk
 
 }
 
-// Makes a pick the active object, with the name and class of its element
-// row. A click calls it; so does a panel row. Clicks can overlap: a slower
-// lookup for an earlier one does not publish after a later one.
+/**
+ * Makes a pick the active object, with the name and class of its element
+ * row. A click calls it; so does a panel row. Clicks can overlap: a slower
+ * lookup for an earlier one does not publish after a later one.
+ */
 export async function publishPick( engine: Engine, pick: ViewerPick | null ): Promise<void> {
 
 	const serial = ++ engine.pickSerial;
@@ -179,7 +185,7 @@ function onSelection( engine: Engine, ids: number[] | null ): void {
 
 }
 
-// The unit and the false origin of the project, applied now.
+/** The unit and the false origin of the project, applied now. */
 export function applyPlacement( engine: Engine ): void {
 
 	const api = engine.viewer;
@@ -248,7 +254,7 @@ function attach( engine: Engine, project: Project ): void {
 
 }
 
-// Everything the project says, applied from scratch: an open calls it.
+/** Everything the project says, applied from scratch: an open calls it. */
 export async function applyProject( engine: Engine ): Promise<void> {
 
 	await whenSettled( engine );
@@ -273,8 +279,10 @@ export interface TrackedModel {
 	view?: EngineModel[ 'view' ];
 }
 
-// Records a loaded model: its resources in the engine, its record in
-// project.current.models. The model is already in project.saved.
+/**
+ * Records a loaded model: its resources in the engine, its record in
+ * project.current.models. The model is already in project.saved.
+ */
 export function trackModel( project: Project, { modelId, name, sourceId = null, file = null, ifc = null, view = null }: TrackedModel ): EngineModel {
 
 	const engine = project.engine;
@@ -293,7 +301,7 @@ export function trackModel( project: Project, { modelId, name, sourceId = null, 
 
 }
 
-// Forgets a model: disposes its live file and drops its records.
+/** Forgets a model: disposes its live file and drops its records. */
 export function untrackModel( project: Project, modelId: string ): void {
 
 	const engine = project.engine;
@@ -313,7 +321,7 @@ export function untrackModel( project: Project, modelId: string ): void {
 
 }
 
-// Resolves once a model is drawn, or after the timeout.
+/** Resolves once a model is drawn, or after the timeout. */
 export function whenDrawn( project: Project, modelId: string, timeoutMs = 10000 ): Promise<void> {
 
 	const engine = project.engine;
@@ -345,8 +353,10 @@ export function whenDrawn( project: Project, modelId: string, timeoutMs = 10000 
 
 // LIFECYCLE
 
-// Makes the engine. `container` is where the viewer draws; null makes a
-// headless engine, unless options.viewerApi gives a viewer.
+/**
+ * Makes the engine. `container` is where the viewer draws; null makes a
+ * headless engine, unless options.viewerApi gives a viewer.
+ */
 export async function createEngine( container: HTMLElement | null, options: EngineOptions = {} ): Promise<Engine> {
 
 	const engine: Engine = {
@@ -401,8 +411,10 @@ export async function createEngine( container: HTMLElement | null, options: Engi
 
 }
 
-// Ends the viewer, the worker and the open files, and stops following the
-// project. The project stays as it is: plain data.
+/**
+ * Ends the viewer, the worker and the open files, and stops following the
+ * project. The project stays as it is: plain data.
+ */
 export function destroyEngine( engine: Engine ): void {
 
 	if ( ! engine.alive ) return;

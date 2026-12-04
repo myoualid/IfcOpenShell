@@ -4,6 +4,7 @@
 // grid north), its unit, and whether each model has a map conversion.
 // Typing the fields moves the survey marker; models stay where they are.
 
+import { scene } from '../../operations/view.js';
 import { engineModel, whenSettled } from '../../engine/engine.js';
 import type { Vec3 } from '../../project/types.js';
 import { definePanel } from '../plugins.js';
@@ -67,7 +68,7 @@ export default definePanel( {
 			const pose = state.applying ? null : readOrigin( fields );
 			if ( ! pose ) return;
 			fields.hold = true;
-			void run( 'scene.setGeoreference', { origin: pose } );
+			void run( scene.setGeoreference, pose );
 			paintSurvey( { ...pose, explicit: true, unit: viewer()?.getFalseOrigin()?.unit } );
 
 		};
@@ -131,7 +132,7 @@ export default definePanel( {
 			const origin = state.baseline ?? viewer()?.getFalseOrigin();
 			if ( ! origin ) return;
 			state.applying = true;
-			void run( 'scene.setGeoreference', { origin: { xyz: origin.xyz, rzDeg: origin.rzDeg } } );
+			void run( scene.setGeoreference, { xyz: origin.xyz, rzDeg: origin.rzDeg } );
 			fields.hold = false;
 			fields.seed = '';
 			state.applying = false;
@@ -142,7 +143,7 @@ export default definePanel( {
 		unit.onChange( () => {
 
 			const [ name = 'METRE', prefix = '' ] = unit.getValue().split( '|' );
-			void run( 'scene.setUnits', { length: { name, prefix } } );
+			void run( scene.setUnits, { name, prefix } );
 			syncSurvey();
 
 		} );

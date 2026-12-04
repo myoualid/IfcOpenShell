@@ -9,7 +9,7 @@ import type { FalseOrigin, Unit, Vec3 } from '../project/types.js';
 
 export type { Georef, Shape };
 
-// One element row of the viewer's element table.
+/** One element row of the viewer's element table. */
 export interface ObjectRow {
 	objectId: number;
 	guid: string;
@@ -18,7 +18,7 @@ export interface ObjectRow {
 	sourceId: number;
 }
 
-// What a click gives.
+/** What a click gives. */
 export interface ViewerPick {
 	objectId?: number;
 	guid?: string;
@@ -26,7 +26,7 @@ export interface ViewerPick {
 	[ key: string ]: unknown;
 }
 
-// A model placement in the form the viewer takes.
+/** A model placement in the form the viewer takes. */
 export interface ViewerTransform {
 	aFrame: 'global' | 'local';
 	a: Vec3;
@@ -43,14 +43,14 @@ export interface ViewerCamera {
 	[ key: string ]: unknown;
 }
 
-// A surface under a canvas point.
+/** A surface under a canvas point. */
 export interface SurfaceHit {
 	objectId: number;
 	point: Vec3;
 	normal: Vec3;
 }
 
-// A measure line, its label at its middle.
+/** A measure line, its label at its middle. */
 export interface MeasureSegment {
 	a: Vec3;
 	b: Vec3;
@@ -60,9 +60,9 @@ export interface MeasureSegment {
 }
 
 export interface ViewerApi {
-	// models
+	/** models */
 	addFile( file: File, options?: { replace?: boolean } ): Promise<number>;
-	// reserves a source id for a model that streams nothing yet
+	/** reserves a source id for a model that streams nothing yet */
 	registerFileSource( blob: Blob ): number;
 	setAssemblies( sourceId: number, assemblies: unknown[] ): void;
 	getModelGeoref( sourceId: number ): unknown;
@@ -74,7 +74,7 @@ export interface ViewerApi {
 	clearScene(): void;
 	clearAssemblies( sourceId?: number ): void;
 
-	// objects
+	/** objects */
 	getObjects(): Promise<ObjectRow[]>;
 	getSelectedObjects(): ObjectRow[];
 	getActiveObject(): number;
@@ -88,19 +88,19 @@ export interface ViewerApi {
 	showAll(): void;
 	setColor( ids: number[], color: string | null ): void;
 
-	// placement
+	/** placement */
 	setFederationUnit( unit: Unit ): void;
 	setFalseOrigin( origin: FalseOrigin ): void;
 	clearFalseOrigin(): void;
-	// the false origin, with the unit of its numbers and whether it was set rather than guessed
+	/** the false origin, with the unit of its numbers and whether it was set rather than guessed */
 	getFalseOrigin(): ( FalseOrigin & { unit?: string, explicit?: boolean } ) | null;
-	// the survey marker and the world origin, in metres
+	/** the survey marker and the world origin, in metres */
 	surveyPoint(): Vec3;
 	worldOrigin(): Vec3;
 	setModelTransform( sourceId: number, transform: ViewerTransform ): void;
 	clearModelTransform( sourceId: number ): void;
 
-	// camera
+	/** camera */
 	getCamera(): ViewerCamera;
 	setCamera( camera: Partial<ViewerCamera> ): void;
 	viewAll(): void;
@@ -112,7 +112,7 @@ export interface ViewerApi {
 	flyActive(): boolean;
 	toggleFly(): void;
 
-	// render
+	/** render */
 	setBackground( color: unknown ): void;
 	setRenderMode( mode: unknown ): void;
 	fog(): Record<string, unknown>;
@@ -129,7 +129,7 @@ export interface ViewerApi {
 	snapshot( options: Record<string, unknown> ): Promise<Blob>;
 	requestRedraw(): void;
 
-	// overlays and sections
+	/** overlays and sections */
 	setGridVisible( visible: boolean ): void;
 	setOriginAxesVisible( visible: boolean ): void;
 	setSelectionOutline( enabled: boolean ): void;
@@ -139,12 +139,12 @@ export interface ViewerApi {
 	getSectionPlanes(): unknown;
 	setSectionPlanes( planes: unknown ): void;
 
-	// measure
+	/** measure */
 	pickSurface( x: number, y: number ): Promise<SurfaceHit | null>;
 	measure( points: Vec3[], normals: Vec3[] ): { lines: string[], segments: MeasureSegment[] };
 	volumeOf( ids: number[] ): number;
 
-	// lifecycle and events
+	/** lifecycle and events */
 	destroy(): void;
 	onSelect( fn: ( pick: ViewerPick ) => void ): void;
 	onSelectionChange( fn: ( ids: number[] ) => void ): void;

@@ -5,12 +5,12 @@
 // Properties panel shows the active object.
 
 import { expect, test } from '@playwright/test';
-import { openApp } from './helpers.mjs';
+import { loadSample, openApp } from './helpers.mjs';
 
 test( 'the panels follow the model and the selection', async ( { page } ) => {
 
 	const app = await openApp( page );
-	await page.evaluate( () => window.bonsai.run( 'model.loadSample' ) );
+	await loadSample( page );
 	const models = page.locator( '[aria-label="models"] .LabeledBoxItem' );
 	await expect( models ).toHaveCount( 1 );
 

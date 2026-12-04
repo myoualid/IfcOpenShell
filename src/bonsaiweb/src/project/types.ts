@@ -25,13 +25,13 @@ export interface Transform {
 	pivot: Vec3;
 }
 
-// One model of the federation, as the .ifcfed lists it.
+/** One model of the federation, as the .ifcfed lists it. */
 export interface ModelEntry {
 	id: string;
 	displayName: string;
-	// 'local' for a file beside the .ifcfed; another connector keeps its own data
+	/** 'local' for a file beside the .ifcfed; another connector keeps its own data */
 	connector: string;
-	// the file, relative to the .ifcfed ('' for another connector)
+	/** the file, relative to the .ifcfed ('' for another connector) */
 	path: string;
 	sourceData: Record<string, unknown>;
 	transform: Transform | null;
@@ -46,7 +46,7 @@ export interface Group {
 	children: Group[];
 }
 
-// An orbit camera: what a view and the home view keep.
+/** An orbit camera: what a view and the home view keep. */
 export interface Camera {
 	target: Vec3;
 	distance: number;
@@ -65,22 +65,24 @@ export interface FalseOrigin {
 	rzDeg: number;
 }
 
-// The .ifcfed: the part of a project that BonsaiViewer reads and writes.
+/** The .ifcfed: the part of a project that BonsaiViewer reads and writes. */
 export interface Federation {
 	schema: string;
 	name: string;
 	created: string;
 	modified: string;
 	unit: Unit;
-	// null until one is set: the viewer guesses it from the first model
+	/** null until one is set: the viewer guesses it from the first model */
 	origin: FalseOrigin | null;
 	groups: Group[];
 	models: ModelEntry[];
 	homeView: Camera | null;
 }
 
-// The visibility and colours of the objects of one model, by GlobalId.
-// base 'shown': `except` lists the hidden objects; base 'hidden': the shown ones.
+/**
+ * The visibility and colours of the objects of one model, by GlobalId.
+ * base 'shown': `except` lists the hidden objects; base 'hidden': the shown ones.
+ */
 export interface ObjectState {
 	base: 'shown' | 'hidden';
 	except: string[];
@@ -105,18 +107,18 @@ export interface Render {
 export interface Saved {
 	federation: Federation;
 	views: View[];
-	// per model id
+	/** per model id */
 	objects: Record<string, ObjectState>;
 	render: Render;
-	// the section planes, as the viewer gives them, or null
+	/** the section planes, as the viewer gives them, or null */
 	sections: unknown;
-	// per plugin id: what that plugin saves
+	/** per plugin id: what that plugin saves */
 	plugins: Record<string, unknown>;
 }
 
 // THE CURRENT BRANCH
 
-// What a click picked, or the active object.
+/** What a click picked, or the active object. */
 export interface Pick {
 	objectId?: number;
 	guid?: string;
@@ -126,19 +128,19 @@ export interface Pick {
 	[ key: string ]: unknown;
 }
 
-// One loaded model. Its open IFC file and its bytes are in the engine.
+/** One loaded model. Its open IFC file and its bytes are in the engine. */
 export interface LoadedModel {
-	// its id in saved.federation.models
+	/** its id in saved.federation.models */
 	id: string;
-	// the file name, .ifc or .ifcview
+	/** the file name, .ifc or .ifcview */
 	name: string;
-	// true when its IFC file is open (an .ifcview alone has none)
+	/** true when its IFC file is open (an .ifcview alone has none) */
 	live: boolean;
-	// true once the viewer has drawn it
+	/** true once the viewer has drawn it */
 	drawn: boolean;
-	// true once an edit redraws objects: the .ifcview is out of date
+	/** true once an edit redraws objects: the .ifcview is out of date */
 	viewStale: boolean;
-	// counts the edits of its IFC file
+	/** counts the edits of its IFC file */
 	revision: number;
 }
 
@@ -146,27 +148,27 @@ export interface Measurement {
 	mode: 'length' | 'volume' | null;
 	points: Vec3[];
 	normals: Vec3[];
-	// the volume of the selection in volume mode
+	/** the volume of the selection in volume mode */
 	volume: { total: number, count: number } | null;
 }
 
 export interface Current {
-	// the selected viewer object ids
+	/** the selected viewer object ids */
 	selection: number[];
 	active: Pick | null;
-	// what the viewer has on: { fly, section, grid, ortho, … }, or null before it is up
+	/** what the viewer has on: { fly, section, grid, ortho, … }, or null before it is up */
 	viewerFlags: Record<string, boolean> | null;
-	// the mouse preset of the viewer
+	/** the mouse preset of the viewer */
 	navPreset: string | null;
-	// the size and background of a snapshot
+	/** the size and background of a snapshot */
 	snapshot: { size: string, transparent: boolean };
 	models: LoadedModel[];
 	measure: Measurement | null;
-	// the number of steps on each undo stack (undo/)
+	/** the number of steps on each undo stack (undo/) */
 	undo: { undo: number, redo: number };
-	// per plugin id: its working state
+	/** per plugin id: its working state */
 	plugins: Record<string, unknown>;
-	// what the last save or open wrote: the project revision and each model's
+	/** what the last save or open wrote: the project revision and each model's */
 	lastSave: { revision: number, models: Record<string, number> };
 }
 
@@ -179,8 +181,10 @@ export interface ProjectData {
 
 export type Listener = ( payload: never ) => void;
 
-// What undo/ keeps at project.attached.get( 'undo' ): the catalog runs an
-// undoable operation as a step, and history.undo calls undo().
+/**
+ * What undo/ keeps at project.attached.get( 'undo' ): the shell's undo
+ * and redo actions call it.
+ */
 export interface UndoHooks {
 	step<T>( label: string, fn: () => T | Promise<T> ): Promise<T>;
 	undo(): string | null;
@@ -188,14 +192,14 @@ export interface UndoHooks {
 }
 
 export interface Project extends ProjectData {
-	// counts the changes of `saved`
+	/** counts the changes of `saved` */
 	revision: number;
-	// the engine that draws this project, or null for a headless one
+	/** the engine that draws this project, or null for a headless one */
 	engine: Engine | null;
-	// the functions subscribe() added; they run after each change
+	/** the functions subscribe() added; they run after each change */
 	watchers: Set<() => void>;
-	// the functions on() added, by signal name
+	/** the functions on() added, by signal name */
 	listeners: Map<string, Set<Listener>>;
-	// what an opt-in module keeps for this project, by module (undo/ keeps its history)
+	/** what an opt-in module keeps for this project, by module (undo/ keeps its history) */
 	attached: Map<string, unknown>;
 }

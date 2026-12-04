@@ -15,12 +15,11 @@
 
 import guiCss from '@aeco-dev/gui/gui.css?url';
 import layoutCss from '@aeco-dev/layout/layout.css?url';
-import { addOperations } from '../catalog/catalog.js';
 import { isDirty, subscribe } from '../project/project.js';
 import { on } from '../project/signals.js';
 import type { Project } from '../project/types.js';
 import type { Storage } from '../storage/storages.js';
-import { bindKeyboard, createActions, saveOperation } from './actions.js';
+import { bindKeyboard, createActions } from './actions.js';
 import { enableDrop } from './drop.js';
 import { Layout, World } from './gui.js';
 import { destroyPanel, mountPanel, panelsDialog, requestPanel } from './panels/host.js';
@@ -53,7 +52,7 @@ function regionOf( world: World, id: string ): HTMLElement {
 
 }
 
-// Draws the layout in `container`. The viewer goes in shell.canvas.
+/** Draws the layout in `container`. The viewer goes in shell.canvas. */
 export function createShell( container: HTMLElement, options: ShellOptions ): Shell {
 
 	addStylesheets();
@@ -118,7 +117,6 @@ function confirmUnload( project: Project ): () => void {
 
 async function mountPlugin( shell: Shell, project: Project, plugin: PluginDefinition ): Promise<void> {
 
-	if ( plugin.operations ) shell.cleanups.push( addOperations( project, ( await plugin.operations() ).default ) );
 	for ( const load of plugin.panels ?? [] ) mountPanel( shell, project, ( await load() ).default, plugin.id );
 	const undo = plugin.setup?.( { project, shell } );
 	if ( undo ) shell.cleanups.push( undo );
@@ -127,31 +125,32 @@ async function mountPlugin( shell: Shell, project: Project, plugin: PluginDefini
 
 export interface ShowOptions {
 	plugins?: PluginDefinition[];
-	// where Save writes and Open reads; with none, Save downloads a zip
+	/** where Save writes and Open reads; with none, Save downloads a zip */
 	storage?: Storage | null;
-	// the panels besides the plugins'; the built-in ones by default
+	/** the panels besides the plugins'; the built-in ones by default */
 	panels?: readonly PanelDefinition[];
 }
 
-// Shows a project in the shell: the ribbon runs its operations, the panels
-// follow it, a drop opens into it. Resolves once the plugins' panels are up.
+/**
+ * Shows a project in the shell: the ribbon changes it, the panels
+ * follow it, a drop opens into it. Resolves once the plugins' panels are up.
+ */
 export async function showProject( shell: Shell, project: Project, { plugins = [], storage = null, panels = BUILT_IN_PANELS }: ShowOptions = {} ): Promise<void> {
 
 	if ( shell.project ) throw new Error( 'showProject: the shell already shows a project' );
 	shell.project = project;
 	shell.storage = storage;
 	shell.plugins = plugins;
-	const merged = await withPluginRibbons( project, shell.options.ui, shell.options.ribbon, plugins );
+	const merged = withPluginRibbons( shell.options.ui, shell.options.ribbon, plugins );
 	addRibbonGroups( shell, merged.ribbon.buttons.slice( shell.options.ribbon.buttons.length ) );
 	shell.ribbon = merged.ribbon;
 	shell.actions.set( 'panels', panelsDialog( shell ) );
 	shell.cleanups.push(
-		addOperations( project, [ saveOperation( storage ) ] ),
 		...bindRibbon( shell, project ),
 		followProgress( project, shell.progress ),
 		enableDrop( project, shell.canvas, plugins ),
 		trackTitle( project, shell.options.title ?? document.title ),
-		// an operation that wants a panel shown asks for it
+		// a function that wants a panel shown asks for it
 		on( project, 'panelRequested', ( { panel, ...data } ) => void requestPanel( shell, panel, data ) ),
 	);
 	if ( shell.options.keyboard !== false ) shell.cleanups.push( bindKeyboard( shell ) );
@@ -175,7 +174,7 @@ export async function showProject( shell: Shell, project: Project, { plugins = [
 
 }
 
-// Removes the shell from the page. The project and the engine stay.
+/** Removes the shell from the page. The project and the engine stay. */
 export function destroyShell( shell: Shell ): void {
 
 	for ( const id of [ ...shell.panels.keys() ] ) destroyPanel( shell, id );

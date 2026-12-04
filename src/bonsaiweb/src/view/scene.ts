@@ -15,14 +15,16 @@ import type { FalseOrigin, Project, Unit } from '../project/types.js';
 const done = ( project: Project ): Promise<void> => ( project.engine ? whenSettled( project.engine ) : Promise.resolve() );
 
 export interface Background {
-	// #rrggbb
+	/** #rrggbb */
 	background?: string;
-	// the fog keys to change: enabled, mode, near, far, density
+	/** the fog keys to change: enabled, mode, near, far, density */
 	fog?: Record<string, unknown>;
 }
 
-// Sets the background and the fog; the fog changes only the keys given.
-// Returns them as they are now.
+/**
+ * Sets the background and the fog; the fog changes only the keys given.
+ * Returns them as they are now.
+ */
 export async function setBackground( project: Project, { background, fog }: Background ): Promise<{ background: string | null, fog: Record<string, unknown> | null }> {
 
 	const render = project.saved.render;
@@ -41,7 +43,7 @@ export async function setBackground( project: Project, { background, fog }: Back
 
 }
 
-// The IFC length unit of the federation: { name: 'METRE', prefix: 'MILLI' }.
+/** The IFC length unit of the federation: { name: 'METRE', prefix: 'MILLI' }. */
 export async function setUnits( project: Project, length: Partial<Unit> ): Promise<void> {
 
 	update( project, ( draft ) => {
@@ -53,7 +55,7 @@ export async function setUnits( project: Project, length: Partial<Unit> ): Promi
 
 }
 
-// The false origin that large coordinates are drawn relative to.
+/** The false origin that large coordinates are drawn relative to. */
 export async function setGeoreference( project: Project, origin: Partial<FalseOrigin> ): Promise<void> {
 
 	update( project, ( draft ) => {

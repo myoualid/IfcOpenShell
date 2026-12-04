@@ -28,8 +28,10 @@ const PHASES: Record<string, string> = {
 	complete: 'Conversion complete',
 };
 
-// Model loads, saves and failures, as the project reports them. Returns the
-// function that stops.
+/**
+ * Model loads, saves and failures, as the project reports them. Returns the
+ * function that stops.
+ */
 export function followProgress( project: Project, progress: Progress ): () => void {
 
 	const offs = [

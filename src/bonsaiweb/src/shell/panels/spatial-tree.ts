@@ -16,9 +16,9 @@ export interface SpatialRow {
 	guid?: string;
 	ifcId?: number;
 	ifcType?: string;
-	// a container whose elements are not read yet (spatialElements of ifc/)
+	/** a container whose elements are not read yet (spatialElements of ifc/) */
 	lazy?: boolean;
-	// the row's own viewer object, and every object under the row
+	/** the row's own viewer object, and every object under the row */
 	objectId?: number;
 	objectIds?: number[];
 }
@@ -47,10 +47,10 @@ export function modelRow( modelId: string, label: string, decomposition: Spatial
 
 }
 
-// What a closed container shows until it opens.
+/** What a closed container shows until it opens. */
 export const pendingRow = ( row: SpatialRow ): SpatialRow => ( { nodeId: `${ row.nodeId }:pending`, kind: 'pending', label: '', children: [] } );
 
-// The first screen of the drill-down list: the one model, or the models.
+/** The first screen of the drill-down list: the one model, or the models. */
 export function navigationRoot( roots: SpatialRow[] ): SpatialRow {
 
 	if ( roots.length === 1 ) return roots[ 0 ]!;
@@ -58,7 +58,7 @@ export function navigationRoot( roots: SpatialRow[] ): SpatialRow {
 
 }
 
-// The first row under `roots` for which `test` is true, or null.
+/** The first row under `roots` for which `test` is true, or null. */
 export function findRow( roots: readonly SpatialRow[], test: ( row: SpatialRow ) => boolean ): SpatialRow | null {
 
 	for ( const root of roots ) {
@@ -73,7 +73,7 @@ export function findRow( roots: readonly SpatialRow[], test: ( row: SpatialRow )
 
 }
 
-// The rows from `root` down to the row with `nodeId`, or null.
+/** The rows from `root` down to the row with `nodeId`, or null. */
 export function pathToRow( root: SpatialRow | null, nodeId: string | null ): SpatialRow[] | null {
 
 	if ( ! root || ! nodeId ) return null;
@@ -89,7 +89,7 @@ export function pathToRow( root: SpatialRow | null, nodeId: string | null ): Spa
 
 }
 
-// Sets objectId and objectIds from the GlobalIds the viewer knows. Returns objectIds.
+/** Sets objectId and objectIds from the GlobalIds the viewer knows. Returns objectIds. */
 export function assignObjectIds( row: SpatialRow, objectIdByGuid: ReadonlyMap<string, number> ): number[] {
 
 	const ids = new Set<number>();

@@ -9,13 +9,13 @@
 
 export async function bootBonsai( container = document.body, { plugins = [] } = {} ) {
 
-	const [ { createEngine, createProject, measureReadout, on }, { attachUndo }, storage, { createShell, showProject, togglePanel, panelVisible, requestPanel }, { run } ] = await Promise.all( [
+	const [ lib, { attachUndo }, storage, { createShell, showProject, togglePanel, panelVisible, requestPanel } ] = await Promise.all( [
 		import( '../dist/index.js' ),
 		import( '../dist/undo.js' ),
 		import( '../dist/storage.js' ),
 		import( '../dist/shell.js' ),
-		import( '../dist/catalog.js' ),
 	] );
+	const { createEngine, createProject, loadModel, measureReadout, on } = lib;
 	const { fetchSharedFile, sharedSrc } = await import( './remote.js' );
 	const { BonsaiWebConfiguration: configuration } = await import( './configuration/config.js' );
 
@@ -29,7 +29,8 @@ export async function bootBonsai( container = document.body, { plugins = [] } = 
 		shell,
 		engine,
 		project,
-		run: ( id, args ) => run( project, id, args ),
+		// the main entry, for the console: bonsai.lib.fitAll( bonsai.project )
+		lib,
 		measureReadout: () => measureReadout( project ),
 		togglePanel: ( id, show ) => togglePanel( shell, id, show ),
 		panelVisible: ( id ) => panelVisible( shell, id ),
@@ -44,7 +45,7 @@ export async function bootBonsai( container = document.body, { plugins = [] } = 
 
 		try {
 
-			await run( project, 'model.load', { source: await fetchSharedFile( src, document.baseURI ) } );
+			await loadModel( project, await fetchSharedFile( src, document.baseURI ) );
 
 		} catch ( error ) {
 
@@ -57,7 +58,7 @@ export async function bootBonsai( container = document.body, { plugins = [] } = 
 		const saved = await recovery.read();
 		if ( saved && confirm( 'Bonsai Web found an unsaved project from your last visit. Open it?' ) ) {
 
-			await run( project, 'model.load', { source: saved } );
+			await loadModel( project, saved );
 
 		} else if ( saved ) {
 

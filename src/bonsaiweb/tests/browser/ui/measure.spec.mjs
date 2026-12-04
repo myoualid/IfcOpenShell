@@ -6,12 +6,12 @@
 // mesh volume of the selection (viewer volumeOf).
 
 import { expect, test } from '@playwright/test';
-import { openApp } from './helpers.mjs';
+import { loadSample, openApp } from './helpers.mjs';
 
 async function withSample( page ) {
 
 	const app = await openApp( page );
-	await page.evaluate( () => window.bonsai.run( 'model.loadSample' ) );
+	await loadSample( page );
 	await page.waitForTimeout( 500 ); // the first frames of the model
 	return app;
 
@@ -20,7 +20,7 @@ async function withSample( page ) {
 test( 'two clicks on the model measure a length', async ( { page } ) => {
 
 	const app = await withSample( page );
-	await page.evaluate( () => window.bonsai.run( 'pointer.set', { mode: 'measure.length' } ) );
+	await page.evaluate( () => window.bonsai.lib.setPointer( window.bonsai.project, 'measure.length' ) );
 	// Two pixels on the model, in page coordinates.
 	const [ first, second ] = await page.evaluate( async () => {
 
@@ -64,8 +64,8 @@ test( 'the volume mode gives the volume of the selection', async ( { page } ) =>
 	const app = await withSample( page );
 	await page.evaluate( async () => {
 
-		await window.bonsai.run( 'object.selectByClass', { ifcClass: 'IfcWall' } );
-		await window.bonsai.run( 'pointer.set', { mode: 'measure.volume' } );
+		await window.bonsai.lib.selectByClass( window.bonsai.project, 'IfcWall' );
+		await window.bonsai.lib.setPointer( window.bonsai.project, 'measure.volume' );
 
 	} );
 	const line = await page.evaluate( () => window.bonsai.measureReadout().lines[ 0 ] );

@@ -29,21 +29,21 @@ import type { Project } from '../project/types.js';
 
 const log = createLogger( 'model' );
 
-// A model the engine has loaded, before a project takes it (addModel).
+/** A model the engine has loaded, before a project takes it (addModel). */
 export interface LoadedFiles {
-	// the file name, .ifc or .ifcview
+	/** the file name, .ifc or .ifcview */
 	name: string;
-	// the viewer's handle, or null with no viewer
+	/** the viewer's handle, or null with no viewer */
 	sourceId: number | null;
-	// the live IFC file, or null (an .ifcview alone, or a file ifcopenshell cannot open)
+	/** the live IFC file, or null (an .ifcview alone, or a file ifcopenshell cannot open) */
 	file: IfcFile | null;
 	ifc: NamedBytes | null;
 	view: NamedBytes | null;
-	// the .ifcview the viewer is still writing, or null
+	/** the .ifcview the viewer is still writing, or null */
 	pendingView: Promise<NamedBytes | null> | null;
 }
 
-// What an open gives.
+/** What an open gives. */
 export interface Opened {
 	name: string;
 	modelIds: string[];
@@ -51,7 +51,7 @@ export interface Opened {
 }
 
 export interface LoadIfcOptions {
-	// an .ifcview of these bytes (a project's, a cache's): drawn in place of a stream
+	/** an .ifcview of these bytes (a project's, a cache's): drawn in place of a stream */
 	view?: NamedBytes | null;
 	onProgress?: ( ratio: number ) => void;
 }
@@ -91,7 +91,7 @@ async function openLive( engine: Engine, task: Promise<IfcFile>, name: string ):
 
 }
 
-// Fetches a URL as a File.
+/** Fetches a URL as a File. */
 export async function fetchFile( url: string, name?: string ): Promise<File> {
 
 	const response = await fetch( url );
@@ -101,8 +101,10 @@ export async function fetchFile( url: string, name?: string ): Promise<File> {
 
 }
 
-// Draws an .ifc and opens its live file. The viewer draws the .ifcview given,
-// or streams the geometry from the worker. With no viewer, the live file only.
+/**
+ * Draws an .ifc and opens its live file. The viewer draws the .ifcview given,
+ * or streams the geometry from the worker. With no viewer, the live file only.
+ */
 export async function loadIfc( engine: Engine, source: Blob & { name: string }, { view: given = null, onProgress }: LoadIfcOptions = {} ): Promise<LoadedFiles> {
 
 	const name = source.name;
@@ -163,7 +165,7 @@ export async function loadIfc( engine: Engine, source: Blob & { name: string }, 
 
 }
 
-// Draws an .ifcview. It has no live file.
+/** Draws an .ifcview. It has no live file. */
 export async function loadView( engine: Engine, source: Blob & { name: string } ): Promise<LoadedFiles> {
 
 	const api = engine.viewer;
@@ -188,9 +190,11 @@ async function useAssemblies( project: Project, modelId: string ): Promise<void>
 
 }
 
-// Adds a loaded model to the project: its entry in the federation (a new
-// one, or the entry `modelId` of an opening project), its record in
-// project.current.models. Returns the model id.
+/**
+ * Adds a loaded model to the project: its entry in the federation (a new
+ * one, or the entry `modelId` of an opening project), its record in
+ * project.current.models. Returns the model id.
+ */
 export function addModel( project: Project, loaded: LoadedFiles, { modelId = null }: { modelId?: string | null } = {} ): string {
 
 	const name = loaded.ifc?.name ?? loaded.name;
@@ -217,8 +221,10 @@ export function addModel( project: Project, loaded: LoadedFiles, { modelId = nul
 
 }
 
-// Loads a model or a project from a File or a URL: .ifc, .ifcview, .ifcfed
-// or .zip. A model is added; a project replaces what is there.
+/**
+ * Loads a model or a project from a File or a URL: .ifc, .ifcview, .ifcfed
+ * or .zip. A model is added; a project replaces what is there.
+ */
 export async function loadModel( project: Project, source: ( Blob & { name: string } ) | string ): Promise<Opened> {
 
 	const engine = project.engine;
@@ -236,7 +242,7 @@ export async function loadModel( project: Project, source: ( Blob & { name: stri
 
 }
 
-// Adds an empty IFC4 model (project, site, building, storey).
+/** Adds an empty IFC4 model (project, site, building, storey). */
 export async function newModel( project: Project ): Promise<{ modelId: string, name: string }> {
 
 	const engine = project.engine;

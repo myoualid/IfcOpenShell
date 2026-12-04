@@ -8,7 +8,7 @@ import { asEntities, asEntity, asNumber, asNumbers, asString, hasAttribute } fro
 
 export interface Georef {
 	hasCoordinateOperation: boolean;
-	// 4x4, column-major, in metres
+	/** 4x4, column-major, in metres */
 	matrix: Float64Array;
 	projectLengthToMeters: number;
 	mapUnitToMeters: number;
@@ -38,7 +38,7 @@ function unitScale( unit: EntityInstance | null ): number {
 
 }
 
-// Metres per project length unit (calculate_unit_scale for LENGTHUNIT).
+/** Metres per project length unit (calculate_unit_scale for LENGTHUNIT). */
 export function projectLengthToMeters( file: File ): number {
 
 	const project = file.byType( 'IfcProject' )[ 0 ];
@@ -205,8 +205,10 @@ function worldCoordinateSystem( file: File ): EntityInstance | null {
 
 }
 
-// Without a coordinate operation the matrix is the identity and the units
-// are still given.
+/**
+ * Without a coordinate operation the matrix is the identity and the units
+ * are still given.
+ */
 export function georefOf( file: File ): Georef {
 
 	const toMeters = projectLengthToMeters( file );

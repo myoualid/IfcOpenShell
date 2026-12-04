@@ -16,9 +16,8 @@
 //   export const counts = definePlugin( {
 //       id: 'counts', name: 'Counts',
 //       saved: { version: 1, initial: { pinned: [] } },
-//       operations: () => import( './operations.js' ),
 //       panels: [ () => import( './panel.js' ) ],
-//       ribbon: { tab: 'Review', group: 'Counts', buttons: [ { operation: 'counts.pin', icon: 'push_pin' } ] },
+//       ribbon: { tab: 'Review', group: 'Counts', buttons: [ { label: 'Pin', icon: 'push_pin', run: pin } ] },
 //   } );
 //
 //   const pins = pluginSaved( project, counts );            // its initial data until set
@@ -57,7 +56,7 @@ interface SavedEntry {
 
 const isEntry = ( value: unknown ): value is SavedEntry => typeof value === 'object' && value !== null && 'version' in value && 'data' in value;
 
-// The saved data of a plugin; its initial data when none was saved by this version.
+/** The saved data of a plugin; its initial data when none was saved by this version. */
 export function pluginSaved<S>( project: Project, plugin: PluginDefinition<S> ): S {
 
 	if ( ! plugin.saved ) throw new Error( `pluginSaved: the plugin "${ plugin.id }" saves nothing` );
@@ -78,7 +77,7 @@ export function setPluginSaved<S>( project: Project, plugin: PluginDefinition<S>
 
 }
 
-// The working state of a plugin, or `initial` when it has none.
+/** The working state of a plugin, or `initial` when it has none. */
 export function pluginCurrent<C>( project: Project, plugin: PluginDefinition, initial: C ): C {
 
 	return ( project.current.plugins[ plugin.id ] as C | undefined ) ?? initial;

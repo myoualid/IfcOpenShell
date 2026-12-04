@@ -15,8 +15,10 @@ export const asString = ( value: AttributeValueType | undefined ): string => ( t
 
 export const asNumbers = ( value: AttributeValueType | undefined ): number[] => ( Array.isArray( value ) ? value.filter( ( item ): item is number => typeof item === 'number' ) : [] );
 
-// A plain REAL is a number; a select of defined types (IfcValue,
-// IfcMeasureValue) is an entity with a `wrappedValue`.
+/**
+ * A plain REAL is a number; a select of defined types (IfcValue,
+ * IfcMeasureValue) is an entity with a `wrappedValue`.
+ */
 export function asNumber( value: AttributeValueType | undefined, fallback: number ): number;
 export function asNumber( value: AttributeValueType | undefined, fallback?: number ): number | undefined;
 export function asNumber( value: AttributeValueType | undefined, fallback?: number ): number | undefined {
@@ -28,8 +30,10 @@ export function asNumber( value: AttributeValueType | undefined, fallback?: numb
 
 }
 
-// Whether the class of `entity` has attribute `name`, direct or inverse.
-// ifcopenshell throws for a name its class does not have.
+/**
+ * Whether the class of `entity` has attribute `name`, direct or inverse.
+ * ifcopenshell throws for a name its class does not have.
+ */
 export function hasAttribute( entity: EntityInstance, name: string ): boolean {
 
 	if ( entity.attributes().includes( name ) ) return true;
@@ -38,8 +42,10 @@ export function hasAttribute( entity: EntityInstance, name: string ): boolean {
 
 }
 
-// The value of attribute `name`, direct or inverse, or undefined when the
-// class has no such attribute: for code that reads one name across classes.
+/**
+ * The value of attribute `name`, direct or inverse, or undefined when the
+ * class has no such attribute: for code that reads one name across classes.
+ */
 export function attributeOf( entity: EntityInstance, name: string ): AttributeValueType | EntityInstance[] | undefined {
 
 	if ( entity.attributes().includes( name ) ) return entity.get( name );
@@ -47,7 +53,7 @@ export function attributeOf( entity: EntityInstance, name: string ): AttributeVa
 
 }
 
-// The direct attributes whose value is a text, a number or a boolean.
+/** The direct attributes whose value is a text, a number or a boolean. */
 export function scalarsOf( entity: EntityInstance ): Record<string, string | number | boolean> {
 
 	const out: Record<string, string | number | boolean> = {};

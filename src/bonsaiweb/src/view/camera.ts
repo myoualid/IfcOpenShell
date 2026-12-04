@@ -12,25 +12,27 @@ import type { ViewerCamera } from '../engine/viewer-api.js';
 import { bonsaiError } from '../project/errors.js';
 import type { Project, Vec3 } from '../project/types.js';
 
-export const SIDES = Object.freeze( { FRONT: 0, BACK: 1, LEFT: 2, RIGHT: 3, TOP: 4, BOTTOM: 5 } );
+/** A side of the models to look from. */
+export type Side = 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT' | 'TOP' | 'BOTTOM';
 
-export type Side = keyof typeof SIDES;
+const SIDES: Readonly<Record<Side, number>> = Object.freeze( { FRONT: 0, BACK: 1, LEFT: 2, RIGHT: 3, TOP: 4, BOTTOM: 5 } );
 
-// Fits every model.
+
+/** Fits every model. */
 export function fitAll( project: Project ): void {
 
 	viewerOf( project ).viewAll();
 
 }
 
-// Fits the selection.
+/** Fits the selection. */
 export function fitSelection( project: Project ): void {
 
 	viewerOf( project ).frameSelection();
 
 }
 
-// Looks at the models from one side, or its number 0 to 5.
+/** Looks at the models from one side, or its number 0 to 5. */
 export function lookFrom( project: Project, side: Side | number ): void {
 
 	const id = typeof side === 'number' ? side : SIDES[ side ];
@@ -44,11 +46,11 @@ export interface CameraChange {
 	distance?: number;
 	yaw?: number;
 	pitch?: number;
-	// orthographic, or perspective with false
+	/** orthographic, or perspective with false */
 	ortho?: boolean;
 }
 
-// Moves the camera, or switches its projection. Only the keys given change.
+/** Moves the camera, or switches its projection. Only the keys given change. */
 export function setCamera( project: Project, change: CameraChange ): void {
 
 	const api = viewerOf( project );
@@ -57,7 +59,7 @@ export function setCamera( project: Project, change: CameraChange ): void {
 
 }
 
-// The camera now: { target, distance, yaw, pitch, eye, ortho }.
+/** The camera now: { target, distance, yaw, pitch, eye, ortho }. */
 export function getCamera( project: Project ): ViewerCamera {
 
 	return viewerOf( project ).getCamera();

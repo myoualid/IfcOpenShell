@@ -1,301 +1,441 @@
-<!-- This file was generated with the assistance of an AI coding tool. -->
+# model
 
-# `model`
+The model domain: load models and projects, and manage the models of a
+project.
 
-Load, create, list and place the models; open and clear a project.
+Import it from `@aeco-dev/bonsaiweb`.
 
-```js
-import { … } from '@aeco-dev/bonsaiweb';
+## Interfaces
+
+### ModelListRow
+
+#### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-edited"></a> `edited` | `boolean` | its IFC file was edited |
+| <a id="property-live"></a> `live` | `boolean` | its IFC file is open |
+| <a id="property-modelid"></a> `modelId` | `string` | - |
+| <a id="property-name"></a> `name` | `string` | - |
+| <a id="property-visible"></a> `visible` | `boolean` | the project setting |
+
+***
+
+### ModelSummary
+
+#### Properties
+
+| Property | Type |
+| ------ | ------ |
+| <a id="property-modelid-1"></a> `modelId` | `string` |
+| <a id="property-name-1"></a> `name` | `string` |
+| <a id="property-products"></a> `products` | `number` \| `null` |
+| <a id="property-project"></a> `project` | `string` \| `null` |
+| <a id="property-schema"></a> `schema` | `string` \| `null` |
+| <a id="property-types"></a> `types` | `Record`\<`string`, `number`\> \| `null` |
+
+***
+
+### Opened
+
+What an open gives.
+
+#### Properties
+
+| Property | Type |
+| ------ | ------ |
+| <a id="property-modelids"></a> `modelIds` | `string`[] |
+| <a id="property-name-2"></a> `name` | `string` |
+| <a id="property-warnings"></a> `warnings` | `string`[] |
+
+***
+
+### OpenOptions
+
+#### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-label"></a> `label?` | `string` | the project name when the files have none |
+
+***
+
+### ProjectDescription
+
+#### Properties
+
+| Property | Type |
+| ------ | ------ |
+| <a id="property-active"></a> `active` | \| \{ `guid`: `string`; `name`: `string` \| `null`; `type`: `string` \| `null`; \} \| `null` |
+| <a id="property-dirty"></a> `dirty` | `boolean` |
+| <a id="property-models"></a> `models` | [`ModelSummary`](#modelsummary)[] |
+| <a id="property-project-1"></a> `project` | `string` |
+| <a id="property-selected"></a> `selected` | `number` |
+| <a id="property-views"></a> `views` | `object`[] |
+
+## Type Aliases
+
+### ExportFormat
+
+```ts
+type ExportFormat = "ifc" | "view" | "zip";
 ```
-
-Written by `npm run docs` from the code. Do not edit it by hand: change the comment or the code and run it again.
 
 ## Functions
 
-| Function | |
-| --- | --- |
-| [`addGroup`](#addgroup) | A new group, at the top or in the group `parentId`. |
-| [`clearProject`](#clearproject) | Removes every model and starts an empty, untitled project. |
-| [`describeProject`](#describeproject) | What is loaded, in names and counts: each model with its schema, project name and product classes, the views, the selection and the active element. |
-| [`exportModel`](#exportmodel) | One model as a File: its .ifc (with every edit), its .ifcview, or both in one zip. |
-| [`listModels`](#listmodels) | The loaded models. |
-| [`loadModel`](#loadmodel) | Loads a model or a project from a File or a URL: .ifc, .ifcview, .ifcfed or .zip. |
-| [`newModel`](#newmodel) | Adds an empty IFC4 model (project, site, building, storey). |
-| [`openProject`](#openproject) | Opens a project: the files of a dropped folder as [ { path, bytes } ], a zip, or an .ifcfed. |
-| [`removeGroup`](#removegroup) | Removes a group and the groups in it; their models belong to no group. |
-| [`removeModel`](#removemodel) | Takes a model out of the project and the viewer, and closes its live file. |
-| [`renameModel`](#renamemodel) |  |
-| [`setGroupHidden`](#setgrouphidden) | Hides a group and every model in it, or shows it with hidden false. |
-| [`setModelGroup`](#setmodelgroup) | Puts a model in a group; '' takes it out of any. |
-| [`setModelHidden`](#setmodelhidden) | Hides a whole model, or shows it with hidden false. |
-| [`setModelTransform`](#setmodeltransform) | Moves, rotates or re-pivots a model: rotate about pivot, then slide so point a lands on b. |
-
-### `addGroup`
+### addGroup()
 
 ```ts
-addGroup(project: Project, name: string, parentId?: string): string
+function addGroup(
+   project, 
+   name, 
+   parentId?
+): string;
 ```
 
 A new group, at the top or in the group `parentId`. Returns its id.
 
-### `clearProject`
+#### Parameters
+
+| Parameter | Type | Default value |
+| ------ | ------ | ------ |
+| `project` | [`Project`](project.md#project) | `undefined` |
+| `name` | `string` | `undefined` |
+| `parentId?` | `string` | `''` |
+
+#### Returns
+
+`string`
+
+***
+
+### clearProject()
 
 ```ts
-clearProject(project: Project): void
+function clearProject(project): void;
 ```
 
 Removes every model and starts an empty, untitled project.
 
-### `describeProject`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+
+#### Returns
+
+`void`
+
+***
+
+### describeProject()
 
 ```ts
-describeProject(project: Project): Promise<ProjectDescription>
+function describeProject(project): Promise<ProjectDescription>;
 ```
 
-What is loaded, in names and counts: each model with its schema, project name and product classes, the views, the selection and the active element.
+What is loaded, in names and counts: each model with its schema, project
+name and product classes, the views, the selection and the active element.
 
-### `exportModel`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+
+#### Returns
+
+`Promise`\<[`ProjectDescription`](#projectdescription)\>
+
+***
+
+### exportModel()
 
 ```ts
-exportModel(project: Project, modelId: string, format: ExportFormat): Promise<File>
+function exportModel(
+   project, 
+   modelId, 
+   format
+): Promise<File>;
 ```
 
 One model as a File: its .ifc (with every edit), its .ifcview, or both in one zip.
 
-### `listModels`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `modelId` | `string` |
+| `format` | [`ExportFormat`](#exportformat) |
+
+#### Returns
+
+`Promise`\<`File`\>
+
+***
+
+### listModels()
 
 ```ts
-listModels(project: Project): ModelListRow[]
+function listModels(project): ModelListRow[];
 ```
 
 The loaded models.
 
-### `loadModel`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+
+#### Returns
+
+[`ModelListRow`](#modellistrow)[]
+
+***
+
+### loadModel()
 
 ```ts
-loadModel(project: Project, source: string | (Blob & { name: string; })): Promise<Opened>
+function loadModel(project, source): Promise<Opened>;
 ```
 
-Loads a model or a project from a File or a URL: .ifc, .ifcview, .ifcfed or .zip. A model is added; a project replaces what is there.
+Loads a model or a project from a File or a URL: .ifc, .ifcview, .ifcfed
+or .zip. A model is added; a project replaces what is there.
 
-### `newModel`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `source` | `string` \| `Blob` & `object` |
+
+#### Returns
+
+`Promise`\<[`Opened`](#opened)\>
+
+***
+
+### newModel()
 
 ```ts
-newModel(project: Project): Promise<{ modelId: string; name: string; }>
+function newModel(project): Promise<{
+  modelId: string;
+  name: string;
+}>;
 ```
 
 Adds an empty IFC4 model (project, site, building, storey).
 
-### `openProject`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+
+#### Returns
+
+`Promise`\<\{
+  `modelId`: `string`;
+  `name`: `string`;
+\}\>
+
+***
+
+### openProject()
 
 ```ts
-openProject(project: Project, source: FileEntry[] | (Blob & { name: string; }), { label }?: OpenOptions): Promise<Opened>
+function openProject(
+   project, 
+   source, 
+   __namedParameters?
+): Promise<Opened>;
 ```
 
-Opens a project: the files of a dropped folder as [ { path, bytes } ], a zip, or an .ifcfed. Replaces the saved branch and every model.
+Opens a project: the files of a dropped folder as [ { path, bytes } ], a
+zip, or an .ifcfed. Replaces the saved branch and every model.
 
-### `removeGroup`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `source` | [`FileEntry`](project.md#fileentry)[] \| `Blob` & `object` |
+| `__namedParameters?` | [`OpenOptions`](#openoptions) |
+
+#### Returns
+
+`Promise`\<[`Opened`](#opened)\>
+
+***
+
+### removeGroup()
 
 ```ts
-removeGroup(project: Project, groupId: string): void
+function removeGroup(project, groupId): void;
 ```
 
 Removes a group and the groups in it; their models belong to no group.
 
-### `removeModel`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `groupId` | `string` |
+
+#### Returns
+
+`void`
+
+***
+
+### removeModel()
 
 ```ts
-removeModel(project: Project, modelId: string): Promise<void>
+function removeModel(project, modelId): Promise<void>;
 ```
 
 Takes a model out of the project and the viewer, and closes its live file.
 
-### `renameModel`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `modelId` | `string` |
+
+#### Returns
+
+`Promise`\<`void`\>
+
+***
+
+### renameModel()
 
 ```ts
-renameModel(project: Project, modelId: string, name: string): void
+function renameModel(
+   project, 
+   modelId, 
+   name
+): void;
 ```
 
-### `setGroupHidden`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `modelId` | `string` |
+| `name` | `string` |
+
+#### Returns
+
+`void`
+
+***
+
+### setGroupHidden()
 
 ```ts
-setGroupHidden(project: Project, groupId: string, hidden?: boolean): Promise<void>
+function setGroupHidden(
+   project, 
+   groupId, 
+   hidden?
+): Promise<void>;
 ```
 
 Hides a group and every model in it, or shows it with hidden false.
 
-### `setModelGroup`
+#### Parameters
+
+| Parameter | Type | Default value |
+| ------ | ------ | ------ |
+| `project` | [`Project`](project.md#project) | `undefined` |
+| `groupId` | `string` | `undefined` |
+| `hidden?` | `boolean` | `true` |
+
+#### Returns
+
+`Promise`\<`void`\>
+
+***
+
+### setModelGroup()
 
 ```ts
-setModelGroup(project: Project, modelId: string, groupId: string): void
+function setModelGroup(
+   project, 
+   modelId, 
+   groupId
+): void;
 ```
 
 Puts a model in a group; '' takes it out of any.
 
-### `setModelHidden`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `modelId` | `string` |
+| `groupId` | `string` |
+
+#### Returns
+
+`void`
+
+***
+
+### setModelHidden()
 
 ```ts
-setModelHidden(project: Project, modelId: string, hidden?: boolean): Promise<void>
+function setModelHidden(
+   project, 
+   modelId, 
+   hidden?
+): Promise<void>;
 ```
 
 Hides a whole model, or shows it with hidden false.
 
-### `setModelTransform`
+#### Parameters
+
+| Parameter | Type | Default value |
+| ------ | ------ | ------ |
+| `project` | [`Project`](project.md#project) | `undefined` |
+| `modelId` | `string` | `undefined` |
+| `hidden?` | `boolean` | `true` |
+
+#### Returns
+
+`Promise`\<`void`\>
+
+***
+
+### setModelTransform()
 
 ```ts
-setModelTransform(project: Project, modelId: string, transform: Partial<ViewerTransform> | null): Promise<void>
+function setModelTransform(
+   project, 
+   modelId, 
+   transform
+): Promise<void>;
 ```
 
-Moves, rotates or re-pivots a model: rotate about pivot, then slide so point a lands on b. null puts it back where its file puts it.
+Moves, rotates or re-pivots a model: rotate about pivot, then slide so
+point a lands on b. null puts it back where its file puts it.
 
-## Operations
+#### Parameters
 
-Run one by name with `run( project, id, args )` from `@aeco-dev/bonsaiweb/catalog`. A ribbon button, a terminal and an agent call them so.
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `modelId` | `string` |
+| `transform` | `Partial`\<[`ViewerTransform`](engine.md#viewertransform)\> \| `null` |
 
-| Operation | |
-| --- | --- |
-| [`project.clear`](#projectclear) | New Project |
-| [`project.describe`](#projectdescribe) | Describe Project |
-| [`project.open`](#projectopen) | Open Project Files |
-| [`model.export`](#modelexport) | Export Model |
-| [`model.list`](#modellist) | List Models |
-| [`model.load`](#modelload) | Load Model |
-| [`model.loadSample`](#modelloadsample) | Load Sample |
-| [`model.new`](#modelnew) | New Model |
-| [`model.remove`](#modelremove) | Remove Model |
-| [`model.rename`](#modelrename) | Rename Model |
-| [`model.setHidden`](#modelsethidden) | Hide Model |
-| [`model.setTransform`](#modelsettransform) | Set Model Transform |
+#### Returns
 
-### `project.clear`
-
-New Project (action). Remove every model and start an empty, untitled project. Forgets the undo history.
-
-```js
-await run( project, 'project.clear' );
-```
-
-### `project.describe`
-
-Describe Project (query). What is loaded, in counts and names: each model with its schema, project name and product classes, the size of the selection, and the active element. Call it first.
-
-```js
-await run( project, 'project.describe' );
-```
-
-### `project.open`
-
-Open Project Files (action). Open a project (.ifcfed) from the files of a dropped folder or an archive. Replaces what is there.
-
-| Argument | Type | |
-| --- | --- | --- |
-| `entries` | array of object | the files, as [ { path, bytes } ] |
-| `label` (optional) | string | the project name |
-
-```js
-await run( project, 'project.open', { entries: [] } );
-```
-
-### `model.export`
-
-Export Model (action). One model as a File: its .ifc (with every edit), its .ifcview, or both in one zip.
-
-| Argument | Type | |
-| --- | --- | --- |
-| `modelId` | string | the model id, as model.list gives it |
-| `format` | one of `ifc`, `view`, `zip` | which file |
-
-```js
-await run( project, 'model.export', { modelId: 'modelId', format: "ifc" } );
-```
-
-### `model.list`
-
-List Models (query). The loaded models: { modelId, name, visible, live, edited }. visible is the project setting; live means an IFC file is open.
-
-```js
-await run( project, 'model.list' );
-```
-
-### `model.load`
-
-Load Model (action). Load a model or a project from a File or a URL: .ifc, .ifcview, .ifcfed or .zip. A model is added; a project replaces what is there.
-
-| Argument | Type | |
-| --- | --- | --- |
-| `source` | file | a File, or a URL the page can fetch |
-
-```js
-await run( project, 'model.load', { source: file } );
-```
-
-### `model.loadSample`
-
-Load Sample (action). Load the sample model, a small house with a window and a wall.
-
-```js
-await run( project, 'model.loadSample' );
-```
-
-### `model.new`
-
-New Model (action). Add an empty IFC4 model (project, site, building, storey) to the project.
-
-```js
-await run( project, 'model.new' );
-```
-
-### `model.remove`
-
-Remove Model (action). Take one model out of the project and the viewer, and close its live file. Undo does not bring it back: load it again.
-
-| Argument | Type | |
-| --- | --- | --- |
-| `modelId` | string | the model id, as model.list gives it |
-
-```js
-await run( project, 'model.remove', { modelId: 'modelId' } );
-```
-
-### `model.rename`
-
-Rename Model (action, undoable). Give one model the name that the project shows. The file name does not change.
-
-| Argument | Type | |
-| --- | --- | --- |
-| `modelId` | string | the model id, as model.list gives it |
-| `name` | string | the new name |
-
-```js
-await run( project, 'model.rename', { modelId: 'modelId', name: 'name' } );
-```
-
-### `model.setHidden`
-
-Hide Model (action, undoable). Hide or show one whole model, and remember it in the project.
-
-| Argument | Type | |
-| --- | --- | --- |
-| `modelId` | string | the model id, as model.list gives it |
-| `hidden` (optional) | boolean | true hides the model, false shows it Default `true`. |
-
-```js
-await run( project, 'model.setHidden', { modelId: 'modelId' } );
-```
-
-### `model.setTransform`
-
-Set Model Transform (action, undoable). Move, rotate or re-pivot one model: rotate about pivot, then slide so point a lands on b. Without a transform, the model goes back where its file puts it.
-
-| Argument | Type | |
-| --- | --- | --- |
-| `modelId` | string | the model id, as model.list gives it |
-| `transform` (optional) | object { aFrame, a, b, rotationDeg, pivot } | the placement of the model; without it, the model goes back where its file puts it |
-
-```js
-await run( project, 'model.setTransform', { modelId: 'modelId' } );
-```
-
-## Types
-
-`ExportFormat`, `ModelListRow`, `ModelSummary`, `OpenOptions`, `ProjectDescription`
+`Promise`\<`void`\>

@@ -33,3 +33,11 @@ export async function openApp( page, path = 'index.html' ) {
 	return { errors: () => [ ...errors ] };
 
 }
+
+// Loads the sample model of the example app into the project the page shows.
+export async function loadSample( page ) {
+
+	const url = new URL( 'app/files/ifc/window_wall.ifc', page.url().replace( /(\/src\/bonsaiweb\/).*$/, '$1' ) ).href;
+	await page.evaluate( ( source ) => window.bonsai.lib.loadModel( window.bonsai.project, source ), url );
+
+}

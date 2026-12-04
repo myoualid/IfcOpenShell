@@ -3,23 +3,21 @@
 // A plugin for the browser tests: a panel that counts the selection, an
 // operation that pins it, a ribbon group, and the pins in the project file.
 
+import { defineOperation } from '../../../../dist/operations.js';
 import { definePanel, definePlugin, pluginSaved, setPluginSaved } from '../../../../dist/shell.js';
+
+// Keeps the size of the selection in the project file: one undo step.
+const pin = defineOperation( {
+	id: 'counts.pin',
+	label: 'Pin Selection',
+	undoable: true,
+	run: ( project ) => setPluginSaved( project, counts, { pinned: project.current.selection.length } ),
+} );
 
 export const counts = definePlugin( {
 	id: 'counts',
 	name: 'Counts',
 	saved: { version: 1, initial: { pinned: 0 } },
-	operations: async () => {
-
-		const { defineOperation } = await import( '../../../../dist/catalog.js' );
-		return { default: [ defineOperation( {
-			id: 'counts.pin',
-			label: 'Pin Selection',
-			undoable: true,
-			run: ( project ) => setPluginSaved( project, counts, { pinned: project.current.selection.length } ),
-		} ) ] };
-
-	},
 	panels: [ async () => ( { default: definePanel( {
 		id: 'counts',
 		spec: { position: 'right', label: 'Counts', icon: 'tag' },
@@ -46,5 +44,5 @@ export const counts = definePlugin( {
 
 		},
 	} ) } ) ],
-	ribbon: { tab: 'Review', group: 'Counts', buttons: [ { operation: 'counts.pin', icon: 'push_pin' }, { panel: 'counts' } ] },
+	ribbon: { tab: 'Review', group: 'Counts', buttons: [ { operation: pin, icon: 'push_pin' }, { panel: 'counts' } ] },
 } );

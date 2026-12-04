@@ -1,141 +1,954 @@
-<!-- This file was generated with the assistance of an AI coding tool. -->
+# shell
 
-# `shell`
+The shell: the GUI around a project, and what a plugin defines.
 
-The GUI around a project: the layout, the ribbon, the panels and the plugins.
-
-```js
-import { … } from '@aeco-dev/bonsaiweb/shell';
+```ts
+const shell = createShell( document.body, { ui, ribbon } );
+const engine = await createEngine( shell.canvas );
+const project = createProject( engine );
+attachUndo( project );
+await showProject( shell, project, { plugins: [ counts ] } );
 ```
 
-Written by `npm run docs` from the code. Do not edit it by hand: change the comment or the code and run it again.
+Import it from `@aeco-dev/bonsaiweb/shell`.
+
+## Interfaces
+
+### DialogSpec
+
+A panel in a floating dialog. The ribbon button `ribbonButton` shows
+whether it is open.
+
+#### Properties
+
+| Property | Type |
+| ------ | ------ |
+| <a id="property-icon"></a> `icon` | `string` |
+| <a id="property-maxheight"></a> `maxHeight?` | `string` |
+| <a id="property-ribbonbutton"></a> `ribbonButton?` | `string` |
+| <a id="property-title"></a> `title` | `string` |
+| <a id="property-width"></a> `width?` | `string` |
+
+***
+
+### DropPayload
+
+#### Indexable
+
+```ts
+[key: string]: unknown
+```
+
+#### Properties
+
+| Property | Type |
+| ------ | ------ |
+| <a id="property-entries"></a> `entries?` | [`FileEntry`](project.md#fileentry)[] |
+| <a id="property-file"></a> `file?` | `File` |
+| <a id="property-files"></a> `files?` | `File`[] |
+| <a id="property-label"></a> `label?` | `string` |
+
+***
+
+### MountedPanel
+
+What mount() returns. With no root, the panel draws itself (over the
+viewport, in the footer).
+
+#### Properties
+
+| Property | Type |
+| ------ | ------ |
+| <a id="property-root"></a> `root?` | `Control` \| `null` |
+
+#### Methods
+
+##### destroy()?
+
+```ts
+destroy?(): void;
+```
+
+###### Returns
+
+`void`
+
+##### request()?
+
+```ts
+request?(data): void;
+```
+
+shell.panels request( id, data ) hands it data
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `data` | `Record`\<`string`, `unknown`\> |
+
+###### Returns
+
+`void`
+
+##### shown()?
+
+```ts
+shown?(): void;
+```
+
+the dialog opened
+
+###### Returns
+
+`void`
+
+***
+
+### PanelContext
+
+What a panel's mount() gets. watch() and onCleanup() end with the panel.
+
+#### Properties
+
+| Property | Type |
+| ------ | ------ |
+| <a id="property-project"></a> `project` | [`Project`](project.md#project) |
+| <a id="property-shell"></a> `shell` | [`Shell`](#shell) |
+
+#### Methods
+
+##### onCleanup()
+
+```ts
+onCleanup(fn): void;
+```
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `fn` | () => `void` |
+
+###### Returns
+
+`void`
+
+##### run()
+
+```ts
+run<A, R>(operation, ...args): Promise<R | undefined>;
+```
+
+calls fn with the project; a failure is reported and resolves undefined
+
+###### Type Parameters
+
+| Type Parameter |
+| ------ |
+| <a id="type-parameter-a"></a> `A` |
+| <a id="type-parameter-r"></a> `R` |
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `operation` | [`Operation`](operations/README.md#operation)\<`A`, `R`\> |
+| ...`args` | [`RunArgs`](operations/README.md#runargs)\<`A`\> |
+
+###### Returns
+
+`Promise`\<`R` \| `undefined`\>
+
+##### watch()
+
+```ts
+watch<T>(
+   selector, 
+   fn, 
+   options?
+): void;
+```
+
+###### Type Parameters
+
+| Type Parameter |
+| ------ |
+| <a id="type-parameter-t"></a> `T` |
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `selector` | (`project`) => `T` |
+| `fn` | (`next`, `previous`) => `void` |
+| `options?` | [`SubscribeOptions`](project.md#subscribeoptions)\<`T`\> |
+
+###### Returns
+
+`void`
+
+***
+
+### PanelDefinition
+
+#### Properties
+
+| Property | Type |
+| ------ | ------ |
+| <a id="property-dialog"></a> `dialog?` | [`DialogSpec`](#dialogspec) |
+| <a id="property-id"></a> `id` | `string` |
+| <a id="property-spec"></a> `spec?` | [`PanelSpec`](#panelspec) |
+
+#### Methods
+
+##### mount()
+
+```ts
+mount(context): void | MountedPanel;
+```
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `context` | [`PanelContext`](#panelcontext) |
+
+###### Returns
+
+`void` \| [`MountedPanel`](#mountedpanel)
+
+***
+
+### PanelEntry
+
+#### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-cleanups"></a> `cleanups` | (() => `void`)[] | - |
+| <a id="property-definition"></a> `definition` | [`PanelDefinition`](#paneldefinition) | - |
+| <a id="property-host"></a> `host` | [`PanelHost`](#panelhost) \| `null` | - |
+| <a id="property-mounted"></a> `mounted` | [`MountedPanel`](#mountedpanel) | - |
+| <a id="property-owner"></a> `owner` | `string` \| `null` | the plugin that gave it, or null |
+
+***
+
+### PanelHost
+
+Where a mounted panel shows: a docked panel, a dialog, or nowhere.
+
+#### Methods
+
+##### destroy()
+
+```ts
+destroy(): void;
+```
+
+###### Returns
+
+`void`
+
+##### show()
+
+```ts
+show(show): void;
+```
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `show` | `boolean` |
+
+###### Returns
+
+`void`
+
+##### visible()
+
+```ts
+visible(): boolean;
+```
+
+###### Returns
+
+`boolean`
+
+***
+
+### PanelSpec
+
+Where a docked panel goes.
+
+#### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-autoshow"></a> `autoShow?` | `boolean` | false: mounted hidden, shown from the Panels dialog |
+| <a id="property-group"></a> `group?` | `string` | - |
+| <a id="property-icon-1"></a> `icon` | `string` | - |
+| <a id="property-label-1"></a> `label` | `string` | - |
+| <a id="property-position"></a> `position` | `LayoutPosition` | - |
+| <a id="property-title-1"></a> `title?` | `string` | - |
+
+***
+
+### PluginDefinition
+
+#### Type Parameters
+
+| Type Parameter | Default type |
+| ------ | ------ |
+| <a id="type-parameter-s"></a> `S` | `unknown` |
+
+#### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-drop"></a> `drop?` | `object` | - |
+| `drop.types?` | [`DropType`](#droptype)[] | - |
+| `drop.handle?` | (`payload`, `project`) => `boolean` | - |
+| <a id="property-id-1"></a> `id` | `string` | - |
+| <a id="property-name"></a> `name?` | `string` | - |
+| <a id="property-panels"></a> `panels?` | (() => `Promise`\<\{ `default`: [`PanelDefinition`](#paneldefinition); \}\>)[] | - |
+| <a id="property-ribbon"></a> `ribbon?` | [`PluginRibbon`](#pluginribbon) | - |
+| <a id="property-saved"></a> `saved?` | `object` | what the plugin keeps in the project file: saved.plugins[ id ] |
+| `saved.initial` | `S` | - |
+| `saved.version` | `number` | - |
+
+#### Methods
+
+##### setup()?
+
+```ts
+setup?(context): void | (() => void);
+```
+
+once its panels are up; returns what undoes it
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `context` | \{ `project`: [`Project`](project.md#project); `shell`: [`Shell`](#shell); \} |
+| `context.project` | [`Project`](project.md#project) |
+| `context.shell` | [`Shell`](#shell) |
+
+###### Returns
+
+`void` \| (() => `void`)
+
+***
+
+### PluginRibbon
+
+`{ tab, group, buttons }` is one group; `{ tab, tabName, groups }` is
+several, and a group may go to another work mode.
+
+#### Properties
+
+| Property | Type |
+| ------ | ------ |
+| <a id="property-buttons"></a> `buttons?` | [`PluginRibbonButton`](#pluginribbonbutton)[] |
+| <a id="property-group-1"></a> `group?` | `string` |
+| <a id="property-groups"></a> `groups?` | `object`[] |
+| <a id="property-tab"></a> `tab` | `string` |
+| <a id="property-tabname"></a> `tabName?` | `string` |
+
+***
+
+### PluginRibbonButton
+
+#### Properties
+
+| Property | Type |
+| ------ | ------ |
+| <a id="property-action"></a> `action?` | `string` |
+| <a id="property-args"></a> `args?` | `unknown` |
+| <a id="property-icon-2"></a> `icon?` | `string` |
+| <a id="property-id-2"></a> `id?` | `string` |
+| <a id="property-label-2"></a> `label?` | `string` |
+| <a id="property-operation"></a> `operation?` | [`Operation`](operations/README.md#operation)\<`unknown`, `unknown`\> |
+| <a id="property-panel"></a> `panel?` | `string` |
+| <a id="property-type"></a> `type?` | `"Button"` \| `"Checkbox"` \| `"Search"` \| `"Dropdown"` |
+
+***
+
+### Progress
+
+#### Methods
+
+##### settle()
+
+```ts
+settle(message, delay?): void;
+```
+
+a last message, then the bar hides
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `message` | `string` |
+| `delay?` | `number` |
+
+###### Returns
+
+`void`
+
+##### show()
+
+```ts
+show(message, ratio?): void;
+```
+
+ratio 0 to 1, or null while the end is not known
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `message` | `string` |
+| `ratio?` | `number` \| `null` |
+
+###### Returns
+
+`void`
+
+***
+
+### RibbonConfig
+
+#### Properties
+
+| Property | Type |
+| ------ | ------ |
+| <a id="property-buttons-1"></a> `buttons` | [`RibbonGroup`](#ribbongroup)[] |
+| <a id="property-defaultworkmode"></a> `defaultWorkMode` | `string` |
+| <a id="property-workmodes"></a> `workModes` | [`WorkMode`](#workmode)[] |
+
+***
+
+### RibbonControl
+
+A ribbon control does one thing:
+
+- `operation: view.fitAll, args: { … }` runs an operation
+- `pointer: 'measure.length'` sets what a click does, or goes back to select
+- `action: 'save'` runs a shell action
+- `panel: 'settings'` shows or hides a panel
+
+A Checkbox, Dropdown or Search gives its value to `value`, which returns
+the arguments of the operation. A button with `state` shows that viewer
+flag and gives `value` its opposite. A failure goes to the footer.
+
+#### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-action-1"></a> `action?` | `string` | - |
+| <a id="property-args-1"></a> `args?` | `unknown` | the arguments of the operation or of the action |
+| <a id="property-icon-3"></a> `icon?` | `string` | - |
+| <a id="property-id-3"></a> `id` | `string` | - |
+| <a id="property-name-1"></a> `name?` | `string` | - |
+| <a id="property-operation-1"></a> `operation?` | [`Operation`](operations/README.md#operation)\<`unknown`, `unknown`\> | - |
+| <a id="property-panel-1"></a> `panel?` | `string` | - |
+| <a id="property-placeholder"></a> `placeholder?` | `string` | - |
+| <a id="property-pointer"></a> `pointer?` | `string` | - |
+| <a id="property-state"></a> `state?` | `string` | - |
+| <a id="property-title-2"></a> `title?` | `string` | - |
+| <a id="property-type-1"></a> `type` | `"Button"` \| `"Checkbox"` \| `"Search"` \| `"Dropdown"` | - |
+| <a id="property-value"></a> `value?` | (`value`) => `unknown` | the arguments of the operation from the value of the control |
+| <a id="property-workmode"></a> `workMode?` | `string` | - |
+
+***
+
+### RibbonGroup
+
+A category of the ribbon; `name` is the label under it.
+
+#### Properties
+
+| Property | Type |
+| ------ | ------ |
+| <a id="property-children"></a> `children` | [`RibbonControl`](#ribboncontrol)[] |
+| <a id="property-id-4"></a> `id` | `string` |
+| <a id="property-name-2"></a> `name` | `string` |
+| <a id="property-type-2"></a> `type` | `"RibbonGroup"` |
+| <a id="property-workmode-1"></a> `workMode?` | `string` |
+
+***
+
+### Shell
+
+#### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-actions"></a> `actions` | `Map`\<`string`, [`Action`](#action)\> | by action name: open, save, saveAs, new, snapshot, exportModel, undo, redo, panels |
+| <a id="property-canvas"></a> `canvas` | `HTMLElement` | where the viewer draws: createEngine( shell.canvas ) |
+| <a id="property-cleanups-1"></a> `cleanups` | (() => `void`)[] | what destroyShell() undoes |
+| <a id="property-footer"></a> `footer` | `HTMLElement` | - |
+| <a id="property-layout"></a> `layout` | `Layout` | - |
+| <a id="property-options"></a> `options` | [`ShellOptions`](#shelloptions) | - |
+| <a id="property-panels-1"></a> `panels` | `Map`\<`string`, [`PanelEntry`](#panelentry)\> | by panel id |
+| <a id="property-plugins"></a> `plugins` | [`PluginDefinition`](#plugindefinition)\<`unknown`\>[] | - |
+| <a id="property-progress"></a> `progress` | [`Progress`](#progress) | - |
+| <a id="property-project-1"></a> `project` | [`Project`](project.md#project) \| `null` | the project showProject() shows, and where it saves |
+| <a id="property-ribbon-1"></a> `ribbon` | [`RibbonConfig`](#ribbonconfig) | the ribbon with the plugins' groups |
+| <a id="property-storage"></a> `storage` | [`Storage`](storage.md#storage) \| `null` | - |
+| <a id="property-workmode-2"></a> `workMode` | `string` | - |
+| <a id="property-world"></a> `world` | `World` | - |
+
+***
+
+### ShellOptions
+
+#### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-confirmunload"></a> `confirmUnload?` | `boolean` | ask before leaving with unsaved changes; on by default |
+| <a id="property-keyboard"></a> `keyboard?` | `boolean` | Ctrl+Z / Y / S / O; on by default |
+| <a id="property-ribbon-2"></a> `ribbon` | [`RibbonConfig`](#ribbonconfig) | - |
+| <a id="property-title-3"></a> `title?` | `string` | the page title; a • marks unsaved changes |
+| <a id="property-ui"></a> `ui` | [`UiConfig`](#uiconfig) | - |
+
+***
+
+### ShowOptions
+
+#### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-panels-2"></a> `panels?` | readonly [`PanelDefinition`](#paneldefinition)[] | the panels besides the plugins'; the built-in ones by default |
+| <a id="property-plugins-1"></a> `plugins?` | [`PluginDefinition`](#plugindefinition)\<`unknown`\>[] | - |
+| <a id="property-storage-1"></a> `storage?` | [`Storage`](storage.md#storage) \| `null` | where Save writes and Open reads; with none, Save downloads a zip |
+
+***
+
+### UiConfig
+
+#### Properties
+
+| Property | Type |
+| ------ | ------ |
+| <a id="property-layout-1"></a> `layout` | `LayoutOptions` |
+| <a id="property-worldcomponent"></a> `WorldComponent` | [`WorldNode`](#worldnode) |
+
+***
+
+### WorkMode
+
+#### Properties
+
+| Property | Type |
+| ------ | ------ |
+| <a id="property-id-5"></a> `id` | `string` |
+| <a id="property-name-3"></a> `name` | `string` |
+
+***
+
+### WorldNode
+
+A node of the layout's World: the regions, the ribbon bar, the footer.
+
+#### Indexable
+
+```ts
+[key: string]: unknown
+```
+
+#### Properties
+
+| Property | Type |
+| ------ | ------ |
+| <a id="property-children-1"></a> `children?` | ([`RibbonGroup`](#ribbongroup) \| [`WorldNode`](#worldnode))[] |
+| <a id="property-id-6"></a> `id` | `string` |
+| <a id="property-name-4"></a> `name?` | `string` |
+| <a id="property-type-3"></a> `type?` | `string` |
+
+## Type Aliases
+
+### Action
+
+```ts
+type Action = (args?) => unknown;
+```
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `args?` | `Record`\<`string`, `unknown`\> |
+
+#### Returns
+
+`unknown`
+
+***
+
+### DropType
+
+```ts
+type DropType = [string, (text) => DropPayload | null];
+```
+
+A drop that carries something other than files: [ drag type, parse( text ) ].
+
+## Variables
+
+### BUILT\_IN\_PANELS
+
+```ts
+const BUILT_IN_PANELS: readonly PanelDefinition[];
+```
 
 ## Functions
 
-| Function | |
-| --- | --- |
-| [`BUILT_IN_PANELS`](#builtinpanels) |  |
-| [`createShell`](#createshell) | Draws the layout in `container`. |
-| [`definePanel`](#definepanel) |  |
-| [`definePlugin`](#defineplugin) |  |
-| [`destroyShell`](#destroyshell) | Removes the shell from the page. |
-| [`panelVisible`](#panelvisible) |  |
-| [`pluginCurrent`](#plugincurrent) | The working state of a plugin, or `initial` when it has none. |
-| [`pluginSaved`](#pluginsaved) | The saved data of a plugin; its initial data when none was saved by this version. |
-| [`requestPanel`](#requestpanel) | Shows a panel ({ show: false } hides it) and hands it the data. |
-| [`runAction`](#runaction) | Runs an action. |
-| [`setPluginCurrent`](#setplugincurrent) |  |
-| [`setPluginSaved`](#setpluginsaved) |  |
-| [`setWorkMode`](#setworkmode) |  |
-| [`showProject`](#showproject) | Shows a project in the shell: the ribbon runs its operations, the panels follow it, a drop opens into it. |
-| [`togglePanel`](#togglepanel) | true shows, false hides, nothing flips. |
-
-### `BUILT_IN_PANELS`
+### createShell()
 
 ```ts
-BUILT_IN_PANELS: readonly PanelDefinition[]
-```
-
-### `createShell`
-
-```ts
-createShell(container: HTMLElement, options: ShellOptions): Shell
+function createShell(container, options): Shell;
 ```
 
 Draws the layout in `container`. The viewer goes in shell.canvas.
 
-### `definePanel`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `container` | `HTMLElement` |
+| `options` | [`ShellOptions`](#shelloptions) |
+
+#### Returns
+
+[`Shell`](#shell)
+
+***
+
+### definePanel()
 
 ```ts
-definePanel(definition: PanelDefinition): PanelDefinition
+function definePanel(definition): PanelDefinition;
 ```
 
-### `definePlugin`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `definition` | [`PanelDefinition`](#paneldefinition) |
+
+#### Returns
+
+[`PanelDefinition`](#paneldefinition)
+
+***
+
+### definePlugin()
 
 ```ts
-definePlugin<S = unknown>(definition: PluginDefinition<S>): PluginDefinition<S>
+function definePlugin<S>(definition): PluginDefinition<S>;
 ```
 
-### `destroyShell`
+#### Type Parameters
+
+| Type Parameter | Default type |
+| ------ | ------ |
+| <a id="type-parameter-s-1"></a> `S` | `unknown` |
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `definition` | [`PluginDefinition`](#plugindefinition)\<`S`\> |
+
+#### Returns
+
+[`PluginDefinition`](#plugindefinition)\<`S`\>
+
+***
+
+### destroyShell()
 
 ```ts
-destroyShell(shell: Shell): void
+function destroyShell(shell): void;
 ```
 
 Removes the shell from the page. The project and the engine stay.
 
-### `panelVisible`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `shell` | [`Shell`](#shell) |
+
+#### Returns
+
+`void`
+
+***
+
+### panelVisible()
 
 ```ts
-panelVisible(shell: Shell, id: string): boolean
+function panelVisible(shell, id): boolean;
 ```
 
-### `pluginCurrent`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `shell` | [`Shell`](#shell) |
+| `id` | `string` |
+
+#### Returns
+
+`boolean`
+
+***
+
+### pluginCurrent()
 
 ```ts
-pluginCurrent<C>(project: Project, plugin: PluginDefinition<unknown>, initial: C): C
+function pluginCurrent<C>(
+   project, 
+   plugin, 
+   initial
+): C;
 ```
 
 The working state of a plugin, or `initial` when it has none.
 
-### `pluginSaved`
+#### Type Parameters
+
+| Type Parameter |
+| ------ |
+| <a id="type-parameter-c"></a> `C` |
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `plugin` | [`PluginDefinition`](#plugindefinition) |
+| `initial` | `C` |
+
+#### Returns
+
+`C`
+
+***
+
+### pluginSaved()
 
 ```ts
-pluginSaved<S>(project: Project, plugin: PluginDefinition<S>): S
+function pluginSaved<S>(project, plugin): S;
 ```
 
 The saved data of a plugin; its initial data when none was saved by this version.
 
-### `requestPanel`
+#### Type Parameters
+
+| Type Parameter |
+| ------ |
+| <a id="type-parameter-s-2"></a> `S` |
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `plugin` | [`PluginDefinition`](#plugindefinition)\<`S`\> |
+
+#### Returns
+
+`S`
+
+***
+
+### requestPanel()
 
 ```ts
-requestPanel(shell: Shell, id: string, data?: Record<string, unknown>): boolean
+function requestPanel(
+   shell, 
+   id, 
+   data?
+): boolean;
 ```
 
 Shows a panel ({ show: false } hides it) and hands it the data.
 
-### `runAction`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `shell` | [`Shell`](#shell) |
+| `id` | `string` |
+| `data?` | `Record`\<`string`, `unknown`\> |
+
+#### Returns
+
+`boolean`
+
+***
+
+### runAction()
 
 ```ts
-runAction(shell: Shell, name: string, args?: Record<string, unknown> | undefined): Promise<unknown>
+function runAction(
+   shell, 
+   name, 
+   args?
+): Promise<unknown>;
 ```
 
 Runs an action. A failure is reported, not thrown; an unknown name rejects.
 
-### `setPluginCurrent`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `shell` | [`Shell`](#shell) |
+| `name` | `string` |
+| `args?` | `Record`\<`string`, `unknown`\> |
+
+#### Returns
+
+`Promise`\<`unknown`\>
+
+***
+
+### setPluginCurrent()
 
 ```ts
-setPluginCurrent<C>(project: Project, plugin: PluginDefinition<unknown>, data: C): void
+function setPluginCurrent<C>(
+   project, 
+   plugin, 
+   data
+): void;
 ```
 
-### `setPluginSaved`
+#### Type Parameters
+
+| Type Parameter |
+| ------ |
+| <a id="type-parameter-c-1"></a> `C` |
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `plugin` | [`PluginDefinition`](#plugindefinition) |
+| `data` | `C` |
+
+#### Returns
+
+`void`
+
+***
+
+### setPluginSaved()
 
 ```ts
-setPluginSaved<S>(project: Project, plugin: PluginDefinition<S>, data: S): void
+function setPluginSaved<S>(
+   project, 
+   plugin, 
+   data
+): void;
 ```
 
-### `setWorkMode`
+#### Type Parameters
+
+| Type Parameter |
+| ------ |
+| <a id="type-parameter-s-3"></a> `S` |
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `plugin` | [`PluginDefinition`](#plugindefinition)\<`S`\> |
+| `data` | `S` |
+
+#### Returns
+
+`void`
+
+***
+
+### setWorkMode()
 
 ```ts
-setWorkMode(shell: Shell, id: string): void
+function setWorkMode(shell, id): void;
 ```
 
-### `showProject`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `shell` | [`Shell`](#shell) |
+| `id` | `string` |
+
+#### Returns
+
+`void`
+
+***
+
+### showProject()
 
 ```ts
-showProject(shell: Shell, project: Project, { plugins, storage, panels }?: ShowOptions): Promise<void>
+function showProject(
+   shell, 
+   project, 
+   __namedParameters?
+): Promise<void>;
 ```
 
-Shows a project in the shell: the ribbon runs its operations, the panels follow it, a drop opens into it. Resolves once the plugins' panels are up.
+Shows a project in the shell: the ribbon changes it, the panels
+follow it, a drop opens into it. Resolves once the plugins' panels are up.
 
-### `togglePanel`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `shell` | [`Shell`](#shell) |
+| `project` | [`Project`](project.md#project) |
+| `__namedParameters?` | [`ShowOptions`](#showoptions) |
+
+#### Returns
+
+`Promise`\<`void`\>
+
+***
+
+### togglePanel()
 
 ```ts
-togglePanel(shell: Shell, id: string, show?: boolean | undefined): boolean
+function togglePanel(
+   shell, 
+   id, 
+   show?
+): boolean;
 ```
 
 true shows, false hides, nothing flips. Returns false when there is no such panel.
 
-## Types
+#### Parameters
 
-`Action`, `DialogSpec`, `DropPayload`, `DropType`, `MountedPanel`, `PanelContext`, `PanelDefinition`, `PanelEntry`, `PanelHost`, `PanelSpec`, `PluginDefinition`, `PluginRibbon`, `PluginRibbonButton`, `Progress`, `RibbonConfig`, `RibbonControl`, `RibbonGroup`, `Shell`, `ShellOptions`, `ShowOptions`, `UiConfig`, `WorkMode`, `WorldNode`
+| Parameter | Type |
+| ------ | ------ |
+| `shell` | [`Shell`](#shell) |
+| `id` | `string` |
+| `show?` | `boolean` |
+
+#### Returns
+
+`boolean`

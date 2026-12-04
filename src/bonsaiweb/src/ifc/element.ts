@@ -38,8 +38,10 @@ export interface ElementSummary {
 	psets: string[];
 }
 
-// A value for one table cell. References, lists and IFC null are null, as
-// the C++ `format_scalar`.
+/**
+ * A value for one table cell. References, lists and IFC null are null, as
+ * the C++ `format_scalar`.
+ */
 export function formatScalar( value: unknown ): string | null {
 
 	if ( typeof value === 'string' ) return value;
@@ -49,8 +51,10 @@ export function formatScalar( value: unknown ): string | null {
 
 }
 
-// The direct attributes with a text, number or boolean value, in
-// declaration order.
+/**
+ * The direct attributes with a text, number or boolean value, in
+ * declaration order.
+ */
 export function attributesOf( entity: EntityInstance ): Row[] {
 
 	const rows: Row[] = [];
@@ -67,7 +71,7 @@ export function attributesOf( entity: EntityInstance ): Row[] {
 
 export const displayName = ( entity: EntityInstance ): string => asString( entity.get( 'Name' ) ) || entity.isA();
 
-// The storey an element is in, through its containers and aggregates.
+/** The storey an element is in, through its containers and aggregates. */
 export function storeyOf( element: EntityInstance ): EntityInstance | null {
 
 	for ( let container = getContainer( element ); container; container = getContainer( container ) ) {
@@ -98,8 +102,10 @@ function formatValues( values: Record<string, unknown> ): Record<string, string>
 
 }
 
-// The property or quantity sets of an element, with the values of its type
-// under those of the occurrence (util.element.get_psets).
+/**
+ * The property or quantity sets of an element, with the values of its type
+ * under those of the occurrence (util.element.get_psets).
+ */
 export function psetsOf( element: EntityInstance, { psetsOnly = false, qtosOnly = false, shouldInherit = true } = {} ): Record<string, Record<string, string>> {
 
 	const raw = getPsets( element, { psetsOnly, qtosOnly, shouldInherit } );
@@ -111,8 +117,10 @@ const rowsOf = ( sets: Record<string, Record<string, string>> ): RowSet[] => Obj
 	.map( ( [ title, properties ] ) => ( { title, rows: Object.entries( properties ).map( ( [ key, value ] ) => ( { key, value } ) ) } ) )
 	.filter( ( set ) => set.rows.length );
 
-// Everything the properties panel shows of an element. Its type and storey
-// only: a full inverse walk stalls the panel on large models.
+/**
+ * Everything the properties panel shows of an element. Its type and storey
+ * only: a full inverse walk stalls the panel on large models.
+ */
 export function describeElement( element: EntityInstance ): ElementDescription {
 
 	const relationships: Row[] = [];
@@ -132,8 +140,10 @@ export function describeElement( element: EntityInstance ): ElementDescription {
 
 const definitionsOf = ( element: EntityInstance ): EntityInstance[] => element.attributes().includes( 'GlobalId' ) ? element.inverse( 'IsDefinedBy' ) : [];
 
-// An element in names only: its class, STEP id, a few attributes, and the
-// names of its first property sets.
+/**
+ * An element in names only: its class, STEP id, a few attributes, and the
+ * names of its first property sets.
+ */
 export function summarizeElement( element: EntityInstance ): ElementSummary {
 
 	const attrs: Record<string, string> = {};
@@ -155,11 +165,12 @@ export function summarizeElement( element: EntityInstance ): ElementSummary {
 
 // PROPERTY VALUES
 
-type Kind = 'single' | 'enum' | 'list';
+/** How a property holds its value: one value, one of a list, or a list. */
+export type PropertyKind = 'single' | 'enum' | 'list';
 
 const VALUES_ATTR = { enum: 'EnumerationValues', list: 'ListValues' } as const;
 
-function propertyKind( property: EntityInstance ): Kind | null {
+function propertyKind( property: EntityInstance ): PropertyKind | null {
 
 	if ( property.isA( 'IfcPropertyEnumeratedValue' ) ) return 'enum';
 	if ( property.isA( 'IfcPropertyListValue' ) ) return 'list';
@@ -175,8 +186,10 @@ function unwrap( value: AttributeValueType | undefined ): unknown {
 
 }
 
-// The raw values of an occurrence's own property sets: { set: { property:
-// value | value[] } }. Enumerated and list properties are arrays.
+/**
+ * The raw values of an occurrence's own property sets: { set: { property:
+ * value | value[] } }. Enumerated and list properties are arrays.
+ */
 export function psetValues( element: EntityInstance ): Record<string, Record<string, unknown>> {
 
 	const out: Record<string, Record<string, unknown>> = {};
@@ -214,15 +227,17 @@ function measureFor( value: unknown ): string {
 
 export interface PropertySpec {
 	value: unknown;
-	// the measure of a new property, as 'IfcIdentifier'
+	/** the measure of a new property, as 'IfcIdentifier' */
 	type?: string;
-	kind?: Kind;
+	kind?: PropertyKind;
 }
 
-// Writes properties of one property set of an occurrence; the set is added
-// when it is missing. A value is the value, or { value, type, kind } to
-// choose the measure and the kind of a new property. An existing property
-// keeps its kind and measure. null removes the property.
+/**
+ * Writes properties of one property set of an occurrence; the set is added
+ * when it is missing. A value is the value, or { value, type, kind } to
+ * choose the measure and the kind of a new property. An existing property
+ * keeps its kind and measure. null removes the property.
+ */
 export function editPset( file: File, element: EntityInstance, name: string, properties: Record<string, unknown> ): EntityInstance {
 
 	const pset = addPset( file, element, name );

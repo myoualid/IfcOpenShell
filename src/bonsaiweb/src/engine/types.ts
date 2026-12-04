@@ -14,20 +14,20 @@ export interface NamedBytes {
 	data: Uint8Array;
 }
 
-// What the engine holds for one model of the project.
+/** What the engine holds for one model of the project. */
 export interface EngineModel {
 	modelId: string;
-	// the viewer's handle, or null for a model the viewer does not draw
+	/** the viewer's handle, or null for a model the viewer does not draw */
 	sourceId: number | null;
-	// the live ifcopenshell file, or null (an .ifcview alone)
+	/** the live ifcopenshell file, or null (an .ifcview alone) */
 	file: IfcFile | null;
-	// the .ifc bytes as loaded, or null
+	/** the .ifc bytes as loaded, or null */
 	ifc: NamedBytes | null;
-	// the .ifcview bytes, or null
+	/** the .ifcview bytes, or null */
 	view: NamedBytes | null;
 }
 
-// The part of a Worker the engine uses: a test gives a fake one.
+/** The part of a Worker the engine uses: a test gives a fake one. */
 export interface WorkerLike {
 	onmessage: ( ( event: { data: unknown } ) => void ) | null;
 	onerror: ( ( event: unknown ) => void ) | null;
@@ -43,65 +43,69 @@ export interface Job {
 	onProgress?: ( ratio: number ) => void;
 }
 
-// The .ifcview of IFC bytes, kept from one open to the next, as the desktop
-// viewer keeps <stem>.ifcview beside an IFC. storage/ gives one.
+/**
+ * The .ifcview of IFC bytes, kept from one open to the next, as the desktop
+ * viewer keeps <stem>.ifcview beside an IFC. storage/ gives one.
+ */
 export interface ViewCache {
 	get( ifc: Uint8Array ): Promise<NamedBytes | null>;
 	put( ifc: Uint8Array, view: NamedBytes ): Promise<void>;
 }
 
 export interface EngineOptions {
-	// an object with the IfcViewer methods, used in place of it (the tests)
+	/** an object with the IfcViewer methods, used in place of it (the tests) */
 	viewerApi?: ViewerApi;
-	// makes the convert worker (the tests give a fake one)
+	/** makes the convert worker (the tests give a fake one) */
 	createWorker?: () => WorkerLike;
-	// where loadIfc finds and keeps the .ifcview of each IFC
+	/** where loadIfc finds and keeps the .ifcview of each IFC */
 	viewCache?: ViewCache;
 }
 
 export interface Engine {
-	// false once destroyEngine() ran
+	/** false once destroyEngine() ran */
 	alive: boolean;
-	// where the viewer draws, or null for a headless engine
+	/** where the viewer draws, or null for a headless engine */
 	container: HTMLElement | null;
 	viewer: ViewerApi | null;
 	disposeViewer: ( () => void ) | null;
-	// the project the viewer draws, or null
+	/** the project the viewer draws, or null */
 	project: Project | null;
-	// per model id
+	/** per model id */
 	models: Map<string, EngineModel>;
-	// the viewer changes in order: each change of the project waits for the one before
+	/** the viewer changes in order: each change of the project waits for the one before */
 	queue: Promise<void>;
-	// a slower lookup of an earlier click does not publish after a later one
+	/** a slower lookup of an earlier click does not publish after a later one */
 	pickSerial: number;
 	boxSerial: number;
-	// run when a source is drawn (drawn())
+	/** run when a source is drawn (drawn()) */
 	waiters: Set<( sourceId: number ) => void>;
-	// sources drawn before they had a model (trackModel adopts them)
+	/** sources drawn before they had a model (trackModel adopts them) */
 	early: Set<number>;
-	// the convert worker and its jobs
+	/** the convert worker and its jobs */
 	worker: WorkerLike | null;
 	spawning: Promise<WorkerLike> | null;
 	jobs: Map<number, Job>;
 	lastJob: number;
 	createWorker: () => WorkerLike;
 	viewCache: ViewCache | null;
-	// what destroyEngine() and the next attach undo
+	/** what destroyEngine() and the next attach undo */
 	cleanups: Array<() => void>;
-	// createProject( engine ) calls it: the viewer follows that project
+	/** createProject( engine ) calls it: the viewer follows that project */
 	attach: ( project: Project ) => void;
 }
 
 // THE VIEWER BUILD
 
-// Must match IFCVIEW_VERSION (ifcviewer/IfcViewFormat.h). IfcViewer.create
-// refuses to start without it, and the .ifcview cache drops files of
-// another version.
+/**
+ * Must match IFCVIEW_VERSION (ifcviewer/IfcViewFormat.h). IfcViewer.create
+ * refuses to start without it, and the .ifcview cache drops files of
+ * another version.
+ */
 export const SIDECAR_FORMAT_VERSION = 19;
 
 export const NAV_PRESET = 'blender';
 
-// The snapshot sizes, in the options the viewer's snapshot takes.
+/** The snapshot sizes, in the options the viewer's snapshot takes. */
 export const SNAPSHOT_SIZES: Readonly<Record<string, { scale?: number, width?: number, height?: number }>> = Object.freeze( {
 	viewport: {},
 	viewport2x: { scale: 2 },

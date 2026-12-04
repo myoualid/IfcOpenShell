@@ -13,8 +13,10 @@ export const MEASURE_MODES = Object.freeze( [ 'length', 'volume' ] as const );
 
 export type MeasureMode = typeof MEASURE_MODES[ number ];
 
-// What a panel draws: the points, the text lines, and the segments with
-// their label at the middle.
+/**
+ * What a panel draws: the points, the text lines, and the segments with
+ * their label at the middle.
+ */
 export interface MeasureReadout {
 	mode: MeasureMode | null;
 	points: Vec3[];
@@ -36,7 +38,7 @@ export function setMeasurement( project: Project, measurement: Measurement ): vo
 
 }
 
-// In volume mode, the volume of these objects (the selection when not given).
+/** In volume mode, the volume of these objects (the selection when not given). */
 export function syncVolume( project: Project, ids: number[] = project.current.selection ): void {
 
 	const api = project.engine?.viewer;
@@ -46,8 +48,10 @@ export function syncVolume( project: Project, ids: number[] = project.current.se
 
 }
 
-// A blank measurement in this mode; null turns measuring off. The same mode
-// keeps the points.
+/**
+ * A blank measurement in this mode; null turns measuring off. The same mode
+ * keeps the points.
+ */
 export function setMeasureMode( project: Project, mode: MeasureMode | null ): void {
 
 	if ( measurementOf( project ).mode === mode ) return;

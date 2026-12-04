@@ -11,8 +11,7 @@
 //
 // This entry holds the project, the engine and the three domains: model,
 // object and view. A bundler keeps only the functions a page imports. Undo,
-// storage, the catalog, the IFC helpers and the shell are their own
-// entries, and the IFC library loads only when a file opens.
+// storage, the IFC helpers and the shell are their own entries, and the IFC library loads only when a file opens.
 
 export * from './project/index.js';
 export * from './engine/index.js';

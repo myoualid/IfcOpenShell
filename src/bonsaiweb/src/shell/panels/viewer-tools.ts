@@ -5,6 +5,7 @@
 // under the pointer). A click adds a measure point; Backspace removes the
 // last; Esc goes back to select. The ribbon shows which tool is on.
 
+import { measure, pointer } from '../../operations/view.js';
 import { measureReadout } from '../../engine/measurement.js';
 import type { MeasureReadout } from '../../engine/measurement.js';
 import type { Vec3 } from '../../project/types.js';
@@ -193,7 +194,7 @@ export default definePanel( {
 			const point = at( event );
 			if ( ! down || ! point || event.button !== 0 || ! measuring() ) return;
 			if ( Math.hypot( event.clientX - down.x, event.clientY - down.y ) > CLICK_SLOP_PX ) return;
-			void run( 'measure.addPoint', { click: point } );
+			void run( measure.addPoint, point );
 
 		};
 
@@ -203,12 +204,12 @@ export default definePanel( {
 			if ( event.key === 'Escape' ) {
 
 				event.preventDefault();
-				void run( 'pointer.set', { mode: 'select' } );
+				void run( pointer.set, { mode: 'select' } );
 
 			} else if ( event.key === 'Backspace' && state.readout.mode === 'length' ) {
 
 				event.preventDefault();
-				void run( 'measure.undoPoint' );
+				void run( measure.undoPoint );
 
 			}
 

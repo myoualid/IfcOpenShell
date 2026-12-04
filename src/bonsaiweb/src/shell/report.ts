@@ -5,10 +5,11 @@
 // other failure goes to the `error` signal (the status bar shows it), and an
 // unexpected one also to the console.
 
-import { run } from '../catalog/catalog.js';
 import { emit } from '../project/signals.js';
 import { isBonsaiError } from '../project/errors.js';
 import type { Project } from '../project/types.js';
+import { runOperation } from '../operations/operation.js';
+import type { Operation, RunArgs } from '../operations/operation.js';
 
 export function reportFailure( project: Project, source: string, error: unknown ): void {
 
@@ -19,15 +20,21 @@ export function reportFailure( project: Project, source: string, error: unknown 
 
 }
 
-// Runs an operation for the GUI: resolves with its result, or with undefined
-// once a failure is reported.
-export function runFromUi( project: Project, id: string, args: Record<string, unknown> = {} ): Promise<unknown> {
+/**
+ * Runs an operation for the GUI: resolves with its result, or with
+ * undefined once a failure is reported.
+ */
+export async function runFromUi<A, R>( project: Project, operation: Operation<A, R>, ...args: RunArgs<A> ): Promise<R | undefined> {
 
-	return run( project, id, args ).catch( ( error: unknown ) => {
+	try {
 
-		reportFailure( project, id, error );
+		return await runOperation( project, operation, ...args );
+
+	} catch ( error ) {
+
+		reportFailure( project, operation.id, error );
 		return undefined;
 
-	} );
+	}
 
 }

@@ -1,16 +1,16 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// What the shell does that is not an operation: dialogs, downloads, undo.
-// A ribbon button names one with `action`; a plugin adds its own:
+// What the shell does with dialogs, downloads and the storage of the page:
+// open, save, new, snapshot, export, undo. A ribbon button names one with
+// `action`; a plugin adds its own:
 //
 //   shell.actions.set( 'review', () => … );
 //   await runAction( shell, 'save' );
-//
-// Saving belongs to the page that chose a storage, so project.save is not
-// in the catalog: showProject() adds saveOperation( storage ).
 
-import { defineOperation, needsEngine } from '../catalog/operation.js';
-import { run } from '../catalog/catalog.js';
+import type { ExportFormat } from '../model/models.js';
+import { model, project as projectOperations } from '../operations/model.js';
+import { runOperation } from '../operations/operation.js';
+import { view } from '../operations/view.js';
 import { isDirty } from '../project/project.js';
 import type { Project, UndoHooks } from '../project/types.js';
 import { download, pickFile } from '../storage/storages.js';
@@ -33,7 +33,7 @@ function projectOf( shell: Shell ): Project {
 // The next save asks for a place, when the storage remembers one.
 const forget = ( storage: Storage | null ): void => ( storage as { forget?: () => void } | null )?.forget?.();
 
-// Asks before a change that would drop unsaved work.
+/** Asks before a change that would drop unsaved work. */
 export function confirmDiscard( project: Project ): boolean {
 
 	return ! isDirty( project ) || globalThis.confirm?.( 'The project has unsaved changes. Discard them?' ) !== false;
@@ -50,23 +50,10 @@ async function save( project: Project, storage: Storage | null ): Promise<{ file
 
 }
 
-export function saveOperation( storage: Storage | null ) {
-
-	return defineOperation( {
-		id: 'project.save',
-		label: 'Save Project',
-		description: `Write the project (the .ifcfed, the .bonsaiweb.json and every model) to ${ storage ? `the ${ storage.name } storage` : 'a downloaded zip' }. Resolves null when the user cancelled.`,
-		available: needsEngine,
-		run: ( project ) => save( project, storage ),
-	} );
-
-}
-
 const undoOf = ( project: Project ): UndoHooks | null => ( project.attached.get( 'undo' ) as UndoHooks | undefined ) ?? null;
 
 export function createActions( shell: Shell ): Map<string, Action> {
 
-	const blob = ( value: unknown ): Blob => value as Blob;
 	return new Map<string, Action>( [
 		[ 'open', async () => {
 
@@ -74,7 +61,7 @@ export function createActions( shell: Shell ): Map<string, Action> {
 			const file = shell.storage ? await shell.storage.read() : await pickFile();
 			if ( ! file ) return undefined;
 			if ( PROJECT_FILE.test( file.name ) && project.current.models.length && ! confirmDiscard( project ) ) return undefined;
-			return run( project, 'model.load', { source: file } );
+			return runOperation( project, model.load, { source: file } );
 
 		} ],
 		[ 'save', () => save( projectOf( shell ), shell.storage ) ],
@@ -89,12 +76,12 @@ export function createActions( shell: Shell ): Map<string, Action> {
 			const project = projectOf( shell );
 			if ( ! confirmDiscard( project ) ) return undefined;
 			forget( shell.storage );
-			return run( project, 'project.clear' );
+			return runOperation( project, projectOperations.clear );
 
 		} ],
 		[ 'snapshot', async () => {
 
-			const image = blob( await run( projectOf( shell ), 'view.snapshot' ) );
+			const image = await runOperation( projectOf( shell ), view.snapshot );
 			const extension = ( image.type.split( '/' )[ 1 ] || 'png' ).replace( 'jpeg', 'jpg' );
 			download( image, `snapshot-${ stamp() }.${ extension }` );
 
@@ -102,7 +89,8 @@ export function createActions( shell: Shell ): Map<string, Action> {
 		// { modelId, format: 'ifc' | 'view' | 'zip' }
 		[ 'exportModel', async ( args ) => {
 
-			const file = await run( projectOf( shell ), 'model.export', args ) as File;
+			const { modelId, format } = args as { modelId: string, format: ExportFormat };
+			const file = await runOperation( projectOf( shell ), model.export, { modelId, format } );
 			download( file, file.name );
 			return file;
 
@@ -114,7 +102,7 @@ export function createActions( shell: Shell ): Map<string, Action> {
 
 }
 
-// Runs an action. A failure is reported, not thrown; an unknown name rejects.
+/** Runs an action. A failure is reported, not thrown; an unknown name rejects. */
 export async function runAction( shell: Shell, name: string, args?: Record<string, unknown> ): Promise<unknown> {
 
 	const action = shell.actions.get( name );
@@ -133,8 +121,10 @@ export async function runAction( shell: Shell, name: string, args?: Record<strin
 
 }
 
-// Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z, Ctrl+S, Ctrl+Shift+S, Ctrl+O, not while a
-// text field has the focus. Returns the function that unbinds.
+/**
+ * Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z, Ctrl+S, Ctrl+Shift+S, Ctrl+O, not while a
+ * text field has the focus. Returns the function that unbinds.
+ */
 export function bindKeyboard( shell: Shell ): () => void {
 
 	const onKey = ( event: KeyboardEvent ): void => {

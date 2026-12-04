@@ -50,8 +50,10 @@ export function download( blob: Blob, filename: string ): void {
 
 }
 
-// The browser's file picker: a File, or null when cancelled. Call it from a
-// click: browsers refuse a picker that no gesture asked for.
+/**
+ * The browser's file picker: a File, or null when cancelled. Call it from a
+ * click: browsers refuse a picker that no gesture asked for.
+ */
 export function pickFile( accept = '.ifc,.ifcview,.ifcfed,.zip,application/zip' ): Promise<File | null> {
 
 	return new Promise( ( resolve ) => {
@@ -103,9 +105,9 @@ export function downloadStorage(): Storage {
 }
 
 export interface FileSystemStorage extends Storage {
-	// the file a save writes back to, or null
+	/** the file a save writes back to, or null */
 	filename(): string | null;
-	// the next save asks for a place: Save As
+	/** the next save asks for a place: Save As */
 	forget(): void;
 }
 
@@ -175,8 +177,10 @@ export interface OpfsStorage extends Storage {
 	clear(): Promise<void>;
 }
 
-// The origin-private file system: no dialog, and it survives a reload. Keeps
-// one project zip under `name`.
+/**
+ * The origin-private file system: no dialog, and it survives a reload. Keeps
+ * one project zip under `name`.
+ */
 export function opfsStorage( name = 'autosave' ): OpfsStorage {
 
 	const path = `bonsai-${ name }.zip`;

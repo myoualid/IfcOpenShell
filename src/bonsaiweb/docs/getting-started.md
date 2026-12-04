@@ -10,10 +10,10 @@ Bonsai Web opens IFC models in the browser, draws them with a WebGPU viewer, and
 | `@aeco-dev/bonsaiweb/undo` | Undo and redo |
 | `@aeco-dev/bonsaiweb/storage` | Save to disk, autosave |
 | `@aeco-dev/bonsaiweb/ifc` | Read and write IFC data |
-| `@aeco-dev/bonsaiweb/catalog` | Run functions by name: buttons, terminals, AI agents |
+| `@aeco-dev/bonsaiweb/operations` | The functions as a user does them, for buttons and plugins: a label, when each can run, one undo step |
 | `@aeco-dev/bonsaiweb/shell` | A complete BIM application: ribbon, panels, plugins |
 
-How it is built is in [architecture.md](architecture.md). Every function is in [reference/](reference/README.md), and [the API explorer](explorer.html) searches them.
+How it is built is in [architecture.md](architecture.md). Every function, operation and type is in [reference/](reference/README.md).
 
 ## Install
 
@@ -168,19 +168,19 @@ undo( project );                                     // the property set is as i
 
 To give the edit a button, make it an operation: [Write a plugin](plugins.md) goes on from here.
 
-## 7. Give the operations to an AI agent
+## 7. Run operations
 
-The functions that a button or an agent can call by name are operations, in the catalog:
+An operation is a function as a user does it: it has a label, says when it can run, and is one undo step. The ribbon, the panels and the plugins run operations. A script can run them too:
 
 ```js
-import { agentTools, callTool, run } from '@aeco-dev/bonsaiweb/catalog';
+import { object, runOperation, view } from '@aeco-dev/bonsaiweb/operations';
 
-await run( project, 'object.setColor', { color: '#d04040' } );
-const tools = await agentTools( project );           // [ { name, description, inputSchema } ]
-const answer = await callTool( project, call.name, call.input );   // { ok, result } or { ok: false, error }
+await runOperation( project, object.setColor, { color: '#d04040' } );   // one undo step
+await runOperation( project, view.fitAll );
+object.setColor.available( project );                                  // true, or the reason it cannot run
 ```
 
-The operation `project.describe` gives a short summary of what is loaded: start an agent with it.
+When the operation cannot run now, `runOperation` rejects with `NOT_ALLOWED` and the reason. The groups are `model`, `project`, `object`, `view`, `viewpoint`, `scene`, `pointer`, `measure` and `preferences`; [reference/operations](reference/operations/README.md) lists each operation with its arguments.
 
 ## 8. A complete application
 
@@ -207,7 +207,7 @@ const engine = await createEngine( null );
 const project = createProject( engine );
 ```
 
-A headless engine has no viewer and needs no DOM: for a worker, a test or an agent server. IFC files open as live files only. A function that needs the viewer throws `NOT_ALLOWED`. `createProject()` with no engine is the data alone.
+A headless engine has no viewer and needs no DOM: for a worker, a test or a server. IFC files open as live files only. A function that needs the viewer throws `NOT_ALLOWED`. `createProject()` with no engine is the data alone.
 
 A test of your own code needs no browser either:
 

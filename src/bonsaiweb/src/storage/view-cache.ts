@@ -50,8 +50,10 @@ async function keyOf( ifc: Uint8Array ): Promise<string> {
 
 const directory = async (): Promise<FileSystemDirectoryHandle> => ( await navigator.storage.getDirectory() ).getDirectoryHandle( DIR, { create: true } );
 
-// A file written by another format version is deleted, as the desktop
-// rebuilds a cache it cannot read.
+/**
+ * A file written by another format version is deleted, as the desktop
+ * rebuilds a cache it cannot read.
+ */
 export function opfsViewCache( formatVersion = SIDECAR_FORMAT_VERSION ): ViewCache {
 
 	return {

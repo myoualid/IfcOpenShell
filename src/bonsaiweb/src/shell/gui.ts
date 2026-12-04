@@ -91,7 +91,7 @@ export interface PropertyGrid extends gui.Control {
 
 export const PropertyGrid = gui.PropertyGrid as unknown as new ( options: { rows: GridRows, emptyText?: string, title?: string } ) => PropertyGrid;
 
-// The options a TreeView and a NavigationList share: how to read an item.
+/** The options a TreeView and a NavigationList share: how to read an item. */
 export interface HierarchyOptions<T> {
 	getLabel( item: T ): string;
 	getChildren( item: T ): T[];

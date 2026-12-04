@@ -13,7 +13,7 @@ import type { Storage } from './storages.js';
 
 const log = createLogger( 'storage' );
 
-// Returns the function that stops.
+/** Returns the function that stops. */
 export function autosave( project: Project, storage: Storage, { delay = 5000 }: { delay?: number } = {} ): () => void {
 
 	const state: { timer: ReturnType<typeof setTimeout> | null, running: boolean } = { timer: null, running: false };

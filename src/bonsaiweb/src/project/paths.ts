@@ -10,8 +10,10 @@ export function newId(): string {
 
 }
 
-// A path inside a project: forward slashes, no leading slash, no '..'.
-// '' when it is not one.
+/**
+ * A path inside a project: forward slashes, no leading slash, no '..'.
+ * '' when it is not one.
+ */
 export function normalizeRelativePath( path: unknown ): string {
 
 	if ( typeof path !== 'string' ) return '';
@@ -31,7 +33,7 @@ export function basename( path: unknown ): string {
 
 }
 
-// `.ifc` → `.ifcview` with the same directory. Anything else returns ''.
+/** `.ifc` → `.ifcview` with the same directory. Anything else returns ''. */
 export function sidecarPath( path: unknown ): string {
 
 	const name = normalizeRelativePath( path );
@@ -40,8 +42,10 @@ export function sidecarPath( path: unknown ): string {
 
 }
 
-// The live file is the model path. A sidecar name is only the path when
-// there is no `.ifc`.
+/**
+ * The live file is the model path. A sidecar name is only the path when
+ * there is no `.ifc`.
+ */
 export function ifcPathFor( path: unknown ): string {
 
 	const name = normalizeRelativePath( path );
@@ -57,7 +61,7 @@ export function isProjectPath( path: unknown ): boolean {
 
 }
 
-// Case-sensitive, then one case-insensitive match.
+/** Case-sensitive, then one case-insensitive match. */
 export function lookupFile<T>( files: Map<string, T>, path: unknown ): { path: string, bytes: T } | null {
 
 	const name = normalizeRelativePath( path );

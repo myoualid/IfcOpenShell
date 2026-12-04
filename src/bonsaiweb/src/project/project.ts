@@ -17,7 +17,7 @@ import { blankSaved } from './saved.js';
 import type { Engine } from '../engine/types.js';
 import type { Project, ProjectData, Saved } from './types.js';
 
-// With an engine, its viewer draws the project and follows it.
+/** With an engine, its viewer draws the project and follows it. */
 export function createProject( engine: Engine | null = null ): Project {
 
 	const project: Project = {
@@ -52,9 +52,11 @@ function notify( project: Project ): void {
 
 }
 
-// The recipe changes the draft, or returns a whole new { saved, current }.
-// Returns true when the project changed. A change of `saved` counts a
-// revision.
+/**
+ * The recipe changes the draft, or returns a whole new { saved, current }.
+ * Returns true when the project changed. A change of `saved` counts a
+ * revision.
+ */
 export function update( project: Project, recipe: ( draft: ProjectData ) => ProjectData | void ): boolean {
 
 	const base: ProjectData = { saved: project.saved, current: project.current };
@@ -68,8 +70,10 @@ export function update( project: Project, recipe: ( draft: ProjectData ) => Proj
 
 }
 
-// Replaces the whole saved branch, as open and undo do. Open gives the
-// revision.
+/**
+ * Replaces the whole saved branch, as open and undo do. Open gives the
+ * revision.
+ */
 export function replaceSaved( project: Project, saved: Saved, { revision = project.revision + 1 }: { revision?: number } = {} ): void {
 
 	project.revision = revision;
@@ -78,7 +82,7 @@ export function replaceSaved( project: Project, saved: Saved, { revision = proje
 
 }
 
-// Arrays compare item by item, so a selector may return [ a, b ].
+/** Arrays compare item by item, so a selector may return [ a, b ]. */
 export function same( a: unknown, b: unknown ): boolean {
 
 	if ( a === b ) return true;
@@ -89,12 +93,14 @@ export function same( a: unknown, b: unknown ): boolean {
 
 export interface SubscribeOptions<T> {
 	equals?: ( a: T, b: T ) => boolean;
-	// call `fn` once now, with no previous value
+	/** call `fn` once now, with no previous value */
 	immediate?: boolean;
 }
 
-// `selector( project )` picks a part; `fn( part, previous )` runs when it
-// changes. Returns the function that stops it.
+/**
+ * `selector( project )` picks a part; `fn( part, previous )` runs when it
+ * changes. Returns the function that stops it.
+ */
 export function subscribe<T>( project: Project, selector: ( project: Project ) => T, fn: ( next: T, previous: T | undefined ) => void, { equals = same, immediate = false }: SubscribeOptions<T> = {} ): () => void {
 
 	let current = selector( project );
@@ -118,8 +124,10 @@ export function subscribe<T>( project: Project, selector: ( project: Project ) =
 
 }
 
-// Whether the project changed since the last save or open: its saved branch,
-// or the IFC file of a model.
+/**
+ * Whether the project changed since the last save or open: its saved branch,
+ * or the IFC file of a model.
+ */
 export function isDirty( project: Project ): boolean {
 
 	const { lastSave, models } = project.current;
@@ -127,7 +135,7 @@ export function isDirty( project: Project ): boolean {
 
 }
 
-// What isDirty() compares with: the revision now, and each model's.
+/** What isDirty() compares with: the revision now, and each model's. */
 export function markSaved( project: Project ): void {
 
 	const models = Object.fromEntries( project.current.models.map( ( model ) => [ model.id, model.revision ] ) );

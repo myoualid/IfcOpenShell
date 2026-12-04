@@ -19,16 +19,18 @@ export interface GeometryResult {
 }
 
 export interface GeometryError extends Error {
-	// the wasm trapped
+	/** the wasm trapped */
 	fatal?: boolean;
-	// the IFC bytes back, for a retry on a new worker
+	/** the IFC bytes back, for a retry on a new worker */
 	bytes?: Uint8Array;
 }
 
-// The worker module is ifc-worker.js beside the library in the build
-// (scripts/build.mjs writes every file flat in dist/). It
-// starts from a blob, so it is same-origin even when the library comes from
-// a CDN; the module it imports can come from anywhere with CORS.
+/**
+ * The worker module is ifc-worker.js beside the library in the build
+ * (scripts/build.mjs writes every file flat in dist/). It
+ * starts from a blob, so it is same-origin even when the library comes from
+ * a CDN; the module it imports can come from anywhere with CORS.
+ */
 export function createConvertWorker( moduleUrl = new URL( './ifc-worker.js', import.meta.url ).href ): WorkerLike {
 
 	const source = `
@@ -158,10 +160,12 @@ async function post( engine: Engine, message: { type: string, bytes?: Uint8Array
 
 }
 
-// Streams the geometry of IFC bytes from the worker. onShapes( shapes ) gets
-// each batch in the form viewer.streamShapes takes. `bytes` is transferred:
-// a caller that still needs them keeps a copy. A crash rejects with
-// error.fatal and the bytes back in error.bytes.
+/**
+ * Streams the geometry of IFC bytes from the worker. onShapes( shapes ) gets
+ * each batch in the form viewer.streamShapes takes. `bytes` is transferred:
+ * a caller that still needs them keeps a copy. A crash rejects with
+ * error.fatal and the bytes back in error.bytes.
+ */
 export async function streamGeometry( engine: Engine, bytes: Uint8Array, filename: string, { onShapes, onProgress }: { onShapes?: ( shapes: Shape[] ) => void, onProgress?: ( ratio: number ) => void } = {} ): Promise<GeometryResult> {
 
 	log.log( `stream ${ filename } (${ bytes.byteLength } bytes)` );
@@ -170,9 +174,11 @@ export async function streamGeometry( engine: Engine, bytes: Uint8Array, filenam
 
 }
 
-// Starts the worker and loads its plugins when the page is idle, so the
-// first model does not pay for them. A warm-up that fails changes nothing:
-// the first load does the same work and reports its own error.
+/**
+ * Starts the worker and loads its plugins when the page is idle, so the
+ * first model does not pay for them. A warm-up that fails changes nothing:
+ * the first load does the same work and reports its own error.
+ */
 export function warmGeometry( engine: Engine ): void {
 
 	const idle = globalThis.requestIdleCallback ?? ( ( callback: () => void ) => setTimeout( callback, 1 ) );
@@ -184,7 +190,7 @@ export function warmGeometry( engine: Engine ): void {
 
 }
 
-// Ends the worker; what it still owes rejects.
+/** Ends the worker; what it still owes rejects. */
 export function stopGeometry( engine: Engine ): void {
 
 	if ( engine.worker ) drop( engine, engine.worker, 'the engine was destroyed' );

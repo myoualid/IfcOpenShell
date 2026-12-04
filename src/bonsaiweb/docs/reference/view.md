@@ -1,476 +1,618 @@
-<!-- This file was generated with the assistance of an AI coding tool. -->
+# view
 
-# `view`
+The view domain: the camera, what the viewport draws, the named views,
+the scene settings (background, unit, false origin), what a click does,
+the measurement and the preferences of the page.
 
-The camera, what the viewport draws, the named views, the scene settings, what a click does, the measurement and the preferences.
+Import it from `@aeco-dev/bonsaiweb`.
 
-```js
-import { … } from '@aeco-dev/bonsaiweb';
+## Interfaces
+
+### Background
+
+#### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-background"></a> `background?` | `string` | #rrggbb |
+| <a id="property-fog"></a> `fog?` | `Record`\<`string`, `unknown`\> | the fog keys to change: enabled, mode, near, far, density |
+
+***
+
+### CameraChange
+
+#### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-distance"></a> `distance?` | `number` | - |
+| <a id="property-ortho"></a> `ortho?` | `boolean` | orthographic, or perspective with false |
+| <a id="property-pitch"></a> `pitch?` | `number` | - |
+| <a id="property-target"></a> `target?` | [`Vec3`](project.md#vec3) | - |
+| <a id="property-yaw"></a> `yaw?` | `number` | - |
+
+***
+
+### Clipping
+
+#### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-enabled"></a> `enabled?` | `boolean` | the section tool on or off |
+| <a id="property-planes"></a> `planes?` | `unknown`[] | the cuts, as the viewer gives them; [] removes every cut |
+
+***
+
+### MeasureReadout
+
+What a panel draws: the points, the text lines, and the segments with
+their label at the middle.
+
+#### Properties
+
+| Property | Type |
+| ------ | ------ |
+| <a id="property-lines"></a> `lines` | `string`[] |
+| <a id="property-mode"></a> `mode` | `"length"` \| `"volume"` \| `null` |
+| <a id="property-points"></a> `points` | [`Vec3`](project.md#vec3)[] |
+| <a id="property-segments"></a> `segments` | [`MeasureSegment`](engine.md#measuresegment)[] |
+
+***
+
+### Overlays
+
+#### Properties
+
+| Property | Type |
+| ------ | ------ |
+| <a id="property-grid"></a> `grid?` | `boolean` |
+| <a id="property-originaxes"></a> `originAxes?` | `boolean` |
+| <a id="property-selectionoutline"></a> `selectionOutline?` | `boolean` |
+
+***
+
+### Preferences
+
+#### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-navpreset"></a> `navPreset?` | [`NavPreset`](#navpreset) | which mouse buttons orbit, pan and select: the program whose controls to copy |
+| <a id="property-snapshot"></a> `snapshot?` | `object` | what snapshot() uses without options: viewport is the size on screen |
+| `snapshot.size?` | `string` | - |
+| `snapshot.transparent?` | `boolean` | - |
+
+***
+
+### Shading
+
+#### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-ambientocclusion"></a> `ambientOcclusion?` | `Record`\<`string`, `unknown`\> | - |
+| <a id="property-edges"></a> `edges?` | `Record`\<`string`, `unknown`\> | - |
+| <a id="property-mode-1"></a> `mode?` | [`RenderMode`](#rendermode) | - |
+| <a id="property-shading"></a> `shading?` | `Record`\<`string`, `unknown`\> | partial settings, merged into the saved ones |
+| <a id="property-xray"></a> `xray?` | `boolean` | x-ray display, for this page only |
+
+***
+
+### SnapshotOptions
+
+#### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-background-1"></a> `background?` | `string` | #rrggbb |
+| <a id="property-height"></a> `height?` | `number` | - |
+| <a id="property-quality"></a> `quality?` | `number` | - |
+| <a id="property-scale"></a> `scale?` | `number` | - |
+| <a id="property-transparent"></a> `transparent?` | `boolean` | - |
+| <a id="property-type"></a> `type?` | `string` | image MIME type |
+| <a id="property-width"></a> `width?` | `number` | - |
+
+## Type Aliases
+
+### NavPreset
+
+```ts
+type NavPreset = "blender" | "rhino" | "revit" | "web";
 ```
 
-Written by `npm run docs` from the code. Do not edit it by hand: change the comment or the code and run it again.
+***
+
+### PointerMode
+
+```ts
+type PointerMode = "select" | "fly" | "measure.length" | "measure.volume";
+```
+
+***
+
+### RenderMode
+
+```ts
+type RenderMode = "shaded" | "shadedEdges" | "technical" | "clay" | "xray";
+```
+
+***
+
+### Side
+
+```ts
+type Side = "FRONT" | "BACK" | "LEFT" | "RIGHT" | "TOP" | "BOTTOM";
+```
+
+A side of the models to look from.
 
 ## Functions
 
-| Function | |
-| --- | --- |
-| [`addMeasurePoint`](#addmeasurepoint) | Adds the surface point under a click on the canvas. |
-| [`clearMeasure`](#clearmeasure) | Removes every point. |
-| [`fitAll`](#fitall) | Fits every model. |
-| [`fitSelection`](#fitselection) | Fits the selection. |
-| [`getCamera`](#getcamera) | The camera now: { target, distance, yaw, pitch, eye, ortho }. |
-| [`lookFrom`](#lookfrom) | Looks at the models from one side, or its number 0 to 5. |
-| [`removeViewpoint`](#removeviewpoint) |  |
-| [`restoreViewpoint`](#restoreviewpoint) | Moves the camera to a named view, or to the home view with 'home'. |
-| [`saveViewpoint`](#saveviewpoint) | Remembers the camera as a named view. |
-| [`setBackground`](#setbackground) | Sets the background and the fog; the fog changes only the keys given. |
-| [`setCamera`](#setcamera) | Moves the camera, or switches its projection. |
-| [`setClipping`](#setclipping) | Turns the section tool on or off, and sets or removes the cuts. |
-| [`setGeoreference`](#setgeoreference) | The false origin that large coordinates are drawn relative to. |
-| [`setHomeViewpoint`](#sethomeviewpoint) | Makes the camera the home view, the one the project opens with. |
-| [`setOverlay`](#setoverlay) | Shows or hides what the viewport draws over the models. |
-| [`setPointer`](#setpointer) | Select, fly, measure lengths from the points clicked, or give the volume of the selection. |
-| [`setPreferences`](#setpreferences) | Changes the keys given. |
-| [`setShading`](#setshading) | Chooses how surfaces are drawn and changes their settings. |
-| [`setUnits`](#setunits) | The IFC length unit of the federation: { name: 'METRE', prefix: 'MILLI' }. |
-| [`snapshot`](#snapshot) | Renders the view offscreen. |
-| [`undoMeasurePoint`](#undomeasurepoint) | Removes the last point. |
-
-### `addMeasurePoint`
+### addMeasurePoint()
 
 ```ts
-addMeasurePoint(project: Project, click: { x: number; y: number; }): Promise<MeasureReadout>
+function addMeasurePoint(project, click): Promise<MeasureReadout>;
 ```
 
 Adds the surface point under a click on the canvas.
 
-### `clearMeasure`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `click` | \{ `x`: `number`; `y`: `number`; \} |
+| `click.x` | `number` |
+| `click.y` | `number` |
+
+#### Returns
+
+`Promise`\<[`MeasureReadout`](#measurereadout)\>
+
+***
+
+### clearMeasure()
 
 ```ts
-clearMeasure(project: Project): MeasureReadout
+function clearMeasure(project): MeasureReadout;
 ```
 
 Removes every point.
 
-### `fitAll`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+
+#### Returns
+
+[`MeasureReadout`](#measurereadout)
+
+***
+
+### fitAll()
 
 ```ts
-fitAll(project: Project): void
+function fitAll(project): void;
 ```
 
 Fits every model.
 
-### `fitSelection`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+
+#### Returns
+
+`void`
+
+***
+
+### fitSelection()
 
 ```ts
-fitSelection(project: Project): void
+function fitSelection(project): void;
 ```
 
 Fits the selection.
 
-### `getCamera`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+
+#### Returns
+
+`void`
+
+***
+
+### getCamera()
 
 ```ts
-getCamera(project: Project): ViewerCamera
+function getCamera(project): ViewerCamera;
 ```
 
 The camera now: { target, distance, yaw, pitch, eye, ortho }.
 
-### `lookFrom`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+
+#### Returns
+
+[`ViewerCamera`](engine.md#viewercamera)
+
+***
+
+### lookFrom()
 
 ```ts
-lookFrom(project: Project, side: number | "FRONT" | "BACK" | "LEFT" | "RIGHT" | "TOP" | "BOTTOM"): void
+function lookFrom(project, side): void;
 ```
 
 Looks at the models from one side, or its number 0 to 5.
 
-### `removeViewpoint`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `side` | `number` \| [`Side`](#side) |
+
+#### Returns
+
+`void`
+
+***
+
+### measureReadout()
 
 ```ts
-removeViewpoint(project: Project, id: string): void
+function measureReadout(project): MeasureReadout;
 ```
 
-### `restoreViewpoint`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+
+#### Returns
+
+[`MeasureReadout`](#measurereadout)
+
+***
+
+### removeViewpoint()
 
 ```ts
-restoreViewpoint(project: Project, id: string): void
+function removeViewpoint(project, id): void;
+```
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `id` | `string` |
+
+#### Returns
+
+`void`
+
+***
+
+### restoreViewpoint()
+
+```ts
+function restoreViewpoint(project, id): void;
 ```
 
 Moves the camera to a named view, or to the home view with 'home'.
 
-### `saveViewpoint`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `id` | `string` |
+
+#### Returns
+
+`void`
+
+***
+
+### saveViewpoint()
 
 ```ts
-saveViewpoint(project: Project, name?: string | undefined): View
+function saveViewpoint(project, name?): View;
 ```
 
 Remembers the camera as a named view. Returns the view.
 
-### `setBackground`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `name?` | `string` |
+
+#### Returns
+
+[`View`](project.md#view)
+
+***
+
+### setBackground()
 
 ```ts
-setBackground(project: Project, { background, fog }: Background): Promise<{ background: string | null; fog: Record<string, unknown> | null; }>
+function setBackground(project, __namedParameters): Promise<{
+  background: string | null;
+  fog: Record<string, unknown> | null;
+}>;
 ```
 
-Sets the background and the fog; the fog changes only the keys given. Returns them as they are now.
+Sets the background and the fog; the fog changes only the keys given.
+Returns them as they are now.
 
-### `setCamera`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `__namedParameters` | [`Background`](#background) |
+
+#### Returns
+
+`Promise`\<\{
+  `background`: `string` \| `null`;
+  `fog`: `Record`\<`string`, `unknown`\> \| `null`;
+\}\>
+
+***
+
+### setCamera()
 
 ```ts
-setCamera(project: Project, change: CameraChange): void
+function setCamera(project, change): void;
 ```
 
 Moves the camera, or switches its projection. Only the keys given change.
 
-### `setClipping`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `change` | [`CameraChange`](#camerachange) |
+
+#### Returns
+
+`void`
+
+***
+
+### setClipping()
 
 ```ts
-setClipping(project: Project, { enabled, planes }: Clipping): void
+function setClipping(project, __namedParameters): void;
 ```
 
 Turns the section tool on or off, and sets or removes the cuts. Only the keys given change.
 
-### `setGeoreference`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `__namedParameters` | [`Clipping`](#clipping) |
+
+#### Returns
+
+`void`
+
+***
+
+### setGeoreference()
 
 ```ts
-setGeoreference(project: Project, origin: Partial<FalseOrigin>): Promise<void>
+function setGeoreference(project, origin): Promise<void>;
 ```
 
 The false origin that large coordinates are drawn relative to.
 
-### `setHomeViewpoint`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `origin` | `Partial`\<[`FalseOrigin`](project.md#falseorigin)\> |
+
+#### Returns
+
+`Promise`\<`void`\>
+
+***
+
+### setHomeViewpoint()
 
 ```ts
-setHomeViewpoint(project: Project): void
+function setHomeViewpoint(project): void;
 ```
 
 Makes the camera the home view, the one the project opens with.
 
-### `setOverlay`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+
+#### Returns
+
+`void`
+
+***
+
+### setOverlay()
 
 ```ts
-setOverlay(project: Project, { grid, originAxes, selectionOutline }: Overlays): void
+function setOverlay(project, __namedParameters): void;
 ```
 
 Shows or hides what the viewport draws over the models. Only the keys given change.
 
-### `setPointer`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `__namedParameters` | [`Overlays`](#overlays) |
+
+#### Returns
+
+`void`
+
+***
+
+### setPointer()
 
 ```ts
-setPointer(project: Project, mode: "select" | "fly" | "measure.length" | "measure.volume"): MeasureReadout
+function setPointer(project, mode): MeasureReadout;
 ```
 
-Select, fly, measure lengths from the points clicked, or give the volume of the selection. Returns the measure readout.
+Select, fly, measure lengths from the points clicked, or give the volume
+of the selection. Returns the measure readout.
 
-### `setPreferences`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `mode` | [`PointerMode`](#pointermode) |
+
+#### Returns
+
+[`MeasureReadout`](#measurereadout)
+
+***
+
+### setPreferences()
 
 ```ts
-setPreferences(project: Project, { navPreset, snapshot }: Preferences): { navPreset: string | null; snapshot: { size: string; transparent: boolean; }; }
+function setPreferences(project, __namedParameters): object;
 ```
 
 Changes the keys given. Returns the preferences now.
 
-### `setShading`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `__namedParameters` | [`Preferences`](#preferences) |
+
+#### Returns
+
+`object`
+
+| Name | Type |
+| ------ | ------ |
+| `navPreset` | `string` \| `null` |
+| `snapshot` | `object` |
+| `snapshot.size` | `string` |
+| `snapshot.transparent` | `boolean` |
+
+***
+
+### setShading()
 
 ```ts
-setShading(project: Project, { mode, shading, edges, ambientOcclusion, xray }: Shading): Promise<void>
+function setShading(project, __namedParameters): Promise<void>;
 ```
 
-Chooses how surfaces are drawn and changes their settings. Only the keys given change. The project keeps all but x-ray.
+Chooses how surfaces are drawn and changes their settings. Only the keys
+given change. The project keeps all but x-ray.
 
-### `setUnits`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `__namedParameters` | [`Shading`](#shading) |
+
+#### Returns
+
+`Promise`\<`void`\>
+
+***
+
+### setUnits()
 
 ```ts
-setUnits(project: Project, length: Partial<Unit>): Promise<void>
+function setUnits(project, length): Promise<void>;
 ```
 
 The IFC length unit of the federation: { name: 'METRE', prefix: 'MILLI' }.
 
-### `snapshot`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `length` | `Partial`\<[`Unit`](project.md#unit)\> |
+
+#### Returns
+
+`Promise`\<`void`\>
+
+***
+
+### snapshot()
 
 ```ts
-snapshot(project: Project, options?: SnapshotOptions | undefined): Promise<Blob>
+function snapshot(project, options?): Promise<Blob>;
 ```
 
-Renders the view offscreen. Without options, the size and background of the preferences.
+Renders the view offscreen. Without options, the size and background of
+the preferences.
 
-### `undoMeasurePoint`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `options?` | [`SnapshotOptions`](#snapshotoptions) |
+
+#### Returns
+
+`Promise`\<`Blob`\>
+
+***
+
+### undoMeasurePoint()
 
 ```ts
-undoMeasurePoint(project: Project): MeasureReadout
+function undoMeasurePoint(project): MeasureReadout;
 ```
 
 Removes the last point.
 
-## Operations
+#### Parameters
 
-Run one by name with `run( project, id, args )` from `@aeco-dev/bonsaiweb/catalog`. A ribbon button, a terminal and an agent call them so.
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
 
-| Operation | |
-| --- | --- |
-| [`view.fitAll`](#viewfitall) | Fit All |
-| [`view.fitSelection`](#viewfitselection) | Frame Selection |
-| [`view.getCamera`](#viewgetcamera) | Get Camera |
-| [`view.look`](#viewlook) | Look From Side |
-| [`view.setCamera`](#viewsetcamera) | Set Camera |
-| [`view.setClipping`](#viewsetclipping) | Set Clipping |
-| [`view.setOverlay`](#viewsetoverlay) | Set Overlays |
-| [`view.setShading`](#viewsetshading) | Set Shading |
-| [`view.snapshot`](#viewsnapshot) | Snapshot |
-| [`viewpoint.remove`](#viewpointremove) | Remove View |
-| [`viewpoint.restore`](#viewpointrestore) | Restore View |
-| [`viewpoint.save`](#viewpointsave) | Save View |
-| [`viewpoint.setHome`](#viewpointsethome) | Set Home View |
-| [`scene.setBackground`](#scenesetbackground) | Set Background |
-| [`scene.setGeoreference`](#scenesetgeoreference) | Set False Origin |
-| [`scene.setUnits`](#scenesetunits) | Set Units |
-| [`pointer.set`](#pointerset) | Set Pointer Mode |
-| [`measure.addPoint`](#measureaddpoint) | Add Measure Point |
-| [`measure.clear`](#measureclear) | Clear Measure |
-| [`measure.undoPoint`](#measureundopoint) | Undo Measure Point |
-| [`preferences.set`](#preferencesset) | Set Preferences |
+#### Returns
 
-### `view.fitAll`
-
-Fit All (action). Move the camera to fit every model.
-
-```js
-await run( project, 'view.fitAll' );
-```
-
-### `view.fitSelection`
-
-Frame Selection (action). Move the camera to fit the selection.
-
-```js
-await run( project, 'view.fitSelection' );
-```
-
-### `view.getCamera`
-
-Get Camera (query). The camera now: { target, distance, yaw, pitch, eye, ortho }.
-
-```js
-await run( project, 'view.getCamera' );
-```
-
-### `view.look`
-
-Look From Side (action). Look at the models from one side.
-
-| Argument | Type | |
-| --- | --- | --- |
-| `side` | one of `FRONT`, `BACK`, `LEFT`, `RIGHT`, `TOP`, `BOTTOM` |  |
-
-```js
-await run( project, 'view.look', { side: "FRONT" } );
-```
-
-### `view.setCamera`
-
-Set Camera (action). Move the camera, or switch it between perspective and orthographic. Only the keys given change. view.getCamera gives the current one.
-
-| Argument | Type | |
-| --- | --- | --- |
-| `target` (optional) | array of number | the point the camera looks at, [x, y, z] |
-| `distance` (optional) | number | from the target |
-| `yaw` (optional) | number | degrees |
-| `pitch` (optional) | number | degrees |
-| `ortho` (optional) | boolean | true is orthographic, false is perspective |
-
-```js
-await run( project, 'view.setCamera' );
-```
-
-### `view.setClipping`
-
-Set Clipping (action). Turn the section tool on or off, and set or remove the section cuts. Only the keys given change.
-
-| Argument | Type | |
-| --- | --- | --- |
-| `enabled` (optional) | boolean | true turns the section tool on |
-| `planes` (optional) | array of object | the section cuts, as the viewer gives them; [] removes every cut |
-
-```js
-await run( project, 'view.setClipping' );
-```
-
-### `view.setOverlay`
-
-Set Overlays (action). Show or hide what the viewport draws over the models. Only the keys given change.
-
-| Argument | Type | |
-| --- | --- | --- |
-| `grid` (optional) | boolean | the ground grid |
-| `originAxes` (optional) | boolean | the axes at the origin |
-| `selectionOutline` (optional) | boolean | the outline around selected objects |
-
-```js
-await run( project, 'view.setOverlay' );
-```
-
-### `view.setShading`
-
-Set Shading (action, undoable). Choose how surfaces are drawn, and change the shading, feature-line and ambient occlusion settings. Only the keys given change. The project remembers all but xray.
-
-| Argument | Type | |
-| --- | --- | --- |
-| `mode` (optional) | one of `shaded`, `shadedEdges`, `technical`, `clay`, `xray` | how surfaces are drawn |
-| `shading` (optional) | object | partial settings, as the setShading() of the viewer takes them |
-| `edges` (optional) | object | partial feature-line settings; { antialias } smooths the lines |
-| `ambientOcclusion` (optional) | object | partial ambient occlusion settings |
-| `xray` (optional) | boolean | x-ray display, for this page only |
-
-```js
-await run( project, 'view.setShading' );
-```
-
-### `view.snapshot`
-
-Snapshot (action). Render the view offscreen and return the image Blob. Without options, the size and background chosen in the preferences.
-
-| Argument | Type | |
-| --- | --- | --- |
-| `options` (optional) | object { width, height, scale, transparent, background, type, quality } | the image to render |
-
-```js
-await run( project, 'view.snapshot' );
-```
-
-### `viewpoint.remove`
-
-Remove View (action, undoable). Forget a named view.
-
-| Argument | Type | |
-| --- | --- | --- |
-| `id` | string | the view id |
-
-```js
-await run( project, 'viewpoint.remove', { id: 'id' } );
-```
-
-### `viewpoint.restore`
-
-Restore View (action). Move the camera to a named view, or to the home view with "home".
-
-| Argument | Type | |
-| --- | --- | --- |
-| `id` | string | a view id, or home |
-
-```js
-await run( project, 'viewpoint.restore', { id: 'id' } );
-```
-
-### `viewpoint.save`
-
-Save View (action, undoable). Remember the camera as a named view in the project. Returns the view.
-
-| Argument | Type | |
-| --- | --- | --- |
-| `name` (optional) | string | the view name |
-
-```js
-await run( project, 'viewpoint.save' );
-```
-
-### `viewpoint.setHome`
-
-Set Home View (action, undoable). Make the camera the home view of the project, the one it opens with.
-
-```js
-await run( project, 'viewpoint.setHome' );
-```
-
-### `scene.setBackground`
-
-Set Background (action, undoable). Set the viewport background and the fog. The fog changes only the keys given. Returns { background, fog }.
-
-| Argument | Type | |
-| --- | --- | --- |
-| `background` (optional) | color | #rrggbb |
-| `fog` (optional) | object { enabled, mode, near, far, density } | the fog keys to change |
-
-```js
-await run( project, 'scene.setBackground' );
-```
-
-### `scene.setGeoreference`
-
-Set False Origin (action, undoable). Move the false origin that large coordinates are drawn relative to.
-
-| Argument | Type | |
-| --- | --- | --- |
-| `origin` | object { xyz, rzDeg } | the new false origin |
-
-```js
-await run( project, 'scene.setGeoreference', { origin: {} } );
-```
-
-### `scene.setUnits`
-
-Set Units (action, undoable). Set the length unit of the federation.
-
-| Argument | Type | |
-| --- | --- | --- |
-| `length` | object { name, prefix } | the IFC length unit |
-
-```js
-await run( project, 'scene.setUnits', { length: {} } );
-```
-
-### `pointer.set`
-
-Set Pointer Mode (action). Choose what a click in the viewport does: select, fly, measure (lengths, angles and areas from the points clicked) or the volume of the selection. Returns the measure readout.
-
-| Argument | Type | |
-| --- | --- | --- |
-| `mode` | one of `select`, `fly`, `measure.length`, `measure.volume` | what a click does |
-
-```js
-await run( project, 'pointer.set', { mode: "select" } );
-```
-
-### `measure.addPoint`
-
-Add Measure Point (action). Add a length measure point on the surface where the user clicked on the canvas. Returns the readout.
-
-| Argument | Type | |
-| --- | --- | --- |
-| `click` | object { x, y } | a click in canvas pixels |
-
-```js
-await run( project, 'measure.addPoint', { click: {} } );
-```
-
-### `measure.clear`
-
-Clear Measure (action). Remove every measure point. Returns the readout.
-
-```js
-await run( project, 'measure.clear' );
-```
-
-### `measure.undoPoint`
-
-Undo Measure Point (action). Remove the last measure point. Returns the readout.
-
-```js
-await run( project, 'measure.undoPoint' );
-```
-
-### `preferences.set`
-
-Set Preferences (action). Change the preferences of this page. Only the keys given change. Returns { navPreset, snapshot }.
-
-| Argument | Type | |
-| --- | --- | --- |
-| `navPreset` (optional) | one of `blender`, `rhino`, `revit`, `web` | which mouse buttons orbit, pan and select: the program whose controls to copy |
-| `snapshot` (optional) | object { size, transparent } | the size and background that view.snapshot uses without options |
-
-```js
-await run( project, 'preferences.set' );
-```
-
-## Types
-
-`Background`, `CameraChange`, `Clipping`, `NavPreset`, `Overlays`, `PointerMode`, `Preferences`, `RenderMode`, `Shading`, `Side`, `SnapshotOptions`
+[`MeasureReadout`](#measurereadout)

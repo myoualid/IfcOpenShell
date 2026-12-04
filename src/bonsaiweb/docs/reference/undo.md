@@ -1,97 +1,174 @@
-<!-- This file was generated with the assistance of an AI coding tool. -->
+# undo
 
-# `undo`
+Undo, for a page that wants it.
 
-Undo and redo: attach it to a project, and each operation run is one step.
-
-```js
-import { … } from '@aeco-dev/bonsaiweb/undo';
+```ts
+attachUndo( project );
+await step( project, 'Paint walls', async () => {
+    await setColor( project, walls, '#ff0000' );
+    await isolate( project, walls );
+} );
+undo( project );                 // both changes go back as one step
 ```
 
-Written by `npm run docs` from the code. Do not edit it by hand: change the comment or the code and run it again.
+Once attached, each change of project.saved is a step, and a step()
+makes the changes made in it one step. A step also records the edits of
+the live IFC files in an ifcopenshell transaction: undo reverts them, and
+a step that throws puts the files back as they were. An IFC edit outside
+a step cannot be undone.
+
+Models load and close outside the history: a change that adds or removes
+a model is no step, and undo keeps the models that are there now. Opening
+a project forgets every step. project.current.undo counts the steps.
+
+Import it from `@aeco-dev/bonsaiweb/undo`.
+
+## Interfaces
+
+### UndoChange
+
+A change outside the saved branch and the IFC files: a plugin's own data.
+
+#### Properties
+
+| Property | Type |
+| ------ | ------ |
+| <a id="property-redo"></a> `redo` | () => `void` |
+| <a id="property-undo"></a> `undo` | () => `void` |
 
 ## Functions
 
-| Function | |
-| --- | --- |
-| [`addUndo`](#addundo) | Adds a change made outside the saved branch and the IFC files to the step that runs. |
-| [`attachUndo`](#attachundo) | Records the steps of a project from now on. |
-| [`clearUndo`](#clearundo) | Forgets every step. |
-| [`redo`](#redo) |  |
-| [`step`](#step) | Runs `fn` as one undo step. |
-| [`undo`](#undo) | Undoes the last step. |
-
-### `addUndo`
+### addUndo()
 
 ```ts
-addUndo(project: Project, change: UndoChange): void
+function addUndo(project, change): void;
 ```
 
-Adds a change made outside the saved branch and the IFC files to the step that runs. Outside a step it cannot be undone.
+Adds a change made outside the saved branch and the IFC files to the step
+that runs. Outside a step it cannot be undone.
 
-### `attachUndo`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `change` | [`UndoChange`](#undochange) |
+
+#### Returns
+
+`void`
+
+***
+
+### attachUndo()
 
 ```ts
-attachUndo(project: Project, { limit }?: { limit?: number | undefined; }): () => void
+function attachUndo(project, __namedParameters?): () => void;
 ```
 
-Records the steps of a project from now on. Returns the function that stops; attaching again returns the same one.
+Records the steps of a project from now on. Returns the function that
+stops; attaching again returns the same one.
 
-### `clearUndo`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `__namedParameters?` | \{ `limit?`: `number`; \} |
+| `__namedParameters.limit?` | `number` |
+
+#### Returns
+
+() => `void`
+
+***
+
+### clearUndo()
 
 ```ts
-clearUndo(project: Project): void
+function clearUndo(project): void;
 ```
 
 Forgets every step.
 
-### `redo`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+
+#### Returns
+
+`void`
+
+***
+
+### redo()
 
 ```ts
-redo(project: Project): string | null
+function redo(project): string | null;
 ```
 
-### `step`
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+
+#### Returns
+
+`string` \| `null`
+
+***
+
+### step()
 
 ```ts
-step<T>(project: Project, label: string, fn: () => T | Promise<T>): Promise<T>
+function step<T>(
+   project, 
+   label, 
+   fn
+): Promise<T>;
 ```
 
-Runs `fn` as one undo step. A step inside a step joins the outer one. Without undo attached, it runs `fn`.
+Runs `fn` as one undo step. A step inside a step joins the outer one.
+Without undo attached, it runs `fn`.
 
-### `undo`
+#### Type Parameters
+
+| Type Parameter |
+| ------ |
+| <a id="type-parameter-t"></a> `T` |
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
+| `label` | `string` |
+| `fn` | () => `T` \| `Promise`\<`T`\> |
+
+#### Returns
+
+`Promise`\<`T`\>
+
+***
+
+### undo()
 
 ```ts
-undo(project: Project): string | null
+function undo(project): string | null;
 ```
 
-Undoes the last step. Returns its label, or null when there is none or a step runs.
+Undoes the last step. Returns its label, or null when there is none or a
+step runs.
 
-## Operations
+#### Parameters
 
-Run one by name with `run( project, id, args )` from `@aeco-dev/bonsaiweb/catalog`. A ribbon button, a terminal and an agent call them so.
+| Parameter | Type |
+| ------ | ------ |
+| `project` | [`Project`](project.md#project) |
 
-| Operation | |
-| --- | --- |
-| [`history.redo`](#historyredo) | Redo |
-| [`history.undo`](#historyundo) | Undo |
+#### Returns
 
-### `history.redo`
-
-Redo (action). Make the last undone step again. Returns { label } of the step.
-
-```js
-await run( project, 'history.redo' );
-```
-
-### `history.undo`
-
-Undo (action). Undo the last step. Returns { label } of the step.
-
-```js
-await run( project, 'history.undo' );
-```
-
-## Types
-
-`UndoChange`
+`string` \| `null`

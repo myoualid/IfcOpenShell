@@ -21,7 +21,7 @@ import type { ZipFile } from './zip.js';
 
 type Json = Record<string, unknown>;
 
-// The bytes of one model: its IFC file and its .ifcview, either may be null.
+/** The bytes of one model: its IFC file and its .ifcview, either may be null. */
 export interface ModelPayload {
 	ifc: ZipFile | null;
 	view: ZipFile | null;
@@ -80,8 +80,10 @@ function readObjects( value: unknown, ids: Set<string> ): Record<string, ObjectS
 
 }
 
-// The saved branch and the model files of a bag. Throws when the bag has no
-// .ifcfed, or more than one.
+/**
+ * The saved branch and the model files of a bag. Throws when the bag has no
+ * .ifcfed, or more than one.
+ */
 export function readProjectFiles( entries: Iterable<FileEntry>, label = 'project' ): { saved: Saved, files: Map<string, Uint8Array>, warnings: string[], fedPath: string } {
 
 	const bag = bagFromEntries( entries );
@@ -207,8 +209,10 @@ function modelFiles( input: Federation, payload: Map<string, ModelPayload> ): { 
 
 }
 
-// The files of a project. The returned `saved` has the model paths the
-// written .ifcfed uses; the given one is not changed.
+/**
+ * The files of a project. The returned `saved` has the model paths the
+ * written .ifcfed uses; the given one is not changed.
+ */
 export function writeProjectFiles( input: Saved, payload: Map<string, ModelPayload>, now = new Date().toISOString() ): { stem: string, files: ZipFile[], warnings: string[], saved: Saved } {
 
 	const models = modelFiles( input.federation, payload );

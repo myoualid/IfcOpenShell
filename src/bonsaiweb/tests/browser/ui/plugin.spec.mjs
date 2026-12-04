@@ -5,7 +5,7 @@
 // project and undone with Ctrl+Z.
 
 import { expect, test } from '@playwright/test';
-import { openApp } from './helpers.mjs';
+import { loadSample, openApp } from './helpers.mjs';
 
 test( 'a plugin adds a work mode, a panel and saved data', async ( { page } ) => {
 
@@ -14,12 +14,8 @@ test( 'a plugin adds a work mode, a panel and saved data', async ( { page } ) =>
 	await expect( page.locator( '#RB_plugin_counts_0_0' ) ).toBeVisible();
 	await expect( page.locator( '#counts-text' ) ).toHaveText( '0 selected, 0 pinned' );
 
-	await page.evaluate( async () => {
-
-		await window.bonsai.run( 'model.loadSample' );
-		await window.bonsai.run( 'object.selectByClass', { ifcClass: 'IfcWall' } );
-
-	} );
+	await loadSample( page );
+	await page.evaluate( () => window.bonsai.lib.selectByClass( window.bonsai.project, 'IfcWall' ) );
 	await expect( page.locator( '#counts-text' ) ).toHaveText( /^[1-9]\d* selected, 0 pinned$/ );
 	await page.locator( '#RB_plugin_counts_0_0' ).click();
 	await expect( page.locator( '#counts-text' ) ).toHaveText( /selected, [1-9]\d* pinned$/ );

@@ -26,7 +26,7 @@ import type { Storage } from './storages.js';
 const log = createLogger( 'storage' );
 
 export interface ProjectFiles {
-	// the project name, as the file stem
+	/** the project name, as the file stem */
 	name: string;
 	files: ZipFile[];
 	warnings: string[];
@@ -62,8 +62,10 @@ function written( project: Project, now: string ): ProjectFiles & { saved: Saved
 
 }
 
-// The project as files, as it is now. Marks nothing saved: autosave and a
-// copy use this.
+/**
+ * The project as files, as it is now. Marks nothing saved: autosave and a
+ * copy use this.
+ */
 export function projectFiles( project: Project, now = new Date().toISOString() ): ProjectFiles {
 
 	const { name, files, warnings } = written( project, now );
@@ -71,7 +73,7 @@ export function projectFiles( project: Project, now = new Date().toISOString() )
 
 }
 
-// The project as files. Marks it saved.
+/** The project as files. Marks it saved. */
 export async function saveProject( project: Project, now = new Date().toISOString() ): Promise<ProjectFiles> {
 
 	const { name, files, warnings, saved } = written( project, now );
@@ -90,7 +92,7 @@ export async function saveProject( project: Project, now = new Date().toISOStrin
 
 const zipOf = ( name: string, files: ZipFile[] ): File => new File( [ writeStoredZip( files ) as BlobPart ], `${ name }.zip`, { type: 'application/zip' } );
 
-// The project as one zip File. Marks it saved.
+/** The project as one zip File. Marks it saved. */
 export async function saveProjectZip( project: Project ): Promise<{ file: File, warnings: string[] }> {
 
 	const { name, files, warnings } = await saveProject( project );
@@ -98,7 +100,7 @@ export async function saveProjectZip( project: Project ): Promise<{ file: File, 
 
 }
 
-// The project as one zip, as it is now. Marks nothing saved.
+/** The project as one zip, as it is now. Marks nothing saved. */
 export function copyProjectZip( project: Project ): File {
 
 	const { name, files } = projectFiles( project );
@@ -106,7 +108,7 @@ export function copyProjectZip( project: Project ): File {
 
 }
 
-// Saves to a storage. Resolves with what it wrote, or null when the user cancelled.
+/** Saves to a storage. Resolves with what it wrote, or null when the user cancelled. */
 export async function writeProject( project: Project, storage: Storage ): Promise<{ filename: string, warnings: string[] } | null> {
 
 	if ( ! storage ) throw bonsaiError( 'INVALID_ARGUMENT', 'a storage is required' );

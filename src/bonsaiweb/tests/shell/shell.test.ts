@@ -7,17 +7,17 @@
 // (tests/browser/ui).
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { addOperations, findOperation, run } from '../../src/catalog/index.js';
 import { attachUndo } from '../../src/undo/index.js';
 import { bonsaiError, createProject, isDirty, on, update } from '../../src/project/index.js';
 import { markSaved } from '../../src/project/project.js';
 import { projectFiles } from '../../src/storage/save.js';
-import { createActions, runAction, saveOperation } from '../../src/shell/actions.js';
+import { createActions, runAction } from '../../src/shell/actions.js';
 import { definePanel, definePlugin, pluginCurrent, pluginSaved, setPluginCurrent, setPluginSaved } from '../../src/shell/plugins.js';
 import { collectDrop } from '../../src/shell/drop.js';
-import { pointerMode, valueArgs, withPluginRibbons } from '../../src/shell/ribbon-config.js';
+import { pointerMode, withPluginRibbons } from '../../src/shell/ribbon-config.js';
 import { reportFailure, runFromUi } from '../../src/shell/report.js';
 import type { RibbonConfig, Shell, UiConfig } from '../../src/shell/types.js';
+import { measure, view } from '../../src/operations/index.js';
 import { scene } from '../helpers/scene.js';
 
 afterEach( () => vi.restoreAllMocks() );
@@ -77,12 +77,11 @@ describe( 'the ribbon of a plugin', () => {
 	const ui: UiConfig = { WorldComponent: { id: 'World', children: [ { id: 'Bar', type: 'RibbonBar', children: [] } ] }, layout: {} };
 	const ribbon: RibbonConfig = { workModes: [ { id: 'Project', name: 'Project' } ], defaultWorkMode: 'Project', buttons: [] };
 
-	it( 'adds its groups to the ribbon bar and its work modes once', async () => {
+	it( 'adds its groups to the ribbon bar and its work modes once', () => {
 
-		const project = createProject();
-		const counts = definePlugin( { id: 'counts', name: 'Counts', ribbon: { tab: 'Review', tabName: 'Reviews', group: 'Counts', buttons: [ { operation: 'view.fitAll', icon: 'tag' }, { panel: 'counts' } ] } } );
+		const counts = definePlugin( { id: 'counts', name: 'Counts', ribbon: { tab: 'Review', tabName: 'Reviews', group: 'Counts', buttons: [ { operation: view.fitAll, icon: 'tag' }, { panel: 'counts' } ] } } );
 		const more = definePlugin( { id: 'more', ribbon: { tab: 'Review', groups: [ { name: 'A', buttons: [ { action: 'save' } ] }, { name: 'B', tab: 'Project', buttons: [] } ] } } );
-		const merged = await withPluginRibbons( project, ui, ribbon, [ counts, more ] );
+		const merged = withPluginRibbons( ui, ribbon, [ counts, more ] );
 		expect( merged.ribbon.workModes ).toEqual( [ { id: 'Project', name: 'Project' }, { id: 'Review', name: 'Reviews' } ] );
 		const groups = merged.ribbon.buttons;
 		expect( groups.map( ( group ) => [ group.id, group.name, group.workMode ] ) ).toEqual( [
@@ -90,30 +89,20 @@ describe( 'the ribbon of a plugin', () => {
 			[ 'RG_plugin_more_0', 'A', 'Review' ],
 			[ 'RG_plugin_more_1', 'B', 'Project' ],
 		] );
-		// a button with no label takes the operation's
+		// a button with no label takes its operation's, panel's or action's name
 		expect( groups[ 0 ]!.children.map( ( item ) => [ item.id, item.name, item.icon ] ) ).toEqual( [
 			[ 'RB_plugin_counts_0_0', 'Fit All', 'tag' ],
 			[ 'RB_plugin_counts_0_1', 'counts', 'extension' ],
 		] );
 		expect( merged.ui.WorldComponent.children![ 0 ]!.children ).toEqual( groups );
 		// no plugin ribbon: the same configuration
-		expect( await withPluginRibbons( project, ui, ribbon, [ definePlugin( { id: 'quiet' } ) ] ) ).toEqual( { ui, ribbon } );
+		expect( withPluginRibbons( ui, ribbon, [ definePlugin( { id: 'quiet' } ) ] ) ).toEqual( { ui, ribbon } );
 
 	} );
 
 } );
 
 describe( 'a ribbon control', () => {
-
-	it( 'sends its value as the first parameter, or as `param`', async () => {
-
-		const project = createProject();
-		const operation = ( await findOperation( project, 'view.setOverlay' ) )!;
-		expect( valueArgs( operation, { id: 'x', type: 'Checkbox', operation: 'view.setOverlay' }, true ) ).toEqual( { grid: true } );
-		expect( valueArgs( operation, { id: 'x', type: 'Checkbox', param: 'originAxes', args: { grid: false } }, true ) ).toEqual( { grid: false, originAxes: true } );
-		expect( valueArgs( operation, { id: 'x', type: 'Checkbox', param: 'fog', value: ( on ) => ( { enabled: on } ) }, true ) ).toEqual( { fog: { enabled: true } } );
-
-	} );
 
 	it( 'shows what a click does: a measure mode, fly or select', () => {
 
@@ -134,8 +123,8 @@ describe( 'the edge for failures', () => {
 		const errors: string[] = [];
 		on( project, 'error', ( { message } ) => errors.push( message ) );
 		const console = vi.spyOn( globalThis.console, 'error' ).mockImplementation( () => {} );
-		// nothing is measured: measure.undoPoint is refused
-		expect( await runFromUi( project, 'measure.undoPoint' ) ).toBeUndefined();
+		// no viewer: measure.undoPoint is refused
+		expect( await runFromUi( project, measure.undoPoint ) ).toBeUndefined();
 		expect( errors ).toEqual( [ 'the viewer is not ready' ] );
 		expect( console ).not.toHaveBeenCalled();
 		reportFailure( project, 'drop', new Error( 'disk on fire' ) );
@@ -227,26 +216,6 @@ describe( 'the actions', () => {
 		expect( await runAction( shell, 'boom' ) ).toBeUndefined();
 		expect( errors ).toEqual( [ 'not now' ] );
 		await expect( runAction( shell, 'nothing' ) ).rejects.toThrow( /unknown action/ );
-
-	} );
-
-	it( 'project.save writes to the storage of the page, which adds it', async () => {
-
-		const { project } = await scene();
-		const written: string[] = [];
-		const storage = { name: 'memory', write: async ( { filename }: { filename: string } ) => Boolean( written.push( filename ) ), read: async () => null };
-		expect( await findOperation( project, 'project.save' ) ).toBe( null );
-		update( project, ( draft ) => {
-
-			draft.saved.federation.name = 'House';
-
-		} );
-		const remove = addOperations( project, [ saveOperation( storage ) ] );
-		// the fake viewer drew the model with no .ifcview: a warning, still saved
-		expect( await run( project, 'project.save' ) ).toMatchObject( { filename: 'House.zip' } );
-		expect( written ).toEqual( [ 'House.zip' ] );
-		remove();
-		expect( await findOperation( project, 'project.save' ) ).toBe( null );
 
 	} );
 

@@ -22,9 +22,9 @@ The first release for general use. `0.0.1` was an early build with a session obj
 - `@aeco-dev/bonsaiweb/undo`: `attachUndo`, `step`, `undo`, `redo`, `addUndo`, `clearUndo`.
 - `@aeco-dev/bonsaiweb/storage`: `fileSystemStorage`, `opfsStorage`, `downloadStorage`, `writeProject`, `saveProject`, `saveProjectZip`, `autosave`.
 - `@aeco-dev/bonsaiweb/ifc`: the IFC helpers (`describeElement`, `psetValues`, `editPset`, `spatialTree`, …). `liveFile( project, modelId )` and `findLive( project, guid )` give the live files.
-- `@aeco-dev/bonsaiweb/catalog`: `defineOperation`, `p`, `run`, `addOperations`, `agentTools`, `callTool`.
+- `@aeco-dev/bonsaiweb/operations`: the operations in groups (`object.setColor`, `view.fitAll`, …), `defineOperation`, `runOperation`.
 - `@aeco-dev/bonsaiweb/shell`: `createShell`, `showProject`, `definePanel`, `definePlugin`, and the plugin data functions.
-- `@aeco-dev/bonsaiweb/testing`: `createTestProject`, `addTestModel`, `fakeViewer`, `testOperation`.
+- `@aeco-dev/bonsaiweb/testing`: `createTestProject`, `addTestModel`, `fakeViewer`.
 - `@aeco-dev/bonsaiweb/full` and `dist/bonsai.js`, `dist/bonsai-full.js` are gone. Import the entries you use; `dist/index.js` is the main one.
 
 ### From 0.0.1
@@ -32,18 +32,18 @@ The first release for general use. `0.0.1` was an early build with a session obj
 | 0.0.1 | 0.1.0 |
 | --- | --- |
 | `createBonsai( { container } )` | `createProject( await createEngine( container ) )` |
-| `bonsai.ops.run( id, args )` | The domain function, or `run( project, id, args )` from `/catalog` |
+| `bonsai.ops.run( id, args )` | The domain function, or `runOperation( project, object.setColor, args )` from `/operations` |
 | `bonsai.state.get()`, `bonsai.context.get()` | `project.saved`, `project.current` |
 | `bonsai.state.subscribe( selector, fn )` | `subscribe( project, ( p ) => …, fn )` |
 | `bonsai.signals.on( name, fn )` | `on( project, name, fn )` |
 | `bonsai.ops.undo()` | `undo( project )` after `attachUndo( project )` |
 | `bonsai.tool.Ifc.get( modelId )` | `liveFile( project, modelId )` |
 | `bonsai.tool.Federation.open( file )`, `.save()` | `openProject( project, file )`, `saveProject( project )` |
-| `class … extends Operation` with a JSDoc typedef | `defineOperation( { id, label, params: { … }, run } )` |
+| `class … extends Operation` with a JSDoc typedef | `defineOperation( { id, label, available, run } )` |
 | `new Shell( bonsai, { ui, ribbon } )` | `createShell( container, { ui, ribbon } )`, then `showProject( shell, project, { plugins } )` |
 | `class … extends Panel` | `definePanel( { id, spec, mount } )` |
-| `definePlugin( { state, ui } )` | `definePlugin( { saved, operations, panels } )` |
+| `definePlugin( { state, ui } )` | `definePlugin( { saved, panels, ribbon } )` |
 | `plugins.state( id )`, `plugins.setState( id, … )` | `pluginSaved( project, plugin )`, `setPluginSaved( project, plugin, data )` |
-| `fakeTools`, `testOperation( Class, args )` | `createTestProject()`, `testOperation( project, operation, args )` |
+| `fakeTools`, `testOperation( Class, args )` | `createTestProject()`, `runOperation( project, operation, args )` |
 
 The `.ifcfed` and `.bonsaiweb.json` files are the same: a project saved by 0.0.1 opens in 0.1.0.

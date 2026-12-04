@@ -22,8 +22,10 @@ const objectOr = ( value: unknown ): Json => ( isObject( value ) ? value : {} );
 // A text value of the file, or the fallback.
 const str = ( value: unknown, fallback = '' ): string => ( typeof value === 'string' && value ? value : fallback );
 
-// One shared first folder (`Site/Site.ifcfed`) is the folder someone zipped.
-// Paths inside the .ifcfed do not include it.
+/**
+ * One shared first folder (`Site/Site.ifcfed`) is the folder someone zipped.
+ * Paths inside the .ifcfed do not include it.
+ */
 export function stripSharedRoot( paths: string[] ): { root: string, paths: string[] } {
 
 	const files = paths.filter( ( name ) => name && ! name.endsWith( '/' ) );
@@ -152,8 +154,10 @@ function readHomeView( value: unknown ): Camera | null {
 
 }
 
-// The federation a .ifcfed text holds, and what it could not read. Throws
-// when the text is not a JSON object.
+/**
+ * The federation a .ifcfed text holds, and what it could not read. Throws
+ * when the text is not a JSON object.
+ */
 export function parseIfcfed( text: string ): { federation: Federation, warnings: string[] } {
 
 	let root: unknown;
@@ -252,7 +256,7 @@ function writeModel( model: ModelEntry ): Json {
 
 }
 
-// The .ifcfed text of a federation. `now` is the modified time.
+/** The .ifcfed text of a federation. `now` is the modified time. */
 export function serializeIfcfed( federation: Federation, now = new Date().toISOString() ): string {
 
 	const origin = federation.origin;
@@ -278,9 +282,9 @@ export interface FileEntry {
 }
 
 export interface Bag {
-	// relative path to bytes, without the shared root folder
+	/** relative path to bytes, without the shared root folder */
 	files: Map<string, Uint8Array>;
-	// the .ifcfed paths of the bag
+	/** the .ifcfed paths of the bag */
 	projects: string[];
 	root: string;
 }
@@ -292,7 +296,7 @@ const ignoredPath = ( path: string ): boolean => {
 
 };
 
-// The bag of a zip's entries or a dropped folder's files.
+/** The bag of a zip's entries or a dropped folder's files. */
 export function bagFromEntries( entries: Iterable<FileEntry> ): Bag {
 
 	const raw: FileEntry[] = [];
