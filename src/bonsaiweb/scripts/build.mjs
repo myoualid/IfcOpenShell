@@ -7,6 +7,7 @@
 //   index.js           the project, the engine, the model and view domains
 //   <domain>.js        object, model, view, viewpoint, scene, measure, pointer, preferences
 //   undo.js, storage.js, catalog.js, testing.js, shell.js
+//   ifc.js             the IFC helpers: elements, property sets, the spatial tree
 //   ifc-worker.js      the convert worker the engine starts by URL
 //   chunk-*.js         the code entries share
 //   bonsai.css         the styles of the shell (src/shell/css/bonsai.css)
@@ -17,28 +18,32 @@
 // @aeco-dev/layout) is imported by URL, so a page needs no import map
 // (../ts/build/browser-imports.mjs).
 //
-//   node scripts/build.mjs               dependencies on jsDelivr, at the installed versions
+// It also writes the declarations into types/ (tsconfig.build.json), one
+// .d.ts beside each module, which package.json exports per entry.
+//
+//   node scripts/build.mjs               minified; dependencies on jsDelivr, at the installed versions
 //   node scripts/build.mjs --local       dependencies from node_modules and linked checkouts
 //   node scripts/build.mjs --sourcemap   with .map files
-//   node scripts/build.mjs --watch       rebuild on change (--local, with .map files)
+//   node scripts/build.mjs --watch       rebuild on change (--local, with .map files, not minified)
+//
+// scripts/size.mjs builds the same modules in memory and checks their size.
 
 import * as esbuild from 'esbuild';
+import { execFileSync } from 'node:child_process';
 import { cp, readFile, rm } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { browserImports } from '../../ts/build/browser-imports.mjs';
 
-const root = resolve( dirname( fileURLToPath( import.meta.url ) ), '..' );
-const watch = process.argv.includes( '--watch' );
-const local = watch || process.argv.includes( '--local' );
-const sourcemap = watch || process.argv.includes( '--sourcemap' );
+export const root = resolve( dirname( fileURLToPath( import.meta.url ) ), '..' );
 const outdir = resolve( root, 'dist' );
 
 export const DOMAINS = [ 'object', 'model', 'view', 'viewpoint', 'scene', 'measure', 'pointer', 'preferences' ];
 
 export const ENTRIES = {
 	index: 'src/index.ts',
-	...Object.fromEntries( [ ...DOMAINS, 'undo', 'storage', 'catalog', 'testing', 'shell' ].map( ( name ) => [ name, `src/${ name }/index.ts` ] ) ),
+	...Object.fromEntries( [ ...DOMAINS, 'undo', 'storage', 'catalog', 'testing', 'shell', 'ifc' ].map( ( name ) => [ name, `src/${ name }/index.ts` ] ) ),
 	'ifc-worker': 'src/ifc/worker.ts',
 };
 
@@ -64,41 +69,68 @@ const assets = {
 	},
 };
 
-const code = {
-	absWorkingDir: root,
-	entryPoints: ENTRIES,
-	bundle: true,
-	splitting: true,
-	format: 'esm',
-	outdir,
-	entryNames: '[name]',
-	chunkNames: 'chunk-[hash]',
-	target: 'es2022',
-	sourcemap,
-	logLevel: 'info',
-	plugins: [ browserImports( { mode: local ? 'local' : 'cdn', packages: Object.keys( dependencies ), outputDir: () => outdir } ), assets ],
-};
+// The options of the modules: `local` links the dependencies from
+// node_modules, `minify` makes a release build, `write` false keeps the
+// files in memory (scripts/size.mjs).
+export function codeOptions( { local = false, minify = true, sourcemap = false, write = true } = {} ) {
 
-const styles = {
+	return {
+		absWorkingDir: root,
+		entryPoints: ENTRIES,
+		bundle: true,
+		splitting: true,
+		format: 'esm',
+		outdir,
+		entryNames: '[name]',
+		chunkNames: 'chunk-[hash]',
+		target: 'es2022',
+		minify,
+		sourcemap,
+		write,
+		metafile: ! write,
+		logLevel: write ? 'info' : 'warning',
+		plugins: [ browserImports( { mode: local ? 'local' : 'cdn', packages: Object.keys( dependencies ), outputDir: () => outdir } ), ...( write ? [ assets ] : [] ) ],
+	};
+
+}
+
+const styles = ( minify ) => ( {
 	absWorkingDir: root,
 	entryPoints: { bonsai: 'src/shell/css/bonsai.css' },
 	bundle: true,
 	outdir,
 	entryNames: '[name]',
+	minify,
 	logLevel: 'info',
-};
+} );
 
-console.log( `dependencies: ${ local ? 'local' : 'jsDelivr' }` );
+function declarations() {
 
-if ( watch ) {
+	const tsc = createRequire( import.meta.url ).resolve( 'typescript/bin/tsc' );
+	execFileSync( process.execPath, [ tsc, '-p', 'tsconfig.build.json' ], { cwd: root, stdio: 'inherit' } );
 
-	await ( await esbuild.context( code ) ).watch();
-	await ( await esbuild.context( styles ) ).watch();
+}
 
-} else {
+if ( import.meta.url === pathToFileURL( process.argv[ 1 ] ).href ) {
 
-	await rm( outdir, { recursive: true, force: true } );
-	await esbuild.build( code );
-	await esbuild.build( styles );
+	const watch = process.argv.includes( '--watch' );
+	const local = watch || process.argv.includes( '--local' );
+	const sourcemap = watch || process.argv.includes( '--sourcemap' );
+	const code = codeOptions( { local, sourcemap, minify: ! watch } );
+	console.log( `dependencies: ${ local ? 'local' : 'jsDelivr' }` );
+	if ( watch ) {
+
+		await ( await esbuild.context( code ) ).watch();
+		await ( await esbuild.context( styles( false ) ) ).watch();
+
+	} else {
+
+		await rm( outdir, { recursive: true, force: true } );
+		await rm( resolve( root, 'types' ), { recursive: true, force: true } );
+		await esbuild.build( code );
+		await esbuild.build( styles( true ) );
+		declarations();
+
+	}
 
 }

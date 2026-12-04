@@ -82,6 +82,21 @@ describe( 'loading an .ifc', () => {
 
 	} );
 
+	it( 'opens a model zip (an .ifc and its .ifcview, no .ifcfed) as one more model', async () => {
+
+		const { engine, project } = await drawn();
+		const [ first ] = ( await loadModel( project, await windowWall() ) ).modelIds;
+		await vi.waitFor( () => expect( engineModel( engine, first! )?.view ).toBeTruthy() );
+		const zip = await exportModel( project, first!, 'zip' );
+		const opened = await loadModel( project, zip );
+		expect( opened ).toMatchObject( { name: 'window_wall.zip', warnings: [] } );
+		expect( opened.modelIds ).toHaveLength( 1 );
+		expect( project.current.models.map( ( model ) => model.id ) ).toEqual( [ first, opened.modelIds[ 0 ] ] );
+		expect( project.current.models[ 1 ] ).toMatchObject( { name: 'window_wall.ifc', live: true } );
+		expect( await code( loadModel( project, new File( [ writeStoredZip( [ { name: 'notes.txt', data: new Uint8Array( 1 ) } ] ) as BlobPart ], 'notes.zip' ) ) ) ).toBe( 'INVALID_ARGUMENT' );
+
+	} );
+
 	it( 'refuses a file that is no model and no project', async () => {
 
 		const { project } = await drawn();

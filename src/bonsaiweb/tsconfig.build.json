@@ -1,0 +1,15 @@
+{
+  // This file was generated with the assistance of an AI coding tool.
+  //
+  // The declarations of the package: types/, one .d.ts beside each module
+  // of src. scripts/build.mjs runs it.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "rootDir": "src",
+    "outDir": "types"
+  },
+  "include": [ "src/**/*.ts" ]
+}

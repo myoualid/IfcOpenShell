@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <!-- This file was generated with the assistance of an AI coding tool. -->
 <!--
-	The smallest page: a session, the sample model, one change and its undo.
-	No install, no build step and no import map.
+	The smallest page: an engine, a project, the sample model, one change
+	and its undo. No install, no build step and no import map.
 
-	To use it outside this repository, copy the file and replace the import
-	below with the address of the package on a CDN:
+	To use it outside this repository, copy the file and replace the
+	imports below with the address of the package on a CDN:
 
-	    https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.1.0/dist/bonsai.js
+	    https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.1.0/dist/index.js
 
 	tests/cdn/headless.spec.mjs opens this page on a release build
 	(npm run test:cdn), so it is known to work.
@@ -28,19 +28,23 @@
 	<div id="status">Starting</div>
 	<script type="module">
 
-		import { createBonsai } from '../../dist/bonsai.js';
+		import { createEngine, createProject, loadModel } from '../../dist/index.js';
+		import { selectByClass, setColor } from '../../dist/object.js';
+		import { attachUndo, undo } from '../../dist/undo.js';
 
 		const status = document.getElementById( 'status' );
 
 		try {
 
-			const bonsai = await createBonsai( { container: document.getElementById( 'app' ) } );
-			window.bonsai = bonsai;
+			const engine = await createEngine( document.getElementById( 'app' ) );
+			const project = createProject( engine );
+			attachUndo( project );
+			window.bonsai = { engine, project, undo: () => undo( project ) };
 
-			const { modelIds } = await bonsai.ops.model.loadSample();
-			const { matched } = await bonsai.ops.object.selectByClass( { ifcClass: 'IfcWall' } );
-			await bonsai.ops.object.setColor( { color: '#d04040' } );      // no ids: the selection
-			status.textContent = `${ modelIds.length } model, ${ matched } walls painted. Ctrl+Z is bonsai.ops.history.undo().`;
+			const { modelIds } = await loadModel( project, new URL( '../../dist/window_wall.ifc', import.meta.url ).href );
+			const { matched } = await selectByClass( project, 'IfcWall' );
+			await setColor( project, undefined, '#d04040' );      // no ids: the selection
+			status.textContent = `${ modelIds.length } model, ${ matched } walls painted. undo( project ) takes it back.`;
 
 		} catch ( error ) {
 

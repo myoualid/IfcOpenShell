@@ -10,7 +10,8 @@
 //              an .ifcview of it; the live file opens alongside. With no
 //              viewer, the live file only.
 //   .ifcview   the viewer draws it.
-//   .zip       a project: an .ifcfed and the files it names (./project.ts).
+//   .zip       a project: an .ifcfed and the files it names (./project.ts);
+//              with no .ifcfed, one model: an .ifc and its .ifcview.
 //   .ifcfed    a project with no model bytes.
 
 import { drawn, engineModel, loadIfcLayer, objectRows, reportFailure, streamGeometry, trackModel } from '../engine/index.js';
@@ -221,12 +222,8 @@ export async function loadModel( project: Project, source: ( Blob & { name: stri
 	const model = ( modelId: string ): Opened => ( { name: file.name, modelIds: [ modelId ], warnings: [] } );
 	if ( lower.endsWith( '.ifcview' ) ) return model( addModel( project, await loadView( engine, file ) ) );
 	if ( lower.endsWith( '.ifc' ) ) return model( addModel( project, await loadIfc( engine, file ) ) );
-	if ( lower.endsWith( '.zip' ) || isProjectPath( lower ) ) {
-
-		const { openProject } = await import( './project.js' );
-		return openProject( project, file );
-
-	}
+	if ( lower.endsWith( '.zip' ) ) return ( await import( './project.js' ) ).openZip( project, file );
+	if ( isProjectPath( lower ) ) return ( await import( './project.js' ) ).openProject( project, file );
 
 	throw bonsaiError( 'INVALID_ARGUMENT', `${ file.name }: not a model or a project (.ifc, .ifcview, .ifcfed, .zip)` );
 

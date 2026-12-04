@@ -12,7 +12,7 @@
 - Reference
 <!-- reference:start -->
   - [Index](/reference/README.md)
-  - [project](/reference/project.md)
+  - [bonsaiweb](/reference/main.md)
   - [model](/reference/model.md)
   - [object](/reference/object.md)
   - [view](/reference/view.md)
@@ -21,7 +21,12 @@
   - [pointer](/reference/pointer.md)
   - [measure](/reference/measure.md)
   - [preferences](/reference/preferences.md)
-  - [history](/reference/history.md)
+  - [undo](/reference/undo.md)
+  - [storage](/reference/storage.md)
+  - [catalog](/reference/catalog.md)
+  - [ifc](/reference/ifc.md)
+  - [shell](/reference/shell.md)
+  - [testing](/reference/testing.md)
   - [Signals](/reference/signals.md)
 <!-- reference:end -->
 

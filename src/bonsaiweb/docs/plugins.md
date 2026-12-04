@@ -2,189 +2,166 @@
 
 # Write a plugin
 
-A plugin adds operations, working state, saved state and panels to a session, from outside the library. It imports `@aeco-dev/bonsaiweb` as any page does. This page builds one in five steps: an operation that writes the fire rating of a wall, its test, its state, and its panel.
+A plugin adds operations, panels, a ribbon group and saved data to the shell, from outside the library. It imports `@aeco-dev/bonsaiweb` as any page does. This page builds one in five steps: an operation that writes the fire rating of a wall, its test, its saved data, its panel, and the page that loads it.
 
 The rules are the same as for the built-in code, and [architecture.md](architecture.md) has them. The three that matter here:
 
-- An operation is the one way to change something. A panel, a script and an agent run the same operation.
-- The UI follows the state. An operation changes the state, and a panel watches the state.
-- An operation gets the session as its second argument. It imports no session and keeps nothing.
+- A plugin is data. `definePlugin` returns a record; the shell reads it.
+- The UI follows the data. An operation changes the project, and a panel watches the project.
+- A function takes the project first, and keeps nothing at the top of its module: two projects on one page would share it, and no panel could watch it.
 
 ## 1. The operation
 
-`fire/index.js`:
+`fire/operations.js`:
 
 ```js
-import { Operation, definePlugin, typed } from '@aeco-dev/bonsaiweb';
+import { findLive, markEdited } from '@aeco-dev/bonsaiweb';
+import { defineOperation, p } from '@aeco-dev/bonsaiweb/catalog';
+import { editPset } from '@aeco-dev/bonsaiweb/ifc';
 
-/**
- * @typedef {object} FireSetRatingArgs
- * @property {string} rating for example REI60
- */
-class FireSetRating extends Operation {
+const activeWall = ( project ) => {
 
-	static id = 'fire.setRating';
-	static label = 'Set Fire Rating';
-	static description = 'Write Pset_WallCommon.FireRating on the active wall.';
+	const guid = project.current.active?.guid;
+	const found = guid ? findLive( project, guid ) : null;
+	return found?.entity.isA( 'IfcWall' ) ? found : null;
 
-	/** @param {FireSetRatingArgs} args */
-	poll( args, { tool } ) {
+};
 
-		return tool.Ifc.entity()?.isA( 'IfcWall' ) ? true : 'select a wall';
+export const setRating = defineOperation( {
+	id: 'fire.setRating',
+	label: 'Set Fire Rating',
+	description: 'Write Pset_WallCommon.FireRating on the active wall.',
+	undoable: true,
+	params: { rating: p.string().describe( 'for example REI60' ) },
+	available: ( project ) => ( activeWall( project ) ? true : 'select a wall' ),
+	run( project, { rating } ) {
 
-	}
+		const { modelId, file, entity } = activeWall( project );
+		editPset( file, entity, 'Pset_WallCommon', { FireRating: rating } );
+		markEdited( project, modelId );
+		return { guid: entity.GlobalId, rating };
 
-	/**
-	 * @param {FireSetRatingArgs} args
-	 * @returns {{ guid: string, rating: string }} the wall and its rating
-	 */
-	execute( { rating }, { tool, plugins } ) {
-
-		const { modelId, guid } = tool.Ifc.activePick();
-		tool.Pset.edit( tool.Ifc.get( modelId ), tool.Ifc.entity(), 'Pset_WallCommon', { FireRating: rating } );
-		tool.Ifc.changed( modelId );
-		plugins.setContext( 'fire', { last: { guid, rating } } );
-		return { guid, rating };
-
-	}
-
-}
-
-const params = { 'fire.setRating': [ { name: 'rating', type: 'string', description: 'for example REI60' } ] };
-
-export default definePlugin( {
-	id: 'fire',
-	name: 'Fire',
-	version: '1.0.0',
-	description: 'Set the fire rating of a wall.',
-	operations: typed( [ FireSetRating ], params ),
-	ui: () => import( './ui.js' ),
-	ribbon: { tab: 'Addons', group: 'Fire', buttons: [ { panel: 'fire-panel', label: 'Fire', icon: 'local_fire_department' } ] },
+	},
 } );
+
+export default [ setRating ];
 ```
 
 What each part does:
 
-- `static id` is `domain.verb`. The operation is then `bonsai.ops.run( 'fire.setRating', { rating } )` and `bonsai.ops.fire.setRating( { rating } )`, and it is in `bonsai.ops.describe()` and `bonsai.ops.agentTools()`.
-- `poll` says if the operation can run now: `true`, or the reason as text. The run then rejects with a `BonsaiError` whose code is `NOT_ALLOWED`.
-- `execute` does the work with the tools. The run is an ifcopenshell transaction, so the change to the IFC file has undo with no more code. `tool.Ifc.changed( modelId )` says that the file changed.
-- `params` gives the arguments to the runner, which checks them and fills the defaults. `typed( classes, params )` puts them on the classes. In this repository, the build writes that table from the typedef (`params.js` beside `index.js`); outside it, write the table as above.
+- `id` is `domain.verb`. The operation is then `run( project, 'fire.setRating', { rating } )`, a ribbon button, and an agent tool named `fire_setRating`.
+- `params` are written once: the run checks the arguments against them and fills the defaults, an agent reads them as a JSON Schema, and in TypeScript `run` gets `rating` as a `string`.
+- `available` says if the operation can run now: `true`, or the reason as text. The run then rejects with a `BonsaiError` whose code is `NOT_ALLOWED`, and a ribbon button shows the reason.
+- `undoable: true` makes each run one undo step. A step is an ifcopenshell transaction, so the change to the IFC file has undo with no more code. `markEdited` says that the file changed: a save writes it again, and panels that show the model read it again.
 
-## 2. Load it
+## 2. Test it
 
-```js
-import { createBonsai, loadPlugins } from '@aeco-dev/bonsaiweb';
-
-const plugins = await loadPlugins( [ './fire/index.js' ] );
-const bonsai = await createBonsai( { container: document.getElementById( 'app' ), plugins } );
-await bonsai.ops.fire.setRating( { rating: 'REI60' } );
-```
-
-A page that imports the plugin itself passes it the same way: `plugins: [ fire ]`. A plugin that needs another one names it: `requires: [ 'other-id' ]`.
-
-## 3. Test it
-
-An operation is a function of its arguments and its tools, so a test gives it fake tools and needs no session, no browser and no IFC file.
+An operation runs on a test project, with a fake viewer, in Node:
 
 ```js
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { fakeTools, testOperation } from '@aeco-dev/bonsaiweb/testing';
-import fire from './fire/index.js';
+import { expect, it } from 'vitest';
+import { createTestProject, testOperation } from '@aeco-dev/bonsaiweb/testing';
+import { setRating } from './fire/operations.js';
 
-const [ FireSetRating ] = fire.operations;
+it( 'refuses when no wall is active', async () => {
 
-test( 'it refuses when no wall is active', async () => {
-
-	const tool = fakeTools( { Ifc: { entity: () => null } } );
-	await assert.rejects( testOperation( FireSetRating, { rating: 'REI60' }, { tool } ), { code: 'NOT_ALLOWED' } );
+	const { project } = await createTestProject();
+	await expect( testOperation( project, setRating, { rating: 'REI60' } ) ).rejects.toMatchObject( { code: 'NOT_ALLOWED' } );
 
 } );
 
-test( 'it refuses an argument that it does not have', async () => {
+it( 'refuses an argument that it does not have', async () => {
 
-	await assert.rejects( testOperation( FireSetRating, { ratting: 'REI60' } ), { code: 'INVALID_ARGUMENT' } );
+	const { project } = await createTestProject();
+	await expect( testOperation( project, setRating, { ratting: 'REI60' } ) ).rejects.toMatchObject( { code: 'INVALID_ARGUMENT' } );
 
 } );
 ```
 
-`testOperation` does what `bonsai.ops.run` does for one operation: the arguments with their defaults, `poll`, `execute`, and a `BonsaiError` on failure. `fakeTools` records each call in `tool.calls`.
+`testOperation` does what `run` does for one operation: the arguments with their defaults, `available`, `run`, and a `BonsaiError` on failure. `addTestModel( project, viewer, name, guids, file )` adds a model with a live IFC file when a test needs one.
 
-## 4. State
+## 3. Saved data
 
-A plugin has two places for what it knows, as the session has:
+A plugin has two places for what it knows, as the project has:
 
-| | Read | Change | Saved in the project | Undo |
+| | Read | Change | In the project file | Undo |
 | --- | --- | --- | --- | --- |
-| Working state: what is current | `plugins.context( id )` | `plugins.setContext( id, patch )` | No | No |
-| Saved state | `plugins.state( id )` | `plugins.setState( id, recipe )` | Yes, at `state.plugins[ id ]` | Yes, in an operation with `static undoable = true` |
+| Saved data | `pluginSaved( project, plugin )` | `setPluginSaved( project, plugin, data )` | Yes, at `saved.plugins[ id ]` | Yes |
+| Working data: what is current | `pluginCurrent( project, plugin, initial )` | `setPluginCurrent( project, plugin, data )` | No | No |
 
-The operation above keeps the last rating in the working state. To save something in the project, give the plugin its first value, and change it in an operation:
+The plugin declares the first value of its saved data and a version. A project written by another version gives `initial` back, so a plugin never reads data in a shape it does not know.
 
 ```js
-import { Operation, definePlugin } from '@aeco-dev/bonsaiweb';
+import { definePlugin, pluginSaved, setPluginSaved } from '@aeco-dev/bonsaiweb/shell';
 
-class FireSetDefault extends Operation {
-
-	static id = 'fire.setDefault';
-	static label = 'Set Default Fire Rating';
-	static description = 'The rating that the panel proposes.';
-	static undoable = true;
-
-	execute( { rating }, { plugins } ) {
-
-		plugins.setState( 'fire', ( state ) => ( { ...state, rating } ) );
-
-	}
-
-}
-
-export default definePlugin( {
+export const fire = definePlugin( {
 	id: 'fire',
-	state: { version: 1, initial: { rating: 'REI60' } },
-	operations: [ FireSetDefault ],
+	saved: { version: 1, initial: { rating: 'REI60' } },
+	// …
+} );
+
+setPluginSaved( project, fire, { rating: 'EI30' } );   // in an operation, so it is one undo step
+pluginSaved( project, fire ).rating;                         // 'EI30'
+```
+
+## 4. The panel
+
+A panel is `definePanel( { id, spec, mount } )`. `mount` gets `{ project, shell, run, watch, onCleanup }` and returns the root control. `fire/panel.js`:
+
+```js
+import { Button, StackPanel, Text } from '@aeco-dev/gui';
+import { definePanel, pluginSaved } from '@aeco-dev/bonsaiweb/shell';
+import { fire } from './index.js';
+
+export default definePanel( {
+	id: 'fire',
+	spec: { position: 'right', label: 'Fire', icon: 'local_fire_department' },
+	mount( { project, run, watch } ) {
+
+		const active = new Text( 'Select a wall.' );
+		const apply = new Button( 'Set rating' );
+		apply.dom.addEventListener( 'click', () => run( 'fire.setRating', { rating: pluginSaved( project, fire ).rating } ) );
+
+		watch( ( p ) => p.current.active, ( pick ) => active.setValue( pick?.name ?? 'Select a wall.' ), { immediate: true } );
+		return { root: new StackPanel( { isVertical: true } ).gap( '0.5rem' ).add( active, apply ) };
+
+	},
 } );
 ```
 
-Keep nothing in a variable of the module: two sessions on one page would share it, and no panel could watch it.
+- `run` runs an operation from the UI: a failure goes to the user as a message, and the call resolves `undefined`.
+- `watch( selector, fn, { immediate } )` is `subscribe` that stops when the panel is destroyed. `onCleanup( fn )` adds what else to undo.
+- The panel does not set its text after the click. The operation changes the project, and the panel shows the project: so the text is also right after undo, after a project opens, and when an agent runs the operation.
 
-## 5. The panel
+## 5. The plugin, and the page that loads it
 
-Only a shell loads `ui.js`, so a headless page never downloads it. `fire/ui.js`:
+`fire/index.js`:
 
 ```js
-import { gui, Panel } from '@aeco-dev/bonsaiweb/full';
+import { definePlugin } from '@aeco-dev/bonsaiweb/shell';
 
-const { Button, StackPanel, Text } = gui;
-
-class FirePanel extends Panel {
-
-	static id = 'fire';
-	static spec = { group: 'fire', position: 'right', id: 'fire-panel', label: 'Fire', icon: 'local_fire_department', title: 'Fire' };
-
-	constructor( options ) {
-
-		super( options );
-		this.last = new Text( 'Select a wall.' );
-		const apply = new Button( 'Set REI60' );
-		apply.dom.addEventListener( 'click', () => this.run( 'fire.setRating', { rating: 'REI60' } ) );
-		this.root = new StackPanel( { isVertical: true } ).gap( '0.5rem' ).add( this.last, apply );
-
-		this.watch( ( { context } ) => context.plugins.fire?.last, ( last ) => last && this.last.setValue( `${ last.guid }: ${ last.rating }` ) );
-
-	}
-
-}
-
-export default [ FirePanel ];
+export const fire = definePlugin( {
+	id: 'fire',
+	name: 'Fire',
+	saved: { version: 1, initial: { rating: 'REI60' } },
+	operations: () => import( './operations.js' ),
+	panels: [ () => import( './panel.js' ) ],
+	ribbon: { tab: 'Review', group: 'Fire', buttons: [ { operation: 'fire.setRating', args: { rating: 'REI60' }, icon: 'local_fire_department' }, { panel: 'fire' } ] },
+} );
 ```
 
-- `this.run` runs an operation from the UI: a failure goes to the user as a message, not to the console.
-- `this.watch( selector, listener )` calls the listener when that part of the state changes. `destroy()` ends it. The selector gets `{ state, context }`.
-- The panel does not set its text after the click. The operation changes the state, and the panel shows the state: so the text is also right after undo, after a project opens, and when an agent runs the operation.
+The operations and panels are dynamic imports: the shell loads them when it shows the plugin, and a page without a shell never downloads them. A ribbon button names an operation (its label comes from the operation), a panel (the button shows and hides it) or an action of the shell.
+
+The page passes the plugin to `showProject`:
+
+```js
+await showProject( shell, project, { plugins: [ fire ], storage: fileSystemStorage() } );
+```
+
+Without a shell, a page adds the operations alone: `addOperations( project, ( await fire.operations() ).default )`.
 
 ## Where to go next
 
-- `../bonsaiweb-addons/hello-world/` is this plugin's shape as files in the repository, and `selection-log/` gives a tool to other plugins.
-- [architecture.md](architecture.md#plugins) has each key of `definePlugin`: `signals`, `setup`, `drop` and `ribbon`.
-- [The API explorer](explorer.html ':ignore') searches the operations, the tools, the signals and the state that a plugin can use.
+- [architecture.md](architecture.md#plugins) has the other keys of `definePlugin`: `drop` (files that the plugin opens) and `setup` (code that runs once its panels are up).
+- `tests/ui/pages/counts.js` is a complete small plugin, which a browser test loads into the example app.
+- [The API explorer](explorer.html ':ignore') searches the functions, the operations, the signals and the data that a plugin can use.

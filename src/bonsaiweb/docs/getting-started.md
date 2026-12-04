@@ -2,14 +2,19 @@
 
 # Getting started
 
-Bonsai Web opens IFC models in the browser, draws them with a WebGPU viewer, and changes them with IfcOpenShell. It comes in two bundles:
+Bonsai Web opens IFC models in the browser, draws them with a WebGPU viewer, and changes them with IfcOpenShell. It is plain data and functions: a **project** record, an **engine** that draws it, and the functions of each domain. Import only what the page uses.
 
-| Import | Contents | Use it for |
-| --- | --- | --- |
-| `@aeco-dev/bonsaiweb` | The session, operations, viewer, persistence | Your own UI, a script, an agent, a test |
-| `@aeco-dev/bonsaiweb/full` | The same, plus the `Shell` (ribbon, panels) | A complete BIM application |
+| Import | Use it for |
+| --- | --- |
+| `@aeco-dev/bonsaiweb` | The project, the engine, models and the camera |
+| `@aeco-dev/bonsaiweb/object`, `/viewpoint`, `/scene`, … | One domain each: elements, named views, the unit and the section, … |
+| `@aeco-dev/bonsaiweb/undo` | Undo and redo |
+| `@aeco-dev/bonsaiweb/storage` | Save to disk, autosave |
+| `@aeco-dev/bonsaiweb/ifc` | Read and write IFC data |
+| `@aeco-dev/bonsaiweb/catalog` | Run functions by name: buttons, terminals, AI agents |
+| `@aeco-dev/bonsaiweb/shell` | A complete BIM application: ribbon, panels, plugins |
 
-How it is built is in [architecture.md](architecture.md). Every operation is in [reference/](reference/README.md), and [the API explorer](explorer.html) searches the operations, tools, signals and state.
+How it is built is in [architecture.md](architecture.md). Every function is in [reference/](reference/README.md), and [the API explorer](explorer.html) searches them.
 
 ## Install
 
@@ -20,12 +25,12 @@ npm install @aeco-dev/bonsaiweb
 Or import it from a CDN, with no build step:
 
 ```js
-import { createBonsai } from 'https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.1.0/dist/bonsai.js';
+import { createEngine, createProject } from 'https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.1.0/dist/index.js';
 ```
 
-The viewer needs WebGPU: [distribution.md](distribution.md#browsers) has the browsers, and the files that the bundles load at runtime. Where there is none, `createBonsai` rejects with a `BonsaiError` whose code is `NOT_SUPPORTED`.
+The viewer needs WebGPU: [distribution.md](distribution.md#browsers) has the browsers. Where there is none, `createEngine` rejects with a `BonsaiError` whose code is `NOT_SUPPORTED`.
 
-[examples/headless.html](examples/headless.html ':ignore') is a complete page: one file, no install. A test opens it on each release build.
+[examples/headless.html](examples/headless.html ':ignore') is a complete page: one file, no install.
 
 ## 1. Show a model
 
@@ -33,12 +38,13 @@ The viewer needs WebGPU: [distribution.md](distribution.md#browsers) has the bro
 <div id="app" style="width: 100vw; height: 100vh"></div>
 <script type="module">
 
-	import { createBonsai } from '@aeco-dev/bonsaiweb';
+	import { createEngine, createProject, loadModel } from '@aeco-dev/bonsaiweb';
 
-	const bonsai = await createBonsai( { container: document.getElementById( 'app' ) } );
+	const engine = await createEngine( document.getElementById( 'app' ) );
+	const project = createProject( engine );
 	try {
 
-		await bonsai.ops.run( 'model.load', { source: './house.ifc' } );
+		await loadModel( project, './house.ifc' );
 
 	} catch ( error ) {
 
@@ -49,164 +55,167 @@ The viewer needs WebGPU: [distribution.md](distribution.md#browsers) has the bro
 </script>
 ```
 
-`createBonsai` makes a session and starts it. `model.load` takes a `File` or a URL: `.ifc`, `.ifcview`, a project `.ifcfed`, or a project `.zip`. It resolves when the model is drawn. `model.loadSample` opens a small house. A model is added to the scene; a project replaces it.
+`createEngine` loads the viewer into the element. `createProject( engine )` makes the project that the engine draws. `loadModel` takes a `File` or a URL: `.ifc`, `.ifcview`, a project `.ifcfed`, or a project `.zip`. A model is added to the project; a project replaces it.
 
 ## 2. Change what is on screen
 
-Every change is an operation. An operation takes named arguments. The run resolves with the result, or rejects with a `BonsaiError`.
+Each function takes the project first:
 
 ```js
-await bonsai.ops.run( 'object.selectByClass', { ifcClass: 'IfcWall' } );
-await bonsai.ops.run( 'object.setColor', { color: '#d04040' } );      // no ids: the selection
-await bonsai.ops.run( 'object.isolate' );
-await bonsai.ops.run( 'view.look', { side: 'TOP' } );
-await bonsai.ops.history.undo();                                      // the isolate goes back
+import { isolate, selectByClass, setColor } from '@aeco-dev/bonsaiweb/object';
+import { look } from '@aeco-dev/bonsaiweb';
+import { attachUndo, undo } from '@aeco-dev/bonsaiweb/undo';
+
+attachUndo( project );
+await selectByClass( project, 'IfcWall' );
+await setColor( project, undefined, '#d04040' );    // no ids: the selection
+await isolate( project );
+look( project, 'TOP' );
+undo( project );                                    // the isolate goes back
 ```
 
-`ids` can be GlobalIds or viewer objectIds. Visibility and colour are saved in the project and can be undone; the selection is not. Each domain of `bonsai.ops` gives the same operations as typed calls: `bonsai.ops.object.setColor( { color: '#d04040' } )`. The types of the package have the arguments and the result of each one, so an editor completes `const { matched } = await bonsai.ops.object.selectByClass( { ifcClass: 'IfcWall' } )`.
+Ids can be GlobalIds or the viewer's object ids. Visibility and colour are part of the project: they are saved, and undo covers them. The selection is not saved.
 
-The camera:
+The camera and named views:
 
 ```js
-const camera = await bonsai.ops.run( 'view.getCamera' );                  // { target, distance, yaw, pitch, … }
-await bonsai.ops.run( 'view.setCamera', { pitch: 30 } );                   // only the keys given change
-await bonsai.ops.run( 'viewpoint.new', { name: 'Entrance' } );             // saved in the project
-const blob = await bonsai.ops.run( 'view.snapshot', { options: { width: 1920, height: 1080 } } );
+import { getCamera, setCamera, snapshot } from '@aeco-dev/bonsaiweb';
+import { saveView } from '@aeco-dev/bonsaiweb/viewpoint';
+
+const camera = getCamera( project );                // { target, distance, yaw, pitch, eye, ortho }
+setCamera( project, { pitch: 30 } );                // only the keys given change
+saveView( project, 'Entrance' );                    // saved in the project
+const image = await snapshot( project );            // a Blob
 ```
 
 ## 3. Read the IFC data
 
-Reads need no operation. The live IFC file is an ifcopenshell file.
+Each model that came from an `.ifc` has a live ifcopenshell file:
 
 ```js
-import { tool } from '@aeco-dev/bonsaiweb';
+import { findLive, liveFile } from '@aeco-dev/bonsaiweb';
+import { describeElement, psetValues } from '@aeco-dev/bonsaiweb/ifc';
 
-const file = bonsai.tool.Ifc.get();                  // the last model that has a live file
+const [ model ] = project.current.models;
+const file = liveFile( project, model.id );
 for ( const door of file.byType( 'IfcDoor' ) ) console.log( door.GlobalId, door.Name );
-bonsai.tool.Ifc.find( guid );                        // { entity, model } in any loaded model
 
-const active = bonsai.tool.Ifc.entity();             // the element that the user clicked
-if ( active ) console.log( tool.Element.describe( active ), tool.Pset.values( active ) );
+const found = findLive( project, guid );            // { modelId, file, entity } in any model
+if ( found ) console.log( describeElement( found.entity ), psetValues( found.entity ) );
 ```
 
-For many models, loop over `bonsai.tool.Models.list()` and use `record.file`.
+`describe( project )` from `@aeco-dev/bonsaiweb/object` gives the element the user clicked, as the properties panel shows it.
 
 ## 4. Follow the user
 
-What is current is state. Subscribe to the part that you need:
+What is true now is in `project.current`. Follow the part that you need:
 
 ```js
-bonsai.context.subscribe( ( context ) => context.active, ( pick ) => console.log( 'clicked', bonsai.tool.Ifc.entity( pick )?.Name ) );
-bonsai.context.subscribe( ( context ) => context.selection, ( ids ) => console.log( ids.length, 'selected' ) );
+import { subscribe } from '@aeco-dev/bonsaiweb';
+
+subscribe( project, ( p ) => p.current.active, ( pick ) => console.log( 'clicked', pick?.guid ) );
+subscribe( project, ( p ) => p.current.selection, ( ids ) => console.log( ids.length, 'selected' ) );
 ```
 
-What happens once is a signal:
+Each returns the function that stops. What happens once is a signal:
 
 ```js
-bonsai.signals.on( 'modelLoaded', ( { modelId } ) => console.log( 'drawn', modelId ) );
+import { on } from '@aeco-dev/bonsaiweb';
+
+on( project, 'modelLoaded', ( { modelId } ) => console.log( 'drawn', modelId ) );
 ```
 
 ## 5. Save and open
 
 ```js
-const { file } = await bonsai.tool.Federation.saveZip();   // one zip: .ifcfed, .bonsaiweb.json, the models
-await bonsai.tool.Federation.open( file );
+import { openProject } from '@aeco-dev/bonsaiweb';
+import { saveProjectZip } from '@aeco-dev/bonsaiweb/storage';
+
+const { file } = await saveProjectZip( project );   // one zip: .ifcfed, .bonsaiweb.json, the models
+await openProject( project, file );
 ```
 
-With a storage, `project.save` writes back to the same file, and `autosave` keeps a copy while the user works:
+With a storage, a save writes back to the same file, and `autosave` keeps a copy while the user works:
 
 ```js
-import { Bonsai, autosave, fileSystemStorage, opfsStorage } from '@aeco-dev/bonsaiweb';
+import { autosave, fileSystemStorage, opfsStorage, writeProject } from '@aeco-dev/bonsaiweb/storage';
+import { loadModel, on } from '@aeco-dev/bonsaiweb';
 
-const bonsai = new Bonsai( { container, storage: fileSystemStorage() } );
-await bonsai.start();
-await bonsai.ops.run( 'project.save' );
+await writeProject( project, fileSystemStorage() );  // asks for a file the first time
 
 const recovery = opfsStorage();
 const saved = await recovery.read();
-if ( saved ) await bonsai.tool.Federation.open( saved );
-autosave( bonsai, recovery );
-bonsai.signals.on( 'projectSaved', () => recovery.clear() );
+if ( saved ) await loadModel( project, saved );
+autosave( project, recovery );
+on( project, 'projectSaved', () => recovery.clear() );
 ```
 
 ## 6. Edit IFC data, with undo
 
-Write an operation. The run is an ifcopenshell transaction, so undo needs no more code.
+Edit the live file inside a `step`. The step is an ifcopenshell transaction, so undo needs no more code:
 
 ```js
-import { Operation, definePlugin, typed } from '@aeco-dev/bonsaiweb';
+import { findLive, markEdited } from '@aeco-dev/bonsaiweb';
+import { editPset } from '@aeco-dev/bonsaiweb/ifc';
+import { step, undo } from '@aeco-dev/bonsaiweb/undo';
 
-/**
- * @typedef {object} FireSetRatingArgs
- * @property {string} rating for example REI60
- */
-class FireSetRating extends Operation {
+await step( project, 'Set Fire Rating', () => {
 
-	static id = 'fire.setRating';
-	static label = 'Set Fire Rating';
-	static description = 'Write Pset_WallCommon.FireRating on the active wall.';
+	const { modelId, file, entity } = findLive( project, project.current.active.guid );
+	editPset( file, entity, 'Pset_WallCommon', { FireRating: 'REI60' } );
+	markEdited( project, modelId );                  // a save writes the file again; panels read it again
 
-	/** @param {FireSetRatingArgs} args */
-	poll( args, { tool } ) {
-
-		return tool.Ifc.entity()?.isA( 'IfcWall' ) ? true : 'select a wall';
-
-	}
-
-	/** @param {FireSetRatingArgs} args */
-	execute( { rating }, { tool } ) {
-
-		const { modelId } = tool.Ifc.activePick();
-		tool.Pset.edit( tool.Ifc.get( modelId ), tool.Ifc.entity(), 'Pset_WallCommon', { FireRating: rating } );
-		tool.Ifc.changed( modelId );
-
-	}
-
-}
-
-const params = { 'fire.setRating': [ { name: 'rating', type: 'string', description: 'for example REI60' } ] };
-export default definePlugin( { id: 'fire', operations: typed( [ FireSetRating ], params ) } );
+} );
+undo( project );                                     // the property set is as it was
 ```
 
-In this repository, the build writes the `params` table from the typedef. [Write a plugin](plugins.md) goes on from here: a test, working state, saved state and a panel. The add-ons in `../bonsaiweb-addons/` are larger examples; `hello-world/` is the smallest.
+To give the edit a button, make it an operation: [Write a plugin](plugins.md) goes on from here.
 
 ## 7. Give the operations to an AI agent
 
+The functions that a button or an agent can call by name are operations, in the catalog:
+
 ```js
-const tools = bonsai.ops.agentTools();                          // [ { name, description, inputSchema } ]
-const answer = await bonsai.ops.callTool( call.name, call.input );  // { ok, result } or { ok: false, error }
+import { agentTools, callTool, run } from '@aeco-dev/bonsaiweb/catalog';
+
+await run( project, 'object.setColor', { color: '#d04040' } );
+const tools = await agentTools( project );           // [ { name, description, inputSchema } ]
+const answer = await callTool( project, call.name, call.input );   // { ok, result } or { ok: false, error }
 ```
 
-`project.describe` gives a short summary of what is loaded: start an agent with it.
+The operation `project.describe` gives a short summary of what is loaded: start an agent with it.
 
 ## 8. A complete application
 
 ```js
-import { Bonsai, Shell, fileSystemStorage } from '@aeco-dev/bonsaiweb/full';
+import { createEngine, createProject } from '@aeco-dev/bonsaiweb';
+import { attachUndo } from '@aeco-dev/bonsaiweb/undo';
+import { fileSystemStorage } from '@aeco-dev/bonsaiweb/storage';
+import { createShell, showProject } from '@aeco-dev/bonsaiweb/shell';
 import { BonsaiWebConfiguration } from './configuration/config.js';   // copy app/configuration/
 
-const bonsai = new Bonsai( { container: document.body, storage: fileSystemStorage() } );
-const shell = new Shell( bonsai, BonsaiWebConfiguration );
-await bonsai.start();
-shell.panels.toggle( 'settings' );
+const shell = createShell( document.body, BonsaiWebConfiguration );
+const engine = await createEngine( shell.canvas );
+const project = createProject( engine );
+attachUndo( project );
+await showProject( shell, project, { storage: fileSystemStorage() } );
 ```
 
-`app/boot-bonsai.js` is the example page: storage, recovery, `?src=` links and `?debug`. See [example-app.md](example-app.md).
+Add `<link rel="stylesheet" href="…/dist/bonsai.css">` to the page. `app/boot-bonsai.js` is the example page: storage, recovery and `?src=` links. See [example-app.md](example-app.md).
 
 ## 9. With no browser page
 
 ```js
-const bonsai = await createBonsai( { viewport: false } );
+const engine = await createEngine( null );
+const project = createProject( engine );
 ```
 
-A session with no viewer and no DOM, for Node, a worker or an agent server. IFC files open as live files only. An operation that needs the viewer cancels and gives the reason.
+A headless engine has no viewer and needs no DOM: for a worker, a test or an agent server. IFC files open as live files only. A function that needs the viewer throws `NOT_ALLOWED`. `createProject()` with no engine is the data alone.
 
-The tests run a whole session in Node with a fake page and viewer:
+A test of your own code needs no browser either:
 
 ```js
-import { fakeElement, fakeViewer, installDom } from './tests/helpers/fake.mjs';
+import { createTestProject } from '@aeco-dev/bonsaiweb/testing';
 
-installDom();
-const bonsai = new Bonsai( { container: fakeElement(), viewerApi: fakeViewer() } );
-await bonsai.start();
+const { project, viewer } = await createTestProject( [ 'wall-guid', 'door-guid' ] );   // one drawn model on a fake viewer
 ```

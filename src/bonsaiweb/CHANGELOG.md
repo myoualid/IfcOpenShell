@@ -2,33 +2,48 @@
 
 # Changelog
 
-Each release of `@aeco-dev/bonsaiweb`, newest first. While the version is `0.x`, a patch release (`0.1.x`) changes no name of the package, and a minor release (`0.2.0`) can; this file then says what to change in your code. `docs/architecture.md` (The package) says which names that covers.
+Each release of `@aeco-dev/bonsaiweb`, newest first. While the version is `0.x`, a patch release (`0.1.x`) changes no exported name, and a minor release (`0.2.0`) can; this file then says what to change in your code.
 
 ## 0.1.0
 
-The first release for general use. `0.0.1` was an early build with other names: code written for it must be changed as below.
+The first release for general use. `0.0.1` was an early build with a session object (`Bonsai`, `bonsai.ops`, `bonsai.tool`): code written for it must be changed as below.
 
-### The session
+### Data and functions
 
-- A session is one `Bonsai` with six parts: `state` (what a project saves), `context` (what is current, not saved), `ops` (the operations and undo), `tool` (the tools), `plugins` and `signals`.
-- `bonsai.state.update( recipe )` copies only what the recipe changes. The next state shares each part that did not change with the previous one, so a change costs the same on a project with 100,000 changed elements as on an empty one.
-- `createBonsai` and `bonsai.start()` reject with a `BonsaiError` whose code is `NOT_SUPPORTED` in a browser with no WebGPU. A session with `viewport: false` needs none.
+- The library is TypeScript, and the package has its declarations, one `.d.ts` for each entry.
+- There is no session object. `createProject( engine )` makes a project: one record with `saved` (what a project file holds) and `current` (what is true now). The functions of each domain take it first: `setColor( project, ids, color )`.
+- `update( project, recipe )` is the only write, and copies only the parts that change. `subscribe( project, selector, fn )` follows a part.
+- `createEngine( container )` makes the viewer, and rejects with `NOT_SUPPORTED` in a browser with no WebGPU. `createEngine( null )` is headless.
+- Signals are `on( project, name, fn )`, `once` and `off`; `SIGNALS` says what each one means.
 
-### Operations
+### Entries
 
-- Every change is an operation: `bonsai.ops.run( 'object.setColor', { color } )`, or the typed call `bonsai.ops.object.setColor( { color } )`.
-- The types of the package have the arguments and the result of each built-in operation.
-- The domain `file` is `project`: `project.open`, `project.save`, `project.clear`, `project.describe`.
-- Undo is on `bonsai.ops`: `undo()`, `redo()`, `addUndo()`, `clearUndo()` and `limit`, and the operations `history.undo` and `history.redo`.
-- An operation declares its arguments in a JSDoc typedef and its result in the `@returns` of `execute`. There is no `static params`.
+- Each domain is its own entry: `@aeco-dev/bonsaiweb/object`, `/model`, `/view`, `/viewpoint`, `/scene`, `/measure`, `/pointer`, `/preferences`. The main entry holds the project, the engine, and the model and view domains.
+- `@aeco-dev/bonsaiweb/undo`: `attachUndo`, `step`, `undo`, `redo`, `addUndo`, `clearUndo`.
+- `@aeco-dev/bonsaiweb/storage`: `fileSystemStorage`, `opfsStorage`, `downloadStorage`, `writeProject`, `saveProject`, `saveProjectZip`, `autosave`.
+- `@aeco-dev/bonsaiweb/ifc`: the IFC helpers (`describeElement`, `psetValues`, `editPset`, `spatialTree`, …). `liveFile( project, modelId )` and `findLive( project, guid )` give the live files.
+- `@aeco-dev/bonsaiweb/catalog`: `defineOperation`, `p`, `run`, `addOperations`, `agentTools`, `callTool`.
+- `@aeco-dev/bonsaiweb/shell`: `createShell`, `showProject`, `definePanel`, `definePlugin`, and the plugin data functions.
+- `@aeco-dev/bonsaiweb/testing`: `createTestProject`, `addTestModel`, `fakeViewer`, `testOperation`.
+- `@aeco-dev/bonsaiweb/full` and `dist/bonsai.js`, `dist/bonsai-full.js` are gone. Import the entries you use; `dist/index.js` is the main one.
 
-### The package
+### From 0.0.1
 
-- The headless entry exports `Bonsai`, `createBonsai`, `Operation`, `typed`, `BonsaiError`, `ERROR_CODES`, `definePlugin`, `loadPlugins`, `parseIfcfed`, `textOf`, `basename`, `isProjectPath`, `sidecarPath`, `autosave`, `download`, `downloadStorage`, `fileSystemStorage`, `opfsStorage`, `pickFile` and `tool`.
-- These are no longer exported: `argumentsOf` and `refusal` (now `OperationClass.argumentsOf( args )` and `OperationClass.refusal( ready )`), `toBonsaiError` (now `BonsaiError.from( error )`), `SIGNALS` (use `bonsai.signals.describe()`), `blankState` and `STATE_SCHEMA` (use `bonsai.state.get()`), `pack`, `unpack` and `serializeIfcfed` (use `bonsai.tool.Federation`).
-- A name that starts with `_` is a step of its class and is not in the types.
-- `@aeco-dev/bonsaiweb/testing` has `testOperation`, `fakeTools` and `anything`: a test of an operation needs no session.
+| 0.0.1 | 0.1.0 |
+| --- | --- |
+| `createBonsai( { container } )` | `createProject( await createEngine( container ) )` |
+| `bonsai.ops.run( id, args )` | The domain function, or `run( project, id, args )` from `/catalog` |
+| `bonsai.state.get()`, `bonsai.context.get()` | `project.saved`, `project.current` |
+| `bonsai.state.subscribe( selector, fn )` | `subscribe( project, ( p ) => …, fn )` |
+| `bonsai.signals.on( name, fn )` | `on( project, name, fn )` |
+| `bonsai.ops.undo()` | `undo( project )` after `attachUndo( project )` |
+| `bonsai.tool.Ifc.get( modelId )` | `liveFile( project, modelId )` |
+| `bonsai.tool.Federation.open( file )`, `.save()` | `openProject( project, file )`, `saveProject( project )` |
+| `class … extends Operation` with a JSDoc typedef | `defineOperation( { id, label, params: { … }, run } )` |
+| `new Shell( bonsai, { ui, ribbon } )` | `createShell( container, { ui, ribbon } )`, then `showProject( shell, project, { plugins } )` |
+| `class … extends Panel` | `definePanel( { id, spec, mount } )` |
+| `definePlugin( { state, ui } )` | `definePlugin( { saved, operations, panels } )` |
+| `plugins.state( id )`, `plugins.setState( id, … )` | `pluginSaved( project, plugin )`, `setPluginSaved( project, plugin, data )` |
+| `fakeTools`, `testOperation( Class, args )` | `createTestProject()`, `testOperation( project, operation, args )` |
 
-### Files
-
-- A project is a `.ifcfed` file (`ifcfed/1`), a `.bonsaiweb.json` file beside it (`bonsaiweb/1`) and the models. Each later release opens them.
+The `.ifcfed` and `.bonsaiweb.json` files are the same: a project saved by 0.0.1 opens in 0.1.0.

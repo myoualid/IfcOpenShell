@@ -1,45 +1,63 @@
+<!-- This file was generated with the assistance of an AI coding tool. -->
+
 # Distribution
 
-From a CDN, with no install and no import map:
-
-```js
-import { Bonsai, Shell } from "https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.1.0/dist/bonsai-full.js";
-```
-
-Or from npm:
+From npm:
 
 ```sh
 npm install @aeco-dev/bonsaiweb
 ```
 
-| Import | File |
-|--------|------|
-| `@aeco-dev/bonsaiweb` | `dist/bonsai.js` (headless) |
-| `@aeco-dev/bonsaiweb/full` | `dist/bonsai-full.js` (with `Shell`) |
+Or from a CDN, with no install and no import map:
 
-Either way the bundle holds only Bonsai Web's own code. `npm run build` writes every import of a package dependency as a jsDelivr URL at the installed version, and the browser fetches it when it is needed:
+```js
+import { createEngine, createProject } from 'https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.1.0/dist/index.js';
+import { setColor } from 'https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.1.0/dist/object.js';
+```
 
-| Dependency | URL file |
-|------------|----------|
-| `@aeco-dev/gui`, `@aeco-dev/layout` | `gui.js`, `layout.js` and their stylesheets, which `Shell` adds (full only) |
-| `@aeco-dev/viewer` | `dist/IfcViewerWeb.js` and `dist/ifcviewer.js`, added as `<script>` tags |
-| `ifcopenshell` and the `ifcopenshell/api/*`, `ifcopenshell/util/*` modules it imports | `dist/browser/...`, the build of ifcopenshell that loads `@ifcopenshell/wasm` by URL itself |
+## The files
 
-A bundler leaves those URL imports as they are, so a bundled app fetches the same files at runtime.
+`npm run build` writes `dist/`, every file at the top, so a URL relative to one module means the same from all of them:
 
-The bundles have no dev dependency of their own: the signal bus is `src/core/signals.js`.
+| File | What it is |
+| --- | --- |
+| `index.js` | The main entry: the project, the engine, the model and view domains |
+| `<entry>.js` | `object`, `model`, `view`, `viewpoint`, `scene`, `measure`, `pointer`, `preferences`, `undo`, `storage`, `catalog`, `ifc`, `shell`, `testing` |
+| `chunk-*.js` | The code that entries share. An entry imports only the chunks it needs |
+| `ifc-worker.js` | The worker that makes the geometry of an `.ifc`; the engine starts it by URL |
+| `bonsai.css` | The styles of the shell, the viewer overlays and the built-in panels |
+| `viewer/` | The scripts and the wasm of the viewer |
+| `window_wall.ifc` | The sample model that `model.loadSample` opens |
 
-`npm run build` writes one file per flavour into `dist/`, plus the files they load by URL: `convert-worker.js` and `window_wall.ifc`. Serve `dist/` with the page.
+Serve `dist/` as it is, with the page. The declarations are in `types/`, one `.d.ts` beside each module; `package.json` gives each entry its own.
+
+`npm run size` gives the gzip size of each entry with the chunks it loads at once. The main entry is about 16 kB and loads no IFC library and no GUI: ifcopenshell loads the first time an IFC file opens, and the GUI only with the shell.
+
+## Dependencies
+
+The bundles hold only Bonsai Web's own code. `npm run build` writes each import of a dependency as a jsDelivr URL at the installed version, and the browser fetches it when it is needed:
+
+| Dependency | When it loads |
+| --- | --- |
+| `ifcopenshell` | The first time an IFC file opens. Its browser build loads its wasm by URL itself |
+| `@aeco-dev/gui`, `@aeco-dev/layout` | With the shell, which also adds their stylesheets to the page |
+| `@aeco-dev/viewer` | Copied into `dist/viewer/`; `createEngine` adds its two scripts to the page |
+
+A bundler leaves those URL imports as they are, so a bundled app fetches the same files at run time.
+
+`npm run build:local` writes the same files with each dependency from `node_modules`, for development: serve the folder that holds every checkout it points to (`npm run serve` does).
+
+`npm run test:cdn` opens `docs/examples/headless.html` on a release build, with the dependencies from the CDN. It passes only once the dependency versions in the build are on npm.
 
 ## Browsers
 
-The viewer needs WebGPU, and a page served over `https` or from `localhost`. In a browser with no WebGPU, `bonsai.start()` rejects with a `BonsaiError` whose code is `NOT_SUPPORTED`, and the message says so: show it to the user.
+The viewer needs WebGPU, and a page served over `https` or from `localhost`. In a browser with no WebGPU, `createEngine` rejects with a `BonsaiError` whose code is `NOT_SUPPORTED`, and the message says so: show it to the user.
 
 | Browser | State |
 | --- | --- |
 | Microsoft Edge on Windows | Tested on each change: the browser tests (`npm run test:ui`, `npm run test:cdn`) run in it |
-| Chrome on Windows, macOS and Linux | Expected to work: it is the same engine as Edge. The release workflow runs the browser tests in Chrome on Linux |
+| Chrome on Windows, macOS and Linux | Expected to work: it is the same engine as Edge |
 | Firefox, Safari | Not tested. They work only where the browser has WebGPU turned on |
 | A phone or a tablet | Not tested |
 
-A session with `viewport: false` has no viewer and needs no WebGPU: it runs in any of them, in a worker and in Node.
+A headless engine (`createEngine( null )`) has no viewer and needs no WebGPU: it runs in any of them, and in a worker.

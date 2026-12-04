@@ -3,6 +3,7 @@
 // A whole project: open one, describe it, start an empty one.
 //
 //   const { modelIds, warnings } = await openProject( project, zipFile );
+//   await openZip( project, zipFile );      // a project, or one model zip
 //   clearProject( project );
 //
 // An open replaces the saved branch and every model. Undo (undo/) forgets
@@ -11,8 +12,8 @@
 import { applyPlacement, applyProject, drawn, loadIfcLayer, untrackModel } from '../engine/index.js';
 import type { Engine } from '../engine/index.js';
 import type { FileEntry } from '../formats/ifcfed.js';
-import { basename, blankSaved, createLogger, emit, isDirty, lookupFile, markSaved, replaceSaved, sidecarPath, update } from '../project/index.js';
-import type { ModelEntry, Project } from '../project/index.js';
+import { basename, blankSaved, bonsaiError, createLogger, emit, isDirty, isProjectPath, lookupFile, markSaved, replaceSaved, sidecarPath, update } from '../project/index.js';
+import type { Project } from '../project/index.js';
 import { addModel, loadIfc, loadView, sidecarName } from './load.js';
 import type { LoadedFiles, Opened } from './load.js';
 
@@ -52,14 +53,14 @@ async function entriesOf( source: FileEntry[] | ( Blob & { name: string } ) ): P
 
 // One model of a project: its .ifcview alone, its .ifc with the .ifcview
 // beside it, or its .ifc alone. null when the files do not have it.
-async function loadEntry( engine: Engine, files: Map<string, Uint8Array>, model: ModelEntry ): Promise<LoadedFiles | null> {
+async function loadEntry( engine: Engine, files: Map<string, Uint8Array>, path: string ): Promise<LoadedFiles | null> {
 
-	const main = lookupFile( files, model.path );
+	const main = lookupFile( files, path );
 	if ( ! main ) return null;
-	const name = basename( model.path );
+	const name = basename( path );
 	const file = new File( [ main.bytes as BlobPart ], name );
 	if ( /\.ifcview$/i.test( name ) ) return loadView( engine, file );
-	const side = lookupFile( files, sidecarPath( model.path ) );
+	const side = lookupFile( files, sidecarPath( path ) );
 	return loadIfc( engine, file, { view: side ? { name: sidecarName( name ), data: side.bytes } : null } );
 
 }
@@ -99,7 +100,7 @@ export async function openProject( project: Project, source: FileEntry[] | ( Blo
 
 		}
 
-		const loaded = await loadEntry( engine, files, model );
+		const loaded = await loadEntry( engine, files, model.path );
 		if ( ! loaded ) {
 
 			warnings.push( `${ model.displayName }: missing ${ model.path }.` );
@@ -120,6 +121,22 @@ export async function openProject( project: Project, source: FileEntry[] | ( Blo
 	if ( warnings.length ) log.warn( warnings.join( '\n' ) );
 	emit( project, 'projectOpened', { name: saved.federation.name, warnings } );
 	return { name: saved.federation.name, modelIds, warnings };
+
+}
+
+// Opens a zip: a project when it holds an .ifcfed, which replaces what is
+// there; else one model, an .ifc with the .ifcview beside it or an .ifcview
+// alone, which is added as a model is. "Export model" writes such a zip.
+export async function openZip( project: Project, file: Blob & { name: string } ): Promise<Opened> {
+
+	const engine = project.engine;
+	if ( ! engine?.alive ) throw bonsaiError( 'NOT_ALLOWED', 'the project has no engine' );
+	const entries = await entriesOf( file );
+	if ( entries.some( ( entry ) => isProjectPath( entry.path ) ) ) return openProject( project, entries, { label: file.name } );
+	const main = entries.find( ( entry ) => /\.ifc$/i.test( entry.path ) ) ?? entries.find( ( entry ) => /\.ifcview$/i.test( entry.path ) );
+	if ( ! main ) throw bonsaiError( 'INVALID_ARGUMENT', `${ file.name }: no .ifcfed, .ifc or .ifcview inside` );
+	const loaded = await loadEntry( engine, new Map( entries.map( ( entry ) => [ entry.path, entry.bytes ] ) ), main.path );
+	return { name: file.name, modelIds: [ addModel( project, loaded! ) ], warnings: [] };
 
 }
 

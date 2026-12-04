@@ -1,28 +1,79 @@
 {
   "name": "@aeco-dev/bonsaiweb",
   "version": "0.1.0",
-  "description": "Browser BIM library: a session with IfcOpenShell, a WebGPU viewer, operations, a saved project document and plugins; and an optional gui shell. Ships as two bundles, headless and full.",
+  "description": "Browser BIM library in TypeScript: a project of plain data, an engine (IfcOpenShell and a WebGPU viewer), domains of functions, and opt-in undo, storage, catalog and shell entries. Each entry loads only what it uses.",
   "license": "LGPL-3.0-or-later",
   "type": "module",
-  "main": "./dist/bonsai.js",
-  "module": "./dist/bonsai.js",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
   "types": "./types/index.d.ts",
   "exports": {
     ".": {
       "types": "./types/index.d.ts",
-      "default": "./dist/bonsai.js"
+      "default": "./dist/index.js"
     },
-    "./full": {
-      "types": "./types/full.d.ts",
-      "default": "./dist/bonsai-full.js"
+    "./object": {
+      "types": "./types/object/index.d.ts",
+      "default": "./dist/object.js"
+    },
+    "./model": {
+      "types": "./types/model/index.d.ts",
+      "default": "./dist/model.js"
+    },
+    "./view": {
+      "types": "./types/view/index.d.ts",
+      "default": "./dist/view.js"
+    },
+    "./viewpoint": {
+      "types": "./types/viewpoint/index.d.ts",
+      "default": "./dist/viewpoint.js"
+    },
+    "./scene": {
+      "types": "./types/scene/index.d.ts",
+      "default": "./dist/scene.js"
+    },
+    "./measure": {
+      "types": "./types/measure/index.d.ts",
+      "default": "./dist/measure.js"
+    },
+    "./pointer": {
+      "types": "./types/pointer/index.d.ts",
+      "default": "./dist/pointer.js"
+    },
+    "./preferences": {
+      "types": "./types/preferences/index.d.ts",
+      "default": "./dist/preferences.js"
+    },
+    "./undo": {
+      "types": "./types/undo/index.d.ts",
+      "default": "./dist/undo.js"
+    },
+    "./storage": {
+      "types": "./types/storage/index.d.ts",
+      "default": "./dist/storage.js"
+    },
+    "./catalog": {
+      "types": "./types/catalog/index.d.ts",
+      "default": "./dist/catalog.js"
     },
     "./testing": {
-      "types": "./types/testing.d.ts",
+      "types": "./types/testing/index.d.ts",
       "default": "./dist/testing.js"
+    },
+    "./shell": {
+      "types": "./types/shell/index.d.ts",
+      "default": "./dist/shell.js"
+    },
+    "./ifc": {
+      "types": "./types/ifc/index.d.ts",
+      "default": "./dist/ifc.js"
     },
     "./bonsai.css": "./dist/bonsai.css",
     "./package.json": "./package.json"
   },
+  "sideEffects": [
+    "**/*.css"
+  ],
   "files": [
     "dist",
     "types",
@@ -39,8 +90,12 @@
     "lint:fix": "eslint --no-error-on-unmatched-pattern src app scripts tests --fix",
     "test": "vitest run",
     "test:ui": "playwright test -c tests/ui/playwright.config.mjs",
-    "check": "npm test && npm run typecheck && npm run lint && npm run test:ui",
-    "typecheck": "tsc -p tsconfig.json"
+    "check": "npm test && npm run typecheck && npm run lint && npm run size && npm run docs:check && npm run test:ui",
+    "typecheck": "tsc -p tsconfig.json",
+    "size": "node scripts/size.mjs",
+    "test:cdn": "playwright test -c tests/cdn/playwright.config.mjs",
+    "docs": "node scripts/docs.mjs",
+    "docs:check": "node scripts/docs.mjs --check"
   },
   "dependencies": {
     "@aeco-dev/gui": "^0.2.4",

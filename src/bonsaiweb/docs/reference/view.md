@@ -1,8 +1,118 @@
+<!-- This file was generated with the assistance of an AI coding tool. -->
+
 # `view`
 
 The camera, navigation and the standard views.
 
-Written by `npm run docs` from the code. Do not edit it by hand: change the `description` or the JSDoc typedef of an operation and run it again.
+```js
+import { … } from '@aeco-dev/bonsaiweb/view';
+```
+
+Written by `npm run docs` from the code. Do not edit it by hand: change the comment or the code and run it again.
+
+## Functions
+
+| Function | |
+| --- | --- |
+| [`fitView`](#fitview) | Fits every model. |
+| [`frame`](#frame) | Fits the selection. |
+| [`getCamera`](#getcamera) | The camera now: { target, distance, yaw, pitch, eye, ortho }. |
+| [`look`](#look) | Looks at the models from one side, or its number 0 to 5. |
+| [`RENDER_MODES`](#rendermodes) |  |
+| [`setCamera`](#setcamera) | Moves the camera, or switches its projection. |
+| [`setClipping`](#setclipping) | Turns the section tool on or off, and sets or removes the cuts. |
+| [`setOverlay`](#setoverlay) | Shows or hides what the viewport draws over the models. |
+| [`setShading`](#setshading) | Chooses how surfaces are drawn and changes their settings. |
+| [`SIDES`](#sides) |  |
+| [`snapshot`](#snapshot) | Renders the view offscreen. |
+
+### `fitView`
+
+```ts
+fitView(project: Project): void
+```
+
+Fits every model.
+
+### `frame`
+
+```ts
+frame(project: Project): void
+```
+
+Fits the selection.
+
+### `getCamera`
+
+```ts
+getCamera(project: Project): ViewerCamera
+```
+
+The camera now: { target, distance, yaw, pitch, eye, ortho }.
+
+### `look`
+
+```ts
+look(project: Project, side: number | "FRONT" | "BACK" | "LEFT" | "RIGHT" | "TOP" | "BOTTOM"): void
+```
+
+Looks at the models from one side, or its number 0 to 5.
+
+### `RENDER_MODES`
+
+```ts
+RENDER_MODES: readonly ["shaded", "shadedEdges", "technical", "clay", "xray"]
+```
+
+### `setCamera`
+
+```ts
+setCamera(project: Project, change: CameraChange): void
+```
+
+Moves the camera, or switches its projection. Only the keys given change.
+
+### `setClipping`
+
+```ts
+setClipping(project: Project, { enabled, planes }: Clipping): void
+```
+
+Turns the section tool on or off, and sets or removes the cuts. Only the keys given change.
+
+### `setOverlay`
+
+```ts
+setOverlay(project: Project, { grid, originAxes, selectionOutline }: Overlays): void
+```
+
+Shows or hides what the viewport draws over the models. Only the keys given change.
+
+### `setShading`
+
+```ts
+setShading(project: Project, { mode, shading, edges, ambientOcclusion, xray }: Shading): Promise<void>
+```
+
+Chooses how surfaces are drawn and changes their settings. Only the keys given change. The project keeps all but x-ray.
+
+### `SIDES`
+
+```ts
+SIDES: Readonly<{ FRONT: 0; BACK: 1; LEFT: 2; RIGHT: 3; TOP: 4; BOTTOM: 5; }>
+```
+
+### `snapshot`
+
+```ts
+snapshot(project: Project, options?: SnapshotOptions | undefined): Promise<Blob>
+```
+
+Renders the view offscreen. Without options, the size and background of the preferences.
+
+## Operations
+
+Run one by name with `run( project, id, args )` from `@aeco-dev/bonsaiweb/catalog`. A ribbon button, a terminal and an agent call them so.
 
 | Operation | |
 | --- | --- |
@@ -16,45 +126,43 @@ Written by `npm run docs` from the code. Do not edit it by hand: change the `des
 | [`view.setShading`](#viewsetshading) | Set Shading |
 | [`view.snapshot`](#viewsnapshot) | Snapshot |
 
-## `view.fit`
+### `view.fit`
 
 Fit All (action). Move the camera to fit every model.
 
 ```js
-await bonsai.ops.run( 'view.fit' );
+await run( project, 'view.fit' );
 ```
 
-## `view.frame`
+### `view.frame`
 
 Frame Selection (action). Move the camera to fit the selection.
 
 ```js
-await bonsai.ops.run( 'view.frame' );
+await run( project, 'view.frame' );
 ```
 
-## `view.getCamera`
+### `view.getCamera`
 
 Get Camera (query). The camera now: { target, distance, yaw, pitch, eye, ortho }.
 
-Returns `Camera`: the camera.
-
 ```js
-await bonsai.ops.run( 'view.getCamera' );
+await run( project, 'view.getCamera' );
 ```
 
-## `view.look`
+### `view.look`
 
 Look From Side (action). Look at the models from one side.
 
 | Argument | Type | |
 | --- | --- | --- |
-| `side` | one of `FRONT`, `BACK`, `LEFT`, `RIGHT`, `TOP`, `BOTTOM` | a side, or its number 0 to 5 |
+| `side` | one of `FRONT`, `BACK`, `LEFT`, `RIGHT`, `TOP`, `BOTTOM` |  |
 
 ```js
-await bonsai.ops.run( 'view.look', { side: "FRONT" } );
+await run( project, 'view.look', { side: "FRONT" } );
 ```
 
-## `view.setCamera`
+### `view.setCamera`
 
 Set Camera (action). Move the camera, or switch it between perspective and orthographic. Only the keys given change. view.getCamera gives the current one.
 
@@ -67,23 +175,23 @@ Set Camera (action). Move the camera, or switch it between perspective and ortho
 | `ortho` (optional) | boolean | true is orthographic, false is perspective |
 
 ```js
-await bonsai.ops.run( 'view.setCamera' );
+await run( project, 'view.setCamera' );
 ```
 
-## `view.setClipping`
+### `view.setClipping`
 
 Set Clipping (action). Turn the section tool on or off, and set or remove the section cuts. Only the keys given change.
 
 | Argument | Type | |
 | --- | --- | --- |
 | `enabled` (optional) | boolean | true turns the section tool on |
-| `planes` (optional) | array of object | the section cuts, as the viewer gives them. [] removes every cut. |
+| `planes` (optional) | array of object | the section cuts, as the viewer gives them; [] removes every cut |
 
 ```js
-await bonsai.ops.run( 'view.setClipping' );
+await run( project, 'view.setClipping' );
 ```
 
-## `view.setOverlay`
+### `view.setOverlay`
 
 Set Overlays (action). Show or hide what the viewport draws over the models. Only the keys given change.
 
@@ -94,10 +202,10 @@ Set Overlays (action). Show or hide what the viewport draws over the models. Onl
 | `selectionOutline` (optional) | boolean | the outline around selected objects |
 
 ```js
-await bonsai.ops.run( 'view.setOverlay' );
+await run( project, 'view.setOverlay' );
 ```
 
-## `view.setShading`
+### `view.setShading`
 
 Set Shading (action, undoable). Choose how surfaces are drawn, and change the shading, feature-line and ambient occlusion settings. Only the keys given change. The project remembers all but xray.
 
@@ -105,24 +213,26 @@ Set Shading (action, undoable). Choose how surfaces are drawn, and change the sh
 | --- | --- | --- |
 | `mode` (optional) | one of `shaded`, `shadedEdges`, `technical`, `clay`, `xray` | how surfaces are drawn |
 | `shading` (optional) | object | partial settings, as the setShading() of the viewer takes them |
-| `edges` (optional) | object | partial feature-line settings. { antialias } smooths the lines. |
+| `edges` (optional) | object | partial feature-line settings; { antialias } smooths the lines |
 | `ambientOcclusion` (optional) | object | partial ambient occlusion settings |
-| `xray` (optional) | boolean | x-ray display, for this session |
+| `xray` (optional) | boolean | x-ray display, for this page only |
 
 ```js
-await bonsai.ops.run( 'view.setShading' );
+await run( project, 'view.setShading' );
 ```
 
-## `view.snapshot`
+### `view.snapshot`
 
-Snapshot (action). Render the view offscreen and return the image Blob. Without options, the size and background chosen in Settings apply.
+Snapshot (action). Render the view offscreen and return the image Blob. Without options, the size and background chosen in the preferences.
 
 | Argument | Type | |
 | --- | --- | --- |
-| `options` (optional) | object { width, height, scale, transparent, background, type, quality } | The image to render. |
-
-Returns `Blob`: the image.
+| `options` (optional) | object { width, height, scale, transparent, background, type, quality } | the image to render |
 
 ```js
-await bonsai.ops.run( 'view.snapshot' );
+await run( project, 'view.snapshot' );
 ```
+
+## Types
+
+`CameraChange`, `Clipping`, `Overlays`, `RenderMode`, `Shading`, `Side`, `SnapshotOptions`

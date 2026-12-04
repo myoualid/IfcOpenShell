@@ -1,8 +1,8 @@
 <!doctype html>
 <!-- This file was generated with the assistance of an AI coding tool. -->
 <!--
-	The API explorer: the operations, the tools, the signals and the state of a
-	session, with a search. It reads reference/api.json, which `npm run docs`
+	The API explorer: the functions, the operations, the signals and the data
+	of a project, with a search. It reads reference/api.json, which `npm run docs`
 	writes from the code, so it shows what the code has.
 
 	Serve the package folder (src/bonsaiweb) over HTTP and open /docs/explorer.html.
@@ -61,9 +61,6 @@
 		.copy { border: 1px solid var(--rule); background: var(--panel); color: var(--ink); border-radius: 6px; padding: 0 12px; cursor: pointer; font: inherit; font-size: 13px; }
 		.copy:hover { border-color: var(--accent); color: var(--accent); }
 		.muted { color: var(--muted); }
-		ul.methods { list-style: none; margin: 8px 0 0; padding: 0; }
-		ul.methods li { padding: 3px 0; border-bottom: 1px solid var(--rule); font-family: var(--mono); font-size: 13px; }
-		ul.methods li:last-child { border-bottom: 0; }
 		details { margin-left: 16px; }
 		details > summary { cursor: pointer; font-family: var(--mono); font-size: 13px; padding: 2px 0; }
 		.leaf { margin-left: 32px; font-family: var(--mono); font-size: 13px; padding: 2px 0; }
@@ -76,8 +73,8 @@
 	<header>
 		<h1>Bonsai Web API explorer</h1>
 		<nav role="tablist" aria-label="Part of the API">
+			<button role="tab" data-tab="functions">Functions</button>
 			<button role="tab" data-tab="operations">Operations</button>
-			<button role="tab" data-tab="tools">Tools</button>
 			<button role="tab" data-tab="signals">Signals</button>
 			<button role="tab" data-tab="state">State</button>
 		</nav>
@@ -91,10 +88,10 @@
 	<script type="module">
 
 		const LEADS = {
-			operations: 'An operation is the only way to change the session. Run one with bonsai.ops.run( id, args ). The arguments have names. A run resolves with the result, or rejects with a BonsaiError.',
-			tools: 'bonsai.tool holds the tools: classes of static methods. Each session has its own, as bonsai.tool. A plugin adds its own.',
-			signals: 'A signal is what happens and is not state. Subscribe with bonsai.signals.on( name, fn ), which returns the function that unsubscribes.',
-			state: 'bonsai.state.get() is what a project saves. bonsai.context.get() is what is current and never saved. These are the values of a new session. Follow a part with bonsai.state.subscribe( selector, fn ) or bonsai.context.subscribe( selector, fn ).',
+			functions: 'Each entry of the package is a module of functions. Each takes the project first. Import only what the page uses.',
+			operations: 'An operation is a function with a name, a label and checked arguments. Run one with run( project, id, args ) from @aeco-dev/bonsaiweb/catalog. A run resolves with the result, or rejects with a BonsaiError.',
+			signals: 'A signal is something that happened and is not data. Follow one with on( project, name, fn ), which returns the function that stops it.',
+			state: 'project.saved is what a project writes to its .ifcfed file. project.current is what is true now and never saved. These are the values of a new project. Follow a part with subscribe( project, selector, fn ).',
 		};
 
 		const api = await ( await fetch( 'reference/api.json' ) ).json();
@@ -102,7 +99,7 @@
 		const content = document.getElementById( 'content' );
 		const search = document.getElementById( 'search' );
 		const route = Object.fromEntries( new URLSearchParams( location.hash.slice( 1 ) ) );
-		const view = { tab: LEADS[ route.tab ] ? route.tab : 'operations', group: route.group ?? null, query: route.q ?? '' };
+		const view = { tab: LEADS[ route.tab ] ? route.tab : 'functions', group: route.group ?? null, query: route.q ?? '' };
 		search.value = view.query;
 
 		// el( 'p', { class: 'lead' }, 'text', child ): an element. A string is text, never HTML.
@@ -162,16 +159,17 @@
 				el( 'p', {}, entry.description ),
 				rows.length ? el( 'table', {}, el( 'tr', {}, el( 'th', {}, 'Argument' ), el( 'th', {}, 'Type' ), el( 'th', {}, '' ), el( 'th', {}, 'Meaning' ) ), rows ) : el( 'p', { class: 'muted' }, 'No arguments.' ),
 				call( entry.call ),
-				el( 'p', { class: 'muted' }, 'For an agent: ', el( 'code', {}, `bonsai.ops.callTool( '${ entry.tool }', args )` ) ),
+				el( 'p', { class: 'muted' }, 'For an agent: ', el( 'code', {}, `callTool( project, '${ entry.tool }', args )` ) ),
 			);
 
 		}
 
-		function toolCard( tool ) {
+		function functionCard( module, item ) {
 
-			return el( 'article', { id: tool.name },
-				el( 'h3', {}, `bonsai.tool.${ tool.name }` ),
-				el( 'ul', { class: 'methods' }, tool.methods.filter( ( method ) => matches( tool.name, method.name ) || matches( tool.name ) ).map( ( method ) => el( 'li', {}, method.signature ) ) ),
+			return el( 'article', { id: `${ module.id }-${ item.name }` },
+				el( 'h3', {}, item.name, el( 'small', {}, module.module ) ),
+				call( item.signature ),
+				item.doc && el( 'p', {}, item.doc ),
 			);
 
 		}
@@ -182,7 +180,7 @@
 				el( 'h3', {}, signal.name ),
 				el( 'p', {}, signal.payload ),
 				el( 'p', {}, 'Payload: ', el( 'code', {}, signal.type ) ),
-				call( `const off = bonsai.signals.on( '${ signal.name }', ( payload ) => { … } );` ),
+				call( `const off = on( project, '${ signal.name }', ( payload ) => { … } );` ),
 			);
 
 		}
@@ -210,9 +208,10 @@
 				return shown.flatMap( ( group ) => group.operations ).filter( ( entry ) => matches( entry.id, entry.label, entry.description, ...entry.params.map( ( param ) => param.name ) ) ).map( operationCard );
 
 			},
-			tools() {
+			functions() {
 
-				return api.tools.filter( ( tool ) => ( matches( tool.name ) || tool.methods.some( ( method ) => matches( tool.name, method.name ) ) ) ).map( toolCard );
+				const shown = api.functions.filter( ( module ) => view.query || ! view.group || module.id === view.group );
+				return shown.flatMap( ( module ) => module.items.filter( ( item ) => matches( item.name, item.signature, item.doc ) ).map( ( item ) => functionCard( module, item ) ) );
 
 			},
 			signals() {
@@ -222,7 +221,7 @@
 			},
 			state() {
 
-				return [ el( 'article', {}, stateTree( api.state.state, [ 'bonsai.state.get()' ] ), stateTree( api.state.context, [ 'bonsai.context.get()' ] ) ) ];
+				return [ el( 'article', {}, stateTree( api.state.saved, [ 'project.saved' ] ), stateTree( api.state.current, [ 'project.current' ] ) ) ];
 
 			},
 		};
@@ -240,6 +239,16 @@
 
 			}
 
+			if ( view.tab === 'functions' ) {
+
+				const all = api.functions.reduce( ( sum, module ) => sum + module.items.length, 0 );
+				return [
+					item( null, 'All functions', all ),
+					el( 'h2', {}, 'Entries' ), api.functions.map( ( module ) => item( module.id, module.module.replace( '@aeco-dev/', '' ), module.items.length ) ),
+				];
+
+			}
+
 			return [];
 
 		}
@@ -253,7 +262,7 @@
 			const side = sidebar();
 			groups.hidden = ! side.length;
 			groups.replaceChildren( ...side.flat() );
-			const group = view.tab === 'operations' && ! view.query ? api.groups.find( ( item ) => item.id === view.group ) : null;
+			const group = view.query ? null : view.tab === 'operations' ? api.groups.find( ( item ) => item.id === view.group ) : view.tab === 'functions' ? api.functions.find( ( item ) => item.id === view.group ) : null;
 			const cards = lists[ view.tab ]();
 			content.replaceChildren(
 				el( 'p', { class: 'lead' }, group ? group.description : LEADS[ view.tab ] ),

@@ -1,83 +1,103 @@
 # @aeco-dev/bonsaiweb
 
-Browser BIM library. A session loads IFC models, draws them in a WebGPU viewer, changes them through operations, and saves them as a project that the desktop BonsaiViewer also opens. A gui shell is optional.
+A browser BIM library of plain data and functions. A project loads IFC models, an engine draws them in a WebGPU viewer, and the functions of each domain change them. A project saves as files that the desktop BonsaiViewer also opens. A GUI shell is optional.
 
 ```sh
 npm install @aeco-dev/bonsaiweb
 ```
 
-Or load it straight from a CDN, with no install and no import map:
+Or load it from a CDN, with no install and no import map:
 
 ```html
 <script type="module">
-  import { Bonsai, Shell } from "https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.1.0/dist/bonsai-full.js";
+	import { createEngine, createProject, loadModel } from 'https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.1.0/dist/index.js';
 </script>
 ```
 
-The bundles hold only Bonsai Web's own code. They import `ifcopenshell`, `@aeco-dev/gui`, `@aeco-dev/layout` and `@aeco-dev/viewer` by URL, pinned to the versions the build was made with, and the browser fetches each one when it is needed.
-
-## Two flavours
-
-| Import | File | Contents |
-| --- | --- | --- |
-| `@aeco-dev/bonsaiweb` | `dist/bonsai.js` | Headless: `Bonsai`, its operations, the viewer, save and open |
-| `@aeco-dev/bonsaiweb/full` | `dist/bonsai-full.js` | All of the above, plus the gui `Shell` and `Panel` |
-
-Everything stateful hangs from a `Bonsai` instance, so two sessions on a page share nothing, and a plugin can import classes from the bundle without making a second one. Only the full flavour imports `@aeco-dev/gui` and `@aeco-dev/layout`. ifcopenshell is a dependency, imported as any package. The tools (`tool.Element`, `tool.Pset`, `tool.Spatial`, `tool.Ifc` and the others) are classes of static methods that modules, plugins and pages share. The add-ons (planning, costing, review, library, Dropbox, profiler, terminal) are in `../bonsaiweb-addons/`, import `@aeco-dev/bonsaiweb` like any user, and are not part of the package or of the first release.
-
-`dist/` also holds the files the flavours load by URL: `convert-worker.js` and `window_wall.ifc` (the sample model). Keep them next to the bundle.
-
-## Headless
+## A page
 
 ```js
-import { createBonsai } from "@aeco-dev/bonsaiweb";
+import { createEngine, createProject, loadModel } from '@aeco-dev/bonsaiweb';
+import { selectByClass, setColor } from '@aeco-dev/bonsaiweb/object';
+import { attachUndo, undo } from '@aeco-dev/bonsaiweb/undo';
 
-const bonsai = await createBonsai( { container: document.body } );
-await bonsai.ops.run( 'model.load', { source: file } );
-await bonsai.ops.object.setHidden();                           // hide the selection; undo with bonsai.ops.history.undo()
-const { files } = await bonsai.tool.Federation.save();              // .ifcfed, .bonsaiweb.json, the models
+const engine = await createEngine( document.getElementById( 'app' ) );
+const project = createProject( engine );
+attachUndo( project );
+
+await loadModel( project, './house.ifc' );
+await selectByClass( project, 'IfcWall' );
+await setColor( project, undefined, '#d04040' );    // no ids: the selection
+undo( project );
 ```
 
-`bonsai.ops.describe()` lists every operation. `bonsai.ops.agentTools()` gives them as tools for an agent. See [docs/getting-started.md](docs/getting-started.md) and [docs/reference/](docs/reference/README.md).
+The project is one record: `project.saved` is what a project file holds, and `project.current` is what is true now. Follow a part with `subscribe( project, ( p ) => p.current.selection, fn )`. The viewer follows `project.saved`.
 
-## Full
+## A complete application
 
 ```js
-import { Bonsai, Shell, fileSystemStorage, loadPlugins } from "@aeco-dev/bonsaiweb/full";
+import { createEngine, createProject } from '@aeco-dev/bonsaiweb';
+import { attachUndo } from '@aeco-dev/bonsaiweb/undo';
+import { fileSystemStorage } from '@aeco-dev/bonsaiweb/storage';
+import { createShell, showProject } from '@aeco-dev/bonsaiweb/shell';
 
-const plugins = await loadPlugins( [ "./plugins/my-plugin.js" ] );
-const bonsai = new Bonsai( { container: document.body, plugins, storage: fileSystemStorage() } );
-new Shell( bonsai, { ui, ribbon } );
-await bonsai.start();
+const shell = createShell( document.body, { ui, ribbon } );
+const engine = await createEngine( shell.canvas );
+const project = createProject( engine );
+attachUndo( project );
+await showProject( shell, project, { plugins: [ myPlugin ], storage: fileSystemStorage() } );
 ```
 
-The shell adds the gui and layout stylesheets, builds its layout in the container, and moves `bonsai.viewport` into it. It needs `ui` and `ribbon`; the example is `app/configuration/config.js`, and `app/boot-bonsai.js` is the example page.
+Link `@aeco-dev/bonsaiweb/bonsai.css` in the page. `ui` and `ribbon` are the layout and the buttons: `app/configuration/` is the example, and `app/boot-bonsai.js` the example page.
 
-## How dependencies load
+## Entries
 
-`scripts/build.mjs` turns each import of a package dependency into a URL (see `../ts/build/browser-imports.mjs`). It picks the package file through the package's `exports`, and prefers a `cdn` condition: a build of that package whose own imports are URLs too. ifcopenshell has one, `dist/browser/`, so it loads `@ifcopenshell/wasm` by itself.
+Each entry is its own module: a page loads only what it imports.
 
-The viewer's two scripts are classic scripts: the build gives their URLs too (`import url from '...?url'`), and the host adds them as `<script>` tags. The convert worker imports the same URLs as the page, so the browser reuses the cached modules.
+| Import | Holds |
+| --- | --- |
+| `@aeco-dev/bonsaiweb` | The project, the engine, the model and view domains |
+| `…/object`, `…/model`, `…/view`, `…/viewpoint`, `…/scene`, `…/measure`, `…/pointer`, `…/preferences` | One domain each |
+| `…/undo` | Steps, undo and redo |
+| `…/storage` | Save to a folder, the browser's private storage or a download; autosave |
+| `…/ifc` | Read and write IFC data: elements, property sets, the spatial tree |
+| `…/catalog` | Operations: run a function by name, and give them to an AI agent |
+| `…/shell` | The GUI: layout, ribbon, panels, plugins |
+| `…/testing` | A project on a fake viewer, for tests |
 
-## Examples
+The bundles hold only Bonsai Web's own code. They import `ifcopenshell`, `@aeco-dev/gui` and `@aeco-dev/layout` by URL, pinned to the versions the build was made with, and the browser fetches each one when it is needed. ifcopenshell loads the first time an IFC file opens.
 
-`app/index.html` uses the full flavour. It imports `../dist/` and has no import map. [docs/getting-started.md](docs/getting-started.md) has a headless page. For a local build (below), serve a folder that holds every checkout it points to: `src/` for ifcopenshell alone, the parent of this repo and drawUI once those are linked.
+## Docs
 
-## Build
+- [Getting started](docs/getting-started.md)
+- [Write a plugin](docs/plugins.md)
+- [Architecture](docs/architecture.md)
+- [Reference](docs/reference/README.md), written from the code by `npm run docs`, and the [API explorer](docs/explorer.html)
+- [Distribution](docs/distribution.md)
+
+## Development
 
 ```sh
-npm run build              # dist/, dependencies on jsDelivr: what gets published
-npm run build:local        # dist/, dependencies from node_modules and linked checkouts
-npm run dev                # build:local on every change, with source maps
-npm run build -- --sourcemap
+npm run build          # dist/ and types/, dependencies on jsDelivr: what gets published
+npm run build:local    # dist/ and types/, dependencies from node_modules and linked checkouts
+npm run dev            # build:local on every change, with source maps
+npm run serve          # serve the folder that holds every checkout a local build points to
+npm run check          # tests, types, lint, sizes, docs, browser tests
 ```
 
-A local build uses whatever `node_modules` holds: the npm copies, or local checkouts you link in. `ifcopenshell` is always linked to `../ts/ifcopenshell-js`; build its browser copy there with `npm run build:browser:local`. To also use a local viewer and gui, build them, then link all of them in one operation (a second `npm link` drops the first one's links, and `npm install` drops them all):
+| Script | Checks |
+| --- | --- |
+| `npm test` | The unit tests (Vitest), with the design rules in `tests/guards.test.ts` |
+| `npm run typecheck`, `npm run lint` | TypeScript and the code style |
+| `npm run size` | The gzip size of each entry against `scripts/size-budget.json` |
+| `npm run docs:check` | The reference is what the code says |
+| `npm run test:ui` | The example app in Microsoft Edge (Playwright) |
+| `npm run test:cdn` | `docs/examples/headless.html` on a release build; needs the dependency versions on npm |
+
+A local build uses whatever `node_modules` holds: the npm copies, or local checkouts you link in. `ifcopenshell` is linked to `../ts/ifcopenshell-js`; build its browser copy there with `npm run build:browser:local`. To also use a local viewer and gui, build them, then link all of them in one command (a second `npm link` drops the first one's links, and `npm install` drops them all):
 
 ```sh
 npm link ../ifcviewer-web/npm <drawUI>/packages/gui <drawUI>/packages/layout
 ```
 
-`../ifcviewer-web/npm/dist/` is filled by the viewer's CMake build when it is configured with `-DIFCVIEWERWEB_BONSAIWEB_VENDOR_DIR=<this repo>/src/ifcviewer-web/npm/dist`. `<drawUI>/packages/*` are filled by `npm run build` in drawUI.
-
-`npm run build` takes each version from `package-lock.json`, so links never leak into a release build. It warns for a linked package with no locked npm version (`ifcopenshell`): its URL then names the version in that checkout's `package.json`, which must be on npm.
+`npm run build` takes each version from `package-lock.json`, so links never leak into a release build. It warns for a linked package with no locked npm version: its URL then names the version in that checkout's `package.json`, which must be on npm.
