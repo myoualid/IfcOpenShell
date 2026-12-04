@@ -27,6 +27,9 @@ export async function openApp( page, path = 'index.html' ) {
 
 	await page.goto( path );
 	await page.waitForFunction( () => window.bonsai?.context?.get?.().ready === true || window.__bootError, null, { timeout: 30_000 } );
+	// A stylesheet applies only once its @imports have loaded (gui.css imports
+	// its fonts from another host): until then the layout is still moving.
+	await page.waitForFunction( () => [ ...document.querySelectorAll( 'link[rel="stylesheet"]' ) ].every( ( link ) => link.sheet ), null, { timeout: 30_000 } );
 	return { errors: () => [ ...errors ] };
 
 }

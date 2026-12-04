@@ -14,6 +14,9 @@ test( 'Settings opens from the ribbon and sets the mouse preset', async ( { page
 	const dialog = page.locator( '.FloatingDialog' ).filter( { has: page.locator( '.Tab', { hasText: 'Controls' } ) } );
 	await expect( dialog ).toBeVisible();
 	await expect( dialog.locator( '.Tab', { hasText: 'View' } ) ).toBeVisible();
+	// The content takes its own height: the dialog does not collapse to its title.
+	await expect( dialog.getByText( 'Snapshot size' ) ).toBeInViewport();
+	expect( ( await dialog.boundingBox() ).height ).toBeGreaterThan( 150 );
 
 	await dialog.locator( '.Tab', { hasText: 'Controls' } ).click();
 	await dialog.locator( 'select:visible' ).first().selectOption( 'rhino' );

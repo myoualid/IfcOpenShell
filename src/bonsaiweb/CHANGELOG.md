@@ -18,7 +18,7 @@ The first release for general use. `0.0.1` was an early build with other names: 
 
 - Every change is an operation: `bonsai.ops.run( 'object.setColor', { color } )`, or the typed call `bonsai.ops.object.setColor( { color } )`.
 - The types of the package have the arguments and the result of each built-in operation.
-- The domain `file` is `project`: `project.open`, `project.save`, `project.saveAs`, `project.clear`, `project.describe`.
+- The domain `file` is `project`: `project.open`, `project.save`, `project.clear`, `project.describe`.
 - Undo is on `bonsai.ops`: `undo()`, `redo()`, `addUndo()`, `clearUndo()` and `limit`, and the operations `history.undo` and `history.redo`.
 - An operation declares its arguments in a JSDoc typedef and its result in the `@returns` of `execute`. There is no `static params`.
 
