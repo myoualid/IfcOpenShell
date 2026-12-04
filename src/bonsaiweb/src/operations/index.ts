@@ -10,13 +10,13 @@
  * `objectSetColor`. A bundler keeps only those a page uses.
  *
  * ```ts
- * import { objectSetColor, runOperation, viewFitAll } from '@aeco-dev/bonsaiweb/operations';
+ * import { objectSetColor, runOperation, viewFitAll } from '@aeco-dev/bonsaiweb';
  *
  * await runOperation( project, objectSetColor, { color: '#d04040' } );
  * await runOperation( project, viewFitAll );
  * ```
  *
- * Import it from `@aeco-dev/bonsaiweb/operations`.
+ * Import it from `@aeco-dev/bonsaiweb`.
  *
  * @module operations
  */

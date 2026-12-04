@@ -21,7 +21,7 @@ Models load and close outside the history: a change that adds or removes
 a model is no step, and undo keeps the models that are there now. Opening
 a project forgets every step. project.current.undo counts the steps.
 
-Import it from `@aeco-dev/bonsaiweb/undo`.
+Import it from `@aeco-dev/bonsaiweb`.
 
 ## Interfaces
 

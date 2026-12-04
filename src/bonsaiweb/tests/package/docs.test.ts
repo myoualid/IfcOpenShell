@@ -1,52 +1,109 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// The guides name only what the package has: each name a code sample of
-// README.md or docs/*.md imports from @aeco-dev/bonsaiweb is an export of
-// that entry, as the TypeScript checker reads it. npm run docs:check keeps
-// the reference (TypeDoc) in step with the code.
+// The code samples of the guides compile. Each ```ts block of README.md,
+// app/README.md and docs/ (not docs/reference, which TypeDoc writes) is a
+// module that imports from @aeco-dev/bonsaiweb, type-checked strict against
+// the source. A sample may use the names of CONTEXT without declaring them:
+// a project, an engine, a shell… as the text around it has made them.
+//
+// A block the line before marks <!-- docs-check:skip --> is not compiled:
+// a fragment, or code for another package.
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import ts from 'typescript';
 import { expect, it } from 'vitest';
 import { ROOT } from '../helpers/source.js';
 
-const PACKAGE = '@aeco-dev/bonsaiweb';
-const entryFile = ( module: string ): string => module === PACKAGE ? `${ ROOT }/src/index.ts` : `${ ROOT }/src/${ module.slice( PACKAGE.length + 1 ) }/index.ts`;
+const CONTEXT = `
+type Lib = typeof import( '@aeco-dev/bonsaiweb' );
+declare const container: HTMLElement;
+declare const engine: import( '@aeco-dev/bonsaiweb' ).Engine;
+declare const project: import( '@aeco-dev/bonsaiweb' ).Project;
+declare const shell: import( '@aeco-dev/bonsaiweb' ).Shell;
+declare const file: File;
+declare const guid: string;
+declare const modelId: string;
+declare const ifcFile: import( 'ifcopenshell' ).File;
+declare const entity: import( 'ifcopenshell' ).EntityInstance;
+declare const lib: Lib;
+declare const configuration: import( '@aeco-dev/bonsaiweb' ).ShellOptions;
+`;
 
-const guides = [ 'README.md', ...readdirSync( `${ ROOT }/docs` ).filter( ( name ) => name.endsWith( '.md' ) ).map( ( name ) => `docs/${ name }` ) ];
-const imports = guides.flatMap( ( guide ) => [ ...readFileSync( `${ ROOT }/${ guide }`, 'utf8' ).matchAll( /import \{([^}]+)\} from '(@aeco-dev\/bonsaiweb(?:\/[a-z]+)?)'/g ) ]
-	.map( ( [ , names, module ] ) => ( { guide, module: module!, names: names!.split( ',' ).map( ( item ) => item.trim() ).filter( ( item ) => item && item !== '…' ) } ) ) );
+const markdown = ( dir: string ): string[] => readdirSync( `${ ROOT }/${ dir }` ).flatMap( ( name ) => {
 
-function exportsOf( modules: string[] ): Map<string, Set<string>> {
+	const path = `${ dir }/${ name }`;
+	if ( statSync( `${ ROOT }/${ path }` ).isDirectory() ) return path === 'docs/reference' ? [] : markdown( path );
+	return name.endsWith( '.md' ) ? [ path ] : [];
 
-	const files = modules.map( entryFile ).filter( ( file ) => existsSync( file ) );
-	const config = ts.getParsedCommandLineOfConfigFile( `${ ROOT }/tsconfig.json`, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} } );
-	const program = ts.createProgram( files, config?.options ?? {} );
-	const checker = program.getTypeChecker();
-	const out = new Map<string, Set<string>>();
-	for ( const module of modules ) {
+} );
 
-		const source = program.getSourceFile( entryFile( module ) );
-		const symbol = source && checker.getSymbolAtLocation( source );
-		out.set( module, new Set( symbol ? checker.getExportsOfModule( symbol ).map( ( item ) => item.name ) : [] ) );
+const guides = [ 'README.md', 'app/README.md', ...markdown( 'docs' ) ].filter( ( path ) => existsSync( `${ ROOT }/${ path }` ) );
+
+interface Sample {
+	guide: string;
+	line: number;
+	code: string;
+}
+
+function samplesOf( guide: string ): Sample[] {
+
+	const lines = readFileSync( `${ ROOT }/${ guide }`, 'utf8' ).split( /\r?\n/ );
+	const samples: Sample[] = [];
+	for ( let index = 0; index < lines.length; index ++ ) {
+
+		if ( lines[ index ]!.trim() !== '```ts' ) continue;
+		const start = index + 1;
+		let end = start;
+		while ( end < lines.length && lines[ end ]!.trim() !== '```' ) end ++;
+		if ( ! lines[ index - 1 ]?.includes( 'docs-check:skip' ) ) samples.push( { guide, line: start + 1, code: lines.slice( start, end ).join( '\n' ) } );
+		index = end;
 
 	}
 
-	return out;
+	return samples;
 
 }
 
-it( 'imports in the guides name exports of the package', () => {
+const samples = guides.flatMap( samplesOf );
+// TypeScript names files with forward slashes
+const base = ROOT.replaceAll( '\\', '/' );
+const virtual = new Map<string, string>( [
+	[ `${ base }/.docs-samples/context.d.ts`, CONTEXT ],
+	...samples.map( ( sample, index ): [ string, string ] => [ `${ base }/.docs-samples/sample-${ index }.ts`, `${ sample.code }\nexport {};\n` ] ),
+] );
 
-	const exported = exportsOf( [ ...new Set( imports.map( ( item ) => item.module ) ) ] );
-	const wrong: string[] = [];
-	for ( const { guide, module, names } of imports ) {
+it( 'the code samples of the guides compile', () => {
 
-		for ( const name of names ) if ( ! exported.get( module )?.has( name ) ) wrong.push( `${ guide }: ${ name } from ${ module }` );
+	const options: ts.CompilerOptions = {
+		strict: true,
+		noEmit: true,
+		skipLibCheck: true,
+		target: ts.ScriptTarget.ES2022,
+		module: ts.ModuleKind.ESNext,
+		moduleResolution: ts.ModuleResolutionKind.Bundler,
+		lib: [ 'lib.es2022.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts' ],
+		types: [],
+		baseUrl: ROOT,
+		paths: { '@aeco-dev/bonsaiweb': [ 'src/index.ts' ] },
+	};
+	const host = ts.createCompilerHost( options );
+	const getSourceFile = host.getSourceFile;
+	host.getSourceFile = ( name, version, ...rest ) => virtual.has( name ) ? ts.createSourceFile( name, virtual.get( name )!, version ) : getSourceFile( name, version, ...rest );
+	const fileExists = host.fileExists;
+	host.fileExists = ( name ) => virtual.has( name ) || fileExists( name );
+	const program = ts.createProgram( [ ...virtual.keys() ], options, host );
+	const errors = ts.getPreEmitDiagnostics( program ).filter( ( item ) => item.file && virtual.has( item.file.fileName ) ).map( ( item ) => {
 
-	}
+		const index = Number( /sample-(\d+)\.ts$/.exec( item.file!.fileName )?.[ 1 ] );
+		const sample = samples[ index ];
+		const line = item.file!.getLineAndCharacterOfPosition( item.start ?? 0 ).line;
+		return `${ sample ? `${ sample.guide }:${ sample.line + line }` : item.file!.fileName }: ${ ts.flattenDiagnosticMessageText( item.messageText, '\n' ) }`;
 
-	expect( imports.flatMap( ( item ) => item.names ).length ).toBeGreaterThan( 30 );
-	expect( wrong ).toEqual( [] );
+	} );
 
-}, 60_000 );
+	// every sample is in the program, so an error in one cannot hide
+	expect( program.getSourceFiles().filter( ( item ) => virtual.has( item.fileName ) ).length ).toBe( virtual.size );
+	expect( samples.length ).toBeGreaterThan( 10 );
+	expect( errors ).toEqual( [] );
+
+}, 120_000 );

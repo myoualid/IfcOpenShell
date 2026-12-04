@@ -56,7 +56,7 @@ export const PAGES = {
 	// read IFC data without a viewer
 	headless: `
 		import { openIfc, psetValues, spatialTree, summarizeFile } from 'bonsaiweb';
-		const file = await openIfc( new Uint8Array() );
+		const file = await openIfc( new Uint8Array(), 'model.ifc' );
 		console.log( await summarizeFile( file ), await spatialTree( file ), await psetValues( file.byType( 'IfcWall' )[ 0 ] ) );
 	`,
 };

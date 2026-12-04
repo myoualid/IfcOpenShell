@@ -4,6 +4,32 @@
 
 Each release of `@aeco-dev/bonsaiweb`, newest first. While the version is `0.x`, a patch release (`0.1.x`) changes no exported name, and a minor release (`0.2.0`) can; this file then says what to change in your code.
 
+## Unreleased
+
+### One entry
+
+- The package has one entry: import everything from `@aeco-dev/bonsaiweb`. The sub-paths `/undo`, `/storage`, `/operations`, `/ifc`, `/shell`, `/testing` and `/bonsai.css` are gone: change `from '@aeco-dev/bonsaiweb/undo'` to `from '@aeco-dev/bonsaiweb'`.
+- The shell adds its own styles to the page. Remove the `<link>` to `bonsai.css`.
+- `createShell` resolves a promise: write `await createShell( … )`. It loads the shell, the gui and the layout on first use.
+- `BUILT_IN_PANELS` and the `panels` option of `showProject` are loaders, `() => import( … )`, as a plugin's panels are.
+- The IFC helpers (`describeElement`, `psetValues`, `editPset`, `spatialTree`, …) are async: `await` them. They load ifcopenshell on first use.
+
+### Operations
+
+- Each operation is its own export, named after its id: `object.setColor` is `objectSetColor`, `view.fitAll` is `viewFitAll`. The group objects are gone.
+
+### Elements by GlobalId
+
+- The public API names elements by GlobalId only. `Ids` is a GlobalId or a list of them; `current.selection` holds GlobalIds; `Pick` has `guid`, `modelId`, `name` and `type`. The viewer's `objectId` and `sourceId` are internal.
+
+### Loading
+
+- `loadIfc`, `loadView`, `addModel` and `fetchFile` are public: open a file, then add it to a project.
+
+### Types
+
+- The engine's fields other than `alive` and `container`, and the project's `watchers`, `listeners` and `attached`, are internal: they are not in the declarations.
+
 ## 0.1.0
 
 The first release for general use. `0.0.1` was an early build with a session object (`Bonsai`, `bonsai.ops`, `bonsai.tool`): code written for it must be changed as below.

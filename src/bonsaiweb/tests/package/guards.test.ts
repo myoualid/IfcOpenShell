@@ -61,7 +61,7 @@ describe( 'pure data and functions', () => {
 
 	} );
 
-	it( 'keeps no state in a module: no top-level let or var', () => {
+	it( 'keeps no state in a module: no top-level let, var, Map or Set', () => {
 
 		const found: string[] = [];
 		for ( const file of sources() ) {
@@ -69,9 +69,13 @@ describe( 'pure data and functions', () => {
 			const source = parse( file );
 			for ( const statement of source.statements ) {
 
-				if ( ts.isVariableStatement( statement ) && ( statement.declarationList.flags & ( ts.NodeFlags.Let | ts.NodeFlags.Const ) ) !== ts.NodeFlags.Const ) {
+				if ( ! ts.isVariableStatement( statement ) ) continue;
+				if ( ( statement.declarationList.flags & ( ts.NodeFlags.Let | ts.NodeFlags.Const ) ) !== ts.NodeFlags.Const ) found.push( at( source, statement ) );
+				// a const that holds a collection is state too
+				for ( const declaration of statement.declarationList.declarations ) {
 
-					found.push( at( source, statement ) );
+					const value = declaration.initializer;
+					if ( value && ts.isNewExpression( value ) && /^(Map|Set|WeakMap|WeakSet)$/.test( value.expression.getText() ) ) found.push( `${ at( source, declaration ) } ${ value.expression.getText() }` );
 
 				}
 

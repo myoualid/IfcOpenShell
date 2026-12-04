@@ -1,16 +1,33 @@
-# Bonsai Web docs
+<!-- This file was generated with the assistance of an AI coding tool. -->
 
-Bonsai Web is a browser BIM library of plain data and functions. `src/` is the library. `app/` is the example application.
+# Bonsai Web
+
+Bonsai Web is a browser library for BIM. It opens IFC models, draws them in a WebGPU viewer, and changes them with IfcOpenShell. A **project** is plain data; the functions of the library read it and change it. A project saves as an `.ifcfed` federation with its models, and the desktop BonsaiViewer opens the same files.
+
+Use it for:
+
+- **A viewer in a web page.** Show a model, select, hide, colour, measure, take a snapshot.
+- **A review tool.** Read and write property sets with undo, and save the project for the next person.
+- **A complete BIM application.** The shell gives a ribbon, docked panels, drops, keyboard shortcuts and plugins.
+- **Scripts and tests with no browser.** A headless engine opens IFC files in Node or a worker.
+
+## Read next
 
 | Doc | What it covers |
-|-----|----------------|
-| [getting-started.md](getting-started.md) | Install, show a model, change it, read IFC data, follow the user, save, edit with undo, operations, a complete app |
-| [plugins.md](plugins.md) | Write a plugin: an operation, its test, saved data, a panel, a ribbon group |
-| [architecture.md](architecture.md) | The one page about the structure: the rules, the folders, the project, the engine, domains, operations, undo, errors, signals, save and open, plugins, the shell |
-| [reference/](reference/README.md) | One page for each part of the package, and one for each group of operations. `npm run docs` writes them from the code with TypeDoc |
-| [example-app.md](example-app.md) | The example application: the page, the ribbon, the panels, and how a file becomes a model |
-| [distribution.md](distribution.md) | npm, the CDN, the files of `dist/`, and the browsers |
-| [ifcfed.md](ifcfed.md) | How an `.ifcfed` project works, and how Bonsai Web opens and saves one as a zip of relative paths |
-| [shared-zip.md](shared-zip.md) | How a Dropbox file link to that zip is fetched and opened |
+| --- | --- |
+| [Getting started](getting-started.md) | The four ideas of the library, then a page step by step: show, change, read IFC data, follow the user, save, undo |
+| [Concepts](concepts.md) | The words of the library: federation, model, element, saved and current, operation, plugin |
+| [Features](features.md) | What the library does, the functions for each feature, and where each one is saved |
+| [Philosophy](philosophy.md) | The principles in order, and the test that keeps each one |
+| [Write a plugin](guides/plugins.md) | An operation, its test, saved data, a panel, a ribbon group |
+| [Save and open](guides/save-and-open.md) | Project files, storages, autosave, recovery |
+| [IFC data with no viewer](guides/headless.md) | A headless engine, the IFC helpers, tests of your own code |
+| [Build an app with the shell](guides/shell.md) | The layout, the ribbon, the built-in panels |
+| [Reference](reference/README.md) | Every export, one page for each part, written from the code by TypeDoc |
+| [Architecture](architecture.md) | How the parts fit together: one section for each part |
+| [Contributing](contributing.md) | The rules of the code, the scripts, local builds |
+| [Distribution](distribution.md) | npm, the CDN, the files of `dist/`, the browsers |
+| [.ifcfed projects](ifcfed.md) | The project files, and how Bonsai Web reads and writes them |
+| [Shared zip links](shared-zip.md) | How the example app opens a zip from a Dropbox link |
 
-In the example app, the browser console has `bonsai.project` and `bonsai.run( id, args )`.
+The example application is in `app/`; [app/README.md](../app/README.md) describes it.

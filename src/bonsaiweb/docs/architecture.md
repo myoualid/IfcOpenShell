@@ -2,190 +2,151 @@
 
 # Architecture
 
-Bonsai Web is a browser library of plain data and functions. A **project** is one record of data. An **engine** draws it in a WebGPU viewer and opens its IFC files. The functions of each domain change the project. A shell (the GUI) is optional: it is one more caller of the same functions, as a script or a test is.
+This page is the one description of the structure, for a contributor. [philosophy.md](philosophy.md) has the principles and the tests that keep them; [getting-started.md](getting-started.md) shows the library in use; [the reference](reference/README.md) lists each export.
 
-This page is the one description of the structure. [getting-started.md](getting-started.md) shows it in use. [reference/](reference/README.md) lists each function and operation.
+## The shape
 
-## Rules
+A **project** is one record of plain data. The functions of the **domains** change it with `update()`. The **engine** follows the saved branch and draws it in the viewer; what the user does in the viewer comes back into the current branch. The **shell**, a script and a test are callers of the same functions.
 
-1. **Data and functions.** There are no classes and no `this`. A function takes the project first: `setColor( project, ids, color )`. A module keeps no state of its own: what a project needs is in the project.
-2. **One record, two branches.** `project.saved` is what a project writes to its files, and nothing else. `project.current` is what is true now and is never written. Every value a panel shows is in one of them.
-3. **The UI follows the data.** A panel shows `saved` and `current` with `subscribe`, and changes them with functions or operations. It keeps no copy of its own.
-4. **The viewer follows `project.saved`.** No function tells the viewer to hide or to paint. It changes `saved`, and the engine draws the difference.
-5. **Signals are for occurrences.** A signal says that something happened and is not data: a model finished loading, a save was written, a failure had no caller. Never use a signal for a value: put it in `current`.
-6. **One name for each thing.** A model is its `modelId`. An element is its GlobalId. The viewer's own numbers (`sourceId`, `objectId`) stay in the engine.
-7. **Pay for what you use.** The package has no side effects, so a bundler keeps only the functions a page imports. The heavy parts load only when used: ifcopenshell the first time an IFC file opens, zip code with a zip, the GUI with the shell. Undo, storage and the operations are their own entries.
-
-## Folders
-
-Each folder of `src/` imports only the folders above it in this list. `tests/package/guards.test.ts` checks it.
-
-| Folder | What it holds | Imports |
-| --- | --- | --- |
-| `project/` | The project record, `update`, `subscribe`, signals, errors, paths; `files/`: the `.ifcfed`, the files of a project, zips | nothing |
-| `ifc/` | The only code that imports ifcopenshell: elements, spatial tree, georeferencing, the convert worker | project |
-| `engine/` | The viewer, the open IFC files, the worker; `reconcile` draws the saved branch | project, ifc |
-| `undo/` | Steps, undo and redo | project, engine |
-| `storage/` | Where a project is written: a folder on disk, the origin private file system, a download | project, engine |
-| `model/`, `object/`, `view/` | The domains: plain functions over the project | project, ifc, engine |
-| `operations/` | The operations: the domain functions with a label, when each can run, and whether it is one undo step | project, engine, the domains |
-| `testing/` | A fake viewer and a test project, for the tests of a plugin | project, engine |
-| `shell/` | The GUI: layout, ribbon, panels, plugins, drops, keyboard | every folder |
-
-A domain never imports another domain. A folder imports the modules of another folder, never its `index.ts`: the index is what the entries give to the users.
-
-## The project
-
-```ts
-interface Project {
-	saved: Saved;        // .ifcfed and .bonsaiweb.json: models, groups, views, object states, render, plugins
-	current: Current;    // never written: loaded models, selection, active element, camera, measure, undo counts
-	revision: number;    // counts the changes of saved
-	engine: Engine | null;
-	watchers; listeners; attached;    // for subscribe, on and attach; do not touch
-}
+```text
+            callers: a script, a test, the shell, a plugin
+                 │ functions and operations
+                 ▼
+   ┌──────── project ────────┐        update() is the only write
+   │ saved      current      │        subscribe() and on() follow it
+   └───┬──────────────▲──────┘
+       │ each change  │ clicks, draws, loads
+       ▼              │
+            engine: the viewer, the live IFC files, the worker
 ```
 
-`createProject( engine )` makes one. With an engine, the engine attaches to it and draws it. With no engine (`createProject()`), the project is data only: a test, a worker or a server can use it.
+## The layers
 
-**Changes.** `update( project, ( draft ) => { draft.saved.render.background = '#fff'; } )` is the only write. The recipe changes a draft; `update` makes the next value and copies only the parts that changed. The value of `saved` and `current` is never changed in place, so a reference is a snapshot: undo keeps references, and a comparison of two values ends at `===` for each part that did not change.
+Each folder of `src/` imports only the folders above it in this table. A domain never imports another domain. A folder imports the modules of another folder, never its `index.ts`. `tests/package/guards.test.ts` checks both.
 
-**Following.** `subscribe( project, selector, fn, { immediate } )` calls `fn( next, previous )` when the part that `selector` picks changes. It returns the function that stops. A selector may return an array: it compares item by item, so `( p ) => [ p.current.selection, p.saved.objects ]` is one subscription.
-
-**Attachments.** A feature that needs its own data per project keeps it in `project.attached`, by key: undo keeps its history there. A module keeps nothing at the top level.
-
-## The engine
-
-`createEngine( container, options )` loads the viewer scripts, makes the viewer in `container`, and starts the convert worker. It rejects with `NOT_SUPPORTED` in a browser with no WebGPU. `createEngine( null )` is headless: IFC files open as live files, and nothing is drawn.
-
-The engine follows `project.saved`. Each change goes to `reconcile( previous, next )`, in order, which applies the difference: the unit, the false origin, model transforms, visible models and objects, colours and render settings. `drawn( project, modelId )` resolves once a model is drawn; `settled( engine )` once every change so far is on screen.
-
-From the viewer to the project: a click, a box selection or a finished draw changes `project.current` (the selection, the active element, a model's `drawn` flag) and may emit a signal.
-
-## Domains
-
-A domain is a folder of functions that take the project first. There are three:
-
-| Domain | What it holds |
+| Folder | Imports |
 | --- | --- |
-| `model` | Load, create, place, hide and group models; open and clear a project |
-| `object` | Select, hide, colour and describe elements |
-| `view` | The camera, overlays, shading, sections, snapshots, named views, the unit and the false origin, the pointer mode, the measurement, the preferences |
-
-All three are in the main entry:
-
-```js
-import { isolate, selectByClass, setColor } from '@aeco-dev/bonsaiweb';
-
-await selectByClass( project, 'IfcWall' );
-await setColor( project, undefined, '#d04040' );    // no ids: the selection
-await isolate( project );
-```
-
-An id list (`Ids`) holds GlobalIds or the viewer's object ids, mixed. With no ids, a function acts on the selection. A function that reads IFC data loads the IFC layer by itself.
-
-## Operations
-
-An operation is a domain function as a user does it: a label, when it can run, and whether it is one undo step. The ribbon, the panels and the plugins need that; a script can call the function directly.
-
-```ts
-setColor: defineOperation( {
-	id: 'object.setColor',
-	label: 'Set Color',
-	undoable: true,
-	available: needsViewer,
-	run: ( project, { ids, color }: { ids?: Ids, color: string } ) => setColor( project, ids, color ),
-} ),
-```
-
-- An operation is a value, in a group: `object.setColor`, `view.fitAll`. A ribbon button, a panel and a plugin take the value itself, so a bundler sees what a page uses and TypeScript checks the arguments.
-- `runOperation( project, operation, args )` asks `available` and runs it. When it cannot run, it rejects with `NOT_ALLOWED` and the reason. With undo attached, an `undoable` run is one step, named by the label.
-- A plugin makes its own with `defineOperation` and gives them to its ribbon buttons and panels.
-
-## Undo
-
-Undo is its own entry, for a page that wants it: `attachUndo( project )`. From then on, each change of `project.saved` is a step. `step( project, label, fn )` makes the changes in `fn` one step, and records the edits of the live IFC files in an ifcopenshell transaction: undo reverts them, and a step that throws puts the files back. An IFC edit outside a step cannot be undone.
-
-Models load and close outside the history. Opening a project forgets every step. `project.current.undo` counts the steps, so a button follows it with `subscribe`.
-
-## Errors
-
-The library throws one kind of error: a `BonsaiError`, an `Error` with a `code` and the `operation` that failed.
-
-| Code | When |
-| --- | --- |
-| `ABORTED` | The user cancelled, or the signal aborted |
-| `INVALID_ARGUMENT` | An argument is wrong |
-| `NOT_FOUND` | No element, model, view or plugin has that id |
-| `NOT_ALLOWED` | It cannot run in this state |
-| `NO_TRANSACTION` | An IFC write outside a step |
-| `NOT_SUPPORTED` | The browser cannot do it: no WebGPU for the viewer |
-| `FAILED` | Any other error: `cause` has it |
-
-A caller catches it. Where there is no caller (a click in the viewer, a background load), the failure becomes the `error` signal. `errorData( error )` gives it as plain data for a log.
-
-## Signals
-
-`on( project, name, fn )` returns the function that stops; `once` and `off` are there too. The signals, with their payloads, are the `Signals` interface in [reference/project](reference/project.md#signals). `SIGNALS` says what each one means.
-
-## Save and open
-
-A project is files: the `.ifcfed` (the federation, read by the desktop app too), `<name>.bonsaiweb.json` (views, object states, render settings, sections, plugin data) and the models. [ifcfed.md](ifcfed.md) describes them.
-
-- `openProject( project, source )` opens `{ path, bytes }` entries: a dropped folder, the files of a zip, or a connector's files. `loadModel( project, source )` takes a File or a URL and picks the opener: `.ifc`, `.ifcview`, `.ifcfed` or `.zip`.
-- `saveProjectZip( project )` gives the project as one zip; `writeProject( project, storage )` writes the project to a storage: `fileSystemStorage()`, `opfsStorage()` or `downloadStorage()`.
-- `isDirty( project )` compares with the last save or open. `autosave( project, storage )` copies unsaved work a few seconds after each change.
-
-## Plugins
-
-A plugin is data: `definePlugin( { id, name, saved, panels, ribbon, drop, setup } )`. Its panels are dynamic imports, so their code loads only when the shell shows the plugin.
-
-- Its saved data is `project.saved.plugins[ id ] = { version, data }`. `pluginSaved( project, plugin )` reads it, and gives `saved.initial` when the file was written by another version. `setPluginSaved` writes it: it is part of the project file, and undo covers it.
-- Its working data is `project.current.plugins[ id ]`: `pluginCurrent` and `setPluginCurrent`.
-- Its ribbon group takes operations and panels; the labels come from the operations.
-
-[plugins.md](plugins.md) writes one, step by step.
-
-## The shell
-
-```js
-const shell = createShell( document.body, { ui, ribbon } );
-const engine = await createEngine( shell.canvas );
-const project = createProject( engine );
-attachUndo( project );
-await showProject( shell, project, { plugins, storage: fileSystemStorage() } );
-```
-
-`createShell` draws the page before the viewer loads, so the page shows at once. `showProject` connects it to the project: the ribbon runs operations and follows `current`, the panels mount, a drop opens files into the project, and the keyboard shortcuts and the unsaved-changes prompt start.
-
-A panel is `definePanel( { id, spec, mount } )`. `mount( { project, shell, run, watch, onCleanup } )` returns `{ root, destroy }`. `watch` is `subscribe` that stops with the panel. A panel shows docked (`spec`), in a dialog (`dialog`), or draws itself (no root). [example-app.md](example-app.md) shows the example application.
+| `project/` | nothing |
+| `ifc/` | project |
+| `engine/` | project, ifc (by dynamic import only) |
+| `undo/`, `storage/`, `testing/` | project, engine |
+| `model/`, `object/`, `view/` | project, ifc, engine |
+| `operations/` | project, engine, the domains |
+| `shell/` | every folder |
 
 ## The package
 
-Each entry is one module of `dist/`, with its declarations in `types/`:
+`src/index.ts` is the one entry: it re-exports the `index.ts` of each folder. No module runs code on import, so a bundler keeps only what a page uses. What is heavy loads by dynamic import:
 
-| Import | Holds |
-| --- | --- |
-| `@aeco-dev/bonsaiweb` | The project, the engine and the three domains |
-| `@aeco-dev/bonsaiweb/undo` | Steps, undo and redo |
-| `@aeco-dev/bonsaiweb/storage` | Storages, save, autosave |
-| `@aeco-dev/bonsaiweb/ifc` | The IFC helpers |
-| `@aeco-dev/bonsaiweb/operations` | The operations, `defineOperation`, `runOperation` |
-| `@aeco-dev/bonsaiweb/shell` | The GUI |
-| `@aeco-dev/bonsaiweb/testing` | A fake viewer and a test project |
-| `@aeco-dev/bonsaiweb/bonsai.css` | The styles of the shell |
+| What | Loads when | Through |
+| --- | --- | --- |
+| ifcopenshell and the IFC layer | A page first reads IFC data, or an `.ifc` opens | `ifc/helpers.ts`, `engine/access.ts` (`loadIfcLayer`) |
+| The shell, the gui and the layout | The first `createShell()` | `shell/load.ts` |
+| Each built-in panel | The shell mounts it | `shell/panels/index.ts` (`BUILT_IN_PANELS`) |
+| Zip code | A zip opens, or a save writes one | `model/project.ts`, `storage/save.ts` |
+| The viewer scripts and wasm | `createEngine()` with a container | `engine/load-viewer.ts` |
 
-The code the entries share is in `chunk-*.js`. Each dependency is imported by URL, so a page needs no import map. [distribution.md](distribution.md) has the details.
+`scripts/size.mjs` builds four real pages (a viewer, an editor, the full app, a headless reader) and checks what each downloads at once and on use.
+
+## The parts
+
+Each part has the same sections: what it is for, its public API, what is internal, its lifecycle, what it matches in the desktop BonsaiViewer, what it depends on, and its tests.
+
+### project
+
+- **Purpose.** The data of a project and the ways to change and follow it: `createProject`, `update`, `subscribe`, signals, errors, and `files/`, which reads and writes the `.ifcfed`, the `.bonsaiweb.json` and zips.
+- **Public API.** `Project`, `Saved`, `Current` and their parts; `createProject`, `update`, `subscribe`, `same`, `isDirty`; `on`, `once`, `off`, `SIGNALS`; `bonsaiError`, `isBonsaiError`, `errorData`, `ERROR_CODES`.
+- **Internal.** `project.watchers`, `project.listeners`, `project.attached` (where a part keeps its own data for a project: undo keeps its history there).
+- **Lifecycle.** `createProject( engine )` makes the record and attaches the engine. `update( project, recipe )` makes the next `saved` and `current` and copies only the parts that change, so a reference is a snapshot and a comparison ends at `===` for each part that did not change. Then the watchers run.
+- **Desktop.** `saved.federation` is the `.ifcfed` that BonsaiViewer reads and writes, field for field ([ifcfed.md](ifcfed.md)).
+- **Depends on.** Nothing.
+- **Tests.** `tests/project/`.
+
+### ifc
+
+- **Purpose.** The only code that imports ifcopenshell: elements, property sets, the spatial tree, georeferencing, and the convert worker (`worker.ts`), which streams the geometry of an `.ifc`.
+- **Public API.** The helpers of `helpers.ts`, each async: `describeElement`, `psetValues`, `editPset`, `spatialTree`, `georefOf`, `openIfc`…, and their result types.
+- **Internal.** `layer.ts`, the module the helpers and the engine load; the sync implementations in `element.ts`, `file.ts`, `spatial.ts`, `georef.ts`, `stream.ts`.
+- **Lifecycle.** Nothing loads until a helper is called; then `layer.ts` and ifcopenshell load once for the page.
+- **Desktop.** The convert worker writes the geometry in the `.ifcview` format of the desktop viewer.
+- **Depends on.** project; the `ifcopenshell` package.
+- **Tests.** `tests/ifc/`, on the IFC files of `app/files/ifc/`.
+
+### engine
+
+- **Purpose.** What draws a project and opens its files: the viewer, the live IFC files and their bytes, the convert worker.
+- **Public API.** `createEngine`, `destroyEngine`, `whenDrawn`, `whenSettled`; `liveFile`, `findEntity`, `markFileEdited`; `Engine` (`alive`, `container`), `EngineOptions`, `ViewCache`.
+- **Internal.** Every other field of `Engine`, `EngineModel`, the viewer API (`viewer-api.ts`) and the viewer's numbers: `sourceId` for a model, `objectId` for an element. They do not leave the engine; the build strips them from the declarations.
+- **Lifecycle.** `createEngine( container )` loads the viewer scripts, makes the viewer and starts the worker; it rejects with `NOT_SUPPORTED` with no WebGPU. `createEngine( null )` is headless. Each change of `project.saved` goes, in order, to `reconcile( previous, next )`, which draws the difference: unit, false origin, model placement, visible models and elements, colours, render settings. A click, a box selection or a finished draw changes `project.current` and may emit a signal.
+- **Desktop.** The viewer is the C++ viewer core of BonsaiViewer compiled to WebAssembly (`@aeco-dev/viewer`). `SIDECAR_FORMAT_VERSION` matches `IFCVIEW_VERSION` of the core, so an `.ifcview` is the same file on both.
+- **Depends on.** project; ifc by dynamic import; `@aeco-dev/viewer`.
+- **Tests.** `tests/engine/`, on the fake viewer of `src/testing/`.
+
+### model, object, view: the domains
+
+- **Purpose.** Plain functions over the project. `model`: load, create, place, hide, group and export models; open and clear a project. `object`: select, hide, colour and describe elements. `view`: the camera, overlays, shading, sections, snapshots, saved views, units and false origin, the pointer mode, the measurement, the preferences.
+- **Public API.** The functions of each `index.ts`; [features.md](features.md) maps them to features.
+- **Internal.** Nothing: a domain module exports what its `index.ts` gives, and helpers it keeps private.
+- **Lifecycle.** A function checks its arguments, then calls `update()`. With no ids, a function acts on the selection. A function that reads IFC data awaits the IFC layer.
+- **Desktop.** The changes land in `saved`: what the `.ifcfed` holds opens in BonsaiViewer.
+- **Depends on.** project, ifc, engine.
+- **Tests.** `tests/model/`, `tests/object/`, `tests/view/`.
+
+### undo
+
+- **Purpose.** Steps, undo and redo, for a page that wants them.
+- **Public API.** `attachUndo`, `step`, `undo`, `redo`, `addUndo`, `clearUndo`, `UndoChange`.
+- **Internal.** The history in `project.attached`; `UndoHooks`, which `runOperation` and the shell call.
+- **Lifecycle.** After `attachUndo( project )`, each change of `saved` is a step. `step( project, label, fn )` makes the changes of `fn` one step and records the edits of the live IFC files in an ifcopenshell transaction: undo reverts them, and a step that throws puts the files back. Loading a model is outside the history; opening a project clears it. `current.undo` counts the steps.
+- **Desktop.** None.
+- **Depends on.** project, engine.
+- **Tests.** `tests/undo/`.
+
+### storage
+
+- **Purpose.** Where a project is written and read: a file on disk, the browser's private storage, a download; autosave; the `.ifcview` cache.
+- **Public API.** `writeProject`, `saveProjectZip`, `fileSystemStorage`, `downloadStorage`, `opfsStorage`, `autosave`, `opfsViewCache`, `download`, `pickFile`, `Storage`.
+- **Internal.** `copyProjectZip`, `saveProject`: what the public functions call.
+- **Lifecycle.** A save captures what only the viewer holds (the section planes), writes the files, and marks the project saved: `isDirty` compares with that mark.
+- **Desktop.** The zip holds the files of a project folder with relative paths: unzipped, BonsaiViewer opens it.
+- **Depends on.** project, engine.
+- **Tests.** `tests/storage/`.
+
+### operations
+
+- **Purpose.** The domain functions as a user does them: an id, a label, when each can run, and one undo step. The ribbon, the panels and the plugins run them.
+- **Public API.** One export for each operation, named after its id (`object.setColor` is `objectSetColor`); `defineOperation`, `runOperation`, `Operation`.
+- **Internal.** Nothing.
+- **Lifecycle.** `runOperation` asks `available`; when it cannot run, it rejects with `NOT_ALLOWED` and the reason. With undo attached, an undoable run is one step named by the label.
+- **Desktop.** None.
+- **Depends on.** project, engine, the domains.
+- **Tests.** `tests/operations/`.
+
+### testing
+
+- **Purpose.** A project on a fake viewer, for the tests of a plugin or a page.
+- **Public API.** `createTestProject`, `addTestModel`.
+- **Internal.** The fake viewer (`fake-viewer.ts`) and the scene helpers the library's own tests use.
+- **Lifecycle.** `createTestProject( guids )` makes an engine on the fake viewer and one drawn model.
+- **Depends on.** project, engine.
+- **Tests.** `tests/testing/`.
+
+### shell
+
+- **Purpose.** The GUI: layout, ribbon, panels, plugins, drops, keyboard, the unsaved-changes prompt.
+- **Public API.** `createShell`, `showProject`, `destroyShell`, `togglePanel`, `requestPanel`, `panelVisible`, `setWorkMode`, `runAction`, `BUILT_IN_PANELS`; `definePanel`, `definePlugin` and the plugin data functions; the types of a configuration, a panel and a plugin.
+- **Internal.** `shell.ts` and what it imports (`gui.ts`, `ribbon.ts`, `panels/host.ts`, `progress.ts`, `drop.ts`), which load with the first `createShell()`; `Shell.panels`, `Shell.actions`, `Shell.cleanups`.
+- **Lifecycle.** `createShell` adds the styles, draws the layout and the progress bar. `showProject` binds the ribbon to operations and to `current`, mounts the panels and the plugins' panels, and starts drops, the keyboard and the prompt. A panel's `watch` and `onCleanup` end with it. `destroyShell` undoes it all; the project and the engine stay.
+- **Desktop.** None: the shell is the web's own GUI.
+- **Depends on.** Every folder; `@aeco-dev/gui`, `@aeco-dev/layout`.
+- **Tests.** `tests/shell/`, and the browser tests (`tests/browser/ui/`) on the example app.
+
+## Errors and signals
+
+The library throws one error type: a `BonsaiError`, an `Error` with a `code` (`ERROR_CODES`) and the `operation` that failed. Where there is no caller (a click in the viewer, a background load), a failure becomes the `error` signal.
+
+A signal says that something happened: `modelLoaded`, `projectSaved`, `error`… `Signals` gives each payload and `SIGNALS` what each one means. A value is never a signal: it goes in `current`, where `subscribe` follows it.
+
+## Versions
 
 While the version is `0.x`, a patch release changes no exported name, and a minor release can: [CHANGELOG.md](../CHANGELOG.md) then says what to change.
-
-## Tests that keep this
-
-| Test | What it keeps |
-| --- | --- |
-| `tests/package/guards.test.ts` | No class, no `this`, no `any`, no module-level mutable state; the folder layers; the main entry reaches no IFC library, zip, undo, storage, operations or GUI |
-| `tests/package/package.test.ts` | Each export of `package.json` has its build entry and its declarations |
-| `npm run size` | Each entry within its gzip budget (`scripts/size-budget.json`) |
-| `npm run docs:check` | The reference (TypeDoc) is what the code says |
-| `npm run test:ui` | The example app in a browser: boot, ribbon, panels, settings, measure, a plugin |
-| `npm run test:cdn` | `docs/examples/headless.html` on a release build, with its dependencies from the CDN |

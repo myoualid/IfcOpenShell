@@ -11,26 +11,32 @@ npm install @aeco-dev/bonsaiweb
 Or from a CDN, with no install and no import map:
 
 ```js
-import { createEngine, createProject, setColor } from 'https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.1.0/dist/index.js';
-import { attachUndo } from 'https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.1.0/dist/undo.js';
+import { attachUndo, createEngine, createProject, setColor } from 'https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.1.0/dist/index.js';
 ```
 
 ## The files
 
-`npm run build` writes `dist/`, every file at the top, so a URL relative to one module means the same from all of them:
+The package has one entry, `@aeco-dev/bonsaiweb`. `npm run build` writes `dist/`, every file at the top, so a URL relative to one module means the same from all of them:
 
 | File | What it is |
 | --- | --- |
-| `index.js` | The main entry: the project, the engine and the three domains (model, object, view) |
-| `<entry>.js` | `undo`, `storage`, `operations`, `ifc`, `shell`, `testing` |
-| `chunk-*.js` | The code that entries share. An entry imports only the chunks it needs |
+| `index.js` | The entry: everything the package exports |
+| `chunk-*.js` | What `index.js` loads by dynamic import on first use: the IFC layer, the shell, each built-in panel, zip code |
 | `ifc-worker.js` | The worker that makes the geometry of an `.ifc`; the engine starts it by URL |
-| `bonsai.css` | The styles of the shell, the viewer overlays and the built-in panels |
 | `viewer/` | The scripts and the wasm of the viewer |
 
-Serve `dist/` as it is, with the page. The declarations are in `types/`, one `.d.ts` beside each module; `package.json` gives each entry its own.
+Serve `dist/` as it is, with the page. The declarations are in `types/`; `types/index.d.ts` is the entry. The shell's styles are in its chunk as text, and `createShell` adds them to the page: there is no stylesheet to link.
 
-`npm run size` gives the gzip size of each entry with the chunks it loads at once. The main entry is about 16 kB and loads no IFC library and no GUI: ifcopenshell loads the first time an IFC file opens, and the GUI only with the shell.
+A bundler keeps only what a page imports, since no module has a side effect. `npm run size` builds four real pages with the package and gives what each downloads, gzipped, at once and on use:
+
+| Page | What it does |
+| --- | --- |
+| viewer | Opens a model, fits it, selects, describes the click |
+| editor | The viewer, edits with undo, and a save to a file |
+| app | The full shell with its built-in panels |
+| headless | Reads an IFC file with no viewer |
+
+With no bundler, `dist/index.js` and the chunks it imports at once are the whole package without ifcopenshell, the GUI and the panels, which load on use.
 
 ## Dependencies
 

@@ -4,7 +4,7 @@
  * Storage, for a page that saves: the project as files, where they go,
  * autosave, and the .ifcview cache.
  *
- * Import it from `@aeco-dev/bonsaiweb/storage`.
+ * Import it from `@aeco-dev/bonsaiweb`.
  *
  * @module storage
  */

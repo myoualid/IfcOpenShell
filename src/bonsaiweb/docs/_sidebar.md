@@ -1,10 +1,16 @@
 <!-- This file was generated with the assistance of an AI coding tool. -->
 
-- [Home](/README.md)
-
+- [Welcome](/README.md)
 - [Getting started](/getting-started.md)
-- [Write a plugin](/plugins.md)
-- [Architecture](/architecture.md)
+- [Concepts](/concepts.md)
+- [Features](/features.md)
+- [Philosophy](/philosophy.md)
+
+- Guides
+  - [Write a plugin](/guides/plugins.md)
+  - [Save and open](/guides/save-and-open.md)
+  - [IFC data with no viewer](/guides/headless.md)
+  - [Build an app with the shell](/guides/shell.md)
 
 - Reference
 <!-- reference:start -->
@@ -22,8 +28,9 @@
   - [testing](/reference/testing.md)
 <!-- reference:end -->
 
-- Structure
-  - [The example app](/example-app.md)
+- For contributors
+  - [Architecture](/architecture.md)
+  - [Contributing](/contributing.md)
 
 - Formats and distribution
   - [Distribution](/distribution.md)

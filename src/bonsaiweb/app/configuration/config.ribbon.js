@@ -22,7 +22,7 @@ import { measureClear, measureUndoPoint, modelLoad, modelNew, objectHideAll, obj
  * opposite. A failure shows in the footer.
  *
  * Project, Navigate and View are the official work modes. Plugins add their
- * own (see ../../docs/plugins.md).
+ * own (see ../../docs/guides/plugins.md).
  */
 
 // The sample model, a small house with a window and a wall.

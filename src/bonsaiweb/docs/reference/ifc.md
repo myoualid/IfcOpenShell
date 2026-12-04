@@ -3,7 +3,7 @@
 Read and write the IFC data of a live file: elements, property sets, the
 spatial tree, georeferencing. The only code that imports ifcopenshell.
 
-Import it from `@aeco-dev/bonsaiweb/ifc`.
+Import it from `@aeco-dev/bonsaiweb`.
 
 ## Interfaces
 
