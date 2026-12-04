@@ -386,8 +386,14 @@ def _render_module_interface(metadata: BindingABI, module_members: dict[str, lis
         members.append(_render_function_signature(name, function, metadata))
     for module_name in sorted(module_members):
         members.append(f"    {module_name}: {_module_interface_name(module_name)};")
+    parse_open = metadata.functions.get("ifcopenshell_parse_open")
+    opened = _ts_type(parse_open.returns, metadata) if parse_open is not None else "unknown"
     members.extend(
         [
+            "    /** True for a WASM_THREADS build: openBytesAsync parses on a worker thread. */",
+            "    readonly threaded: boolean;",
+            "    /** Parses on a worker thread in a threaded build, else as openBytes. */",
+            f"    openBytesAsync(bytes: Uint8Array | ArrayBuffer | ArrayBufferView, filename?: string, readonly?: boolean, options?: {{ pollMs?: number }}): Promise<{opened}>;",
             "    loadPlugin(kind: 'schema' | 'kernel' | 'mapping' | 'tree' | 'document' | 'geometry_serializer', id: string): Promise<void>;",
             "    loadedPlugins(): string[];",
             "    setInstanceFactory(factory: (handle: IfcOpenshellInstance) => IfcOpenshellInstance): void;",
