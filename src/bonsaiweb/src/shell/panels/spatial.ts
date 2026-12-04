@@ -13,7 +13,7 @@ import type { LoadedModel, Pick } from '../../project/types.js';
 import { definePanel } from '../plugins.js';
 import { NavigationList, Operator, StackPanel, Text, TreeView } from '../gui.js';
 import type { Control, Hierarchy, HierarchyOptions } from '../gui.js';
-import { assignObjectIds, findRow, hiddenCount, modelRow, navigationRoot, pathToRow, pendingRow, spatialRow } from './spatial-tree.js';
+import { assignDrawn, findRow, hiddenCount, modelRow, navigationRoot, pathToRow, pendingRow, spatialRow } from './spatial-tree.js';
 import type { SpatialRow } from './spatial-tree.js';
 
 type IfcLayer = Awaited<ReturnType<typeof loadIfcLayer>>;
@@ -49,8 +49,8 @@ export default definePanel( {
 			ifc: null as IfcLayer | null,
 			roots: [] as SpatialRow[],
 			rootByModelId: new Map<string, SpatialRow>(),
-			objectIdByGuid: new Map<string, number>(),
-			hidden: new Set<number>(),
+			drawn: new Set<string>(),
+			hidden: new Set<string>(),
 			selectedNodeId: null as string | null,
 			viewMode: 'tree' as 'tree' | 'list',
 			// a selection made here is not followed back from the viewer
@@ -65,7 +65,7 @@ export default definePanel( {
 
 				row.lazy = false;
 				row.children = [ ...row.children, ...state.ifc.spatialElements( file, row.ifcId ).map( ( node ) => spatialRow( node, row.modelId! ) ) ];
-				assignObjectIds( row, state.objectIdByGuid );
+				assignDrawn( row, state.drawn );
 
 			}
 
@@ -105,13 +105,11 @@ export default definePanel( {
 
 		};
 
-		const activate = ( row: SpatialRow, objectId?: number ): Promise<unknown> => run( object.setActive, { pick: {
-			...( objectId ? { objectId } : {} ),
-			guid: row.guid,
+		const activate = ( row: SpatialRow, guid = row.guid ): Promise<unknown> => ( guid ? run( object.setActive, { pick: {
+			guid,
 			modelId: row.modelId,
-			type: row.ifcType,
-			name: row.label,
-		} } );
+			...( guid === row.guid ? { type: row.ifcType, name: row.label } : {} ),
+		} } ) : Promise.resolve() );
 
 		const selectFromPanel = async ( row: SpatialRow, mode: 'set' | 'add' | 'remove' ): Promise<void> => {
 
@@ -119,19 +117,15 @@ export default definePanel( {
 			state.selectedNodeId = row.nodeId;
 			selectRow( row.nodeId );
 			// the row is one entity; the objects under it stay with hide, show and isolate
-			if ( row.objectId ) {
-
-				await run( object.select, { ids: [ row.objectId! ], mode } );
-				await activate( row, row.objectId );
-
-			} else if ( row.guid ) await activate( row );
+			if ( row.drawn ) await run( object.select, { ids: [ row.guid! ], mode } );
+			await activate( row );
 
 		};
 
 		const act = async ( row: SpatialRow, action: 'hide' | 'show' | 'isolate' ): Promise<void> => {
 
 			expand( row, true );
-			const ids = row.objectIds ?? [];
+			const ids = row.guids ?? [];
 			if ( ! ids.length ) return;
 			if ( action !== 'isolate' ) {
 
@@ -167,7 +161,7 @@ export default definePanel( {
 
 			}
 
-			const ids = row.objectIds ?? [];
+			const ids = row.guids ?? [];
 			if ( ! ids.length ) return item;
 			const hidden = hiddenCount( ids, state.hidden );
 			const eye = hidden === 0 ? actionButton( 'visibility', 'Hide', () => void act( row, 'hide' ) )
@@ -248,8 +242,8 @@ export default definePanel( {
 		const readGuids = async (): Promise<void> => {
 
 			if ( ! project.engine?.viewer ) return;
-			state.objectIdByGuid = new Map( ( await listObjects( project ) ).filter( ( row ) => row.guid && row.objectId > 0 ).map( ( row ) => [ row.guid, row.objectId ] ) );
-			for ( const root of state.roots ) assignObjectIds( root, state.objectIdByGuid );
+			state.drawn = new Set( ( await listObjects( project ) ).map( ( row ) => row.guid ) );
+			for ( const root of state.roots ) assignDrawn( root, state.drawn );
 			tree.refresh();
 			navigation.refresh();
 
@@ -258,7 +252,7 @@ export default definePanel( {
 		const readHidden = async (): Promise<void> => {
 
 			if ( ! project.engine?.viewer ) return;
-			state.hidden = new Set( ( await listObjects( project, { hidden: true } ) ).map( ( row ) => row.objectId ) );
+			state.hidden = new Set( ( await listObjects( project, { hidden: true } ) ).map( ( row ) => row.guid ) );
 			paintSummary();
 
 		};
@@ -295,7 +289,7 @@ export default definePanel( {
 				const file = liveFile( project, model.id );
 				const name = project.saved.federation.models.find( ( entry ) => entry.id === model.id )?.displayName || model.name || `Model ${ model.id }`;
 				const root = modelRow( model.id, name, file ? ifc.spatialTree( file ) : [] );
-				assignObjectIds( root, state.objectIdByGuid );
+				assignDrawn( root, state.drawn );
 				state.rootByModelId.set( model.id, root );
 				return root;
 
@@ -307,14 +301,14 @@ export default definePanel( {
 
 		};
 
-		// A model whose live file opened or changed is built again; a model that was drawn gets its object ids.
+		// A model whose live file opened or changed is built again; a model that was drawn marks its rows drawn.
 		const onModels = ( models: LoadedModel[], previous: LoadedModel[] = [] ): void => {
 
 			if ( ! models.length ) {
 
 				Object.assign( state, { roots: [], selectedNodeId: null, fromPanel: false } );
 				state.rootByModelId.clear();
-				state.objectIdByGuid.clear();
+				state.drawn.clear();
 				state.hidden.clear();
 				paintSummary();
 				paint();
@@ -336,16 +330,11 @@ export default definePanel( {
 
 		const onActive = ( pick: Pick | null ): void => {
 
-			if ( ! pick?.guid ) {
+			if ( ! pick ) {
 
-				if ( ! pick?.objectId ) {
-
-					state.selectedNodeId = null;
-					state.fromPanel = false;
-					selectRow( null );
-
-				}
-
+				state.selectedNodeId = null;
+				state.fromPanel = false;
+				selectRow( null );
 				return;
 
 			}

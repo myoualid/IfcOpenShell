@@ -165,8 +165,9 @@ describe( 'the viewer reports into project.current', () => {
 		const { viewer, engine, project, modelId } = await scene();
 		viewer.click( 2 );
 		await tick();
-		expect( project.current.selection ).toEqual( [ 2 ] );
-		expect( project.current.active ).toMatchObject( { objectId: 2, guid: 'b', modelId } );
+		expect( project.current.selection ).toEqual( [ 'b' ] );
+		expect( project.current.active ).toMatchObject( { guid: 'b', modelId } );
+		expect( Object.keys( project.current.active! ).sort() ).toEqual( [ 'guid', 'modelId', 'name', 'type' ] );
 		viewer.setSelection( [] );
 		await tick();
 		expect( project.current.active ).toBe( null );

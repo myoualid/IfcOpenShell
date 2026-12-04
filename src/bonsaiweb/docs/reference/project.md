@@ -62,7 +62,7 @@ An orbit camera: what a view and the home view keep.
 | <a id="property-models"></a> `models` | [`LoadedModel`](#loadedmodel)[] | - |
 | <a id="property-navpreset"></a> `navPreset` | `string` \| `null` | the mouse preset of the viewer |
 | <a id="property-plugins"></a> `plugins` | `Record`\<`string`, `unknown`\> | per plugin id: its working state |
-| <a id="property-selection"></a> `selection` | `number`[] | the selected viewer object ids |
+| <a id="property-selection"></a> `selection` | `string`[] | the GlobalIds of the selected elements, once each |
 | <a id="property-snapshot"></a> `snapshot` | `object` | the size and background of a snapshot |
 | `snapshot.size` | `string` | - |
 | `snapshot.transparent` | `boolean` | - |
@@ -206,23 +206,16 @@ base 'shown': `except` lists the hidden objects; base 'hidden': the shown ones.
 
 ### Pick
 
-What a click picked, or the active object.
-
-#### Indexable
-
-```ts
-[key: string]: unknown
-```
+An element: what a click picked, or the active object.
 
 #### Properties
 
-| Property | Type |
-| ------ | ------ |
-| <a id="property-guid"></a> `guid?` | `string` |
-| <a id="property-modelid"></a> `modelId?` | `string` \| `null` |
-| <a id="property-name-3"></a> `name?` | `string` |
-| <a id="property-objectid"></a> `objectId?` | `number` |
-| <a id="property-type"></a> `type?` | `string` |
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-guid"></a> `guid` | `string` | its GlobalId |
+| <a id="property-modelid"></a> `modelId?` | `string` \| `null` | the model it belongs to, or null when the viewer does not know it |
+| <a id="property-name-3"></a> `name?` | `string` | its Name |
+| <a id="property-type"></a> `type?` | `string` | its IFC class |
 
 ***
 

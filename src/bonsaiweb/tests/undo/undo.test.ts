@@ -175,7 +175,7 @@ describe( 'models', () => {
 		expect( project.current.undo ).toEqual( { undo: 0, redo: 0 } );
 		update( project, ( draft ) => {
 
-			draft.current.selection = [ 1 ];
+			draft.current.selection = [ 'a' ];
 
 		} );
 		expect( project.current.undo.undo ).toBe( 0 );

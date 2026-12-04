@@ -73,7 +73,7 @@ describe( 'update', () => {
 	it( 'counts a revision only when the saved branch changes', () => {
 
 		const project = createProject();
-		update( project, ( draft ) => { draft.current.selection = [ 1, 2 ]; } );
+		update( project, ( draft ) => { draft.current.selection = [ 'a', 'b' ]; } );
 		expect( project.revision ).toBe( 0 );
 		update( project, ( draft ) => { draft.saved.render.mode = 'clay'; } );
 		expect( project.revision ).toBe( 1 );
@@ -101,13 +101,13 @@ describe( 'subscribe', () => {
 	it( 'runs when the selected part changes, with the previous one', () => {
 
 		const project = createProject();
-		const seen: Array<[ number[], number[] | undefined ]> = [];
+		const seen: Array<[ string[], string[] | undefined ]> = [];
 		const off = subscribe( project, ( p ) => p.current.selection, ( next, previous ) => seen.push( [ next, previous ] ) );
 		update( project, ( draft ) => { draft.saved.render.mode = 'clay'; } );
-		update( project, ( draft ) => { draft.current.selection = [ 4 ]; } );
+		update( project, ( draft ) => { draft.current.selection = [ 'd' ]; } );
 		off();
-		update( project, ( draft ) => { draft.current.selection = [ 5 ]; } );
-		expect( seen ).toEqual( [[[ 4 ], []]] );
+		update( project, ( draft ) => { draft.current.selection = [ 'e' ]; } );
+		expect( seen ).toEqual( [[[ 'd' ], []]] );
 
 	} );
 
@@ -159,7 +159,7 @@ describe( 'replaceSaved and the dirty flag', () => {
 
 		const project = createProject();
 		expect( isDirty( project ) ).toBe( false );
-		update( project, ( draft ) => { draft.current.selection = [ 1 ]; } );
+		update( project, ( draft ) => { draft.current.selection = [ 'a' ]; } );
 		expect( isDirty( project ) ).toBe( false );
 		update( project, ( draft ) => { draft.saved.render.mode = 'clay'; } );
 		expect( isDirty( project ) ).toBe( true );

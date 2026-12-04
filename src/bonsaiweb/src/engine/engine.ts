@@ -15,7 +15,7 @@
 
 import { createLogger } from '../project/log.js';
 import { emit } from '../project/signals.js';
-import { subscribe, update } from '../project/project.js';
+import { same, subscribe, update } from '../project/project.js';
 import type { LoadedModel, Pick, Project } from '../project/types.js';
 import { createConvertWorker, stopGeometry, warmGeometry } from './geometry.js';
 import { createIfcViewer } from './load-viewer.js';
@@ -123,9 +123,13 @@ function setActive( engine: Engine, pick: ( Partial<ObjectRow> & { modelId?: unk
 
 	const project = engine.project;
 	if ( ! project ) return;
-	const active: Pick | null = pick?.objectId || pick?.guid
-		? { ...pick, modelId: typeof pick.modelId === 'string' ? pick.modelId : modelIdOfSource( engine, pick.sourceId ) }
-		: null;
+	// an element is its GlobalId: a pick of a mesh with none makes nothing active
+	const active: Pick | null = pick?.guid ? {
+		guid: pick.guid,
+		modelId: typeof pick.modelId === 'string' ? pick.modelId : modelIdOfSource( engine, pick.sourceId ),
+		...( typeof pick.name === 'string' ? { name: pick.name } : {} ),
+		...( typeof pick.type === 'string' ? { type: pick.type } : {} ),
+	} : null;
 	update( project, ( draft ) => {
 
 		draft.current.active = active;
@@ -142,19 +146,31 @@ function setActive( engine: Engine, pick: ( Partial<ObjectRow> & { modelId?: unk
 export async function publishPick( engine: Engine, pick: ViewerPick | null ): Promise<void> {
 
 	const serial = ++ engine.pickSerial;
-	const row = pick?.objectId && engine.viewer ? await elementRow( engine.viewer, pick.objectId ) : undefined;
+	const row = ! engine.viewer ? undefined
+		: pick?.objectId ? await elementRow( engine.viewer, pick.objectId )
+			: pick?.guid ? ( await engine.viewer.getObjects() ).find( ( item ) => item.guid === pick.guid ) : undefined;
 	if ( serial === engine.pickSerial && engine.alive ) setActive( engine, pick && { ...pick, ...row } );
+
+}
+
+// The GlobalIds of the selected viewer objects, once each, in their order.
+function selectedGuids( api: ViewerApi, ids: readonly number[] ): string[] {
+
+	const want = new Set( ids );
+	const guids = api.getSelectedObjects().filter( ( row ) => want.has( row.objectId ) && row.guid ).map( ( row ) => row.guid );
+	return [ ...new Set( guids ) ];
 
 }
 
 function onSelection( engine: Engine, ids: number[] | null ): void {
 
 	const project = engine.project;
-	if ( project ) {
+	if ( project && engine.viewer ) {
 
-		update( project, ( draft ) => {
+		const guids = selectedGuids( engine.viewer, ids ?? [] );
+		if ( ! same( guids, project.current.selection ) ) update( project, ( draft ) => {
 
-			draft.current.selection = ids ?? [];
+			draft.current.selection = guids;
 
 		} );
 		// in volume mode, the measurement follows the selection
@@ -179,7 +195,7 @@ function onSelection( engine: Engine, ids: number[] | null ): void {
 
 		const activeId = engine.viewer!.getActiveObject() || ids[ 0 ]!;
 		const row = await elementRow( engine.viewer!, activeId );
-		if ( ! stale() ) setActive( engine, row ?? { objectId: activeId } );
+		if ( ! stale() ) setActive( engine, row ?? null );
 
 	} );
 

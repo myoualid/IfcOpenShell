@@ -26,10 +26,13 @@ export type IfcLayer = typeof ifc;
  */
 export const loadIfcLayer = (): Promise<IfcLayer> => import( '../ifc/layer.js' );
 
-/** Viewer objectIds, GlobalIds or picks; one or a list. */
-export type Ids = ObjectRef | ObjectRef[];
+/**
+ * The elements a function acts on: one GlobalId or a list. A GlobalId
+ * names the element in every model that has it.
+ */
+export type Ids = string | readonly string[];
 
-export const asList = ( ids: Ids | null | undefined ): ObjectRef[] => ( ids == null ? [] : Array.isArray( ids ) ? [ ...ids ] : [ ids ] );
+export const asList = ( ids: Ids | null | undefined ): string[] => ( ids == null ? [] : typeof ids === 'string' ? [ ids ] : [ ...ids ] );
 
 export function engineOf( project: Project ): Engine {
 
@@ -48,7 +51,7 @@ export function viewerOf( project: Project ): ViewerApi {
 }
 
 /** The ids given, or the selection when none are given. */
-export function targetsOf( project: Project, ids: Ids | null | undefined ): ObjectRef[] {
+export function targetsOf( project: Project, ids: Ids | null | undefined ): string[] {
 
 	const list = asList( ids );
 	return list.length ? list : [ ...project.current.selection ];
@@ -67,7 +70,7 @@ export async function rowsOf( project: Project ): Promise<Array<Omit<ObjectRow, 
 
 }
 
-/** objectIds, GlobalIds or picks → model id → GlobalIds. */
+/** objectIds or GlobalIds → model id → GlobalIds. */
 export async function guidsByModelOf( project: Project, ids: Iterable<ObjectRef> ): Promise<Map<string, string[]>> {
 
 	const engine = project.engine;

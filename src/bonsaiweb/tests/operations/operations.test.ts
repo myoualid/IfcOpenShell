@@ -71,7 +71,7 @@ describe( 'the operations of the library', () => {
 		expect( viewer.state().hidden ).toEqual( [ 1 ] );
 		await runOperation( project, object.showAll );
 		expect( viewer.state().hidden ).toEqual( [] );
-		await runOperation( project, object.setColor, { ids: [ 1 ], color: '#d04040' } );
+		await runOperation( project, object.setColor, { ids: [ 'a' ], color: '#d04040' } );
 		expect( viewer.state().colors ).toMatchObject( { 1: expect.anything() } );
 		expect( await code( runOperation( project, object.reveal, { guid: 'nothing' } ) ) ).toBe( 'NOT_FOUND' );
 

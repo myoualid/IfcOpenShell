@@ -30,9 +30,9 @@ describe( 'viewer objects', () => {
 
 	} );
 
-	it( 'groups objectIds, GlobalIds and picks by model, without meshes', () => {
+	it( 'groups objectIds and GlobalIds by model, without meshes', () => {
 
-		const out = guidsByModel( rows, [ 1, 'door', { objectId: 3 }, { guid: 'wall' }, 5 ], modelIdOf );
+		const out = guidsByModel( rows, [ 1, 'door', 3, 'wall', 5 ], modelIdOf );
 		expect( [ ...out ] ).toEqual( [[ 'a', [ 'wall', 'slab' ]], [ 'b', [ 'door' ]]] );
 		expect( [ ...guidsByModel( rows, [ 99 ], modelIdOf ) ] ).toEqual( [] );
 

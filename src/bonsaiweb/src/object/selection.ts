@@ -21,7 +21,7 @@ export type SelectMode = 'set' | 'add' | 'remove';
 export function select( project: Project, ids: Ids, mode: SelectMode = 'set' ): void {
 
 	const api = viewerOf( project );
-	const list = asList( ids ).map( ( id ) => ( typeof id === 'object' ? id.objectId ?? id.guid ?? '' : id ) );
+	const list = asList( ids );
 	if ( mode === 'add' ) api.addToSelection( list );
 	else if ( mode === 'remove' ) api.removeFromSelection( list );
 	else if ( mode === 'set' ) api.setSelection( list );
@@ -83,34 +83,47 @@ export async function reveal( project: Project, guid: string ): Promise<void> {
 }
 
 /**
- * Makes an object active, as a click would, without changing the selection:
- * { objectId } or { guid, modelId }. The viewer fills in its name and class.
+ * Makes an element active, as a click would, without changing the
+ * selection. The viewer fills in its name and class when the pick has none.
  */
 export async function setActive( project: Project, pick: Pick ): Promise<void> {
 
 	viewerOf( project );
-	if ( ! pick?.objectId && ! pick?.guid ) throw bonsaiError( 'INVALID_ARGUMENT', 'an objectId or a guid is required' );
-	await publishPick( project.engine!, pick );
+	if ( ! pick?.guid ) throw bonsaiError( 'INVALID_ARGUMENT', 'a guid is required' );
+	await publishPick( project.engine!, { ...pick } );
 
 }
 
+/** One element the viewer draws. */
 export interface ObjectListRow {
-	objectId: number;
+	/** its GlobalId */
 	guid: string;
+	/** its Name */
 	name?: string;
+	/** its IFC class */
 	type?: string;
+	/** the model it belongs to, or null for a mesh of no model */
 	modelId: string | null;
 }
 
 /**
- * The objects of the viewer; with hidden, only those hidden now. Empty until
- * a model is drawn, and with no viewer.
+ * The elements the viewer draws, once each; with hidden, only those hidden
+ * now. Empty until a model is drawn, and with no viewer.
  */
 export async function listObjects( project: Project, { hidden = false }: { hidden?: boolean } = {} ): Promise<ObjectListRow[]> {
 
 	const rows = await rowsOf( project );
-	if ( ! hidden ) return rows;
-	const ids = new Set( viewerOf( project ).getHidden() );
-	return rows.filter( ( row ) => ids.has( row.objectId ) );
+	const ids = hidden ? new Set( viewerOf( project ).getHidden() ) : null;
+	const seen = new Set<string>();
+	const out: ObjectListRow[] = [];
+	for ( const { objectId, guid, name, type, modelId } of rows ) {
+
+		if ( ! guid || seen.has( guid ) || ( ids && ! ids.has( objectId ) ) ) continue;
+		seen.add( guid );
+		out.push( { guid, modelId, ...( name ? { name } : {} ), ...( type ? { type } : {} ) } );
+
+	}
+
+	return out;
 
 }

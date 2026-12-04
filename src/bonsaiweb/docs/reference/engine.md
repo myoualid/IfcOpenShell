@@ -1290,18 +1290,21 @@ terminate(): void;
 ### Ids
 
 ```ts
-type Ids = ObjectRef | ObjectRef[];
+type Ids = string | readonly string[];
 ```
 
-Viewer objectIds, GlobalIds or picks; one or a list.
+The elements a function acts on: one GlobalId or a list. A GlobalId
+names the element in every model that has it.
 
 ***
 
 ### ObjectRef
 
 ```ts
-type ObjectRef = number | string | Pick;
+type ObjectRef = number | string;
 ```
+
+A viewer objectId or a GlobalId.
 
 ## Variables
 

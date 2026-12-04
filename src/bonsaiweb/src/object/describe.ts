@@ -2,8 +2,8 @@
 //
 // What an element is, read from its live IFC file.
 //
-//   const description = await describe( project );        // the active element
-//   const summary = await summarize( project, guid );     // names only
+//   const description = await describeObject( project );  // the active element
+//   const summary = await summarizeObject( project, guid );  // names only
 
 import { findEntity, loadIfcLayer } from '../engine/access.js';
 import type { ElementDescription, ElementSummary } from '../ifc/element.js';
@@ -19,8 +19,8 @@ const NOTHING: ElementDescription = { entity: { entity_class: 'No item selected'
  */
 export async function describeObject( project: Project, pick: Pick | null = project.current.active ): Promise<ElementDescription> {
 
-	if ( ! pick?.objectId && ! pick?.guid ) return structuredClone( NOTHING );
-	const found = pick.guid ? findEntity( project, pick.guid, pick.modelId ?? null ) : null;
+	if ( ! pick?.guid ) return structuredClone( NOTHING );
+	const found = findEntity( project, pick.guid, pick.modelId ?? null );
 	const description: ElementDescription = found ? ( await loadIfcLayer() ).describeElement( found.entity ) : {
 		// a click alone has no name until the viewer's element table is read
 		entity: { entity_class: pick.type || 'IfcProduct', predefined_type: 'N/A' },
@@ -29,7 +29,7 @@ export async function describeObject( project: Project, pick: Pick | null = proj
 		property_sets: [],
 		quantity_sets: [],
 	};
-	if ( pick.guid && ! description.attributes.some( ( row ) => row.key === 'GlobalId' ) ) description.attributes.unshift( { key: 'GlobalId', value: pick.guid } );
+	if ( ! description.attributes.some( ( row ) => row.key === 'GlobalId' ) ) description.attributes.unshift( { key: 'GlobalId', value: pick.guid } );
 	return description;
 
 }

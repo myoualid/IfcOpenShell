@@ -16,13 +16,13 @@ const code = async ( promise: Promise<unknown> ): Promise<string> => promise.the
 
 describe( 'visibility', () => {
 
-	it( 'hides and shows objects by GlobalId or objectId, in the project and on screen', async () => {
+	it( 'hides and shows elements by GlobalId, in the project and on screen', async () => {
 
 		const { project, viewer, modelId } = await scene();
 		await setHidden( project, [ 'a', 'b' ] );
 		expect( project.saved.objects[ modelId ] ).toEqual( { base: 'shown', except: [ 'a', 'b' ], colors: {} } );
 		expect( viewer.state().hidden ).toEqual( [ 1, 2 ] );
-		await setHidden( project, 1, false );
+		await setHidden( project, 'a', false );
 		expect( project.saved.objects[ modelId ]!.except ).toEqual( [ 'b' ] );
 		expect( viewer.state().hidden ).toEqual( [ 2 ] );
 
@@ -76,13 +76,13 @@ describe( 'selection', () => {
 
 		const { project } = await scene();
 		select( project, [ 'a' ] );
-		expect( project.current.selection ).toEqual( [ 1 ] );
-		select( project, [ 2 ], 'add' );
-		expect( project.current.selection ).toEqual( [ 1, 2 ] );
+		expect( project.current.selection ).toEqual( [ 'a' ] );
+		select( project, 'b', 'add' );
+		expect( project.current.selection ).toEqual( [ 'a', 'b' ] );
 		select( project, [ 'a' ], 'remove' );
-		expect( project.current.selection ).toEqual( [ 2 ] );
+		expect( project.current.selection ).toEqual( [ 'b' ] );
 		await selectAll( project );
-		expect( project.current.selection ).toEqual( [ 1, 2, 3 ] );
+		expect( project.current.selection ).toEqual( [ 'a', 'b', 'c' ] );
 		await selectAll( project, false );
 		expect( project.current.selection ).toEqual( [] );
 
@@ -92,7 +92,8 @@ describe( 'selection', () => {
 
 		const { project } = await liveScene();
 		expect( await selectByClass( project, 'wall' ) ).toEqual( { class: 'IfcWall', matched: 2, selected: 2 } );
-		expect( project.current.selection ).toEqual( [ 1, 2 ] );
+		expect( project.current.selection ).toHaveLength( 2 );
+		expect( project.current.selection.every( ( guid ) => guid.startsWith( '0WALL' ) ) ).toBe( true );
 		expect( await code( selectByClass( project, ' ' ) ) ).toBe( 'INVALID_ARGUMENT' );
 
 	} );
@@ -103,17 +104,17 @@ describe( 'selection', () => {
 		await setHidden( project, [ 'b' ] );
 		await reveal( project, 'b' );
 		expect( viewer.state().hidden ).toEqual( [] );
-		expect( project.current.selection ).toEqual( [ 2 ] );
+		expect( project.current.selection ).toEqual( [ 'b' ] );
 		expect( viewer.calls ).toContainEqual( [ 'frameSelection', [ 2 ]] );
 		expect( await code( reveal( project, 'zzz' ) ) ).toBe( 'NOT_FOUND' );
 
 	} );
 
-	it( 'makes an object active without selecting it', async () => {
+	it( 'makes an element active without selecting it', async () => {
 
 		const { project, modelId } = await scene();
-		await setActive( project, { objectId: 2 } );
-		expect( project.current.active ).toMatchObject( { objectId: 2, guid: 'b', modelId } );
+		await setActive( project, { guid: 'b' } );
+		expect( project.current.active ).toMatchObject( { guid: 'b', modelId } );
 		expect( project.current.selection ).toEqual( [] );
 
 	} );
@@ -144,7 +145,7 @@ describe( 'what an element is', () => {
 	it( 'describes what the viewer knows of an element with no live file', async () => {
 
 		const { project } = await scene();
-		const description = await describeObject( project, { objectId: 1, guid: 'a', type: 'IfcSlab', name: 'S' } );
+		const description = await describeObject( project, { guid: 'a', type: 'IfcSlab', name: 'S' } );
 		expect( description.entity.entity_class ).toBe( 'IfcSlab' );
 		expect( description.attributes ).toEqual( [ { key: 'GlobalId', value: 'a' }, { key: 'Name', value: 'S' } ] );
 
@@ -168,7 +169,7 @@ describe( 'with no viewer', () => {
 	it( 'refuses what needs the viewer', async () => {
 
 		const project = createProject( await createEngine( null ) );
-		expect( () => select( project, [ 1 ] ) ).toThrow( 'the viewer is not ready' );
+		expect( () => select( project, [ 'a' ] ) ).toThrow( 'the viewer is not ready' );
 		expect( await listObjects( project ) ).toEqual( [] );
 
 	} );

@@ -38,7 +38,8 @@ it( 'replaces the objects of the products it draws again, and of those removed',
 	expect( fresh.some( ( id ) => old.includes( id ) ) ).toBe( false );
 	expect( after.filter( ( row ) => row.guid !== guid ) ).toEqual( others );
 	expect( fresh.every( ( id ) => viewer.colors.get( id ) === '#ff0000' ) ).toBe( true );
-	expect( project.current.selection ).toEqual( fresh );
+	expect( viewer.getSelection() ).toEqual( fresh );
+	expect( project.current.selection ).toEqual( [ guid ] );
 	// the .ifcview no longer matches the model
 	expect( modelBytes( project, modelId! ).view ).toBe( null );
 

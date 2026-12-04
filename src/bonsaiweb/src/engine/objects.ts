@@ -1,9 +1,8 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// The element rows of the viewer and the ids that functions take: viewer
-// objectIds, GlobalIds, or picks. Pure functions over the rows.
-
-import type { Pick } from '../project/types.js';
+// The element rows of the viewer, and the ids the engine works with: the
+// viewer's objectIds, or GlobalIds. Pure functions over the rows. The
+// public API takes GlobalIds only.
 
 export interface Row {
 	objectId: number;
@@ -11,7 +10,8 @@ export interface Row {
 	sourceId: number;
 }
 
-export type ObjectRef = number | string | Pick;
+/** A viewer objectId or a GlobalId. */
+export type ObjectRef = number | string;
 
 /**
  * Viewer objectIds of a source, all of them or those with these GlobalIds.
@@ -34,7 +34,7 @@ export function guidsOf( rows: readonly Row[], sourceId: number | null | undefin
 }
 
 /**
- * objectIds, GlobalIds or picks → model id → GlobalIds. modelIdOf( sourceId )
+ * objectIds or GlobalIds → model id → GlobalIds. modelIdOf( sourceId )
  * gives the model of a row; a row of a source with no model (meshes) is left out.
  */
 export function guidsByModel( rows: readonly Row[], ids: Iterable<ObjectRef> | null | undefined, modelIdOf: ( sourceId: number | null | undefined ) => string | null ): Map<string, string[]> {
@@ -59,10 +59,6 @@ export function guidsByModel( rows: readonly Row[], ids: Iterable<ObjectRef> | n
 		} else if ( typeof id === 'string' ) {
 
 			for ( const row of rows ) if ( row.guid === id ) add( row );
-
-		} else if ( id && typeof id === 'object' ) {
-
-			add( id.objectId ? byId.get( id.objectId ) : rows.find( ( row ) => row.guid === id.guid ) );
 
 		}
 

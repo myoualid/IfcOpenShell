@@ -118,14 +118,16 @@ export interface Saved {
 
 // THE CURRENT BRANCH
 
-/** What a click picked, or the active object. */
+/** An element: what a click picked, or the active object. */
 export interface Pick {
-	objectId?: number;
-	guid?: string;
+	/** its GlobalId */
+	guid: string;
+	/** the model it belongs to, or null when the viewer does not know it */
 	modelId?: string | null;
+	/** its Name */
 	name?: string;
+	/** its IFC class */
 	type?: string;
-	[ key: string ]: unknown;
 }
 
 /** One loaded model. Its open IFC file and its bytes are in the engine. */
@@ -153,8 +155,8 @@ export interface Measurement {
 }
 
 export interface Current {
-	/** the selected viewer object ids */
-	selection: number[];
+	/** the GlobalIds of the selected elements, once each */
+	selection: string[];
 	active: Pick | null;
 	/** what the viewer has on: { fly, section, grid, ortho, … }, or null before it is up */
 	viewerFlags: Record<string, boolean> | null;

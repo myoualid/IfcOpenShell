@@ -9,15 +9,16 @@ Import it from `@aeco-dev/bonsaiweb`.
 
 ### ObjectListRow
 
+One element the viewer draws.
+
 #### Properties
 
-| Property | Type |
-| ------ | ------ |
-| <a id="property-guid"></a> `guid` | `string` |
-| <a id="property-modelid"></a> `modelId` | `string` \| `null` |
-| <a id="property-name"></a> `name?` | `string` |
-| <a id="property-objectid"></a> `objectId` | `number` |
-| <a id="property-type"></a> `type?` | `string` |
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-guid"></a> `guid` | `string` | its GlobalId |
+| <a id="property-modelid"></a> `modelId` | `string` \| `null` | the model it belongs to, or null for a mesh of no model |
+| <a id="property-name"></a> `name?` | `string` | its Name |
+| <a id="property-type"></a> `type?` | `string` | its IFC class |
 
 ***
 
@@ -136,8 +137,8 @@ Hides everything except these objects. Without ids, the selection.
 function listObjects(project, __namedParameters?): Promise<ObjectListRow[]>;
 ```
 
-The objects of the viewer; with hidden, only those hidden now. Empty until
-a model is drawn, and with no viewer.
+The elements the viewer draws, once each; with hidden, only those hidden
+now. Empty until a model is drawn, and with no viewer.
 
 #### Parameters
 
@@ -256,8 +257,8 @@ Selects every element of one IFC class of the live files: 'IfcWindow' or 'window
 function setActive(project, pick): Promise<void>;
 ```
 
-Makes an object active, as a click would, without changing the selection:
-{ objectId } or { guid, modelId }. The viewer fills in its name and class.
+Makes an element active, as a click would, without changing the
+selection. The viewer fills in its name and class when the pick has none.
 
 #### Parameters
 

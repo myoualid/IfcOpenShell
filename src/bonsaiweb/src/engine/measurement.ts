@@ -38,12 +38,13 @@ export function setMeasurement( project: Project, measurement: Measurement ): vo
 
 }
 
-/** In volume mode, the volume of these objects (the selection when not given). */
-export function syncVolume( project: Project, ids: number[] = project.current.selection ): void {
+/** In volume mode, the volume of these viewer objects (the selection when not given). */
+export function syncVolume( project: Project, given?: number[] ): void {
 
 	const api = project.engine?.viewer;
 	const measurement = measurementOf( project );
 	if ( measurement.mode !== 'volume' || ! api ) return;
+	const ids = given ?? api.getSelection();
 	setMeasurement( project, { ...measurement, volume: { total: api.volumeOf( ids ), count: ids.length } } );
 
 }
