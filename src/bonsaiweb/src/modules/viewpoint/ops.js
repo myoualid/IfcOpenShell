@@ -3,6 +3,7 @@
 // The viewpoint.* operations.
 
 import { Operation } from '../../core/operations.js';
+import { addView } from '../../core/state.js';
 
 // VIEWPOINTS: the named views of the project.
 
@@ -23,14 +24,17 @@ class ViewpointNew extends Operation {
 
 	}
 
-	/** @param {ViewpointNewArgs} args */
+	/**
+	 * @param {ViewpointNewArgs} args
+	 * @returns {{ id: string, name: string, camera: Camera }} the new view
+	 */
 	execute( { name }, { tool, state } ) {
 
 		const camera = tool.Viewer.api().getCamera();
 		let view = null;
-		state.updateDoc( ( doc ) => {
+		state.update( ( draft ) => {
 
-			view = tool.Doc.addView( doc, name, { target: [ ...camera.target ], distance: camera.distance, yaw: camera.yaw, pitch: camera.pitch, ortho: Boolean( camera.ortho ) } );
+			view = addView( draft, name, { target: [ ...camera.target ], distance: camera.distance, yaw: camera.yaw, pitch: camera.pitch, ortho: Boolean( camera.ortho ) } );
 
 		} );
 		return view;
@@ -53,8 +57,8 @@ class ViewpointRestore extends Operation {
 	poll( { id }, { tool, state } ) {
 
 		if ( ! tool.Viewer.api() ) return 'the viewer is not ready';
-		const { doc } = state.get();
-		const found = id === 'home' ? doc.project.homeView : doc.views.find( ( view ) => view.id === id );
+		const { project, views } = state.get();
+		const found = id === 'home' ? project.homeView : views.find( ( view ) => view.id === id );
 		return Boolean( found ) || `no view "${ id }"`;
 
 	}
@@ -62,8 +66,8 @@ class ViewpointRestore extends Operation {
 	/** @param {ViewpointRestoreArgs} args */
 	execute( { id }, { tool, state } ) {
 
-		const { doc } = state.get();
-		const camera = id === 'home' ? doc.project.homeView : doc.views.find( ( view ) => view.id === id ).camera;
+		const { project, views } = state.get();
+		const camera = id === 'home' ? project.homeView : views.find( ( view ) => view.id === id ).camera;
 		tool.Viewer.api().setCamera( camera );
 
 	}
@@ -84,9 +88,9 @@ class ViewpointRemove extends Operation {
 	/** @param {ViewpointRemoveArgs} args */
 	execute( { id }, { state } ) {
 
-		state.updateDoc( ( doc ) => {
+		state.update( ( draft ) => {
 
-			doc.views = doc.views.filter( ( view ) => view.id !== id );
+			draft.views = draft.views.filter( ( view ) => view.id !== id );
 
 		} );
 
@@ -110,9 +114,9 @@ class ViewpointSetHome extends Operation {
 	execute( args, { tool, state } ) {
 
 		const camera = tool.Viewer.api().getCamera();
-		state.updateDoc( ( doc ) => {
+		state.update( ( draft ) => {
 
-			doc.project.homeView = { target: [ ...camera.target ], distance: camera.distance, yaw: camera.yaw, pitch: camera.pitch };
+			draft.project.homeView = { target: [ ...camera.target ], distance: camera.distance, yaw: camera.yaw, pitch: camera.pitch };
 
 		} );
 

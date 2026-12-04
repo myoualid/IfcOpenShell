@@ -149,10 +149,10 @@ class GeoreferencingPanelUI extends DialogPanel {
 			) );
 		this.useDialog( this.dialog );
 
-		// The false origin and unit are in the document; the viewer draws them,
+		// The false origin and unit are in the state; the viewer draws them,
 		// and the panel reads the viewer once it has. An undo or a project
 		// opened replaces what the fields hold.
-		this.watch( ( state ) => [ state.session.ready, state.session.models, state.doc.project.origin, state.doc.project.unit ], ( next, previous ) => {
+		this.watch( ( { state, context } ) => [ context.ready, context.models, state.project.origin, state.project.unit ], ( next, previous ) => {
 
 			if ( previous && ( next[ 2 ] !== previous[ 2 ] || next[ 3 ] !== previous[ 3 ] ) && ! sameOrigin( readLive( this._survey ), next[ 2 ] ) ) this._survey.hold = false;
 			void this.bonsai.tool.Viewer.settled().then( () => this.refresh() );

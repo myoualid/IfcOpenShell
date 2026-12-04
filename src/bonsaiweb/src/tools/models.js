@@ -1,11 +1,11 @@
 // This file was generated with the assistance of an AI coding tool.
 
 // The models of the session. Each loaded model has one record in
-// state.session.models, and nothing else holds a copy:
+// bonsai.context, at `models`, and nothing else holds a copy:
 //
 //   {
-//     modelId,     the key: the document's id (doc.project.models)
-//     sourceId,    the viewer's handle, or null; only the Viewer and Files tools read it
+//     modelId,     the key: its id in the state (state.project.models)
+//     sourceId,    the viewer's handle, or null; only the Viewer and Federation tools read it
 //     name,        the file name, .ifc or .ifcview
 //     file,        the live ifcopenshell file, or null (an .ifcview only)
 //     ifc,         { name, data } the .ifc bytes as loaded, or null
@@ -16,10 +16,10 @@
 //   }
 //
 // Each change writes a new array with a new record for the model that
-// changed, so a panel that watches session.models redraws.
+// changed, so a panel that watches context.models redraws.
 
-import { addLocalModel } from '../core/document.js';
-import { SessionTool } from '../core/session-tool.js';
+import { addLocalModel } from '../core/state.js';
+import { Tool } from '../core/tool.js';
 
 function dispose( file ) {
 
@@ -31,12 +31,12 @@ function dispose( file ) {
 
 }
 
-export class Models extends SessionTool {
+export class Models extends Tool {
 
 	// Every record, in load order.
 	static list() {
 
-		return this.bonsai.state.get().session.models;
+		return this.bonsai.context.get().models;
 
 	}
 
@@ -78,7 +78,7 @@ export class Models extends SessionTool {
 	}
 
 	// Adds a model: { name, modelId?, sourceId?, file?, ifc?, view? }. Without
-	// a `modelId`, the model gets a new entry in the document; a model of an
+	// a `modelId`, the model gets a new entry in the state; a model of an
 	// opening project gives its own. `sourceId` is the viewer's handle, or
 	// null for a model that the viewer does not draw (a session with no
 	// viewport, a test). Returns the record.
@@ -87,9 +87,9 @@ export class Models extends SessionTool {
 		const record = { modelId, sourceId, name: name || '', file, ifc, view, viewStale: false, revision: 0, drawn: false };
 		if ( ! record.modelId ) {
 
-			this.bonsai.state.updateDoc( ( doc ) => {
+			this.bonsai.state.update( ( draft ) => {
 
-				record.modelId = addLocalModel( doc, record.name || 'model.ifc' );
+				record.modelId = addLocalModel( draft, record.name || 'model.ifc' );
 
 			} );
 
@@ -125,7 +125,7 @@ export class Models extends SessionTool {
 
 	static write( models ) {
 
-		this.bonsai.state.setSession( { models } );
+		this.bonsai.context.set( { models } );
 
 	}
 

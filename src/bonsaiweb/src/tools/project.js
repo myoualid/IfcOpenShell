@@ -6,8 +6,9 @@
 //   Project.summary( file )      → { schema, project, products, types }
 
 import * as ifcopenshell from 'ifcopenshell';
+import { Tool } from '../core/tool.js';
 
-export class Project {
+export class Project extends Tool {
 
 	// A blank IFC4 file with metric units and a model context, so later
 	// geometry has somewhere to live. The IFC4 schema must be loaded.

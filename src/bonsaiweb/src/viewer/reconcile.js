@@ -1,6 +1,6 @@
 // This file was generated with the assistance of an AI coding tool.
 
-// The viewer follows the document. reconcile() compares two documents and
+// The viewer follows the state. reconcile() compares two states and
 // applies the difference to the viewer: the unit, the false origin, the model
 // transforms, which models and objects are visible, the colours and the
 // render settings. applyModel() applies the part of one model, for a model
@@ -10,10 +10,13 @@
 // (tool.Models.list()) and the element rows (api.getObjects()), so it reads
 // nothing else.
 
-import { isDefaultTransform, isObjectVisible, modelVisible, objectState, vec3 } from '../core/document.js';
+import { isDefaultTransform, isObjectVisible, modelVisible, objectState, vec3 } from '../core/state.js';
 import { objectIdsOf } from './objects.js';
 
+// The state shares each part that did not change (core/draft.js), so most
+// comparisons end at ===.
 const json = ( value ) => JSON.stringify( value ?? null );
+const same = ( a, b ) => a === b || json( a ) === json( b );
 
 const RENDER_SETTERS = {
 	background: 'setBackground',
@@ -24,16 +27,12 @@ const RENDER_SETTERS = {
 	ambientOcclusion: 'setAmbientOcclusion',
 };
 
-// The viewer guesses a false origin from the first model until one is set,
-// and cannot go back to guessing. The guess is kept, so a document with no
-// origin (an undo of the first one set) shows it again. Returns the guess.
-export function setOrigin( api, origin, guessed ) {
+// The viewer guesses a false origin from the first model until one is set. A
+// document with no origin (an undo of the first one set) goes back to the guess.
+export function setOrigin( api, origin ) {
 
-	const current = api.getFalseOrigin();
-	const guess = current && ! current.explicit ? { xyz: current.xyz.slice(), rzDeg: current.rzDeg } : guessed;
-	const target = origin ?? guess;
-	if ( target ) api.setFalseOrigin( target );
-	return guess;
+	if ( origin ) api.setFalseOrigin( origin );
+	else api.clearFalseOrigin();
 
 }
 
@@ -45,14 +44,14 @@ function applyTransform( api, sourceId, model ) {
 
 }
 
-function applyVisibility( api, rows, sourceId, modelId, doc ) {
+function applyVisibility( api, rows, sourceId, modelId, state ) {
 
 	const ids = objectIdsOf( rows, sourceId );
 	if ( ! ids.length ) return;
-	const state = objectState( doc, modelId );
-	if ( ! modelVisible( doc, modelId ) || ( state.base === 'shown' && ! state.except.length ) ) {
+	const entry = objectState( state, modelId );
+	if ( ! modelVisible( state, modelId ) || ( entry.base === 'shown' && ! entry.except.length ) ) {
 
-		api.setVisible( ids, modelVisible( doc, modelId ) );
+		api.setVisible( ids, modelVisible( state, modelId ) );
 		return;
 
 	}
@@ -61,7 +60,7 @@ function applyVisibility( api, rows, sourceId, modelId, doc ) {
 	const hidden = [];
 	for ( const row of rows ) {
 
-		if ( row.sourceId === sourceId && row.objectId > 0 ) ( isObjectVisible( state, row.guid ) ? shown : hidden ).push( row.objectId );
+		if ( row.sourceId === sourceId && row.objectId > 0 ) ( isObjectVisible( entry, row.guid ) ? shown : hidden ).push( row.objectId );
 
 	}
 
@@ -70,18 +69,19 @@ function applyVisibility( api, rows, sourceId, modelId, doc ) {
 
 }
 
-// clearColors() is scene-wide, so every colour is applied again.
-function applyColors( api, rows, records, doc ) {
+// The colours of one model: `before` and `after` are { '#rrggbb': [ GlobalId ] }.
+// An object that lost its colour gets the colour of the model back.
+function applyColors( api, rows, sourceId, before, after ) {
 
-	api.clearColors();
-	for ( const record of records ) {
+	const colored = new Set( Object.values( after ?? {} ).flat() );
+	const cleared = Object.values( before ?? {} ).flat().filter( ( guid ) => ! colored.has( guid ) );
+	const ids = objectIdsOf( rows, sourceId, cleared );
+	if ( cleared.length && ids.length ) api.setColor( ids, null );
+	for ( const [ color, guids ] of Object.entries( after ?? {} ) ) {
 
-		for ( const [ color, guids ] of Object.entries( doc.objects[ record.modelId ]?.colors ?? {} ) ) {
-
-			const ids = objectIdsOf( rows, record.sourceId, guids );
-			if ( ids.length ) api.setColor( ids, color );
-
-		}
+		if ( same( before?.[ color ], guids ) ) continue;
+		const painted = objectIdsOf( rows, sourceId, guids );
+		if ( painted.length ) api.setColor( painted, color );
 
 	}
 
@@ -92,59 +92,56 @@ export function applyRender( api, before, after ) {
 	for ( const [ key, method ] of Object.entries( RENDER_SETTERS ) ) {
 
 		const value = after?.[ key ];
-		if ( value == null || json( before?.[ key ] ) === json( value ) ) continue;
+		if ( value == null || same( before?.[ key ], value ) ) continue;
 		api[ method ]( value );
 
 	}
 
 }
 
-const colorsOf = ( doc ) => doc ? Object.fromEntries( Object.entries( doc.objects ).map( ( [ id, state ] ) => [ id, state.colors ] ) ) : null;
-
 // Applies what changed from `previous` to `next`. getRows() reads the
-// element rows, only when visibility or colours changed. Returns the false
-// origin guess (see setOrigin).
-export async function reconcile( api, records, getRows, previous, next, guessed ) {
+// element rows, only when visibility or colours changed.
+export async function reconcile( api, records, getRows, previous, next ) {
 
 	const before = previous?.project;
 	const after = next.project;
-	if ( json( before?.unit ) !== json( after.unit ) ) api.setFederationUnit( after.unit );
-	if ( ! after.models?.length ) guessed = null;
-	if ( json( before?.origin ) !== json( after.origin ) ) guessed = setOrigin( api, after.origin, guessed );
+	if ( ! same( before?.unit, after.unit ) ) api.setFederationUnit( after.unit );
+	if ( ! same( before?.origin, after.origin ) ) setOrigin( api, after.origin );
 
 	let rows = null;
 	const visibility = ( modelId ) => ( previous ? modelVisible( previous, modelId ) : true ) !== modelVisible( next, modelId )
-		|| json( previous?.objects[ modelId ]?.base ) !== json( next.objects[ modelId ]?.base )
-		|| json( previous?.objects[ modelId ]?.except ) !== json( next.objects[ modelId ]?.except );
+		|| ! same( previous?.objects[ modelId ]?.base, next.objects[ modelId ]?.base )
+		|| ! same( previous?.objects[ modelId ]?.except, next.objects[ modelId ]?.except );
 	for ( const record of records ) {
 
 		const now = after.models.find( ( model ) => model.id === record.modelId );
 		if ( ! now ) continue;
 		const was = before?.models.find( ( model ) => model.id === record.modelId );
-		if ( json( was?.transform ) !== json( now.transform ) ) applyTransform( api, record.sourceId, now );
+		if ( ! same( was?.transform, now.transform ) ) applyTransform( api, record.sourceId, now );
 		if ( visibility( record.modelId ) ) applyVisibility( api, rows ??= await getRows(), record.sourceId, record.modelId, next );
+		const colorsWere = previous?.objects[ record.modelId ]?.colors;
+		const colorsNow = next.objects[ record.modelId ]?.colors;
+		if ( ! same( colorsWere, colorsNow ) ) applyColors( api, rows ??= await getRows(), record.sourceId, colorsWere, colorsNow );
 
 	}
 
-	if ( json( colorsOf( previous ) ) !== json( colorsOf( next ) ) ) applyColors( api, rows ?? await getRows(), records, next );
 	applyRender( api, previous?.render, next.render );
-	return guessed;
 
 }
 
-// Everything the document says about one model, for a model that has just loaded.
-export async function applyModel( api, records, getRows, record, doc ) {
+// Everything the state says about one model, for a model that has just loaded.
+export async function applyModel( api, getRows, record, state ) {
 
-	const model = doc.project.models.find( ( item ) => item.id === record.modelId );
+	const model = state.project.models.find( ( item ) => item.id === record.modelId );
 	if ( model?.transform ) applyTransform( api, record.sourceId, model );
-	const state = doc.objects[ record.modelId ];
-	if ( ! modelVisible( doc, record.modelId ) || ( state && ( state.base !== 'shown' || state.except.length ) ) ) {
+	const entry = state.objects[ record.modelId ];
+	if ( ! modelVisible( state, record.modelId ) || ( entry && ( entry.base !== 'shown' || entry.except.length ) ) ) {
 
-		applyVisibility( api, await getRows(), record.sourceId, record.modelId, doc );
+		applyVisibility( api, await getRows(), record.sourceId, record.modelId, state );
 
 	}
 
-	if ( state && Object.keys( state.colors ).length ) applyColors( api, await getRows(), records, doc );
+	if ( entry && Object.keys( entry.colors ).length ) applyColors( api, await getRows(), record.sourceId, null, entry.colors );
 
 }
 

@@ -2,29 +2,31 @@
 //
 // Writes, from the code, what is never edited by hand:
 //
-//   docs/reference/         one page for each domain of operations, events.md,
+//   docs/reference/         one page for each domain of operations, signals.md,
 //                           the index (README.md), and
 //                           api.json: the same data, which docs/explorer.html shows
 //   docs/_sidebar.md        the links to those pages, between the two
 //                           reference marks
-//   types/operations.d.ts   the built-in operations' arguments and the core events,
-//                           for types/index.d.ts
+//   types/operations.d.ts   the built-in operations' arguments and results, and
+//                           the core signals, for types/index.d.ts
 //
 // The operations describe themselves (src/core/operations.js). Their
 // arguments come from the JSDoc typedef of each class, through the
-// params.js files that scripts/params.mjs writes.
+// params.js files that scripts/params.mjs writes. Their results come from
+// the @returns of each execute() (readResults, scripts/params.mjs).
 //
 //   npm run docs
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { operationFiles, readResults } from './params.mjs';
 
 const root = path.resolve( path.dirname( fileURLToPath( import.meta.url ) ), '..' );
 
 // The domains of the built-in operations: one folder of src/modules for each.
 const DOMAINS = {
-	file: 'Open, save and clear the project.',
+	project: 'Open, save and clear the project.',
 	model: 'Load, create, list and place the models of the project.',
 	object: 'Select, hide, colour and read the elements of the models.',
 	view: 'The camera, navigation and the standard views.',
@@ -37,6 +39,16 @@ const DOMAINS = {
 };
 
 const domainOf = ( id ) => id.split( '.' )[ 0 ];
+
+// { id: { type, description } }: what each built-in operation returns. An
+// operation that is not here returns nothing.
+function coreResults() {
+
+	const results = {};
+	for ( const file of operationFiles().filter( ( name ) => name.startsWith( 'src/modules/' ) ) ) Object.assign( results, readResults( file ) );
+	return results;
+
+}
 
 const cell = ( text ) => String( text ?? '' ).replaceAll( '|', '\\|' ).replaceAll( '\n', ' ' );
 
@@ -67,6 +79,7 @@ function operationSection( entry ) {
 
 	}
 
+	if ( entry.returns ) lines.push( `Returns \`${ entry.returns.type }\`: ${ entry.returns.description }.`, '' );
 	return lines.join( '\n' );
 
 }
@@ -129,18 +142,18 @@ function methodsOf( ToolClass ) {
 
 }
 
-// What the reference shows, as data: the groups of operations, the events,
+// What the reference shows, as data: the groups of operations, the signals,
 // the tools and the state of a new session.
 async function catalog() {
 
 	const bonsai = await catalogSession();
-	const pure = new Set( Object.keys( await import( '../src/tools/pure.js' ) ) );
+	const results = coreResults();
 	const byGroup = new Map();
 	for ( const entry of bonsai.ops.describe() ) {
 
 		const id = domainOf( entry.id );
 		if ( ! byGroup.has( id ) ) byGroup.set( id, [] );
-		byGroup.get( id ).push( { ...entry, tool: entry.id.replace( '.', '_' ), call: exampleCall( entry ) } );
+		byGroup.get( id ).push( { ...entry, returns: results[ entry.id ] ?? null, tool: entry.id.replace( '.', '_' ), call: exampleCall( entry ) } );
 
 	}
 
@@ -149,15 +162,14 @@ async function catalog() {
 	const groups = Object.entries( DOMAINS ).map( ( [ id, description ] ) => ( { id, title: id, description, operations: byGroup.get( id ) ?? [] } ) );
 	const tools = Object.keys( bonsai.tool ).sort().map( ( name ) => ( {
 		name,
-		kind: pure.has( name ) ? 'pure' : 'session',
 		methods: methodsOf( bonsai.tool[ name ] ),
 	} ) );
-	const state = JSON.parse( JSON.stringify( bonsai.state.get() ) );
-	// The dates of a new document change on each run.
-	state.doc.project.created = state.doc.project.modified = 'an ISO date';
-	const events = bonsai.events.describe();
+	const state = JSON.parse( JSON.stringify( { state: bonsai.state.get(), context: bonsai.context.get() } ) );
+	// The dates of a new project change on each run.
+	state.state.project.created = state.state.project.modified = 'an ISO date';
+	const signals = bonsai.signals.describe();
 	bonsai.destroy();
-	return { groups, events, tools, state };
+	return { groups, signals, tools, state };
 
 }
 
@@ -165,7 +177,7 @@ async function catalog() {
 // lines of docs/_sidebar.md that link to them.
 export async function renderReference() {
 
-	const { groups, events, tools, state } = await catalog();
+	const { groups, signals, tools, state } = await catalog();
 	const files = {};
 	const fileOf = ( group ) => `${ group.id }.md`;
 	for ( const group of groups ) {
@@ -191,7 +203,7 @@ export async function renderReference() {
 		'',
 		'Written by `npm run docs` from the code. Do not edit it by hand.',
 		'',
-		'[The API explorer](../explorer.html) shows the same data with a search: the operations, the tools, the events and the state.',
+		'[The API explorer](../explorer.html) shows the same data with a search: the operations, the tools, the signals and the state.',
 		'',
 		'`bonsai.ops.describe()` gives the operations as data, and `bonsai.ops.agentTools()` gives them as tools for an agent (JSON Schema). Run one with `bonsai.ops.run( id, { …named arguments } )`.',
 		'',
@@ -203,28 +215,28 @@ export async function renderReference() {
 		'',
 		'A plugin adds its own operations, in the domain of its id. A running session lists all of them: `bonsai.ops.describe()`.',
 		'',
-		'## Events',
+		'## Signals',
 		'',
-		'See [events.md](events.md).',
+		'See [signals.md](signals.md).',
 		'',
 	].join( '\n' );
-	files[ 'events.md' ] = [
-		'# Events',
+	files[ 'signals.md' ] = [
+		'# Signals',
 		'',
-		'Written by `npm run docs` from the code. Do not edit it by hand: change the event list (`src/core/events.js`, the `events` of a plugin) and run it again.',
+		'Written by `npm run docs` from the code. Do not edit it by hand: change the signal list (`src/core/signals.js`, the `signals` of a plugin) and run it again.',
 		'',
-		'What happens and is not state. Subscribe with `bonsai.events.on( name, fn )`, which returns the function that unsubscribes. The UI follows the state: `bonsai.state.subscribe( selector, fn )`, or `watch()` in a panel.',
+		'What happens and is not state. Subscribe with `bonsai.signals.on( name, fn )`, which returns the function that unsubscribes. The UI follows the state: `bonsai.state.subscribe( selector, fn )`, or `watch()` in a panel.',
 		'',
-		'| Event | Payload | Meaning |',
+		'| Signal | Payload | Meaning |',
 		'| --- | --- | --- |',
-		...events.map( ( { name, type, payload } ) => `| \`${ name }\` | \`${ cell( type ) }\` | ${ cell( payload ) } |` ),
+		...signals.map( ( { name, type, payload } ) => `| \`${ name }\` | \`${ cell( type ) }\` | ${ cell( payload ) } |` ),
 		'',
 	].join( '\n' );
-	files[ 'api.json' ] = JSON.stringify( { groups, events, tools, state }, null, '\t' ) + '\n';
+	files[ 'api.json' ] = JSON.stringify( { groups, signals, tools, state }, null, '\t' ) + '\n';
 	const sidebar = [
 		'  - [Index](/reference/README.md)',
 		...groups.map( ( group ) => `  - [${ group.id }](/reference/${ fileOf( group ) })` ),
-		'  - [Events](/reference/events.md)',
+		'  - [Signals](/reference/signals.md)',
 	].join( '\n' );
 	return { files, sidebar };
 
@@ -296,9 +308,19 @@ function commandLines( entries, indent ) {
 
 }
 
-function eventLines( events, indent ) {
+function signalLines( signals, indent ) {
 
-	return events.map( ( { name, type, payload } ) => `${ doc( payload, indent ) }${ indent }${ quote( name ) }: ${ type };` ).join( '\n' );
+	return signals.map( ( { name, type, payload } ) => `${ doc( payload, indent ) }${ indent }${ quote( name ) }: ${ type };` ).join( '\n' );
+
+}
+
+// The types of the language that a @returns names. Any other name is a type
+// of the package: types/operations.d.ts imports it from types/index.d.ts.
+const BUILT_IN = new Set( [ 'Array', 'Record', 'Promise', 'File', 'Blob', 'Uint8Array', 'Partial', 'Readonly' ] );
+
+function resultLines( entries, results, indent ) {
+
+	return entries.map( ( entry ) => `${ doc( results[ entry.id ]?.description, indent ) }${ indent }${ quote( entry.id ) }: ${ results[ entry.id ]?.type ?? 'void' };` ).join( '\n' );
 
 }
 
@@ -307,21 +329,32 @@ export async function renderTypes() {
 
 	const bonsai = await catalogSession();
 	const catalog = bonsai.ops.describe();
-	const coreEvents = new Set( Object.keys( ( await import( '../src/core/events.js' ) ).EVENTS ) );
-	const events = bonsai.events.describe();
+	const coreSignals = new Set( Object.keys( ( await import( '../src/core/signals.js' ) ).SIGNALS ) );
+	const signals = bonsai.signals.describe();
 	bonsai.destroy();
+	const results = coreResults();
+	const unknown = Object.keys( results ).filter( ( id ) => ! catalog.some( ( entry ) => entry.id === id ) );
+	if ( unknown.length ) throw new Error( `scripts/docs.mjs: @returns of operations that are not registered: ${ unknown.join( ', ' ) }` );
+	const named = new Set( Object.values( results ).flatMap( ( result ) => result.type.match( /\b[A-Z]\w*\b/g ) ?? [] ).filter( ( name ) => ! BUILT_IN.has( name ) ) );
 
 	return [
 		HEADER,
+		...( named.size ? [ `import type { ${ [ ...named ].sort().join( ', ' ) } } from './index.js';`, '' ] : [] ),
 		'// The arguments of each built-in operation, by id. types/index.d.ts extends',
 		'// these into Operations, which plugins add to.',
 		'export interface CoreOperations {',
 		commandLines( catalog, '\t' ),
 		'}',
 		'',
-		'// The core events and their payloads.',
-		'export interface CoreEvents {',
-		eventLines( events.filter( ( event ) => coreEvents.has( event.name ) ), '\t' ),
+		'// What each built-in operation resolves with, by id: the @returns of its',
+		'// execute(). types/index.d.ts extends these into Results.',
+		'export interface CoreResults {',
+		resultLines( catalog, results, '\t' ),
+		'}',
+		'',
+		'// The core signals and their payloads.',
+		'export interface CoreSignals {',
+		signalLines( signals.filter( ( event ) => coreSignals.has( event.name ) ), '\t' ),
 		'}',
 		'',
 	].join( '\n' );

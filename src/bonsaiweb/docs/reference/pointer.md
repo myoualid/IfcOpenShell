@@ -16,6 +16,8 @@ Set Pointer Mode (action). Choose what a click in the viewport does: select, fly
 | --- | --- | --- |
 | `mode` | one of `select`, `fly`, `measure.length`, `measure.volume` | what a click does |
 
+Returns `MeasureReadout`: the measurement now.
+
 ```js
 await bonsai.ops.run( 'pointer.set', { mode: "select" } );
 ```

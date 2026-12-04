@@ -13,6 +13,7 @@
 import { getContainer, getPredefinedType, getType } from 'ifcopenshell/util/element';
 
 import { Pset } from './pset.js';
+import { Tool } from '../core/tool.js';
 
 // Property and quantity rows of a set, as the properties panel shows them.
 function rowsOf( sets ) {
@@ -23,7 +24,7 @@ function rowsOf( sets ) {
 
 }
 
-export class Element {
+export class Element extends Tool {
 
 	// A value formatted for one table cell. Entity references, lists and IFC
 	// null are null, as C++ `format_scalar`.

@@ -1,7 +1,7 @@
 // This file was generated with the assistance of an AI coding tool.
 
 // The Shell's progress bar in the footer, and what feeds it: model load
-// events of the session.
+// signals of the session.
 
 import { StatusBar } from '@aeco-dev/gui';
 
@@ -22,7 +22,7 @@ export function createProgress( footer ) {
 export function bindModelProgress( bonsai, progress ) {
 
 	const offs = [
-		bonsai.events.on( 'modelLoadStarted', ( payload ) => {
+		bonsai.signals.on( 'modelLoadStarted', ( payload ) => {
 
 			if ( payload?.phase !== undefined ) {
 
@@ -42,15 +42,15 @@ export function bindModelProgress( bonsai, progress ) {
 			progress.show( `Opening ${ name }…`, null );
 
 		} ),
-		bonsai.events.on( 'modelLoaded', ( { modelId } ) => {
+		bonsai.signals.on( 'modelLoaded', ( { modelId } ) => {
 
 			const name = bonsai.tool.Models.get( modelId )?.name ?? 'model';
 			progress.settle( `Model loaded (${ name })`, 1200 );
 
 		} ),
-		bonsai.events.on( 'liveIfcReady', ( { name } ) => progress.settle( `Ready — ${ name ?? 'model' }`, 700 ) ),
-		bonsai.events.on( 'projectSaved', ( { name, warnings } ) => progress.settle( warnings.length ? `Saved ${ name } with ${ warnings.length } warning(s)` : `Saved ${ name }`, 1500 ) ),
-		bonsai.events.on( 'error', ( { message } ) => progress.settle( message, 2500 ) ),
+		bonsai.signals.on( 'liveIfcReady', ( { name } ) => progress.settle( `Ready — ${ name ?? 'model' }`, 700 ) ),
+		bonsai.signals.on( 'projectSaved', ( { name, warnings } ) => progress.settle( warnings.length ? `Saved ${ name } with ${ warnings.length } warning(s)` : `Saved ${ name }`, 1500 ) ),
+		bonsai.signals.on( 'error', ( { message } ) => progress.settle( message, 2500 ) ),
 	];
 	return () => offs.forEach( ( off ) => off() );
 

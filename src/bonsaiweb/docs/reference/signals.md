@@ -1,10 +1,10 @@
-# Events
+# Signals
 
-Written by `npm run docs` from the code. Do not edit it by hand: change the event list (`src/core/events.js`, the `events` of a plugin) and run it again.
+Written by `npm run docs` from the code. Do not edit it by hand: change the signal list (`src/core/signals.js`, the `signals` of a plugin) and run it again.
 
-What happens and is not state. Subscribe with `bonsai.events.on( name, fn )`, which returns the function that unsubscribes. The UI follows the state: `bonsai.state.subscribe( selector, fn )`, or `watch()` in a panel.
+What happens and is not state. Subscribe with `bonsai.signals.on( name, fn )`, which returns the function that unsubscribes. The UI follows the state: `bonsai.state.subscribe( selector, fn )`, or `watch()` in a panel.
 
-| Event | Payload | Meaning |
+| Signal | Payload | Meaning |
 | --- | --- | --- |
 | `destroyed` | `void` | bonsai.destroy() ran; release what you hold |
 | `error` | `{ source: string; message: string }` | something failed with no caller to throw to: an operation that the GUI or a drop started, the viewer that could not show a document change, a live IFC that did not open |

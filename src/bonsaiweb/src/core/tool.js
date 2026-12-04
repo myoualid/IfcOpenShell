@@ -1,15 +1,16 @@
 // This file was generated with the assistance of an AI coding tool.
 
-// The base of a session tool, and its binding to one session. The session makes a subclass of each tool for
-// itself (bindTool), so `static bonsai` is that session and two sessions on
-// one page share nothing.
+// A tool and its binding to one session. A tool is a class of static
+// methods. The session makes a subclass of each tool for itself (bindTool),
+// so `static bonsai` is that session and two sessions on one page share
+// nothing. A method that takes all it works on does not read it.
 //
-// A session tool keeps the state that a panel shows in bonsai.state, never in
-// a field. It can keep a resource of the outside (the viewer adapter, a
+// A tool keeps the state that a panel shows in bonsai.state, never in a
+// field. It can keep a resource of the outside (the viewer adapter, a
 // worker) in a static field of its bound class: that is what destroy()
 // releases.
 
-export class SessionTool {
+export class Tool {
 
 	static bonsai = null;
 
@@ -23,6 +24,13 @@ export function bindTool( bonsai, ToolClass ) {
 		static bonsai = bonsai;
 
 	};
+
+}
+
+// bonsai.tool: each tool of the list, bound to the session.
+export function bindTools( bonsai, tools ) {
+
+	return Object.fromEntries( Object.entries( tools ).map( ( [ name, ToolClass ] ) => [ name, bindTool( bonsai, ToolClass ) ] ) );
 
 }
 

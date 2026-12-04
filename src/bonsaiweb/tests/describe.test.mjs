@@ -1,6 +1,6 @@
 // This file was generated with the assistance of an AI coding tool.
 
-// The query operations an agent calls first: file.describe and
+// The query operations an agent calls first: project.describe and
 // object.summarize. Counts and names only, no property values. And loads
 // asked for before start() wait for the viewer.
 
@@ -13,10 +13,9 @@ installDom();
 const { Bonsai } = await import( '../src/index.js' );
 
 const ifcopenshell = await import( 'ifcopenshell' );
-const { initIfcOpenShell } = await import( '../src/runtime.js' );
-const { Pset } = await import( '../src/tools/pure.js' );
-const runtime = await initIfcOpenShell();
-if ( ! runtime.loadedPlugins().includes( 'schema:ifc4' ) ) await runtime.loadPlugin( 'schema', 'ifc4' );
+const { Ifc } = await import( '../src/tools/ifc.js' );
+const { Pset } = await import( '../src/tools/pset.js' );
+await Ifc.loadSchema( 'ifc4' );
 
 // A real IFC4 file: project House, walls W1 (tag A, two property sets) and W2.
 function house() {
@@ -37,14 +36,14 @@ function session() {
 
 }
 
-test( 'file.describe gives counts and names', async () => {
+test( 'project.describe gives counts and names', async () => {
 
 	const bonsai = session();
 	const { file, wall } = house();
 	const { modelId } = bonsai.tool.Models.add( { name: 'house.ifc', file } );
-	bonsai.state.setSession( { active: { guid: wall.GlobalId, type: 'IfcWall', name: 'W1' } } );
+	bonsai.context.set( { active: { guid: wall.GlobalId, type: 'IfcWall', name: 'W1' } } );
 
-	const result = await bonsai.ops.run( 'file.describe' );
+	const result = await bonsai.ops.run( 'project.describe' );
 	assert.deepEqual( result.models, [ { modelId, name: 'house.ifc', schema: 'IFC4', project: 'House', products: 2, types: { IfcWall: 2 } } ] );
 	assert.equal( result.selected, 0 );
 	assert.deepEqual( result.active, { guid: wall.GlobalId, type: 'IfcWall', name: 'W1' } );

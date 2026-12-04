@@ -23,16 +23,19 @@ class SceneSetWorld extends ViewerOperation {
 	static description = 'Set the viewport background and the fog. The fog changes only the keys given. Returns { background, fog }.';
 	static undoable = true;
 
-	/** @param {SceneSetWorldArgs} args */
+	/**
+	 * @param {SceneSetWorldArgs} args
+	 * @returns {Promise<{ background: string | null, fog: Record<string, unknown> | null }>} the background and the fog now
+	 */
 	async execute( { background, fog }, { tool, state } ) {
 
-		const render = state.get().doc.render;
+		const render = state.get().render;
 		const nextFog = fog ? { enabled: tool.Viewer.api().fogVisible(), ...( render.fog ?? tool.Viewer.api().fog() ), ...fog } : render.fog;
 		const nextBackground = background ?? render.background;
-		state.updateDoc( ( doc ) => {
+		state.update( ( draft ) => {
 
-			if ( background !== undefined ) doc.render.background = nextBackground;
-			if ( fog ) doc.render.fog = nextFog;
+			if ( background !== undefined ) draft.render.background = nextBackground;
+			if ( fog ) draft.render.fog = nextFog;
 
 		} );
 		await tool.Viewer.settled();
@@ -58,9 +61,9 @@ class SceneSetUnits extends ViewerOperation {
 	/** @param {SceneSetUnitsArgs} args */
 	async execute( { length }, { tool, state } ) {
 
-		state.updateDoc( ( doc ) => {
+		state.update( ( draft ) => {
 
-			doc.project.unit = { name: length?.name || 'METRE', prefix: length?.prefix || '' };
+			draft.project.unit = { name: length?.name || 'METRE', prefix: length?.prefix || '' };
 
 		} );
 		await tool.Viewer.settled();
@@ -86,9 +89,9 @@ class SceneSetGeoreference extends ViewerOperation {
 	async execute( { origin }, { tool, state } ) {
 
 		const xyz = Array.isArray( origin?.xyz ) && origin.xyz.length === 3 ? origin.xyz.map( Number ) : [ 0, 0, 0 ];
-		state.updateDoc( ( doc ) => {
+		state.update( ( draft ) => {
 
-			doc.project.origin = { xyz, rzDeg: Number( origin?.rzDeg ) || 0 };
+			draft.project.origin = { xyz, rzDeg: Number( origin?.rzDeg ) || 0 };
 
 		} );
 		await tool.Viewer.settled();

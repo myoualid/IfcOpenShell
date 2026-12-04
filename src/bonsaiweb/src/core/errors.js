@@ -19,6 +19,7 @@ export const ERROR_CODES = Object.freeze( [
 	'NOT_FOUND', // no element, model, view or plugin has that id
 	'NOT_ALLOWED', // the operation cannot run in this state
 	'NO_TRANSACTION', // an IFC write outside an operation
+	'NOT_SUPPORTED', // the browser cannot do it: no WebGPU for the viewer
 	'UNKNOWN_OPERATION', // no operation has that id
 	'FAILED', // any other error: `cause` has it
 ] );
@@ -41,28 +42,28 @@ export class BonsaiError extends Error {
 
 	}
 
+	// The error a run rejects with: a BonsaiError as it is (with the
+	// operation id), an AbortError as ABORTED, anything else as FAILED with
+	// the original as `cause`.
+	static from( error, operation = null ) {
+
+		if ( error instanceof BonsaiError ) {
+
+			error.operation ??= operation;
+			return error;
+
+		}
+
+		const message = error?.message ?? String( error );
+		return new BonsaiError( error?.name === 'AbortError' ? 'ABORTED' : 'FAILED', message, { cause: error, operation } );
+
+	}
+
 	// Plain data, for an agent or a log.
 	toJSON() {
 
 		return { code: this.code, message: this.message, operation: this.operation };
 
 	}
-
-}
-
-// The error a run rejects with: a BonsaiError as it is (with the operation
-// id), an AbortError as ABORTED, anything else as FAILED.
-export function toBonsaiError( error, operation = null ) {
-
-	if ( error instanceof BonsaiError ) {
-
-		error.operation ??= operation;
-		return error;
-
-	}
-
-	const message = error?.message ?? String( error );
-	if ( error?.name === 'AbortError' ) return new BonsaiError( 'ABORTED', message, { cause: error, operation } );
-	return new BonsaiError( 'FAILED', message, { cause: error, operation } );
 
 }

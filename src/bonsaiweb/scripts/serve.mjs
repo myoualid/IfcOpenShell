@@ -1,6 +1,14 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// Serves the 002_Projects tree so the app, drawUI, and IfcOpenShell resolve.
+// Serves a folder for development and for the browser tests.
+//
+//   node scripts/serve.mjs [port] [--root <folder>]
+//
+// Without --root it serves the folder four levels above this package: the
+// one that holds every checkout a --local build points to (this repository,
+// and drawUI beside it). A release build needs only this package:
+// --root . serves it alone.
+//
 // python -m http.server sends no Cache-Control, and the browser then keeps
 // the previous bundle: a refresh never shows the latest build. Every
 // response here is no-store.
@@ -11,8 +19,9 @@ import { stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = resolve( fileURLToPath( new URL( '.', import.meta.url ) ), '../../../../..' );
-const port = Number( process.argv[ 2 ] || 8080 );
+const given = process.argv.indexOf( '--root' );
+const root = given > 0 ? resolve( process.argv[ given + 1 ] ) : resolve( fileURLToPath( new URL( '.', import.meta.url ) ), '../../../../..' );
+const port = Number( process.argv.slice( 2 ).find( ( arg, index, list ) => /^\d+$/.test( arg ) && list[ index - 1 ] !== '--root' ) || 8080 );
 
 const types = {
 	'.html': 'text/html; charset=utf-8',

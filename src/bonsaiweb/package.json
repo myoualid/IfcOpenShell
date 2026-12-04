@@ -26,7 +26,8 @@
   "files": [
     "dist",
     "types",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -38,8 +39,10 @@
     "docs": "node scripts/params.mjs && node --import ./tests/url-imports.mjs scripts/docs.mjs",
     "lint": "eslint src app",
     "lint:fix": "eslint src app --fix",
+    "pretest": "node scripts/params.mjs",
     "test": "node --import ./tests/url-imports.mjs --test tests/**/*.test.mjs",
     "test:ui": "playwright test -c tests/ui/playwright.config.mjs",
+    "test:cdn": "playwright test -c tests/cdn/playwright.config.mjs",
     "check": "npm test && npm run typecheck && npm run lint && npm run test:ui",
     "typecheck": "tsc -p tsconfig.json"
   },

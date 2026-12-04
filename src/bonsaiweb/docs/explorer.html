@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- This file was generated with the assistance of an AI coding tool. -->
 <!--
-	The API explorer: the operations, the tools, the events and the state of a
+	The API explorer: the operations, the tools, the signals and the state of a
 	session, with a search. It reads reference/api.json, which `npm run docs`
 	writes from the code, so it shows what the code has.
 
@@ -51,7 +51,7 @@
 		article p { margin: 6px 0 10px; }
 		.badge { font: 500 11px system-ui, sans-serif; padding: 1px 7px; border-radius: 10px; background: var(--code); color: var(--muted); }
 		.badge.action { background: var(--warn-soft); color: var(--warn); }
-		.badge.query, .badge.pure { background: var(--accent-soft); color: var(--accent); }
+		.badge.query { background: var(--accent-soft); color: var(--accent); }
 		table { border-collapse: collapse; width: 100%; margin: 6px 0 10px; }
 		th, td { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
 		th { font-size: 12px; color: var(--muted); font-weight: 600; }
@@ -78,7 +78,7 @@
 		<nav role="tablist" aria-label="Part of the API">
 			<button role="tab" data-tab="operations">Operations</button>
 			<button role="tab" data-tab="tools">Tools</button>
-			<button role="tab" data-tab="events">Events</button>
+			<button role="tab" data-tab="signals">Signals</button>
 			<button role="tab" data-tab="state">State</button>
 		</nav>
 		<input id="search" type="search" placeholder="Search" aria-label="Search">
@@ -92,9 +92,9 @@
 
 		const LEADS = {
 			operations: 'An operation is the only way to change the session. Run one with bonsai.ops.run( id, args ). The arguments have names. A run resolves with the result, or rejects with a BonsaiError.',
-			tools: 'bonsai.tool holds the tools: classes of static methods. A pure tool takes what it works on. A session tool reads and changes one session. A plugin adds its own.',
-			events: 'An event is what happens and is not state. Subscribe with bonsai.events.on( name, fn ), which returns the function that unsubscribes.',
-			state: 'bonsai.state.get() gives the state: doc is saved in the project, session is not. This is the state of a new session. Follow a part with bonsai.state.subscribe( selector, fn ).',
+			tools: 'bonsai.tool holds the tools: classes of static methods. Each session has its own, as bonsai.tool. A plugin adds its own.',
+			signals: 'A signal is what happens and is not state. Subscribe with bonsai.signals.on( name, fn ), which returns the function that unsubscribes.',
+			state: 'bonsai.state.get() is what a project saves. bonsai.context.get() is what is current and never saved. These are the values of a new session. Follow a part with bonsai.state.subscribe( selector, fn ) or bonsai.context.subscribe( selector, fn ).',
 		};
 
 		const api = await ( await fetch( 'reference/api.json' ) ).json();
@@ -170,19 +170,19 @@
 		function toolCard( tool ) {
 
 			return el( 'article', { id: tool.name },
-				el( 'h3', {}, `bonsai.tool.${ tool.name }`, el( 'span', { class: `badge ${ tool.kind }` }, tool.kind ) ),
+				el( 'h3', {}, `bonsai.tool.${ tool.name }` ),
 				el( 'ul', { class: 'methods' }, tool.methods.filter( ( method ) => matches( tool.name, method.name ) || matches( tool.name ) ).map( ( method ) => el( 'li', {}, method.signature ) ) ),
 			);
 
 		}
 
-		function eventCard( event ) {
+		function signalCard( signal ) {
 
-			return el( 'article', { id: event.name },
-				el( 'h3', {}, event.name ),
-				el( 'p', {}, event.payload ),
-				el( 'p', {}, 'Payload: ', el( 'code', {}, event.type ) ),
-				call( `const off = bonsai.events.on( '${ event.name }', ( payload ) => { … } );` ),
+			return el( 'article', { id: signal.name },
+				el( 'h3', {}, signal.name ),
+				el( 'p', {}, signal.payload ),
+				el( 'p', {}, 'Payload: ', el( 'code', {}, signal.type ) ),
+				call( `const off = bonsai.signals.on( '${ signal.name }', ( payload ) => { … } );` ),
 			);
 
 		}
@@ -212,17 +212,17 @@
 			},
 			tools() {
 
-				return api.tools.filter( ( tool ) => ( view.query || ! view.group || tool.kind === view.group ) && ( matches( tool.name ) || tool.methods.some( ( method ) => matches( tool.name, method.name ) ) ) ).map( toolCard );
+				return api.tools.filter( ( tool ) => ( matches( tool.name ) || tool.methods.some( ( method ) => matches( tool.name, method.name ) ) ) ).map( toolCard );
 
 			},
-			events() {
+			signals() {
 
-				return api.events.filter( ( event ) => matches( event.name, event.payload, event.type ) ).map( eventCard );
+				return api.signals.filter( ( signal ) => matches( signal.name, signal.payload, signal.type ) ).map( signalCard );
 
 			},
 			state() {
 
-				return [ el( 'article', {}, stateTree( api.state.doc, [ 'bonsai.state.get()', 'doc' ] ), stateTree( api.state.session, [ 'bonsai.state.get()', 'session' ] ) ) ];
+				return [ el( 'article', {}, stateTree( api.state.state, [ 'bonsai.state.get()' ] ), stateTree( api.state.context, [ 'bonsai.context.get()' ] ) ) ];
 
 			},
 		};
@@ -237,13 +237,6 @@
 					item( null, 'All operations', all ),
 					el( 'h2', {}, 'Domains' ), api.groups.map( ( group ) => item( group.id, group.id, group.operations.length ) ),
 				];
-
-			}
-
-			if ( view.tab === 'tools' ) {
-
-				const count = ( kind ) => api.tools.filter( ( tool ) => tool.kind === kind ).length;
-				return [ item( null, 'All tools', api.tools.length ), item( 'pure', 'Pure tools', count( 'pure' ) ), item( 'session', 'Session tools', count( 'session' ) ) ];
 
 			}
 

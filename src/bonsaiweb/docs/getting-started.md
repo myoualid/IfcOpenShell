@@ -9,7 +9,7 @@ Bonsai Web opens IFC models in the browser, draws them with a WebGPU viewer, and
 | `@aeco-dev/bonsaiweb` | The session, operations, viewer, persistence | Your own UI, a script, an agent, a test |
 | `@aeco-dev/bonsaiweb/full` | The same, plus the `Shell` (ribbon, panels) | A complete BIM application |
 
-How it is built is in [architecture.md](architecture.md). Every operation is in [reference/](reference/README.md), and [the API explorer](explorer.html) searches the operations, tools, events and state.
+How it is built is in [architecture.md](architecture.md). Every operation is in [reference/](reference/README.md), and [the API explorer](explorer.html) searches the operations, tools, signals and state.
 
 ## Install
 
@@ -23,7 +23,9 @@ Or import it from a CDN, with no build step:
 import { createBonsai } from 'https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.1.0/dist/bonsai.js';
 ```
 
-The viewer needs WebGPU. See [distribution.md](distribution.md) for the files that the bundles load at runtime.
+The viewer needs WebGPU: [distribution.md](distribution.md#browsers) has the browsers, and the files that the bundles load at runtime. Where there is none, `createBonsai` rejects with a `BonsaiError` whose code is `NOT_SUPPORTED`.
+
+[examples/headless.html](examples/headless.html ':ignore') is a complete page: one file, no install. A test opens it on each release build.
 
 ## 1. Show a model
 
@@ -61,7 +63,7 @@ await bonsai.ops.run( 'view.look', { side: 'TOP' } );
 await bonsai.ops.history.undo();                                      // the isolate goes back
 ```
 
-`ids` can be GlobalIds or viewer objectIds. Visibility and colour are saved in the project and can be undone; the selection is not. Each domain of `bonsai.ops` gives the same operations as typed calls: `bonsai.ops.object.setColor( { color: '#d04040' } )`.
+`ids` can be GlobalIds or viewer objectIds. Visibility and colour are saved in the project and can be undone; the selection is not. Each domain of `bonsai.ops` gives the same operations as typed calls: `bonsai.ops.object.setColor( { color: '#d04040' } )`. The types of the package have the arguments and the result of each one, so an editor completes `const { matched } = await bonsai.ops.object.selectByClass( { ifcClass: 'IfcWall' } )`.
 
 The camera:
 
@@ -69,7 +71,7 @@ The camera:
 const camera = await bonsai.ops.run( 'view.getCamera' );                  // { target, distance, yaw, pitch, … }
 await bonsai.ops.run( 'view.setCamera', { pitch: 30 } );                   // only the keys given change
 await bonsai.ops.run( 'viewpoint.new', { name: 'Entrance' } );             // saved in the project
-const { result: blob } = await bonsai.ops.run( 'view.snapshot', { options: { width: 1920, height: 1080 } } );
+const blob = await bonsai.ops.run( 'view.snapshot', { options: { width: 1920, height: 1080 } } );
 ```
 
 ## 3. Read the IFC data
@@ -94,37 +96,37 @@ For many models, loop over `bonsai.tool.Models.list()` and use `record.file`.
 What is current is state. Subscribe to the part that you need:
 
 ```js
-bonsai.state.subscribe( ( s ) => s.session.active, ( pick ) => console.log( 'clicked', bonsai.tool.Ifc.entity( pick )?.Name ) );
-bonsai.state.subscribe( ( s ) => s.session.selection, ( ids ) => console.log( ids.length, 'selected' ) );
+bonsai.context.subscribe( ( context ) => context.active, ( pick ) => console.log( 'clicked', bonsai.tool.Ifc.entity( pick )?.Name ) );
+bonsai.context.subscribe( ( context ) => context.selection, ( ids ) => console.log( ids.length, 'selected' ) );
 ```
 
-What happens once is an event:
+What happens once is a signal:
 
 ```js
-bonsai.events.on( 'modelLoaded', ( { modelId } ) => console.log( 'drawn', modelId ) );
+bonsai.signals.on( 'modelLoaded', ( { modelId } ) => console.log( 'drawn', modelId ) );
 ```
 
 ## 5. Save and open
 
 ```js
-const { file } = await bonsai.tool.Files.saveZip();   // one zip: .ifcfed, .bonsaiweb.json, the models
-await bonsai.tool.Files.open( file );
+const { file } = await bonsai.tool.Federation.saveZip();   // one zip: .ifcfed, .bonsaiweb.json, the models
+await bonsai.tool.Federation.open( file );
 ```
 
-With a storage, `file.save` writes back to the same file, and `autosave` keeps a copy while the user works:
+With a storage, `project.save` writes back to the same file, and `autosave` keeps a copy while the user works:
 
 ```js
 import { Bonsai, autosave, fileSystemStorage, opfsStorage } from '@aeco-dev/bonsaiweb';
 
 const bonsai = new Bonsai( { container, storage: fileSystemStorage() } );
 await bonsai.start();
-await bonsai.ops.run( 'file.save' );
+await bonsai.ops.run( 'project.save' );
 
 const recovery = opfsStorage();
 const saved = await recovery.read();
-if ( saved ) await bonsai.tool.Files.open( saved );
+if ( saved ) await bonsai.tool.Federation.open( saved );
 autosave( bonsai, recovery );
-bonsai.events.on( 'projectSaved', () => recovery.clear() );
+bonsai.signals.on( 'projectSaved', () => recovery.clear() );
 ```
 
 ## 6. Edit IFC data, with undo
@@ -166,7 +168,7 @@ const params = { 'fire.setRating': [ { name: 'rating', type: 'string', descripti
 export default definePlugin( { id: 'fire', operations: typed( [ FireSetRating ], params ) } );
 ```
 
-In this repository, `npm run params` writes the `params` table from the typedef. A plugin can also give tools, saved state and panels; see [Plugins](architecture.md#plugins). The add-ons in `../bonsaiweb-addons/` are larger examples; `hello-world/` is the smallest.
+In this repository, the build writes the `params` table from the typedef. [Write a plugin](plugins.md) goes on from here: a test, working state, saved state and a panel. The add-ons in `../bonsaiweb-addons/` are larger examples; `hello-world/` is the smallest.
 
 ## 7. Give the operations to an AI agent
 
@@ -175,7 +177,7 @@ const tools = bonsai.ops.agentTools();                          // [ { name, des
 const answer = await bonsai.ops.callTool( call.name, call.input );  // { ok, result } or { ok: false, error }
 ```
 
-`file.describe` gives a short summary of what is loaded: start an agent with it.
+`project.describe` gives a short summary of what is loaded: start an agent with it.
 
 ## 8. A complete application
 

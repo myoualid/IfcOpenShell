@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { listZipEntries, readZipEntry, writeStoredZip } from '../src/formats/zip.js';
-import { blankDoc } from '../src/core/document.js';
-import { readProject, writeProject } from '../src/formats/project.js';
+import { blankState } from '../src/core/state.js';
+import { pack, unpack } from '../src/formats/project.js';
 import {
 	bagFromEntries,
 	parseIfcfed,
@@ -79,7 +79,7 @@ test( 'parse and serialize round-trip ifcfed/1', () => {
 		],
 		home_view: { target: [ 0, 0, 1 ], distance: 20, yaw: 10, pitch: 15 },
 	};
-	const { doc, warnings } = parseIfcfed( JSON.stringify( raw ) );
+	const { project: doc, warnings } = parseIfcfed( JSON.stringify( raw ) );
 	assert.deepEqual( warnings, [] );
 	assert.equal( doc.unit.prefix, 'MILLI' );
 	assert.equal( doc.origin.rzDeg, 12 );
@@ -89,11 +89,11 @@ test( 'parse and serialize round-trip ifcfed/1', () => {
 	assert.equal( doc.groups[ 0 ].children[ 0 ].visible, false );
 
 	const again = parseIfcfed( serializeIfcfed( doc, raw.modified ) );
-	assert.equal( again.doc.models[ 0 ].transform.b[ 0 ], 4 );
-	assert.equal( again.doc.models[ 1 ].sourceData.version_id, 'abc' );
-	assert.equal( again.doc.models[ 1 ].visible, false );
-	assert.equal( again.doc.models[ 2 ].transform, null );
-	assert.equal( again.doc.homeView.distance, 20 );
+	assert.equal( again.project.models[ 0 ].transform.b[ 0 ], 4 );
+	assert.equal( again.project.models[ 1 ].sourceData.version_id, 'abc' );
+	assert.equal( again.project.models[ 1 ].visible, false );
+	assert.equal( again.project.models[ 2 ].transform, null );
+	assert.equal( again.project.homeView.distance, 20 );
 	const saved = JSON.parse( serializeIfcfed( doc, raw.modified ) );
 	assert.equal( saved.models[ 2 ].model_transformation, undefined );
 	assert.equal( saved.models[ 2 ].visible, undefined );
@@ -103,7 +103,7 @@ test( 'parse and serialize round-trip ifcfed/1', () => {
 
 test( 'unknown group_id is dropped and a missing path is skipped', () => {
 
-	const { doc, warnings } = parseIfcfed( JSON.stringify( {
+	const { project: doc, warnings } = parseIfcfed( JSON.stringify( {
 		schema: 'nope',
 		models: [
 			{ id: 'a', source: { connector: 'local', path: 'A.ifc' }, group_id: 'missing' },
@@ -149,13 +149,13 @@ test( 'a project zip resolves paths beside the .ifcfed', async () => {
 	assert.equal( sidecarPath( 'ARC.ifc' ), 'ARC.ifcview' );
 	assert.ok( lookupFile( bag.files, 'arc.ifcview' ) );
 	const parsed = parseIfcfed( textOf( bag.files.get( 'Site.ifcfed' ) ) );
-	assert.equal( parsed.doc.models[ 0 ].path, 'ARC.ifc' );
+	assert.equal( parsed.project.models[ 0 ].path, 'ARC.ifc' );
 
 } );
 
 test( 'writeProject writes relative names and keeps a model with no bytes', () => {
 
-	const { doc } = parseIfcfed( JSON.stringify( {
+	const { project: doc } = parseIfcfed( JSON.stringify( {
 		schema: 'ifcfed/1',
 		name: 'Site',
 		federated_false_origin: { xyz: [ 9, 0, 0 ], rz_deg: 1 },
@@ -166,7 +166,7 @@ test( 'writeProject writes relative names and keeps a model with no bytes', () =
 			{ id: 'm4', display_name: 'Cloud', source: { connector: 'autodesk', item: 'x' } },
 		],
 	} ) );
-	const project = { ...blankDoc(), project: doc };
+	const project = { ...blankState(), project: doc };
 	const payload = new Map( [
 		[ 'm1', {
 			ifc: { name: 'ARC.ifc', data: new Uint8Array( [ 1 ] ) },
@@ -177,7 +177,7 @@ test( 'writeProject writes relative names and keeps a model with no bytes', () =
 			view: { name: 'ARC.ifcview', data: new Uint8Array( [ 4 ] ) },
 		} ],
 	] );
-	const archive = writeProject( project, payload );
+	const archive = pack( project, payload );
 	const names = archive.files.map( ( file ) => file.name );
 	assert.deepEqual( names, [
 		'Site.ifcfed',
@@ -200,7 +200,7 @@ test( 'writeProject writes relative names and keeps a model with no bytes', () =
 
 test( 'an .ifcview path does not receive the .ifc bytes', () => {
 
-	const { doc } = parseIfcfed( JSON.stringify( {
+	const { project: doc } = parseIfcfed( JSON.stringify( {
 		schema: 'ifcfed/1',
 		name: 'project',
 		models: [ {
@@ -209,8 +209,8 @@ test( 'an .ifcview path does not receive the .ifc bytes', () => {
 			source: { path: 'Walls.ifcview' },
 		} ],
 	} ) );
-	const project = { ...blankDoc(), project: doc };
-	const archive = writeProject( project, new Map( [
+	const project = { ...blankState(), project: doc };
+	const archive = pack( project, new Map( [
 		[ 'm1', {
 			ifc: { name: 'Walls.ifc', data: new Uint8Array( [ 1, 2 ] ) },
 			view: { name: 'Walls.ifcview', data: new Uint8Array( [ 9 ] ) },
@@ -232,7 +232,7 @@ test( 'an .ifcview path does not receive the .ifc bytes', () => {
 
 test( 'the .bonsaiweb.json round-trips the rest of the document, and a desktop project has none', () => {
 
-	const doc = blankDoc();
+	const doc = blankState();
 	doc.project.name = 'Site';
 	doc.project.models.push( { id: 'm1', displayName: 'A.ifc', connector: 'local', path: 'A.ifc', sourceData: {}, transform: null, visible: true, groupId: '' } );
 	doc.objects.m1 = { base: 'hidden', except: [ 'g1' ], colors: { '#ff0000': [ 'g2' ] } };
@@ -241,18 +241,18 @@ test( 'the .bonsaiweb.json round-trips the rest of the document, and a desktop p
 	doc.render.mode = 'clay';
 	doc.plugins.review = { version: 1, moments: { a: [ 1 ] } };
 	const payload = new Map( [ [ 'm1', { ifc: { name: 'A.ifc', data: new Uint8Array( [ 1 ] ) }, view: null } ] ] );
-	const written = writeProject( doc, payload );
-	const read = readProject( written.files.map( ( file ) => ( { path: file.name, bytes: file.data } ) ) );
+	const written = pack( doc, payload );
+	const read = unpack( written.files.map( ( file ) => ( { path: file.name, bytes: file.data } ) ) );
 	assert.deepEqual( read.warnings, [] );
-	assert.deepEqual( read.doc.objects, { m1: doc.objects.m1 }, 'an object state of a model not in the project is dropped' );
-	assert.deepEqual( read.doc.views, doc.views );
-	assert.equal( read.doc.render.mode, 'clay' );
-	assert.deepEqual( read.doc.plugins, doc.plugins );
+	assert.deepEqual( read.state.objects, { m1: doc.objects.m1 }, 'an object state of a model not in the project is dropped' );
+	assert.deepEqual( read.state.views, doc.views );
+	assert.equal( read.state.render.mode, 'clay' );
+	assert.deepEqual( read.state.plugins, doc.plugins );
 
 	const desktop = written.files.filter( ( file ) => ! file.name.endsWith( '.json' ) );
-	const plain = readProject( desktop.map( ( file ) => ( { path: file.name, bytes: file.data } ) ) );
-	assert.deepEqual( plain.doc.objects, {} );
-	assert.equal( plain.doc.render.mode, null );
+	const plain = unpack( desktop.map( ( file ) => ( { path: file.name, bytes: file.data } ) ) );
+	assert.deepEqual( plain.state.objects, {} );
+	assert.equal( plain.state.render.mode, null );
 
 } );
 
@@ -260,8 +260,8 @@ test( 'an unknown .bonsaiweb.json schema warns and loads what it knows', () => {
 
 	const fed = new TextEncoder().encode( JSON.stringify( { schema: 'ifcfed/1', name: 'P', models: [] } ) );
 	const extras = new TextEncoder().encode( JSON.stringify( { schema: 'bonsaiweb/9', render: { background: '#123456' } } ) );
-	const read = readProject( [ { path: 'P.ifcfed', bytes: fed }, { path: 'P.bonsaiweb.json', bytes: extras } ] );
+	const read = unpack( [ { path: 'P.ifcfed', bytes: fed }, { path: 'P.bonsaiweb.json', bytes: extras } ] );
 	assert.equal( read.warnings.length, 1 );
-	assert.equal( read.doc.render.background, '#123456' );
+	assert.equal( read.state.render.background, '#123456' );
 
 } );

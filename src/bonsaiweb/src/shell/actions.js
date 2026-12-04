@@ -4,7 +4,7 @@
 // A ribbon button names one with `action`; a plugin adds its own with
 // shell.actions.add( name, fn ).
 
-import { download, pickFile } from '../storage/storage.js';
+import { download, pickFile } from '../core/storage.js';
 import { reportFailure } from './report.js';
 
 const stamp = () => new Date().toISOString().slice( 0, 19 ).replace( /[-:]/g, '' ).replace( 'T', '-' );
@@ -15,7 +15,7 @@ export function createActions( shell ) {
 	const actions = new Map();
 
 	// Asks before a change that would drop unsaved work.
-	const confirmDiscard = () => ! bonsai.tool.Files.dirty() || globalThis.confirm?.( 'The project has unsaved changes. Discard them?' ) !== false;
+	const confirmDiscard = () => ! bonsai.tool.Federation.dirty() || globalThis.confirm?.( 'The project has unsaved changes. Discard them?' ) !== false;
 
 	const storage = () => bonsai.options.storage;
 
@@ -32,13 +32,13 @@ export function createActions( shell ) {
 
 		if ( ! storage() ) {
 
-			const { file } = await bonsai.tool.Files.saveZip();
+			const { file } = await bonsai.tool.Federation.saveZip();
 			download( file, file.name );
 			return;
 
 		}
 
-		return bonsai.ops.run( 'file.save' );
+		return bonsai.ops.run( 'project.save' );
 
 	} );
 
@@ -53,7 +53,7 @@ export function createActions( shell ) {
 
 		if ( ! confirmDiscard() ) return;
 		storage()?.forget?.();
-		return bonsai.ops.run( 'file.clear' );
+		return bonsai.ops.run( 'project.clear' );
 
 	} );
 

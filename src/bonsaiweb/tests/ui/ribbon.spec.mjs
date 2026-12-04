@@ -42,29 +42,29 @@ test( 'Load sample loads a model into the viewer', async ( { page } ) => {
 test( 'the ribbon sets overlays, the camera and the pointer mode, and shows what is on', async ( { page } ) => {
 
 	const app = await openApp( page );
-	const session = () => page.evaluate( () => {
+	const context = () => page.evaluate( () => {
 
-		const { viewerFlags, measure } = window.bonsai.state.get().session;
+		const { viewerFlags, measure } = window.bonsai.context.get();
 		return { grid: viewerFlags?.grid, ortho: viewerFlags?.ortho, mode: measure?.mode ?? null };
 
 	} );
 
 	await workMode( page, 'View' );
-	const grid = ( await session() ).grid;
+	const grid = ( await context() ).grid;
 	await page.locator( '#RB_Grid input' ).click();
-	await expect.poll( async () => ( await session() ).grid ).toBe( ! grid );
+	await expect.poll( async () => ( await context() ).grid ).toBe( ! grid );
 
 	await page.locator( '#RB_MeasureLength' ).click();
-	await expect.poll( async () => ( await session() ).mode ).toBe( 'length' );
+	await expect.poll( async () => ( await context() ).mode ).toBe( 'length' );
 	await expect( page.locator( '#RB_MeasureLength' ) ).toHaveClass( /(^| )selected( |$)/ );
 	await page.locator( '#RB_MeasureLength' ).click();
-	await expect.poll( async () => ( await session() ).mode ).toBe( null );
+	await expect.poll( async () => ( await context() ).mode ).toBe( null );
 	await expect( page.locator( '#RB_MeasureLength' ) ).not.toHaveClass( /(^| )selected( |$)/ );
 
 	await workMode( page, 'Navigate' );
-	const ortho = ( await session() ).ortho;
+	const ortho = ( await context() ).ortho;
 	await page.locator( '#RB_Ortho' ).click();
-	await expect.poll( async () => ( await session() ).ortho ).toBe( ! ortho );
+	await expect.poll( async () => ( await context() ).ortho ).toBe( ! ortho );
 	expect( app.errors() ).toEqual( [] );
 
 } );

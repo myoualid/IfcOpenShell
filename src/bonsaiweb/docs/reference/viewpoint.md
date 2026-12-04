@@ -19,6 +19,8 @@ Save View (action, undoable). Remember the camera as a named view in the project
 | --- | --- | --- |
 | `name` (optional) | string | the view name |
 
+Returns `{ id: string, name: string, camera: Camera }`: the new view.
+
 ```js
 await bonsai.ops.run( 'viewpoint.new' );
 ```

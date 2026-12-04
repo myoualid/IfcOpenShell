@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<!-- This file was generated with the assistance of an AI coding tool. -->
+<!--
+	The smallest page: a session, the sample model, one change and its undo.
+	No install, no build step and no import map.
+
+	To use it outside this repository, copy the file and replace the import
+	below with the address of the package on a CDN:
+
+	    https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.1.0/dist/bonsai.js
+
+	tests/cdn/headless.spec.mjs opens this page on a release build
+	(npm run test:cdn), so it is known to work.
+-->
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Bonsai Web: a headless page</title>
+	<style>
+		html, body { margin: 0; height: 100%; font: 14px system-ui, sans-serif; }
+		#app { width: 100vw; height: 100vh; }
+		#status { position: fixed; left: 12px; bottom: 12px; padding: 6px 10px; border-radius: 4px; background: #1c1f24; color: #fff; }
+	</style>
+</head>
+<body>
+	<div id="app"></div>
+	<div id="status">Starting</div>
+	<script type="module">
+
+		import { createBonsai } from '../../dist/bonsai.js';
+
+		const status = document.getElementById( 'status' );
+
+		try {
+
+			const bonsai = await createBonsai( { container: document.getElementById( 'app' ) } );
+			window.bonsai = bonsai;
+
+			const { modelIds } = await bonsai.ops.model.loadSample();
+			const { matched } = await bonsai.ops.object.selectByClass( { ifcClass: 'IfcWall' } );
+			await bonsai.ops.object.setColor( { color: '#d04040' } );      // no ids: the selection
+			status.textContent = `${ modelIds.length } model, ${ matched } walls painted. Ctrl+Z is bonsai.ops.history.undo().`;
+
+		} catch ( error ) {
+
+			// NOT_SUPPORTED: the browser has no WebGPU.
+			window.bonsaiError = error;
+			status.textContent = `${ error.code ?? 'Error' }: ${ error.message }`;
+
+		}
+
+	</script>
+</body>
+</html>

@@ -7,10 +7,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 const ifcopenshell = await import( 'ifcopenshell' );
-const { initIfcOpenShell } = await import( '../src/runtime.js' );
-const { Element } = await import( '../src/tools/pure.js' );
-const runtime = await initIfcOpenShell();
-if ( ! runtime.loadedPlugins().includes( 'schema:ifc4' ) ) await runtime.loadPlugin( 'schema', 'ifc4' );
+const { Ifc } = await import( '../src/tools/ifc.js' );
+const { Element } = await import( '../src/tools/element.js' );
+await Ifc.loadSchema( 'ifc4' );
 
 const file = new ifcopenshell.File( 'IFC4' );
 const wall = file.create( 'IfcWall', { GlobalId: '0WALL00000000000000000', Name: 'W1', Tag: 'A' } );

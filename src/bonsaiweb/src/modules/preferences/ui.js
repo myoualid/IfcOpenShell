@@ -164,8 +164,8 @@ class SettingsPanelUI extends DialogPanel {
 		this.dialog.content( tabs );
 		this.useDialog( this.dialog );
 
-		this.watch( ( state ) => state.doc.render.background, ( color ) => color && this._paintBackground( color ), { immediate: true } );
-		this.watch( ( state ) => state.session.navPreset, ( preset ) => preset && this._paintNavPreset( preset ) );
+		this.watch( ( { state } ) => state.render.background, ( color ) => color && this._paintBackground( color ), { immediate: true } );
+		this.watch( ( { context } ) => context.navPreset, ( preset ) => preset && this._paintNavPreset( preset ) );
 
 	}
 

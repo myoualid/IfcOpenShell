@@ -26,7 +26,7 @@ export async function openApp( page, path = 'index.html' ) {
 	} );
 
 	await page.goto( path );
-	await page.waitForFunction( () => window.bonsai?.state?.get?.().session?.ready === true || window.__bootError, null, { timeout: 30_000 } );
+	await page.waitForFunction( () => window.bonsai?.context?.get?.().ready === true || window.__bootError, null, { timeout: 30_000 } );
 	return { errors: () => [ ...errors ] };
 
 }

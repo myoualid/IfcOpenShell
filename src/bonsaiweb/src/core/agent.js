@@ -3,7 +3,7 @@
 // The operations as tools for an agent: a name, a description and a JSON
 // Schema each. bonsai.ops.agentTools() and bonsai.ops.callTool() use these.
 
-import { toBonsaiError } from './errors.js';
+import { BonsaiError } from './errors.js';
 
 const isRequired = ( param ) => ! param.optional && param.default === undefined;
 
@@ -63,7 +63,7 @@ export async function callTool( ops, name, args = {} ) {
 
 	} catch ( error ) {
 
-		return { ok: false, error: toBonsaiError( error, String( name ) ).toJSON() };
+		return { ok: false, error: BonsaiError.from( error, String( name ) ).toJSON() };
 
 	}
 

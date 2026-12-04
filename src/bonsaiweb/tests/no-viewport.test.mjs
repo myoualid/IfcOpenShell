@@ -25,7 +25,7 @@ test( 'a session with no viewport opens and saves IFC without a DOM', async () =
 		assert.ok( model?.file, 'the model is a live file' );
 
 		await assert.rejects( bonsai.ops.run( 'view.fit' ), { code: 'NOT_ALLOWED' } );
-		const { files } = await bonsai.tool.Files.save();
+		const { files } = await bonsai.tool.Federation.save();
 		assert.deepEqual( files.map( ( file ) => file.name ).sort(), [ 'project.bonsaiweb.json', 'project.ifcfed', 'window_wall.ifc' ] );
 
 	} finally {

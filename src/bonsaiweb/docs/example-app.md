@@ -12,13 +12,13 @@
 </script>
 ```
 
-`app/headless.html` maps the headless flavour (`../dist/bonsai.js`) and creates the `Bonsai` without a `Shell`. Its map has no `@aeco-dev/gui` or `@aeco-dev/layout`. That page is the viewer and the operations, with no ribbon or panels. `window.bonsai.ops.run( 'view.fit' )` is how a host runs an operation.
+A page that imports the headless flavour (`../dist/bonsai.js`) creates the `Bonsai` without a `Shell`, and loads no `@aeco-dev/gui` or `@aeco-dev/layout`. That page is the viewer and the operations, with no ribbon or panels. `window.bonsai.ops.run( 'view.fit' )` is how a host runs an operation. [getting-started.md](getting-started.md) has that page.
 
-A parent frame can also talk to it with `postMessage( { channel: 'bim', id, op, ... } )`. `op: 'tools'` returns `bonsai.ops.agentTools()`, the operations as agent tools with a JSON Schema each. `op: 'call'` with `name` and `args` runs one (`bonsai.ops.run`) and returns its result as JSON of at most 700 characters. `context`, `element` (`guid`) and `select` (`class`) are short forms of `file.describe`, `object.summarize` and `object.selectByClass`.
+A parent frame can also talk to it with `postMessage( { channel: 'bim', id, op, ... } )`. `op: 'tools'` returns `bonsai.ops.agentTools()`, the operations as agent tools with a JSON Schema each. `op: 'call'` with `name` and `args` runs one (`bonsai.ops.run`) and returns its result as JSON of at most 700 characters. `context`, `element` (`guid`) and `select` (`class`) are short forms of `project.describe`, `object.summarize` and `object.selectByClass`.
 
 A bundler imports the same names and does not need that map. The shell adds `gui.css` and `layout.css` to the page. The page links `dist/bonsai.css` (the shell, the viewer overlays and the built-in panels: `@aeco-dev/bonsaiweb/bonsai.css`) and its own `app/css/main.css`. See [distribution.md](distribution.md).
 
-`window.bonsai` is the live session: `bonsai.ops`, `bonsai.state`, `bonsai.events.on`, and `bonsai.tool` (`Files`, `Models`, and `Viewer.api()`, the viewer). `bootBonsai()` returns `{ bonsai, shell }`: the page keeps the shell. The `ready` event fires once the viewer and ifcopenshell are up. `app/boot-bonsai.js` is where the page chooses its plugins and storage, opens a `?src=` link, offers to recover an autosave, and turns on autosave.
+`window.bonsai` is the live session: `bonsai.ops`, `bonsai.state`, `bonsai.signals.on`, and `bonsai.tool` (`Federation`, `Models`, and `Viewer.api()`, the viewer). `bootBonsai()` returns `{ bonsai, shell }`: the page keeps the shell. The `ready` signal fires once the viewer and ifcopenshell are up. `app/boot-bonsai.js` is where the page chooses its plugins and storage, opens a `?src=` link, offers to recover an autosave, and turns on autosave.
 
 ## Configuration
 
@@ -100,7 +100,7 @@ Load sample runs `model.loadSample`, which fetches the sample IFC copied from `a
 For a `.ifc` that is not already in the scene, the sequence is the desktop viewer's:
 
 1. `modelLoadStarted` fires with the filename. The footer and the boot log follow the stream progress.
-2. On the first open of these bytes, the geometry iterator runs in a worker, with the kernel of `src/geometry/kernel.js`. The viewer gets one mesh for each distinct representation and one instance for each placement, and keeps a copy for the `.ifcview`. When the stream ends, the model is drawn, `modelLoaded` fires, and the `.ifcview` goes into the browser's private file system, named by the SHA-256 of the IFC bytes. A project save writes it too.
+2. On the first open of these bytes, the geometry iterator runs in a worker, with the kernel of `tool.Ifc.KERNEL`. The viewer gets one mesh for each distinct representation and one instance for each placement, and keeps a copy for the `.ifcview`. When the stream ends, the model is drawn, `modelLoaded` fires, and the `.ifcview` goes into the browser's private file system, named by the SHA-256 of the IFC bytes. A project save writes it too.
 3. On a later open of the same bytes, the viewer reads that `.ifcview` instead: metadata first, and each chunk of geometry from the file when the camera needs it.
 4. The main thread opens the same bytes with IfcOpenShell, after loading the schema plugin named in the file header. `liveIfcReady` fires. The model switches to edit mode, and the spatial tree and properties panel fill in.
 
@@ -115,9 +115,9 @@ Pressing **Front**:
 1. The Navigate tab has left `#RB_ViewFront` visible.
 2. The click handler calls `bonsai.ops.run( 'view.look', { side: 'FRONT' } )`.
 3. The session registers that operation (`src/modules/view/ops.js`) when it starts. `poll()` refuses the run when there is no viewer.
-4. The operation maps `"FRONT"` to the viewer's view id and calls `setStandardView` on the viewer. The camera is not part of the document, so nothing is recorded for undo.
+4. The operation maps `"FRONT"` to the viewer's view id and calls `setStandardView` on the viewer. The camera is not part of the state, so nothing is recorded for undo.
 
-Pressing **Hide** is the path that records history. `object.setHidden` writes the GlobalIds of the selection into the document, the viewer follows, and Ctrl+Z puts the earlier document back. The next save keeps it.
+Pressing **Hide** is the path that records history. `object.setHidden` writes the GlobalIds of the selection into the state, the viewer follows, and Ctrl+Z puts the earlier state back. The next save keeps it.
 
 ## Adding a button
 

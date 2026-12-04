@@ -1,7 +1,7 @@
 // This file was generated with the assistance of an AI coding tool.
 
 // The measure.* operations. pointer.set starts a measurement. The
-// measurement is session state, not saved: each operation returns its readout.
+// measurement is in the context, not saved: each operation returns its readout.
 // The viewer picks the points and makes the readout (tools/measure.js).
 
 import { BonsaiError } from '../../core/errors.js';
@@ -19,7 +19,10 @@ class MeasureAddPoint extends ViewerOperation {
 	static label = 'Measure Click';
 	static description = 'Add a length measure point on the surface where the user clicked on the canvas.';
 
-	/** @param {MeasureAddPointArgs} args */
+	/**
+	 * @param {MeasureAddPointArgs} args
+	 * @returns {Promise<MeasureReadout>} the measurement now
+	 */
 	async execute( { click }, { tool } ) {
 
 		if ( tool.Measure.mode() !== 'length' ) throw new BonsaiError( 'NOT_ALLOWED', 'measure a length first' );
@@ -37,6 +40,7 @@ class MeasureUndoPoint extends ViewerOperation {
 	static label = 'Undo Measure Point';
 	static description = 'Remove the last measure point.';
 
+	/** @returns {MeasureReadout} the measurement now */
 	execute( args, { tool } ) {
 
 		if ( ! tool.Measure.mode() ) throw new BonsaiError( 'NOT_ALLOWED', 'not measuring' );
@@ -53,6 +57,7 @@ class MeasureClear extends ViewerOperation {
 	static label = 'Clear Measure';
 	static description = 'Remove every measure point.';
 
+	/** @returns {MeasureReadout} the measurement now */
 	execute( args, { tool } ) {
 
 		if ( ! tool.Measure.mode() ) throw new BonsaiError( 'NOT_ALLOWED', 'not measuring' );

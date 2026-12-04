@@ -1,27 +1,13 @@
 // Written by `npm run docs` from the code (scripts/docs.mjs). Do not edit.
 
+import type { Camera, ElementState, MeasureReadout, ModelSummary, Opened } from './index.js';
+
 // The arguments of each built-in operation, by id. types/index.d.ts extends
 // these into Operations, which plugins add to.
 export interface CoreOperations {
-	/** New Project. Remove every model and start an empty, untitled project. Forgets the undo history, unless keepHistory: a view that reloads its own model (the library preview) keeps it. */
-	"file.clear": {
-		/** keep the undo history */
-		"keepHistory"?: boolean;
-	};
-	/** Describe Project. What is loaded, in counts and names: each model with its schema, project name and product classes, the size of the selection, and the active element. Call it first. */
-	"file.describe": Record<string, never>;
-	/** Open Project Files. Open a project (.ifcfed) from the files of a dropped folder or an archive. Replaces the scene. */
-	"file.open": {
-		/** the files, as [ { path, bytes } ] */
-		"entries": Array<Record<string, unknown>>;
-		/** the project name */
-		"label"?: string;
-	};
-	/** Save Project. Save the project (every model, its placement, visibility, colours and views) as one zip, to the storage the page set. Returns { filename, warnings }. */
-	"file.save": Record<string, never>;
 	/** Redo. Make the last undone step again. Returns the id of the operation done again. */
 	"history.redo": Record<string, never>;
-	/** Undo. Undo the last step: a change of the document, of an IFC file or of a plugin. Returns the id of the operation undone. */
+	/** Undo. Undo the last step: a change of the project, of an IFC file or of a plugin. Returns the id of the operation undone. */
 	"history.undo": Record<string, never>;
 	/** Measure Click. Add a length measure point on the surface where the user clicked on the canvas. */
 	"measure.addPoint": {
@@ -68,7 +54,7 @@ export interface CoreOperations {
 	"object.clearStyle": Record<string, never>;
 	/** Describe Element. Attributes, type, storey, property sets and quantity sets of one element. Without a pick it describes nothing. */
 	"object.describe": {
-		/** A pick, as bonsai.state.get().session.active gives it. */
+		/** A pick, as bonsai.context.get().active gives it. */
 		"pick"?: { "objectId"?: number; "guid"?: string; "modelId"?: string };
 	};
 	/** Hide All. Hide every object. */
@@ -143,6 +129,22 @@ export interface CoreOperations {
 		/** The size and background that view.snapshot uses when it is called without options. */
 		"snapshot"?: { "size"?: string; "transparent"?: boolean };
 	};
+	/** New Project. Remove every model and start an empty, untitled project. Forgets the undo history, unless keepHistory: a view that reloads its own model (the library preview) keeps it. */
+	"project.clear": {
+		/** keep the undo history */
+		"keepHistory"?: boolean;
+	};
+	/** Describe Project. What is loaded, in counts and names: each model with its schema, project name and product classes, the size of the selection, and the active element. Call it first. */
+	"project.describe": Record<string, never>;
+	/** Open Project Files. Open a project (.ifcfed) from the files of a dropped folder or an archive. Replaces the scene. */
+	"project.open": {
+		/** the files, as [ { path, bytes } ] */
+		"entries": Array<Record<string, unknown>>;
+		/** the project name */
+		"label"?: string;
+	};
+	/** Save Project. Save the project (every model, its placement, visibility, colours and views) as one zip, to the storage the page set. Returns { filename, warnings }. */
+	"project.save": Record<string, never>;
 	/** Set False Origin. Move the false origin that large coordinates are drawn relative to. */
 	"scene.setGeoreference": {
 		/** The new false origin. */
@@ -237,8 +239,84 @@ export interface CoreOperations {
 	"viewpoint.setHome": Record<string, never>;
 }
 
-// The core events and their payloads.
-export interface CoreEvents {
+// What each built-in operation resolves with, by id: the @returns of its
+// execute(). types/index.d.ts extends these into Results.
+export interface CoreResults {
+	/** the id of the operation made again */
+	"history.redo": string | null;
+	/** the id of the operation undone */
+	"history.undo": string | null;
+	/** the measurement now */
+	"measure.addPoint": MeasureReadout;
+	/** the measurement now */
+	"measure.clear": MeasureReadout;
+	/** the measurement now */
+	"measure.undoPoint": MeasureReadout;
+	/** the .ifc, the .ifcview or the zip */
+	"model.export": File;
+	/** one entry per loaded model */
+	"model.list": Array<{ modelId: string, name: string, visible: boolean, live: boolean, edited: boolean }>;
+	/** the ids of the models added */
+	"model.load": Opened;
+	/** the id of the model added */
+	"model.loadSample": Opened;
+	/** the new model */
+	"model.new": { modelId: string, name: string };
+	"model.setHidden": void;
+	"model.setTransform": void;
+	"object.clearStyle": void;
+	/** what the properties panel shows */
+	"object.describe": ElementState;
+	"object.hideAll": void;
+	"object.isolate": void;
+	/** one row per element */
+	"object.list": Array<{ objectId: number, guid: string, name: string, type: string, modelId: string | null }>;
+	"object.reveal": void;
+	"object.select": void;
+	"object.selectAll": void;
+	/** the IFC class, the elements of that class and those selected */
+	"object.selectByClass": { class: string, matched: number, selected: number };
+	"object.setActive": void;
+	"object.setColor": void;
+	"object.setHidden": void;
+	"object.showAll": void;
+	/** the element in names only */
+	"object.summarize": { guid: string, model: string, class: string, step: number, attrs: Record<string, string>, psets: string[] };
+	/** the measurement now */
+	"pointer.set": MeasureReadout;
+	/** the preferences now */
+	"preferences.set": { navPreset: string | null, snapshot: { size: string, transparent: boolean } };
+	"project.clear": void;
+	/** the project in names and counts */
+	"project.describe": { project: string, dirty: boolean, models: ModelSummary[], views: Array<{ id: string, name: string }>, selected: number, active: { guid: string, type: string | null, name: string | null } | null };
+	/** the name of the project, and what could not be read */
+	"project.open": { name: string, warnings: string[] };
+	/** the file written */
+	"project.save": { filename: string, warnings: string[] };
+	"scene.setGeoreference": void;
+	"scene.setUnits": void;
+	/** the background and the fog now */
+	"scene.setWorld": { background: string | null, fog: Record<string, unknown> | null };
+	"view.fit": void;
+	"view.frame": void;
+	/** the camera */
+	"view.getCamera": Camera;
+	"view.look": void;
+	"view.setCamera": void;
+	"view.setClipping": void;
+	"view.setOverlay": void;
+	"view.setShading": void;
+	/** the image */
+	"view.snapshot": Blob;
+	/** the new view */
+	"viewpoint.new": { id: string, name: string, camera: Camera };
+	"viewpoint.remove": void;
+	"viewpoint.restore": void;
+	"viewpoint.setHome": void;
+}
+
+// The core signals and their payloads.
+export interface CoreSignals {
 	/** bonsai.destroy() ran; release what you hold */
 	"destroyed": void;
 	/** something failed with no caller to throw to: an operation that the GUI or a drop started, the viewer that could not show a document change, a live IFC that did not open */

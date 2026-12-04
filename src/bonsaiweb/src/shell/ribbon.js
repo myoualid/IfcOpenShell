@@ -27,11 +27,11 @@ function valueArgs( bonsai, spec, value ) {
 
 }
 
-// What a click does, from the session: a measure mode, fly, or select.
-function pointerMode( session ) {
+// What a click does, from the context: a measure mode, fly, or select.
+function pointerMode( context ) {
 
-	if ( session.measure?.mode ) return `measure.${ session.measure.mode }`;
-	return session.viewerFlags?.fly ? 'fly' : 'select';
+	if ( context.measure?.mode ) return `measure.${ context.measure.mode }`;
+	return context.viewerFlags?.fly ? 'fly' : 'select';
 
 }
 
@@ -41,9 +41,9 @@ function trigger( shell, spec ) {
 	const { bonsai } = shell;
 	if ( spec.panel ) return shell.panels.toggle( spec.panel );
 	if ( spec.action ) return shell.actions.run( spec.action, spec.args );
-	const session = bonsai.state.get().session;
-	if ( spec.pointer ) return runFromUi( bonsai, 'pointer.set', { mode: pointerMode( session ) === spec.pointer ? 'select' : spec.pointer } );
-	if ( spec.operation && spec.param && spec.state ) return runFromUi( bonsai, spec.operation, valueArgs( bonsai, spec, ! session.viewerFlags?.[ spec.state ] ) );
+	const context = bonsai.context.get();
+	if ( spec.pointer ) return runFromUi( bonsai, 'pointer.set', { mode: pointerMode( context ) === spec.pointer ? 'select' : spec.pointer } );
+	if ( spec.operation && spec.param && spec.state ) return runFromUi( bonsai, spec.operation, valueArgs( bonsai, spec, ! context.viewerFlags?.[ spec.state ] ) );
 	if ( spec.operation ) return runFromUi( bonsai, spec.operation, spec.args ?? {} );
 
 }
@@ -89,8 +89,8 @@ export function bindRibbon( shell, ribbon, layout ) {
 		if ( ! spec.operation && ! spec.action && ! spec.panel && ! spec.pointer ) return;
 		el.type = 'button';
 		el.addEventListener( 'click', () => trigger( shell, spec ) );
-		const pressed = spec.pointer ? ( s ) => pointerMode( s.session ) === spec.pointer : spec.param && spec.state ? ( s ) => Boolean( s.session.viewerFlags?.[ spec.state ] ) : null;
-		if ( pressed ) bonsai.state.subscribe( pressed, ( on ) => el.classList.toggle( 'selected', on ), { immediate: true } );
+		const pressed = spec.pointer ? ( context ) => pointerMode( context ) === spec.pointer : spec.param && spec.state ? ( context ) => Boolean( context.viewerFlags?.[ spec.state ] ) : null;
+		if ( pressed ) bonsai.context.subscribe( pressed, ( on ) => el.classList.toggle( 'selected', on ), { immediate: true } );
 
 	}
 
@@ -184,7 +184,7 @@ function bindRibbonCheckbox( shell, el, spec ) {
 	// Keep the box in step with the viewer when a key press changes it.
 	if ( spec.state ) {
 
-		shell.bonsai.state.subscribe( ( s ) => s.session.viewerFlags?.[ spec.state ], ( on ) => {
+		shell.bonsai.context.subscribe( ( context ) => context.viewerFlags?.[ spec.state ], ( on ) => {
 
 			input.checked = Boolean( on );
 

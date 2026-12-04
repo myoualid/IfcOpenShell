@@ -1,5 +1,5 @@
-// Module loaded inside the convert worker (see worker-host.js): the web form
-// of the desktop's GeometryStreamer thread. The main thread keeps its own
+// Module loaded inside the convert worker (tool.Geometry starts it): the web
+// form of the desktop's GeometryStreamer thread. The main thread keeps its own
 // ifcopenshell instance for live files; this one runs the geometry iterator
 // and posts the shapes.
 //
@@ -8,8 +8,8 @@
 //        → { type: 'shapes', shapes }*  { type: 'progress', ratio }*
 //        → { type: 'result', georef, shapeCount, timings }
 
-import { createLogger } from '../core/log.js';
-import { openIfc, streamGeometry, warmRuntime } from './ifcopenshell/streamer.js';
+import { createLogger } from './core/log.js';
+import { Ifc } from './tools/ifc.js';
 
 const log = createLogger( 'convert-worker' );
 
@@ -81,12 +81,12 @@ function batcher( id ) {
 async function stream( { id, bytes, filename } ) {
 
 	const started = performance.now();
-	const file = await openIfc( bytes, filename );
+	const file = await Ifc.open( bytes, filename );
 	const openMs = performance.now() - started;
 	try {
 
 		const batch = batcher( id );
-		const result = await streamGeometry( file, {
+		const result = await Ifc.stream( file, {
 			onShape: batch.add,
 			onProgress: ( ratio ) => self.postMessage( { id, type: 'progress', ratio } ),
 		} );
@@ -112,7 +112,7 @@ export async function handleMessage( e ) {
 
 		try {
 
-			await warmRuntime();
+			await Ifc.warm();
 			self.postMessage( { id, type: 'warmed', ok: true } );
 
 		} catch ( err ) {

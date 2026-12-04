@@ -3,20 +3,20 @@
 // The viewer of the session. api() is the IfcViewer adapter, or null before
 // the viewer is up and in a session with no viewport.
 //
-// The viewer follows the document: the session sends each change of
-// state.doc to reconcile() (src/viewer/reconcile.js). Clicks, box selections
-// and finished loads come from the viewer: they set session state (the
-// selection, the active object, models[].drawn) and emit events.
+// The viewer follows the state: the session sends each change of
+// the state to reconcile() (src/viewer/reconcile.js). Clicks, box selections
+// and finished loads come from the viewer: they set the context (the
+// selection, the active object, models[].drawn) and emit signals.
 //
-// A model is named by its document model id. The viewer's sourceId stays in
-// this tool and in the loads of tool.Files.
+// A model is named by its model id. The viewer's sourceId stays in
+// this tool and in the loads of tool.Federation.
 //
 // The resources of the viewer are static fields of the bound class: the
-// adapter, the queue of document changes, the false origin guess, and the
-// counters that drop a slow lookup of an earlier click.
+// adapter, the queue of state changes, and the counters that drop a slow
+// lookup of an earlier click.
 
 import { Aggregate } from './aggregate.js';
-import { SessionTool } from '../core/session-tool.js';
+import { Tool } from '../core/tool.js';
 import { createIfcViewer, SNAPSHOT_SIZES } from '../viewer/load.js';
 import { guidsByModel, guidsOf, objectIdsOf } from '../viewer/objects.js';
 import { applyModel, applyRender, fromViewerTransform, reconcile, setOrigin } from '../viewer/reconcile.js';
@@ -36,12 +36,11 @@ function deferred() {
 
 }
 
-export class Viewer extends SessionTool {
+export class Viewer extends Tool {
 
 	static adapter = null;
 	static disposeAdapter = null;
 	static queue = Promise.resolve();
-	static guessedOrigin = null;
 	static pickSerial = 0;
 	static boxSerial = 0;
 	static waiters = null;
@@ -67,7 +66,7 @@ export class Viewer extends SessionTool {
 
 	}
 
-	// Resolves once every document change so far is on screen. It reads the
+	// Resolves once every state change so far is on screen. It reads the
 	// queue a turn later, so a panel that asks from its own state subscriber
 	// waits for the change it was told about.
 	static async settled() {
@@ -87,13 +86,13 @@ export class Viewer extends SessionTool {
 		const given = this.bonsai.options.viewerApi;
 		const { api, dispose } = given
 			? { api: given, dispose: () => given.destroy() }
-			: await createIfcViewer( viewport, ( viewerFlags ) => this.bonsai.state.setSession( { viewerFlags } ) );
+			: await createIfcViewer( viewport, ( viewerFlags ) => this.bonsai.context.set( { viewerFlags } ) );
 		api.onSelect( ( pick ) => this.publishPick( pick ) );
 		api.onSelectionChange( ( ids ) => this._onSelection( ids ) );
 		api.onModelLoaded( ( payload ) => this._onModelLoaded( payload ) );
 		this.adapter = api;
 		this.disposeAdapter = dispose;
-		this.bonsai.state.setSession( { navPreset: api.navPreset() } );
+		this.bonsai.context.set( { navPreset: api.navPreset() } );
 		this._gate().resolve( api );
 		return api;
 
@@ -117,7 +116,7 @@ export class Viewer extends SessionTool {
 
 	}
 
-	// VIEWER EVENTS
+	// VIEWER SIGNALS
 
 	// The element row of an object: guid, name and class are in the element
 	// table, which getObjects() builds for every loaded model.
@@ -157,13 +156,13 @@ export class Viewer extends SessionTool {
 		const active = pick?.objectId || pick?.guid
 			? { ...pick, modelId: pick.modelId ?? this.bonsai.tool.Models.modelIdOf( pick.sourceId ) }
 			: null;
-		this.bonsai.state.setSession( { active } );
+		this.bonsai.context.set( { active } );
 
 	}
 
 	static _onSelection( ids ) {
 
-		this.bonsai.state.setSession( { selection: ids ?? [] } );
+		this.bonsai.context.set( { selection: ids ?? [] } );
 		// A click runs this, then publishPick, in the same turn. A marquee
 		// only runs this: publish its active object here.
 		const pickSerial = this.pickSerial;
@@ -191,8 +190,8 @@ export class Viewer extends SessionTool {
 	static _onModelLoaded( { sourceId } ) {
 
 		const { Models } = this.bonsai.tool;
-		// A source can draw before addFile() resolves and Files records it.
-		// Files.addSource() calls adopt() for it then.
+		// A source can draw before addFile() resolves and Federation records it.
+		// Federation.addSource() calls adopt() for it then.
 		const known = Models.bySource( sourceId );
 		if ( ! known ) {
 
@@ -204,9 +203,9 @@ export class Viewer extends SessionTool {
 		for ( const waiter of [ ...( this.waiters ?? [] ) ] ) waiter( sourceId );
 		const record = Models.set( known.modelId, { drawn: true } );
 		// The first load of an opened project clears the scene and its origin.
-		if ( this.bonsai.state.get().doc.project.origin ) this.applyPlacement();
+		if ( this.bonsai.state.get().project.origin ) this.applyPlacement();
 		this.queue = this.queue.then( () => this._applyModel( record.modelId ) );
-		this.bonsai.events.emit( 'modelLoaded', { modelId: record.modelId } );
+		this.bonsai.signals.emit( 'modelLoaded', { modelId: record.modelId } );
 
 	}
 
@@ -292,14 +291,14 @@ export class Viewer extends SessionTool {
 	// THE DOCUMENT
 
 	// Applies the change from `previous` to `next`, after the changes before
-	// it. A failure is reported as the error event: the screen no longer
-	// matches the document.
+	// it. A failure is reported as the error signal: the screen no longer
+	// matches the state.
 	static reconcile( previous, next ) {
 
 		this.queue = this.queue.then( async () => {
 
 			if ( ! this.adapter ) return;
-			this.guessedOrigin = await reconcile( this.adapter, this.bonsai.tool.Models.list(), () => this.objects(), previous, next, this.guessedOrigin );
+			await reconcile( this.adapter, this.bonsai.tool.Models.list(), () => this.objects(), previous, next );
 
 		} ).catch( ( error ) => this.failed( 'reconcile', error ) );
 		return this.queue;
@@ -309,7 +308,7 @@ export class Viewer extends SessionTool {
 	static failed( source, error ) {
 
 		log.error( `${ source }:`, error );
-		this.bonsai.events.emit( 'error', { source: `viewer.${ source }`, message: error?.message ?? String( error ) } );
+		this.bonsai.signals.emit( 'error', { source: `viewer.${ source }`, message: error?.message ?? String( error ) } );
 
 	}
 
@@ -319,7 +318,7 @@ export class Viewer extends SessionTool {
 		if ( ! record || ! this.adapter ) return;
 		try {
 
-			await applyModel( this.adapter, this.bonsai.tool.Models.list(), () => this.objects(), record, this.bonsai.state.get().doc );
+			await applyModel( this.adapter, () => this.objects(), record, this.bonsai.state.get() );
 
 		} catch ( error ) {
 
@@ -329,30 +328,30 @@ export class Viewer extends SessionTool {
 
 	}
 
-	// The unit and the false origin of the document, applied now.
+	// The unit and the false origin of the state, applied now.
 	static applyPlacement() {
 
 		if ( ! this.adapter ) return;
-		const { unit, origin } = this.bonsai.state.get().doc.project;
+		const { unit, origin } = this.bonsai.state.get().project;
 		this.adapter.setFederationUnit( unit );
-		this.guessedOrigin = setOrigin( this.adapter, origin, this.guessedOrigin );
+		setOrigin( this.adapter, origin );
 
 	}
 
-	// Everything the document says, applied from scratch. A project open calls it.
-	static async applyDocument() {
+	// Everything the state says, applied from scratch. A project open calls it.
+	static async applyState() {
 
 		await this.settled();
 		if ( ! this.adapter ) return;
-		const { doc } = this.bonsai.state.get();
+		const state = this.bonsai.state.get();
 		this.applyPlacement();
-		applyRender( this.adapter, null, doc.render );
+		applyRender( this.adapter, null, state.render );
 		for ( const record of this.bonsai.tool.Models.list() ) await this._applyModel( record.modelId );
-		if ( doc.sections ) this.adapter.setSectionPlanes( doc.sections );
+		if ( state.sections ) this.adapter.setSectionPlanes( state.sections );
 
 	}
 
-	// What the document cannot follow as it happens: the camera, the false
+	// What the state cannot follow as it happens: the camera, the false
 	// origin and the section planes. A save reads them.
 	static capture() {
 
@@ -514,7 +513,7 @@ export class Viewer extends SessionTool {
 
 	}
 
-	// A model placement as the viewer gives it, as the document keeps it.
+	// A model placement as the viewer gives it, as the state keeps it.
 	static fromViewerTransform( transform ) {
 
 		return fromViewerTransform( transform );

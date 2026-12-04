@@ -99,6 +99,7 @@ class ViewGetCamera extends ViewerOperation {
 	static description = 'The camera now: { target, distance, yaw, pitch, eye, ortho }.';
 	static kind = 'query';
 
+	/** @returns {Camera} the camera */
 	execute( args, { tool } ) {
 
 		return tool.Viewer.api().getCamera();
@@ -193,7 +194,7 @@ class ViewSetShading extends ViewerOperation {
 	async execute( { mode, shading, edges, ambientOcclusion, xray }, { tool, state } ) {
 
 		setFlag( tool.Viewer.api(), xray, 'xrayActive', 'toggleXray' );
-		const render = state.get().doc.render;
+		const render = state.get().render;
 		const settings = { shading, edges, ambientOcclusion };
 		const changes = {};
 		if ( mode !== undefined ) changes.mode = mode;
@@ -204,9 +205,9 @@ class ViewSetShading extends ViewerOperation {
 		}
 
 		if ( ! Object.keys( changes ).length ) return;
-		state.updateDoc( ( doc ) => {
+		state.update( ( draft ) => {
 
-			Object.assign( doc.render, changes );
+			Object.assign( draft.render, changes );
 
 		} );
 		await tool.Viewer.settled();
@@ -232,10 +233,13 @@ class ViewSnapshot extends ViewerOperation {
 	static label = 'Snapshot';
 	static description = 'Render the view offscreen and return the image Blob. Without options, the size and background chosen in Settings apply.';
 
-	/** @param {ViewSnapshotArgs} args */
-	execute( { options }, { tool, state } ) {
+	/**
+	 * @param {ViewSnapshotArgs} args
+	 * @returns {Promise<Blob>} the image
+	 */
+	execute( { options }, { tool, context } ) {
 
-		const prefs = state.get().session.snapshot ?? { size: 'viewport', transparent: false };
+		const prefs = context.get().snapshot;
 		return tool.Viewer.api().snapshot( options ?? { ...tool.Viewer.snapshotSize( prefs.size ), transparent: prefs.transparent } );
 
 	}

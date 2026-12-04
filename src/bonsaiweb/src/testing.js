@@ -10,8 +10,8 @@
 //   await assert.rejects( testOperation( ViewerShowAll, {}, { tool } ), { code: 'NOT_ALLOWED' } );
 //   assert.equal( tool.calls[ 0 ].method, 'api' );
 //
-//   const state = { get: () => ( { session: { selection: [ 1 ] } } ) };
-//   await testOperation( SelectionCount, {}, { tool, state } );
+//   const context = { get: () => ( { selection: [ 1 ] } ) };
+//   await testOperation( SelectionCount, {}, { tool, context } );
 //
 // testOperation does what bonsai.ops.run does for one operation (the arguments
 // with their defaults, poll, execute, a BonsaiError on failure), but with no
@@ -20,10 +20,10 @@
 // The build points './index.js' at the headless bundle (dist/bonsai.js), so
 // a BonsaiError of an operation and of testOperation is one class.
 
-import { argumentsOf, refusal, toBonsaiError } from './index.js';
+import { BonsaiError } from './index.js';
 
 // Runs OperationClass with args on the fake session given: { tool, state,
-// ops, history, plugins, events }, with fake tools when `tool` is left out. Resolves with
+// context, ops, plugins, signals }, with fake tools when `tool` is left out. Resolves with
 // its result, or rejects with a BonsaiError (NOT_ALLOWED when its poll refuses).
 export async function testOperation( OperationClass, args = {}, session = {} ) {
 
@@ -31,15 +31,15 @@ export async function testOperation( OperationClass, args = {}, session = {} ) {
 	const bonsai = { tool: fakeTools(), ...session };
 	try {
 
-		const values = argumentsOf( OperationClass, args, name );
+		const values = OperationClass.argumentsOf( args, name );
 		const operation = new OperationClass();
-		const refused = refusal( operation.poll( values, bonsai ), name );
+		const refused = OperationClass.refusal( operation.poll( values, bonsai ), name );
 		if ( refused ) throw refused;
 		return await operation.execute( values, bonsai );
 
 	} catch ( error ) {
 
-		throw toBonsaiError( error, name );
+		throw BonsaiError.from( error, name );
 
 	}
 

@@ -1,12 +1,12 @@
 {
 	"groups": [
 		{
-			"id": "file",
-			"title": "file",
+			"id": "project",
+			"title": "project",
 			"description": "Open, save and clear the project.",
 			"operations": [
 				{
-					"id": "file.clear",
+					"id": "project.clear",
 					"plugin": null,
 					"label": "New Project",
 					"description": "Remove every model and start an empty, untitled project. Forgets the undo history, unless keepHistory: a view that reloads its own model (the library preview) keeps it.",
@@ -20,22 +20,27 @@
 							"default": false
 						}
 					],
-					"tool": "file_clear",
-					"call": "await bonsai.ops.run( 'file.clear' );"
+					"returns": null,
+					"tool": "project_clear",
+					"call": "await bonsai.ops.run( 'project.clear' );"
 				},
 				{
-					"id": "file.describe",
+					"id": "project.describe",
 					"plugin": null,
 					"label": "Describe Project",
 					"description": "What is loaded, in counts and names: each model with its schema, project name and product classes, the size of the selection, and the active element. Call it first.",
 					"kind": "query",
 					"undoable": false,
 					"params": [],
-					"tool": "file_describe",
-					"call": "await bonsai.ops.run( 'file.describe' );"
+					"returns": {
+						"type": "{ project: string, dirty: boolean, models: ModelSummary[], views: Array<{ id: string, name: string }>, selected: number, active: { guid: string, type: string | null, name: string | null } | null }",
+						"description": "the project in names and counts"
+					},
+					"tool": "project_describe",
+					"call": "await bonsai.ops.run( 'project.describe' );"
 				},
 				{
-					"id": "file.open",
+					"id": "project.open",
 					"plugin": null,
 					"label": "Open Project Files",
 					"description": "Open a project (.ifcfed) from the files of a dropped folder or an archive. Replaces the scene.",
@@ -57,19 +62,27 @@
 							"optional": true
 						}
 					],
-					"tool": "file_open",
-					"call": "await bonsai.ops.run( 'file.open', { entries: [] } );"
+					"returns": {
+						"type": "{ name: string, warnings: string[] }",
+						"description": "the name of the project, and what could not be read"
+					},
+					"tool": "project_open",
+					"call": "await bonsai.ops.run( 'project.open', { entries: [] } );"
 				},
 				{
-					"id": "file.save",
+					"id": "project.save",
 					"plugin": null,
 					"label": "Save Project",
 					"description": "Save the project (every model, its placement, visibility, colours and views) as one zip, to the storage the page set. Returns { filename, warnings }.",
 					"kind": "action",
 					"undoable": false,
 					"params": [],
-					"tool": "file_save",
-					"call": "await bonsai.ops.run( 'file.save' );"
+					"returns": {
+						"type": "{ filename: string, warnings: string[] }",
+						"description": "the file written"
+					},
+					"tool": "project_save",
+					"call": "await bonsai.ops.run( 'project.save' );"
 				}
 			]
 		},
@@ -102,6 +115,10 @@
 							"description": "which file"
 						}
 					],
+					"returns": {
+						"type": "File",
+						"description": "the .ifc, the .ifcview or the zip"
+					},
 					"tool": "model_export",
 					"call": "await bonsai.ops.run( 'model.export', { modelId: 'modelId', format: \"ifc\" } );"
 				},
@@ -113,6 +130,10 @@
 					"kind": "query",
 					"undoable": false,
 					"params": [],
+					"returns": {
+						"type": "Array<{ modelId: string, name: string, visible: boolean, live: boolean, edited: boolean }>",
+						"description": "one entry per loaded model"
+					},
 					"tool": "model_list",
 					"call": "await bonsai.ops.run( 'model.list' );"
 				},
@@ -130,6 +151,10 @@
 							"description": "a File, or an http(s) URL or a path that the page can fetch"
 						}
 					],
+					"returns": {
+						"type": "Opened",
+						"description": "the ids of the models added"
+					},
 					"tool": "model_load",
 					"call": "await bonsai.ops.run( 'model.load', { source: file } );"
 				},
@@ -141,6 +166,10 @@
 					"kind": "action",
 					"undoable": false,
 					"params": [],
+					"returns": {
+						"type": "Opened",
+						"description": "the id of the model added"
+					},
 					"tool": "model_loadSample",
 					"call": "await bonsai.ops.run( 'model.loadSample' );"
 				},
@@ -152,6 +181,10 @@
 					"kind": "action",
 					"undoable": false,
 					"params": [],
+					"returns": {
+						"type": "{ modelId: string, name: string }",
+						"description": "the new model"
+					},
 					"tool": "model_new",
 					"call": "await bonsai.ops.run( 'model.new' );"
 				},
@@ -175,6 +208,7 @@
 							"default": true
 						}
 					],
+					"returns": null,
 					"tool": "model_setHidden",
 					"call": "await bonsai.ops.run( 'model.setHidden', { modelId: 'modelId' } );"
 				},
@@ -235,6 +269,7 @@
 							"default": null
 						}
 					],
+					"returns": null,
 					"tool": "model_setTransform",
 					"call": "await bonsai.ops.run( 'model.setTransform', { modelId: 'modelId' } );"
 				}
@@ -253,6 +288,7 @@
 					"kind": "action",
 					"undoable": true,
 					"params": [],
+					"returns": null,
 					"tool": "object_clearStyle",
 					"call": "await bonsai.ops.run( 'object.clearStyle' );"
 				},
@@ -280,10 +316,14 @@
 									"description": "the model id"
 								}
 							},
-							"description": "A pick, as bonsai.state.get().session.active gives it.",
+							"description": "A pick, as bonsai.context.get().active gives it.",
 							"optional": true
 						}
 					],
+					"returns": {
+						"type": "ElementState",
+						"description": "what the properties panel shows"
+					},
 					"tool": "object_describe",
 					"call": "await bonsai.ops.run( 'object.describe' );"
 				},
@@ -295,6 +335,7 @@
 					"kind": "action",
 					"undoable": true,
 					"params": [],
+					"returns": null,
 					"tool": "object_hideAll",
 					"call": "await bonsai.ops.run( 'object.hideAll' );"
 				},
@@ -313,6 +354,7 @@
 							"optional": true
 						}
 					],
+					"returns": null,
 					"tool": "object_isolate",
 					"call": "await bonsai.ops.run( 'object.isolate' );"
 				},
@@ -331,6 +373,10 @@
 							"default": false
 						}
 					],
+					"returns": {
+						"type": "Array<{ objectId: number, guid: string, name: string, type: string, modelId: string | null }>",
+						"description": "one row per element"
+					},
 					"tool": "object_list",
 					"call": "await bonsai.ops.run( 'object.list' );"
 				},
@@ -348,6 +394,7 @@
 							"description": "IFC GlobalId"
 						}
 					],
+					"returns": null,
 					"tool": "object_reveal",
 					"call": "await bonsai.ops.run( 'object.reveal', { guid: 'guid' } );"
 				},
@@ -376,6 +423,7 @@
 							"default": "set"
 						}
 					],
+					"returns": null,
 					"tool": "object_select",
 					"call": "await bonsai.ops.run( 'object.select', { ids: [ guid ] } );"
 				},
@@ -398,6 +446,7 @@
 							"default": "select"
 						}
 					],
+					"returns": null,
 					"tool": "object_selectAll",
 					"call": "await bonsai.ops.run( 'object.selectAll' );"
 				},
@@ -415,6 +464,10 @@
 							"description": "IfcWindow, or Window"
 						}
 					],
+					"returns": {
+						"type": "{ class: string, matched: number, selected: number }",
+						"description": "the IFC class, the elements of that class and those selected"
+					},
 					"tool": "object_selectByClass",
 					"call": "await bonsai.ops.run( 'object.selectByClass', { ifcClass: 'ifcClass' } );"
 				},
@@ -453,6 +506,7 @@
 							"description": "objectId, or guid with modelId. The viewer fills in the name and class when it can."
 						}
 					],
+					"returns": null,
 					"tool": "object_setActive",
 					"call": "await bonsai.ops.run( 'object.setActive', { pick: {} } );"
 				},
@@ -476,6 +530,7 @@
 							"description": "#rrggbb"
 						}
 					],
+					"returns": null,
 					"tool": "object_setColor",
 					"call": "await bonsai.ops.run( 'object.setColor', { color: '#d04040' } );"
 				},
@@ -500,6 +555,7 @@
 							"default": true
 						}
 					],
+					"returns": null,
 					"tool": "object_setHidden",
 					"call": "await bonsai.ops.run( 'object.setHidden' );"
 				},
@@ -511,6 +567,7 @@
 					"kind": "action",
 					"undoable": true,
 					"params": [],
+					"returns": null,
 					"tool": "object_showAll",
 					"call": "await bonsai.ops.run( 'object.showAll' );"
 				},
@@ -529,6 +586,10 @@
 							"optional": true
 						}
 					],
+					"returns": {
+						"type": "{ guid: string, model: string, class: string, step: number, attrs: Record<string, string>, psets: string[] }",
+						"description": "the element in names only"
+					},
 					"tool": "object_summarize",
 					"call": "await bonsai.ops.run( 'object.summarize' );"
 				}
@@ -547,6 +608,7 @@
 					"kind": "action",
 					"undoable": false,
 					"params": [],
+					"returns": null,
 					"tool": "view_fit",
 					"call": "await bonsai.ops.run( 'view.fit' );"
 				},
@@ -558,6 +620,7 @@
 					"kind": "action",
 					"undoable": false,
 					"params": [],
+					"returns": null,
 					"tool": "view_frame",
 					"call": "await bonsai.ops.run( 'view.frame' );"
 				},
@@ -569,6 +632,10 @@
 					"kind": "query",
 					"undoable": false,
 					"params": [],
+					"returns": {
+						"type": "Camera",
+						"description": "the camera"
+					},
 					"tool": "view_getCamera",
 					"call": "await bonsai.ops.run( 'view.getCamera' );"
 				},
@@ -594,6 +661,7 @@
 							"description": "a side, or its number 0 to 5"
 						}
 					],
+					"returns": null,
 					"tool": "view_look",
 					"call": "await bonsai.ops.run( 'view.look', { side: \"FRONT\" } );"
 				},
@@ -639,6 +707,7 @@
 							"optional": true
 						}
 					],
+					"returns": null,
 					"tool": "view_setCamera",
 					"call": "await bonsai.ops.run( 'view.setCamera' );"
 				},
@@ -666,6 +735,7 @@
 							"optional": true
 						}
 					],
+					"returns": null,
 					"tool": "view_setClipping",
 					"call": "await bonsai.ops.run( 'view.setClipping' );"
 				},
@@ -696,6 +766,7 @@
 							"optional": true
 						}
 					],
+					"returns": null,
 					"tool": "view_setOverlay",
 					"call": "await bonsai.ops.run( 'view.setOverlay' );"
 				},
@@ -745,6 +816,7 @@
 							"optional": true
 						}
 					],
+					"returns": null,
 					"tool": "view_setShading",
 					"call": "await bonsai.ops.run( 'view.setShading' );"
 				},
@@ -788,6 +860,10 @@
 							"optional": true
 						}
 					],
+					"returns": {
+						"type": "Blob",
+						"description": "the image"
+					},
 					"tool": "view_snapshot",
 					"call": "await bonsai.ops.run( 'view.snapshot' );"
 				}
@@ -813,6 +889,10 @@
 							"optional": true
 						}
 					],
+					"returns": {
+						"type": "{ id: string, name: string, camera: Camera }",
+						"description": "the new view"
+					},
 					"tool": "viewpoint_new",
 					"call": "await bonsai.ops.run( 'viewpoint.new' );"
 				},
@@ -830,6 +910,7 @@
 							"description": "the view id"
 						}
 					],
+					"returns": null,
 					"tool": "viewpoint_remove",
 					"call": "await bonsai.ops.run( 'viewpoint.remove', { id: 'id' } );"
 				},
@@ -847,6 +928,7 @@
 							"description": "a view id, or home"
 						}
 					],
+					"returns": null,
 					"tool": "viewpoint_restore",
 					"call": "await bonsai.ops.run( 'viewpoint.restore', { id: 'id' } );"
 				},
@@ -858,6 +940,7 @@
 					"kind": "action",
 					"undoable": true,
 					"params": [],
+					"returns": null,
 					"tool": "viewpoint_setHome",
 					"call": "await bonsai.ops.run( 'viewpoint.setHome' );"
 				}
@@ -895,6 +978,7 @@
 							"description": "The new false origin."
 						}
 					],
+					"returns": null,
 					"tool": "scene_setGeoreference",
 					"call": "await bonsai.ops.run( 'scene.setGeoreference', { origin: {} } );"
 				},
@@ -922,6 +1006,7 @@
 							"description": "The IFC length unit."
 						}
 					],
+					"returns": null,
 					"tool": "scene_setUnits",
 					"call": "await bonsai.ops.run( 'scene.setUnits', { length: {} } );"
 				},
@@ -963,6 +1048,10 @@
 							"optional": true
 						}
 					],
+					"returns": {
+						"type": "{ background: string | null, fog: Record<string, unknown> | null }",
+						"description": "the background and the fog now"
+					},
 					"tool": "scene_setWorld",
 					"call": "await bonsai.ops.run( 'scene.setWorld' );"
 				}
@@ -993,6 +1082,10 @@
 							"description": "what a click does"
 						}
 					],
+					"returns": {
+						"type": "MeasureReadout",
+						"description": "the measurement now"
+					},
 					"tool": "pointer_set",
 					"call": "await bonsai.ops.run( 'pointer.set', { mode: \"select\" } );"
 				}
@@ -1025,6 +1118,10 @@
 							"description": "A click in canvas pixels."
 						}
 					],
+					"returns": {
+						"type": "MeasureReadout",
+						"description": "the measurement now"
+					},
 					"tool": "measure_addPoint",
 					"call": "await bonsai.ops.run( 'measure.addPoint', { click: {} } );"
 				},
@@ -1036,6 +1133,10 @@
 					"kind": "action",
 					"undoable": false,
 					"params": [],
+					"returns": {
+						"type": "MeasureReadout",
+						"description": "the measurement now"
+					},
 					"tool": "measure_clear",
 					"call": "await bonsai.ops.run( 'measure.clear' );"
 				},
@@ -1047,6 +1148,10 @@
 					"kind": "action",
 					"undoable": false,
 					"params": [],
+					"returns": {
+						"type": "MeasureReadout",
+						"description": "the measurement now"
+					},
 					"tool": "measure_undoPoint",
 					"call": "await bonsai.ops.run( 'measure.undoPoint' );"
 				}
@@ -1101,6 +1206,10 @@
 							"optional": true
 						}
 					],
+					"returns": {
+						"type": "{ navPreset: string | null, snapshot: { size: string, transparent: boolean } }",
+						"description": "the preferences now"
+					},
 					"tool": "preferences_set",
 					"call": "await bonsai.ops.run( 'preferences.set' );"
 				}
@@ -1119,6 +1228,10 @@
 					"kind": "action",
 					"undoable": false,
 					"params": [],
+					"returns": {
+						"type": "string | null",
+						"description": "the id of the operation made again"
+					},
 					"tool": "history_redo",
 					"call": "await bonsai.ops.run( 'history.redo' );"
 				},
@@ -1126,17 +1239,21 @@
 					"id": "history.undo",
 					"plugin": null,
 					"label": "Undo",
-					"description": "Undo the last step: a change of the document, of an IFC file or of a plugin. Returns the id of the operation undone.",
+					"description": "Undo the last step: a change of the project, of an IFC file or of a plugin. Returns the id of the operation undone.",
 					"kind": "action",
 					"undoable": false,
 					"params": [],
+					"returns": {
+						"type": "string | null",
+						"description": "the id of the operation undone"
+					},
 					"tool": "history_undo",
 					"call": "await bonsai.ops.run( 'history.undo' );"
 				}
 			]
 		}
 	],
-	"events": [
+	"signals": [
 		{
 			"name": "destroyed",
 			"type": "void",
@@ -1191,7 +1308,6 @@
 	"tools": [
 		{
 			"name": "Aggregate",
-			"kind": "pure",
 			"methods": [
 				{
 					"name": "tree",
@@ -1200,42 +1316,7 @@
 			]
 		},
 		{
-			"name": "Doc",
-			"kind": "pure",
-			"methods": [
-				{
-					"name": "addView",
-					"signature": "addView( doc, name, camera )"
-				},
-				{
-					"name": "blank",
-					"signature": "blank()"
-				},
-				{
-					"name": "clearColors",
-					"signature": "clearColors( doc )"
-				},
-				{
-					"name": "isolateObjects",
-					"signature": "isolateObjects( doc, modelIds, guids )"
-				},
-				{
-					"name": "setAllObjectsVisible",
-					"signature": "setAllObjectsVisible( doc, modelIds, on )"
-				},
-				{
-					"name": "setObjectsColor",
-					"signature": "setObjectsColor( doc, guids, color )"
-				},
-				{
-					"name": "setObjectsVisible",
-					"signature": "setObjectsVisible( doc, guids, on )"
-				}
-			]
-		},
-		{
 			"name": "Element",
-			"kind": "pure",
 			"methods": [
 				{
 					"name": "describe",
@@ -1276,8 +1357,7 @@
 			]
 		},
 		{
-			"name": "Files",
-			"kind": "session",
+			"name": "Federation",
 			"methods": [
 				{
 					"name": "attachLive",
@@ -1286,6 +1366,10 @@
 				{
 					"name": "clear",
 					"signature": "clear()"
+				},
+				{
+					"name": "copy",
+					"signature": "async copy()"
 				},
 				{
 					"name": "dirty",
@@ -1331,7 +1415,6 @@
 		},
 		{
 			"name": "Geometry",
-			"kind": "session",
 			"methods": [
 				{
 					"name": "destroy",
@@ -1353,7 +1436,6 @@
 		},
 		{
 			"name": "Ifc",
-			"kind": "session",
 			"methods": [
 				{
 					"name": "activePick",
@@ -1388,12 +1470,20 @@
 					"signature": "describe( pick = this.activePick( )"
 				},
 				{
+					"name": "elementFilter",
+					"signature": "elementFilter( file, voidLimit = VOID_LIMIT )"
+				},
+				{
 					"name": "entity",
 					"signature": "entity( pick = this.activePick( )"
 				},
 				{
 					"name": "find",
 					"signature": "find( guid )"
+				},
+				{
+					"name": "georef",
+					"signature": "georef( file )"
 				},
 				{
 					"name": "get",
@@ -1404,18 +1494,45 @@
 					"signature": "globalId( pick = this.activePick( )"
 				},
 				{
+					"name": "loadSchema",
+					"signature": "async loadSchema( schema )"
+				},
+				{
 					"name": "only",
 					"signature": "only()"
 				},
 				{
+					"name": "open",
+					"signature": "async open( bytes, filename, { lazy = false } = {} )"
+				},
+				{
+					"name": "prioritisedContexts",
+					"signature": "prioritisedContexts( file )"
+				},
+				{
+					"name": "runtime",
+					"signature": "runtime()"
+				},
+				{
+					"name": "stream",
+					"signature": "async stream( file, { only = null, numThreads, onShape, onProgress, signal } = {} )"
+				},
+				{
 					"name": "summary",
 					"signature": "summary( record )"
+				},
+				{
+					"name": "threads",
+					"signature": "threads( requested, env = globalThis, threadsSupported = false )"
+				},
+				{
+					"name": "warm",
+					"signature": "async warm( schema = 'ifc4' )"
 				}
 			]
 		},
 		{
 			"name": "Measure",
-			"kind": "session",
 			"methods": [
 				{
 					"name": "addPoint",
@@ -1442,10 +1559,6 @@
 					"signature": "readout()"
 				},
 				{
-					"name": "set",
-					"signature": "set( measurement )"
-				},
-				{
 					"name": "setMode",
 					"signature": "setMode( mode )"
 				},
@@ -1461,7 +1574,6 @@
 		},
 		{
 			"name": "Models",
-			"kind": "session",
 			"methods": [
 				{
 					"name": "add",
@@ -1515,7 +1627,6 @@
 		},
 		{
 			"name": "Project",
-			"kind": "pure",
 			"methods": [
 				{
 					"name": "blank",
@@ -1529,7 +1640,6 @@
 		},
 		{
 			"name": "Pset",
-			"kind": "pure",
 			"methods": [
 				{
 					"name": "edit",
@@ -1547,7 +1657,6 @@
 		},
 		{
 			"name": "Spatial",
-			"kind": "pure",
 			"methods": [
 				{
 					"name": "expand",
@@ -1565,7 +1674,6 @@
 		},
 		{
 			"name": "Viewer",
-			"kind": "session",
 			"methods": [
 				{
 					"name": "addMeshes",
@@ -1580,12 +1688,12 @@
 					"signature": "api()"
 				},
 				{
-					"name": "applyDocument",
-					"signature": "async applyDocument()"
-				},
-				{
 					"name": "applyPlacement",
 					"signature": "applyPlacement()"
+				},
+				{
+					"name": "applyState",
+					"signature": "async applyState()"
 				},
 				{
 					"name": "capture",
@@ -1683,7 +1791,7 @@
 		}
 	],
 	"state": {
-		"doc": {
+		"state": {
 			"project": {
 				"schema": "ifcfed/1",
 				"name": "project",
@@ -1711,12 +1819,16 @@
 			"sections": null,
 			"plugins": {}
 		},
-		"session": {
+		"context": {
 			"ready": false,
 			"selection": [],
 			"active": null,
 			"viewerFlags": null,
 			"navPreset": null,
+			"snapshot": {
+				"size": "viewport",
+				"transparent": false
+			},
 			"models": [],
 			"history": {
 				"undo": 0,
@@ -1728,7 +1840,6 @@
 				"revision": 0,
 				"models": {}
 			}
-		},
-		"revision": 0
+		}
 	}
 }

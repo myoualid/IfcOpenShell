@@ -5,14 +5,12 @@
 // the viewer turns them into meshes and instances. The products an edit
 // changed stream from the live file on the main thread.
 //
-// The kernel is geometry/kernel.js. The
-// worker is a resource of the bound class: spawned on first use, reused,
-// and ended by destroy().
+// The iterator is tool.Ifc.stream, which the worker (src/convert-worker.js)
+// and this tool both call. The worker is a resource of the bound class:
+// spawned on first use, reused, and ended by destroy().
 
 import { createLogger } from '../core/log.js';
-import { createConvertWorker } from '../geometry/worker-host.js';
-import { initIfcOpenShell } from '../runtime.js';
-import { SessionTool } from '../core/session-tool.js';
+import { Tool } from '../core/tool.js';
 
 const log = createLogger( 'geometry' );
 
@@ -20,7 +18,28 @@ const log = createLogger( 'geometry' );
 // esbuild does not treat it as an asset of this source file.
 const CONVERT_WORKER_URL = new URL( './convert-' + 'worker.js', import.meta.url );
 
-export class Geometry extends SessionTool {
+// Starts the convert worker, dist/convert-worker.js, a sibling of the bundle.
+// The build imports every dependency by URL, so the worker needs no import
+// map. It starts from a blob so it is same-origin even when the bundle comes
+// from a CDN; the module the blob imports can come from anywhere with CORS.
+// The browser holds messages until the module has run, so none are lost.
+
+function createConvertWorker( moduleUrl ) {
+
+	const source = `
+		import { handleMessage } from ${ JSON.stringify( moduleUrl ) };
+		let chain = Promise.resolve();
+		self.onmessage = ( event ) => {
+			const data = event.data;
+			chain = chain.then( () => handleMessage( { data } ) );
+		};
+	`;
+	const blob = new Blob( [ source ], { type: 'text/javascript' } );
+	return new Worker( URL.createObjectURL( blob ), { type: 'module' } );
+
+}
+
+export class Geometry extends Tool {
 
 	static worker = null;
 	static spawning = null;
@@ -45,12 +64,7 @@ export class Geometry extends SessionTool {
 
 			try {
 
-				const runtime = await initIfcOpenShell();
-				for ( const schema of [ 'ifc4', 'ifc2x3' ] ) {
-
-					if ( ! runtime.loadedPlugins().includes( `schema:${ schema }` ) ) await runtime.loadPlugin( 'schema', schema );
-
-				}
+				for ( const schema of [ 'ifc4', 'ifc2x3' ] ) await this.bonsai.tool.Ifc.loadSchema( schema );
 
 				if ( typeof Worker !== 'undefined' ) await this._post( { type: 'warm' } );
 
@@ -207,9 +221,8 @@ export class Geometry extends SessionTool {
 	// Resolves with { georef, shapeCount }.
 	static async streamProducts( file, ids, onShapes ) {
 
-		const { streamGeometry } = await import( '../geometry/ifcopenshell/streamer.js' );
 		const shapes = [];
-		const result = await streamGeometry( file, { only: ids, onShape: ( shape ) => shapes.push( shape ) } );
+		const result = await this.bonsai.tool.Ifc.stream( file, { only: ids, onShape: ( shape ) => shapes.push( shape ) } );
 		if ( shapes.length ) onShapes( shapes );
 		return result;
 

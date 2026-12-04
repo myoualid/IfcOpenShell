@@ -15,7 +15,7 @@ export interface ToolCall {
 export type FakeTools = Tools & { readonly calls: ToolCall[] };
 
 /** What stands for the session in a test: fake tools, and the other parts that the operation reads. */
-export type FakeSession = { tool?: Tools } & { [ K in 'state' | 'ops' | 'history' | 'plugins' | 'events' ]?: Partial<Bonsai[ K ]> | unknown };
+export type FakeSession = { tool?: Tools } & { [ K in 'state' | 'context' | 'ops' | 'plugins' | 'signals' ]?: Partial<Bonsai[ K ]> | unknown };
 
 /**
  * Runs an operation as bonsai.ops.run does (arguments with defaults, poll,

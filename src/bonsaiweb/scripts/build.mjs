@@ -6,7 +6,6 @@
 //   bonsai.css         the styles of the shell, the viewer overlays and the
 //                      built-in panels (src/bonsai.css); a page links it
 //   convert-worker.js  the convert worker both flavours spawn by URL
-//   wasm/              the .ifcview converter's wasm
 //   window_wall.ifc    the sample model model.loadSample opens
 //
 // Plugins are not part of these bundles. The add-ons build their own
@@ -29,6 +28,7 @@ import { copyFile, mkdir, readFile, rm } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { browserImports } from '../../ts/build/browser-imports.mjs';
+import { writeParams } from './params.mjs';
 
 const root = resolve( dirname( fileURLToPath( import.meta.url ) ), '..' );
 const watch = process.argv.includes( '--watch' );
@@ -61,6 +61,23 @@ const copyAssetsPlugin = {
 	},
 };
 
+// The arguments of the operations (src/modules/params.js) come from their
+// JSDoc typedefs. Each build writes them first, a rebuild of --watch too, so
+// no one runs `npm run params` by hand.
+const paramsPlugin = {
+	name: 'params',
+	setup( build ) {
+
+		build.onStart( () => {
+
+			const written = writeParams();
+			if ( written.length ) console.log( `params: ${ written.join( ', ' ) }` );
+
+		} );
+
+	},
+};
+
 // testing.js uses the classes of bonsai.js, not copies of them.
 const testingSharesBundle = {
 	name: 'testing-shares-bundle',
@@ -73,14 +90,13 @@ const testingSharesBundle = {
 	},
 };
 
-// No code splitting: each entry is one file, and a dynamic import() of our
-// own code (the streamer, for redraws on the main thread) is inlined into it.
+// No code splitting: each entry is one file.
 const options = {
 	absWorkingDir: root,
 	entryPoints: {
 		'bonsai': 'src/index.js',
 		'bonsai-full': 'src/full.js',
-		'convert-worker': 'src/geometry/worker.js',
+		'convert-worker': 'src/convert-worker.js',
 		'testing': 'src/testing.js',
 	},
 	bundle: true,
@@ -91,6 +107,7 @@ const options = {
 	sourcemap,
 	logLevel: 'info',
 	plugins: [
+		paramsPlugin,
 		browserImports( { mode: local ? 'local' : 'cdn', packages: Object.keys( dependencies ) } ),
 		copyAssetsPlugin,
 		testingSharesBundle,

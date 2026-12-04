@@ -35,7 +35,9 @@ Describe Element (query). Attributes, type, storey, property sets and quantity s
 
 | Argument | Type | |
 | --- | --- | --- |
-| `pick` (optional) | object { objectId, guid, modelId } | A pick, as bonsai.state.get().session.active gives it. |
+| `pick` (optional) | object { objectId, guid, modelId } | A pick, as bonsai.context.get().active gives it. |
+
+Returns `ElementState`: what the properties panel shows.
 
 ```js
 await bonsai.ops.run( 'object.describe' );
@@ -68,6 +70,8 @@ List Objects (query). The objects in the viewer: { objectId, guid, name, type, m
 | Argument | Type | |
 | --- | --- | --- |
 | `hidden` (optional) | boolean | true lists only the objects that are hidden now |
+
+Returns `Array<{ objectId: number, guid: string, name: string, type: string, modelId: string | null }>`: one row per element.
 
 ```js
 await bonsai.ops.run( 'object.list' );
@@ -117,6 +121,8 @@ Select By Class (action). Select every element of one IFC class in the loaded mo
 | Argument | Type | |
 | --- | --- | --- |
 | `ifcClass` | string | IfcWindow, or Window |
+
+Returns `{ class: string, matched: number, selected: number }`: the IFC class, the elements of that class and those selected.
 
 ```js
 await bonsai.ops.run( 'object.selectByClass', { ifcClass: 'ifcClass' } );
@@ -175,6 +181,8 @@ Summarize Element (query). One element in names only: class, STEP id, Name, Obje
 | Argument | Type | |
 | --- | --- | --- |
 | `guid` (optional) | string | IFC GlobalId. Without it, the active element. |
+
+Returns `{ guid: string, model: string, class: string, step: number, attrs: Record<string, string>, psets: string[] }`: the element in names only.
 
 ```js
 await bonsai.ops.run( 'object.summarize' );

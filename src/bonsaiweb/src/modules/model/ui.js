@@ -93,7 +93,7 @@ class ProjectPanelUI extends Panel {
 				this._list,
 			);
 
-		this.watch( ( state ) => [ state.session.ready, state.session.models, state.doc.project ], ( [ , models ] ) => {
+		this.watch( ( { state, context } ) => [ context.ready, context.models, state.project ], ( [ , models ] ) => {
 
 			if ( ! models.length ) {
 
@@ -142,7 +142,7 @@ class ProjectPanelUI extends Panel {
 	_fillPosition( modelId, label ) {
 
 		const fields = this._fieldsFor( modelId );
-		const stored = this.bonsai.state.get().doc.project.models.find( ( model ) => model.id === modelId )?.transform;
+		const stored = this.bonsai.state.get().project.models.find( ( model ) => model.id === modelId )?.transform;
 		if ( stored && ! fields.hold ) {
 
 			fields.x.setValue( stored.b[ 0 ] );

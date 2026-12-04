@@ -1,6 +1,6 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// The measure tool keeps the points in session state; the viewer picks them
+// The measure tool keeps the points in the context; the viewer picks them
 // (pickSurface), makes the readout (measure) and gives the volumes
 // (volumeOf). The viewer's own readout is tested in
 // ifcviewer-web/tests/measure.spec.mjs.

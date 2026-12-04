@@ -2,7 +2,7 @@
 
 Written by `npm run docs` from the code. Do not edit it by hand.
 
-[The API explorer](../explorer.html) shows the same data with a search: the operations, the tools, the events and the state.
+[The API explorer](../explorer.html) shows the same data with a search: the operations, the tools, the signals and the state.
 
 `bonsai.ops.describe()` gives the operations as data, and `bonsai.ops.agentTools()` gives them as tools for an agent (JSON Schema). Run one with `bonsai.ops.run( id, { …named arguments } )`.
 
@@ -10,7 +10,7 @@ Written by `npm run docs` from the code. Do not edit it by hand.
 
 | Domain | Operations | |
 | --- | --- | --- |
-| [`file`](file.md) | 4 | Open, save and clear the project. |
+| [`project`](project.md) | 4 | Open, save and clear the project. |
 | [`model`](model.md) | 7 | Load, create, list and place the models of the project. |
 | [`object`](object.md) | 14 | Select, hide, colour and read the elements of the models. |
 | [`view`](view.md) | 9 | The camera, navigation and the standard views. |
@@ -23,6 +23,6 @@ Written by `npm run docs` from the code. Do not edit it by hand.
 
 A plugin adds its own operations, in the domain of its id. A running session lists all of them: `bonsai.ops.describe()`.
 
-## Events
+## Signals
 
-See [events.md](events.md).
+See [signals.md](signals.md).

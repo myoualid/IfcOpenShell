@@ -1,6 +1,6 @@
 // This file was generated with the assistance of an AI coding tool.
 
-// Files: open models and projects, and save the project.
+// Federation: open models and projects, and save the project.
 //
 //   .ifc       as the desktop viewer opens it: the cached .ifcview of these
 //              bytes when there is one, else stream the geometry from the
@@ -17,18 +17,16 @@
 // liveIfcReady.
 //
 // The library never decides where bytes go: options.storage does, with
-// write( { filename, blob } ) and read() (storage/storage.js).
+// write( { filename, blob } ) and read() (core/storage.js).
 
 import { BonsaiError } from '../core/errors.js';
 import { createLogger } from '../core/log.js';
 import { basename, isProjectPath, lookupFile, sidecarPath } from '../core/paths.js';
-import { readProject, writeProject } from '../formats/project.js';
+import { ifcviewCache } from '../core/storage.js';
+import { pack, unpack } from '../formats/project.js';
 import { listZipEntries, readZipEntry, writeStoredZip } from '../formats/zip.js';
-import { ifcviewCache } from '../storage/ifcview-cache.js';
-import { initIfcOpenShell } from '../runtime.js';
 import { SIDECAR_FORMAT_VERSION } from '../viewer/load.js';
-import { SessionTool } from '../core/session-tool.js';
-import * as ifcopenshell from 'ifcopenshell';
+import { Tool } from '../core/tool.js';
 
 const log = createLogger( 'files' );
 
@@ -36,7 +34,7 @@ const sidecarName = ( ifcName ) => String( ifcName ).replace( /\.ifc$/i, '.ifcvi
 
 const NO_VIEWER = 'a session with no viewer opens .ifc files only';
 
-export class Files extends SessionTool {
+export class Federation extends Tool {
 
 	static ifcviewCache = null;
 
@@ -114,17 +112,17 @@ export class Files extends SessionTool {
 	}
 
 	// A project: an `.ifcfed` and the files it names, as { path, bytes }.
-	// Replaces the scene and the document, and forgets the undo history.
+	// Replaces the scene and the state, and forgets the undo history.
 	static async _openProject( entries, label = 'project.ifcfed' ) {
 
 		const { Viewer } = this.bonsai.tool;
-		const { doc, files, warnings } = readProject( entries, label );
+		const { state, files, warnings } = unpack( entries, label );
 		this.clear();
-		this.bonsai.state.replaceDoc( doc, { revision: 0 } );
-		this.bonsai.history.clear();
+		this.bonsai.state.replace( state, { revision: 0 } );
+		this.bonsai.ops.clearUndo();
 		Viewer.applyPlacement();
 		const modelIds = [];
-		for ( const model of doc.project.models ) {
+		for ( const model of state.project.models ) {
 
 			if ( model.connector !== 'local' ) {
 
@@ -147,18 +145,18 @@ export class Files extends SessionTool {
 		}
 
 		// The home view goes on after the viewer's own framing of the last model.
-		const home = doc.project.homeView;
+		const home = state.project.homeView;
 		if ( home && this.bonsai.tool.Viewer.api() ) {
 
 			void Promise.all( modelIds.map( ( id ) => Viewer.drawn( id ) ) ).then( () => this.bonsai.tool.Viewer.api()?.setCamera( home ) );
 
 		}
 
-		await Viewer.applyDocument();
+		await Viewer.applyState();
 		this.markSaved();
 		if ( warnings.length ) log.warn( warnings.join( '\n' ) );
-		this.bonsai.events.emit( 'projectOpened', { name: doc.project.name, warnings } );
-		return { name: doc.project.name, modelIds, warnings };
+		this.bonsai.signals.emit( 'projectOpened', { name: state.project.name, warnings } );
+		return { name: state.project.name, modelIds, warnings };
 
 	}
 
@@ -172,10 +170,10 @@ export class Files extends SessionTool {
 
 	// THE STEPS OF AN OPEN. Each resolves with the model id.
 
-	// The progress of a geometry stream, as the modelLoadStarted event.
+	// The progress of a geometry stream, as the modelLoadStarted signal.
 	static _progress( ratio ) {
 
-		this.bonsai.events.emit( 'modelLoadStarted', {
+		this.bonsai.signals.emit( 'modelLoadStarted', {
 			source: 'convert',
 			phase: ratio < 1 ? 'tessellating' : 'complete',
 			message: ratio < 1 ? `Tessellating… ${ Math.round( ratio * 100 ) }%` : 'Geometry ready',
@@ -230,55 +228,27 @@ export class Files extends SessionTool {
 
 	// LIVE FILES
 
-	// Opens IFC bytes with ifcopenshell on the main thread: reads FILE_SCHEMA
-	// from the first 4 KB, loads that schema plugin, then opens. The open is
-	// lazy: one index pass, then each instance is parsed when a panel or a
-	// tool first reads it.
-	static async _parseIfc( bytes, name ) {
-
-		const runtime = await initIfcOpenShell();
-		const stream = runtime.raw.parse.streamFromString( new TextDecoder().decode( bytes.slice( 0, 4096 ) ) );
-		let header, declaration, schema;
-		try {
-
-			header = stream.header();
-			declaration = header.fileSchema();
-			schema = declaration.schemaIdentifiers()[ 0 ].toLowerCase();
-
-		} finally {
-
-			declaration?.destroy();
-			header?.destroy();
-			stream.destroy();
-
-		}
-
-		if ( ! runtime.loadedPlugins().includes( `schema:${ schema }` ) ) await runtime.loadPlugin( 'schema', schema );
-		return ifcopenshell.open( bytes, name, { lazy: true } );
-
-	}
-
 	// Opens the live file of a model. A model that ifcopenshell
-	// cannot open stays drawn with no live file: the error event says why.
+	// cannot open stays drawn with no live file: the error signal says why.
 	static async attachLive( modelId, bytes, name, liveTask ) {
 
 		const { Models } = this.bonsai.tool;
 		let file;
 		try {
 
-			file = await ( liveTask ?? this._parseIfc( bytes, name ) );
+			file = await ( liveTask ?? this.bonsai.tool.Ifc.open( bytes, name, { lazy: true } ) );
 
 		} catch ( error ) {
 
 			log.error( `live IFC open failed for ${ name }:`, error );
-			this.bonsai.events.emit( 'error', { source: 'files.live', message: `${ name }: ${ error?.message ?? error }` } );
+			this.bonsai.signals.emit( 'error', { source: 'federation.live', message: `${ name }: ${ error?.message ?? error }` } );
 			return null;
 
 		}
 
 		const data = bytes instanceof Uint8Array ? bytes : new Uint8Array( bytes );
 		const record = Models.set( modelId, { name, file, ifc: { name, data } } );
-		this.bonsai.events.emit( 'liveIfcReady', { modelId: record.modelId, name, file } );
+		this.bonsai.signals.emit( 'liveIfcReady', { modelId: record.modelId, name, file } );
 		return file;
 
 	}
@@ -307,7 +277,7 @@ export class Files extends SessionTool {
 
 		}
 
-		const liveTask = this._parseIfc( liveBytes, ifcName );
+		const liveTask = this.bonsai.tool.Ifc.open( liveBytes, ifcName, { lazy: true } );
 		// The live parse is awaited below; until then its failure is not unhandled.
 		liveTask.catch( () => {} );
 		const name = sidecarName( ifcName );
@@ -341,21 +311,20 @@ export class Files extends SessionTool {
 
 	// SAVE
 
-	// True when the document or a model changed since the last save or open.
+	// True when the state or a model changed since the last save or open.
 	static dirty() {
 
-		const { revision, session } = this.bonsai.state.get();
-		const { saved } = session;
-		return revision !== saved.revision || session.models.some( ( record ) => record.revision !== ( saved.models[ record.modelId ] ?? 0 ) );
+		const { saved, models } = this.bonsai.context.get();
+		return this.bonsai.state.revision !== saved.revision || models.some( ( record ) => record.revision !== ( saved.models[ record.modelId ] ?? 0 ) );
 
 	}
 
-	// What a save compares with: the revision of the document and of each model.
+	// What a save compares with: the revision of the state and of each model.
 	static markSaved() {
 
-		const { revision, session } = this.bonsai.state.get();
-		const models = Object.fromEntries( session.models.map( ( record ) => [ record.modelId, record.revision ] ) );
-		this.bonsai.state.setSession( { saved: { revision, models } } );
+		const { revision } = this.bonsai.state;
+		const models = Object.fromEntries( this.bonsai.context.get().models.map( ( record ) => [ record.modelId, record.revision ] ) );
+		this.bonsai.context.set( { saved: { revision, models } } );
 
 	}
 
@@ -365,22 +334,22 @@ export class Files extends SessionTool {
 
 	}
 
-	// Reads what the document cannot follow as it happens (the camera, the
+	// Reads what the state cannot follow as it happens (the camera, the
 	// false origin the viewer may have guessed, the section planes) into it.
 	static _capture() {
 
 		const { camera, origin, sections } = this.bonsai.tool.Viewer.capture();
 		if ( ! camera ) return;
-		this.bonsai.state.updateDoc( ( doc ) => {
+		this.bonsai.state.update( ( draft ) => {
 
-			doc.project.homeView = {
+			draft.project.homeView = {
 				target: [ ...camera.target ],
 				distance: Number( camera.distance ) || 50,
 				yaw: Number( camera.yaw ) || 0,
 				pitch: Number( camera.pitch ) || 0,
 			};
-			if ( origin ) doc.project.origin = { xyz: [ ...( origin.xyz ?? [ 0, 0, 0 ] ) ], rzDeg: Number( origin.rzDeg ) || 0 };
-			doc.sections = sections ?? null;
+			if ( origin ) draft.project.origin = { xyz: [ ...( origin.xyz ?? [ 0, 0, 0 ] ) ], rzDeg: Number( origin.rzDeg ) || 0 };
+			draft.sections = sections ?? null;
 
 		} );
 
@@ -410,12 +379,12 @@ export class Files extends SessionTool {
 	static async save() {
 
 		this._capture();
-		const written = writeProject( this.bonsai.state.get().doc, await this.modelFiles() );
+		const written = pack( this.bonsai.state.get(), await this.modelFiles() );
 		// The model paths are now the entry names. Not an undo step.
-		this.bonsai.state.replaceDoc( written.doc );
+		this.bonsai.state.replace( written.state );
 		this.markSaved();
 		if ( written.warnings.length ) log.warn( written.warnings.join( '\n' ) );
-		this.bonsai.events.emit( 'projectSaved', { name: written.stem, warnings: written.warnings } );
+		this.bonsai.signals.emit( 'projectSaved', { name: written.stem, warnings: written.warnings } );
 		return { name: written.stem, files: written.files, warnings: written.warnings };
 
 	}
@@ -428,11 +397,20 @@ export class Files extends SessionTool {
 
 	}
 
+	// The project as one zip Blob, as it is now: { name, blob }. Nothing is
+	// marked saved; autosave writes this.
+	static async copy() {
+
+		const written = pack( structuredClone( this.bonsai.state.get() ), await this.modelFiles() );
+		return { name: written.stem, blob: new Blob( [ writeStoredZip( written.files ) ], { type: 'application/zip' } ) };
+
+	}
+
 	// Saves to options.storage (or the storage given). Resolves with
 	// { filename, warnings }, or null when the user cancelled.
 	static async write( storage = this.bonsai.options.storage ) {
 
-		if ( ! storage ) throw new BonsaiError( 'NOT_ALLOWED', 'this page has no storage; pass options.storage, or call tool.Files.save()' );
+		if ( ! storage ) throw new BonsaiError( 'NOT_ALLOWED', 'this page has no storage; pass options.storage, or call tool.Federation.save()' );
 		const { file, warnings } = await this.saveZip();
 		const written = await storage.write( { filename: file.name, blob: file } );
 		return written === false ? null : { filename: file.name, warnings };

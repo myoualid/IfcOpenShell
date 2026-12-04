@@ -1,23 +1,23 @@
 // This file was generated with the assistance of an AI coding tool.
 
-// bonsai.events: what happens and is not state. A load starting or
+// bonsai.signals: what happens and is not state. A load starting or
 // finishing, the session starting or ending, an error nobody awaited. The UI
-// does not follow events: it watches the state (bonsai.state.subscribe,
-// Panel.watch). An event is for a progress line, a log, a toast.
+// does not follow signals: it watches the state (bonsai.state.subscribe,
+// Panel.watch). A signal is for a progress line, a log, a toast.
 //
-//   const off = bonsai.events.on( 'modelLoaded', ( { modelId } ) => … );
+//   const off = bonsai.signals.on( 'modelLoaded', ( { modelId } ) => … );
 //   off();
 //
-// Every event carries one payload. Each entry is [ payload type, what it
+// Every signal carries one payload. Each entry is [ payload type, what it
 // means ]: the type is TypeScript, and `npm run docs` writes it into the
-// package types. A plugin adds its own with `events` in definePlugin.
+// package types. A plugin adds its own with `signals` in definePlugin.
 
 import { createLogger } from './log.js';
 
 const log = createLogger( 'bonsai' );
 
-/** The core events: [ payload type, what it means ]. A test keeps this list complete. */
-export const EVENTS = {
+/** The core signals: [ payload type, what it means ]. A test keeps this list complete. */
+export const SIGNALS = {
 	viewerReady: [ 'object', 'the viewer is created; the payload is its api' ],
 	ready: [ 'void', 'the viewer and ifcopenshell are up' ],
 	destroyed: [ 'void', 'bonsai.destroy() ran; release what you hold' ],
@@ -33,20 +33,20 @@ export const EVENTS = {
 // [ type, about ] from an entry: a string is a description with no type.
 const entry = ( spec ) => ( Array.isArray( spec ) ? spec : [ 'unknown', String( spec ?? '' ) ] );
 
-export class Events {
+export class Signals {
 
-	constructor( docs = EVENTS ) {
+	constructor( docs = SIGNALS ) {
 
-		this.docs = Object.fromEntries( Object.entries( docs ).map( ( [ name, spec ] ) => [ name, entry( spec ) ] ) );
-		this.listeners = new Map();
+		this._docs = Object.fromEntries( Object.entries( docs ).map( ( [ name, spec ] ) => [ name, entry( spec ) ] ) );
+		this._listeners = new Map();
 
 	}
 
 	// Subscribe. Returns the function that unsubscribes.
 	on( name, fn ) {
 
-		let set = this.listeners.get( name );
-		if ( ! set ) this.listeners.set( name, set = new Set() );
+		let set = this._listeners.get( name );
+		if ( ! set ) this._listeners.set( name, set = new Set() );
 		set.add( fn );
 		return () => this.off( name, fn );
 
@@ -66,7 +66,7 @@ export class Events {
 
 	off( name, fn ) {
 
-		this.listeners.get( name )?.delete( fn );
+		this._listeners.get( name )?.delete( fn );
 
 	}
 
@@ -74,7 +74,7 @@ export class Events {
 	// others still run.
 	emit( name, payload ) {
 
-		const set = this.listeners.get( name );
+		const set = this._listeners.get( name );
 		if ( ! set ) return;
 		for ( const fn of [ ...set ] ) {
 
@@ -84,7 +84,7 @@ export class Events {
 
 			} catch ( error ) {
 
-				log.error( `event ${ name }:`, error );
+				log.error( `signal ${ name }:`, error );
 
 			}
 
@@ -92,31 +92,31 @@ export class Events {
 
 	}
 
-	// Whether something listens to this event.
+	// Whether something listens to this signal.
 	listens( name ) {
 
-		return Boolean( this.listeners.get( name )?.size );
+		return Boolean( this._listeners.get( name )?.size );
 
 	}
 
-	// Documents an event that a plugin emits: [ payload type, what it means ].
+	// Documents a signal that a plugin emits: [ payload type, what it means ].
 	define( name, spec ) {
 
-		if ( spec || ! ( name in this.docs ) ) this.docs[ name ] = entry( spec );
+		if ( spec || ! ( name in this._docs ) ) this._docs[ name ] = entry( spec );
 		return name;
 
 	}
 
-	// [ { name, type, payload } ]: payload is what the event means.
+	// [ { name, type, payload } ]: payload is what the signal means.
 	describe() {
 
-		return Object.keys( this.docs ).sort().map( ( name ) => ( { name, type: this.docs[ name ][ 0 ], payload: this.docs[ name ][ 1 ] } ) );
+		return Object.keys( this._docs ).sort().map( ( name ) => ( { name, type: this._docs[ name ][ 0 ], payload: this._docs[ name ][ 1 ] } ) );
 
 	}
 
 	clear() {
 
-		this.listeners.clear();
+		this._listeners.clear();
 
 	}
 

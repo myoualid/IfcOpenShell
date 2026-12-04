@@ -43,6 +43,8 @@ Set World (action, undoable). Set the viewport background and the fog. The fog c
 | `background` (optional) | color | #rrggbb |
 | `fog` (optional) | object { enabled, mode, near, far, density } | The fog keys to change. |
 
+Returns `{ background: string | null, fog: Record<string, unknown> | null }`: the background and the fog now.
+
 ```js
 await bonsai.ops.run( 'scene.setWorld' );
 ```

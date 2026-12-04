@@ -13,13 +13,17 @@ Written by `npm run docs` from the code. Do not edit it by hand: change the `des
 
 Redo (action). Make the last undone step again. Returns the id of the operation done again.
 
+Returns `string | null`: the id of the operation made again.
+
 ```js
 await bonsai.ops.run( 'history.redo' );
 ```
 
 ## `history.undo`
 
-Undo (action). Undo the last step: a change of the document, of an IFC file or of a plugin. Returns the id of the operation undone.
+Undo (action). Undo the last step: a change of the project, of an IFC file or of a plugin. Returns the id of the operation undone.
+
+Returns `string | null`: the id of the operation undone.
 
 ```js
 await bonsai.ops.run( 'history.undo' );

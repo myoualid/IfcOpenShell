@@ -26,6 +26,16 @@
 // with it, and gives it to an agent as a JSON Schema, to the terminal and to
 // the reference. --check fails when a params.js is not up to date.
 //
+// No one runs this by hand: the build and the tests call writeParams() first
+// (scripts/build.mjs, `pretest`), so a params.js is never behind its typedef.
+//
+// What an operation returns is the @returns type of its execute(), in
+// TypeScript. readResults() gives it to scripts/docs.mjs, for the types of
+// the package and the reference:
+//
+//   /** @returns {Promise<{ modelId: string, name: string }>} the new model */
+//   async execute( args, { tool } ) { … }
+//
 // The types: string, number, boolean, a union of string literals (an enum),
 // Ids (objectIds or GlobalIds), Color ('#rrggbb'), a union with File or
 // Blob (a file), T[] (an array), object, or a nested @property list
@@ -271,6 +281,41 @@ export function readFile( file ) {
 
 }
 
+// { id: { type, description } } for the operation classes of one file: the
+// @returns of each execute(), with Promise<T> read as T. An operation with
+// none returns nothing: it is not in the table.
+export function readResults( file ) {
+
+	const text = readFileSync( join( ROOT, file ), 'utf8' );
+	const source = ts.createSourceFile( file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS );
+	const table = {};
+	const visit = ( node ) => {
+
+		if ( ( ts.isClassDeclaration( node ) || ts.isClassExpression( node ) ) && node.name ) {
+
+			const id = node.members.find( ( member ) => ts.isPropertyDeclaration( member ) && member.name.getText() === 'id' && member.initializer && ts.isStringLiteral( member.initializer ) );
+			const execute = node.members.find( ( member ) => ts.isMethodDeclaration( member ) && member.name.getText() === 'execute' );
+			const tag = ( execute?.jsDoc ?? [] ).flatMap( ( doc ) => doc.tags ?? [] ).find( ( item ) => ts.isJSDocReturnTag( item ) );
+			if ( id && tag ) {
+
+				if ( ! tag.typeExpression ) fail( file, tag, '@returns has no type' );
+				let type = tag.typeExpression.type;
+				if ( ts.isTypeReferenceNode( type ) && type.typeName.getText() === 'Promise' && type.typeArguments?.length === 1 ) type = type.typeArguments[ 0 ];
+				table[ id.initializer.text ] = { type: type.getText().replace( /\s+/g, ' ' ), description: commentOf( tag ) };
+
+			}
+
+		}
+
+		ts.forEachChild( node, visit );
+
+	};
+
+	visit( source );
+	return table;
+
+}
+
 // The params.js text of one directory.
 function render( dir, files, table ) {
 
@@ -306,23 +351,39 @@ export function generate( plugins = null ) {
 
 }
 
+// The params.js files that are not up to date: [ [ path, text ] ].
+export function staleParams( plugins = null ) {
+
+	return Object.entries( generate( plugins ) ).filter( ( [ path, text ] ) => ! existsSync( join( ROOT, path ) ) || readFileSync( join( ROOT, path ), 'utf8' ).replaceAll( '\r\n', '\n' ) !== text );
+
+}
+
+// Writes each params.js that is not up to date. Returns their paths.
+export function writeParams( plugins = null ) {
+
+	const stale = staleParams( plugins );
+	for ( const [ path, text ] of stale ) writeFileSync( join( ROOT, path ), text );
+	return stale.map( ( [ path ] ) => path );
+
+}
+
 if ( process.argv[ 1 ] && fileURLToPath( import.meta.url ) === process.argv[ 1 ] ) {
 
-	const out = generate( process.argv.slice( 2 ).find( ( arg ) => ! arg.startsWith( '--' ) ) ?? null );
-	const stale = Object.entries( out ).filter( ( [ path, text ] ) => ! existsSync( join( ROOT, path ) ) || readFileSync( join( ROOT, path ), 'utf8' ) !== text );
+	const plugins = process.argv.slice( 2 ).find( ( arg ) => ! arg.startsWith( '--' ) ) ?? null;
 	if ( process.argv.includes( '--check' ) ) {
 
+		const stale = staleParams( plugins ).map( ( [ path ] ) => path );
 		if ( stale.length ) {
 
-			console.error( `params.js is not up to date: ${ stale.map( ( [ path ] ) => path ).join( ', ' ) }. Run npm run params.` );
+			console.error( `params.js is not up to date: ${ stale.join( ', ' ) }. Run npm run params.` );
 			process.exit( 1 );
 
 		}
 
 	} else {
 
-		for ( const [ path, text ] of stale ) writeFileSync( join( ROOT, path ), text );
-		console.log( `params: ${ Object.keys( out ).length } files, ${ stale.length } written${ stale.length ? `: ${ stale.map( ( [ path ] ) => relative( ROOT, join( ROOT, path ) ) ).join( ', ' ) }` : '' }` );
+		const written = writeParams( plugins );
+		console.log( `params: ${ written.length } written${ written.length ? `: ${ written.join( ', ' ) }` : '' }` );
 
 	}
 

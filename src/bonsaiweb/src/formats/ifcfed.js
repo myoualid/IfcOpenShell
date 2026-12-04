@@ -1,9 +1,9 @@
 // The `.ifcfed` file (schema ifcfed/1), the format BonsaiViewer reads and
 // writes, and the relative-path bag a project zip or a dropped folder turns
 // into. Pure functions: no session, no viewer. The project model it reads
-// into is core/document.js; the path helpers are core/paths.js.
+// into is core/state.js; the path helpers are core/paths.js.
 
-import { IFCFED_SCHEMA as SCHEMA, isDefaultTransform, vec3 } from '../core/document.js';
+import { IFCFED_SCHEMA as SCHEMA, isDefaultTransform, vec3 } from '../core/state.js';
 import { basename, ifcPathFor, isProjectPath, newId, normalizeRelativePath, sidecarPath } from '../core/paths.js';
 
 const encoder = new TextEncoder();
@@ -210,7 +210,7 @@ export function parseIfcfed( text ) {
 
 	return {
 		warnings,
-		doc: {
+		project: {
 			schema: SCHEMA,
 			name: str( root.name ),
 			created: str( root.created ),

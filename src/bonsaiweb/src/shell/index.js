@@ -8,7 +8,7 @@
 //   const shell = new Shell( bonsai, { ui, ribbon } );
 //   await bonsai.start();
 //
-// It mounts the built-in panels (src/panels) and the plugins' panels, and
+// It mounts the built-in panels (src/modules/panels.js) and the plugins' panels, and
 // takes the files dropped on the viewport (drop.js).
 //
 // Panels are built with { bonsai, shell }. shell.panels opens them by id,
@@ -19,6 +19,7 @@ import guiCss from '@aeco-dev/gui/gui.css?url';
 import layoutCss from '@aeco-dev/layout/layout.css?url';
 import { panels } from '../modules/panels.js';
 import { createLogger } from '../core/log.js';
+import { watch } from '../core/state.js';
 import { bindKeyboard, createActions } from './actions.js';
 import { enableDrop } from './drop.js';
 import { createPanelDialog, createWindows, mountPanel, PanelRegistry } from './docking.js';
@@ -91,11 +92,11 @@ export class Shell {
 
 		this.progress.show( 'Loading viewer…', null );
 		this.cleanups.push(
-			bonsai.events.on( 'viewerReady', () => this.progress.show( 'Loading IfcOpenShell…', null ) ),
-			bonsai.events.on( 'ready', () => this.progress.settle( 'Ready', 400 ) ),
-			bonsai.events.on( 'destroyed', () => this.destroy() ),
+			bonsai.signals.on( 'viewerReady', () => this.progress.show( 'Loading IfcOpenShell…', null ) ),
+			bonsai.signals.on( 'ready', () => this.progress.settle( 'Ready', 400 ) ),
+			bonsai.signals.on( 'destroyed', () => this.destroy() ),
 			// Operations run headless; one that wants a panel shown asks for it.
-			bonsai.events.on( 'panelRequested', ( { panel, ...data } ) => this.panels.request( panel, data ) ),
+			bonsai.signals.on( 'panelRequested', ( { panel, ...data } ) => this.panels.request( panel, data ) ),
 		);
 		log.log( `ready in ${ ( performance.now() - t0 ).toFixed( 0 ) }ms` );
 
@@ -131,7 +132,7 @@ export class Shell {
 
 		const onBeforeUnload = ( event ) => {
 
-			if ( ! this.bonsai.tool.Files.dirty() ) return;
+			if ( ! this.bonsai.tool.Federation.dirty() ) return;
 			event.preventDefault();
 			event.returnValue = '';
 
@@ -146,13 +147,12 @@ export class Shell {
 
 		const update = () => {
 
-			const { doc } = this.bonsai.state.get();
-			const name = this.bonsai.tool.Models.list().length ? doc.project.name : '';
-			document.title = `${ this.bonsai.tool.Files.dirty() ? '• ' : '' }${ name ? `${ name } — ` : '' }${ base }`;
+			const name = this.bonsai.tool.Models.list().length ? this.bonsai.state.get().project.name : '';
+			document.title = `${ this.bonsai.tool.Federation.dirty() ? '• ' : '' }${ name ? `${ name } — ` : '' }${ base }`;
 
 		};
 
-		this.cleanups.push( this.bonsai.state.subscribe( ( s ) => [ s.revision, s.session.saved, s.session.models ], update ) );
+		this.cleanups.push( watch( this.bonsai, ( { revision, context } ) => [ revision, context.saved, context.models ], update ) );
 
 	}
 

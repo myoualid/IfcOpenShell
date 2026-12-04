@@ -2,13 +2,13 @@
 
 // Bonsai: one session. It has six parts:
 //
-//   bonsai.state     every value of the session, one copy (core/store.js)
-//   bonsai.ops       every change (core/operations.js, src/ops)
-//   bonsai.history   the undo steps of those changes (core/history.js)
+//   bonsai.state     what a project saves (core/state.js)
+//   bonsai.context   what is current and never saved (core/context.js)
+//   bonsai.ops       every change, and its undo (core/operations.js, src/modules)
 //   bonsai.tool      the only code that touches the viewer, ifcopenshell, the
 //                    worker and the storage (src/tools)
 //   bonsai.plugins   the features from outside the core (core/plugins.js)
-//   bonsai.events    what happens and is not state (core/events.js)
+//   bonsai.signals    what happens and is not state (core/signals.js)
 //
 // Two sessions share nothing; destroy() releases everything one holds.
 //
@@ -25,15 +25,14 @@
 
 
 import { Ops } from './core/operations.js';
-import { blankDoc } from './core/document.js';
-import { Events } from './core/events.js';
-import { History } from './core/history.js';
+import { Signals } from './core/signals.js';
 import { createLogger } from './core/log.js';
 import { Plugins } from './core/plugins.js';
-import { Store } from './core/store.js';
+import { Context } from './core/context.js';
+import { State } from './core/state.js';
 import { operations } from './modules/index.js';
-import { initIfcOpenShell } from './runtime.js';
-import { createTools } from './tools/create.js';
+import { bindTools } from './core/tool.js';
+import * as tools from './tools/index.js';
 
 const log = createLogger( 'bonsai' );
 
@@ -53,9 +52,9 @@ export class Bonsai {
 	 * @param {HTMLElement} [options.container] - where the viewport goes; document.body by default
 	 * @param {boolean} [options.viewport] - false for a session with no viewer and no DOM
 	 * @param {object[]} [options.plugins] - from definePlugin or loadPlugins
-	 * @param {object} [options.storage] - where tool.Files.write() saves (storage/storage.js)
+	 * @param {object} [options.storage] - where tool.Federation.write() saves (core/storage.js)
 	 * @param {object} [options.viewerApi] - an object with the IfcViewer methods, used in place of it (the tests)
-	 * @param {boolean} [options.debug] - log every event
+	 * @param {boolean} [options.debug] - log every signal
 	 */
 	constructor( options = {} ) {
 
@@ -71,41 +70,20 @@ export class Bonsai {
 
 		}
 
-		this.state = new Store( {
-			doc: blankDoc(),
-			session: {
-				ready: false,
-				selection: [],
-				// the active object: { objectId?, guid, modelId, name?, type? }
-				active: null,
-				// what the viewer has on: { fly, section, grid, ortho, … }, or null before it is up
-				viewerFlags: null,
-				navPreset: null,
-				// one record per loaded model (tools/models.js)
-				models: [],
-				// the number of steps on each undo stack
-				history: { undo: 0, redo: 0 },
-				// the measurement (tools/measure.js), or null
-				measure: null,
-				// plugin id → its working state (bonsai.plugins.session( id ))
-				plugins: {},
-				// what the last save or open wrote: the document revision and each model's
-				saved: { revision: 0, models: {} },
-			},
-		} );
-		this.events = new Events();
+		this.state = new State();
+		this.context = new Context();
+		this.signals = new Signals();
 		this.ops = new Ops( this );
-		this.history = new History( this );
 		for ( const OperationClass of operations ) this.ops.register( OperationClass );
-		this.tool = createTools( this );
-		this.cleanups = [];
+		this.tool = bindTools( this, tools );
+		this._cleanups = [];
 		this.plugins = new Plugins( this );
 		this.plugins.install( options.plugins );
 
 		if ( options.debug ) {
 
-			const emit = this.events.emit.bind( this.events );
-			this.events.emit = ( name, payload ) => {
+			const emit = this.signals.emit.bind( this.signals );
+			this.signals.emit = ( name, payload ) => {
 
 				log.log( name, payload );
 				emit( name, payload );
@@ -126,7 +104,7 @@ export class Bonsai {
 		if ( this.viewport ) {
 
 			const api = await Viewer.create( this.viewport );
-			this.events.emit( 'viewerReady', api );
+			this.signals.emit( 'viewerReady', api );
 			log.log( `viewer ready in ${ ( performance.now() - t ).toFixed( 0 ) }ms` );
 
 		} else {
@@ -135,23 +113,23 @@ export class Bonsai {
 
 		}
 
-		this.cleanups.push(
-			// The viewer follows the document.
-			this.state.subscribe( ( state ) => state.doc, ( next, previous ) => Viewer.reconcile( previous, next ) ),
+		this._cleanups.push(
+			// The viewer follows the state.
+			this.state.subscribe( ( state ) => state, ( next, previous ) => Viewer.reconcile( previous, next ) ),
 			// In volume mode, the measurement follows the selection.
-			this.state.subscribe( ( state ) => state.session.selection, ( ids ) => Measure.syncVolume( ids ) ),
+			this.context.subscribe( ( context ) => context.selection, ( ids ) => Measure.syncVolume( ids ) ),
 			// Assemblies in a live IFC select as a whole; Shift reaches their parts.
-			this.events.on( 'liveIfcReady', ( { modelId } ) => {
+			this.signals.on( 'liveIfcReady', ( { modelId } ) => {
 
 				Viewer.useIfcAssemblies( modelId ).catch( ( error ) => Viewer.failed( 'assemblies', error ) );
 
 			} ),
 		);
 
-		await initIfcOpenShell();
+		await this.tool.Ifc.runtime();
 		log.log( `ifcopenshell ready in ${ ( performance.now() - t ).toFixed( 0 ) }ms` );
-		this.state.setSession( { ready: true } );
-		this.events.emit( 'ready' );
+		this.context.set( { ready: true } );
+		this.signals.emit( 'ready' );
 		Geometry.warm();
 		return this;
 
@@ -159,15 +137,16 @@ export class Bonsai {
 
 	destroy() {
 
-		this.events.emit( 'destroyed' );
+		this.signals.emit( 'destroyed' );
 		this.plugins.destroy();
-		for ( const cleanup of this.cleanups.splice( 0 ) ) cleanup();
+		for ( const cleanup of this._cleanups.splice( 0 ) ) cleanup();
 		this.tool.Geometry.destroy();
 		this.tool.Models.clear();
 		this.tool.Viewer.destroy();
 		this.viewport?.remove();
-		this.events.clear();
+		this.signals.clear();
 		this.state.clear();
+		this.context.clear();
 
 	}
 

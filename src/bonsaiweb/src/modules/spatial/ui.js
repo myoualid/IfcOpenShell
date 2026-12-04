@@ -8,7 +8,7 @@ import {
 	TreeView,
 } from '@aeco-dev/gui';
 
-import { Spatial } from '../../tools/pure.js';
+import { Spatial } from '../../tools/spatial.js';
 import { Panel } from '../../shell/panel.js';
 import { assignObjectIds, findNode, hiddenCount, modelNode, navigationRoot, pathToNode, spatialNode } from './tree.js';
 
@@ -139,10 +139,10 @@ class SpatialHierarchyPanelUI extends Panel {
 
 		this._syncViewChrome();
 
-		this.watch( ( state ) => state.session.models, ( models, previous ) => this._onModels( models, previous ) );
-		this.watch( ( state ) => state.session.active, ( pick ) => this._onViewportSelection( pick ) );
+		this.watch( ( { context } ) => context.models, ( models, previous ) => this._onModels( models, previous ) );
+		this.watch( ( { context } ) => context.active, ( pick ) => this._onViewportSelection( pick ) );
 		// Visibility is in the document; read the viewer once it shows it.
-		this.watch( ( state ) => state.doc, () => void this.bonsai.tool.Viewer.settled().then( () => this._refreshVisibility() ) );
+		this.watch( ( { state } ) => state, () => void this.bonsai.tool.Viewer.settled().then( () => this._refreshVisibility() ) );
 
 		void this.refresh();
 

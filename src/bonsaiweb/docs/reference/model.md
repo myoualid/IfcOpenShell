@@ -23,6 +23,8 @@ Export Model (action). One model as a File: its .ifc (with every edit), its .ifc
 | `modelId` | string | the model id, as model.list gives it |
 | `format` | one of `ifc`, `view`, `zip` | which file |
 
+Returns `File`: the .ifc, the .ifcview or the zip.
+
 ```js
 await bonsai.ops.run( 'model.export', { modelId: 'modelId', format: "ifc" } );
 ```
@@ -30,6 +32,8 @@ await bonsai.ops.run( 'model.export', { modelId: 'modelId', format: "ifc" } );
 ## `model.list`
 
 List Models (query). The loaded models: { modelId, name, visible, live, edited }. visible is the project setting; live means an IFC file is open.
+
+Returns `Array<{ modelId: string, name: string, visible: boolean, live: boolean, edited: boolean }>`: one entry per loaded model.
 
 ```js
 await bonsai.ops.run( 'model.list' );
@@ -43,6 +47,8 @@ Load Model (action). Load a model or a project from a File or a URL: .ifc, .ifcv
 | --- | --- | --- |
 | `source` | file | a File, or an http(s) URL or a path that the page can fetch |
 
+Returns `Opened`: the ids of the models added.
+
 ```js
 await bonsai.ops.run( 'model.load', { source: file } );
 ```
@@ -51,6 +57,8 @@ await bonsai.ops.run( 'model.load', { source: file } );
 
 Load Sample (action). Load the sample model, a small house with a window and a wall.
 
+Returns `Opened`: the id of the model added.
+
 ```js
 await bonsai.ops.run( 'model.loadSample' );
 ```
@@ -58,6 +66,8 @@ await bonsai.ops.run( 'model.loadSample' );
 ## `model.new`
 
 New Model (action). Add an empty IFC4 model (project, site, building, storey) to the project.
+
+Returns `{ modelId: string, name: string }`: the new model.
 
 ```js
 await bonsai.ops.run( 'model.new' );

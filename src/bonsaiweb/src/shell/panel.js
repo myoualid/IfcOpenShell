@@ -11,7 +11,7 @@
 //
 //           super( options );
 //           this.root = …;
-//           this.watch( ( s ) => [ s.session.active, s.session.models ], () => this.refresh(), { immediate: true } );
+//           this.watch( ( { context } ) => [ context.active, context.models ], () => this.refresh(), { immediate: true } );
 //
 //       }
 //
@@ -19,14 +19,15 @@
 //
 // A panel follows the state: watch() the part it shows, and redraw when it
 // changes. A selector may return an array; it compares item by item. A
-// panel does not listen to events: what it shows is state (a plugin's own
-// is bonsai.plugins.session( id )). watch() is undone by destroy().
+// panel does not listen to signals: what it shows is state (a plugin's own
+// is bonsai.plugins.context( id )). watch() is undone by destroy().
 //
 // Every panel can be shown from anywhere: shell.panels.toggle( id ) calls
 // isVisible() and toggle(), shell.panels.request( id, data ) calls
 // onRequest( data ). A docked panel has them from this class; a panel that
 // shows itself in another way (a dialog, a footer) gives its own.
 
+import { watch } from '../core/state.js';
 import { setPanelMounted } from './docking.js';
 import { runFromUi } from './report.js';
 
@@ -43,11 +44,11 @@ export class Panel {
 
 	}
 
-	// Runs fn( value, previous ) when the selected part of the state changes;
-	// with { immediate: true } also once now.
+	// selector( { state, context, revision } ) picks a part. Runs
+	// fn( part, previous ) when it changes; with { immediate: true } also once now.
 	watch( selector, fn, options ) {
 
-		this.cleanups.push( this.bonsai.state.subscribe( selector, fn, options ) );
+		this.cleanups.push( watch( this.bonsai, selector, fn, options ) );
 
 	}
 

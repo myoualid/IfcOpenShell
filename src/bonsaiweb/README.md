@@ -23,9 +23,9 @@ The bundles hold only Bonsai Web's own code. They import `ifcopenshell`, `@aeco-
 | `@aeco-dev/bonsaiweb` | `dist/bonsai.js` | Headless: `Bonsai`, its operations, the viewer, save and open |
 | `@aeco-dev/bonsaiweb/full` | `dist/bonsai-full.js` | All of the above, plus the gui `Shell` and `Panel` |
 
-Everything stateful hangs from a `Bonsai` instance, so two sessions on a page share nothing, and a plugin can import classes from the bundle without making a second one. Only the full flavour imports `@aeco-dev/gui` and `@aeco-dev/layout`. ifcopenshell is a dependency, imported as any package. The tools (`Element`, `Pset`, `Spatial`, `Assembly`, `Model`) are stateless functions over IFC that modules, plugins and pages share. The add-ons (planning, costing, review, library, Dropbox, profiler, terminal) are in `../bonsaiweb-addons/`, import `@aeco-dev/bonsaiweb` like any user, and are not part of the package or of the first release.
+Everything stateful hangs from a `Bonsai` instance, so two sessions on a page share nothing, and a plugin can import classes from the bundle without making a second one. Only the full flavour imports `@aeco-dev/gui` and `@aeco-dev/layout`. ifcopenshell is a dependency, imported as any package. The tools (`tool.Element`, `tool.Pset`, `tool.Spatial`, `tool.Ifc` and the others) are classes of static methods that modules, plugins and pages share. The add-ons (planning, costing, review, library, Dropbox, profiler, terminal) are in `../bonsaiweb-addons/`, import `@aeco-dev/bonsaiweb` like any user, and are not part of the package or of the first release.
 
-`dist/` also holds the files the flavours load by URL: `convert-worker.js`, `wasm/ifcview_wasm_bg.wasm`, and `window_wall.ifc` (the sample model). Keep them next to the bundle.
+`dist/` also holds the files the flavours load by URL: `convert-worker.js` and `window_wall.ifc` (the sample model). Keep them next to the bundle.
 
 ## Headless
 
@@ -35,7 +35,7 @@ import { createBonsai } from "@aeco-dev/bonsaiweb";
 const bonsai = await createBonsai( { container: document.body } );
 await bonsai.ops.run( 'model.load', { source: file } );
 await bonsai.ops.object.setHidden();                           // hide the selection; undo with bonsai.ops.history.undo()
-const { files } = await bonsai.tool.Files.save();              // .ifcfed, .bonsaiweb.json, the models
+const { files } = await bonsai.tool.Federation.save();              // .ifcfed, .bonsaiweb.json, the models
 ```
 
 `bonsai.ops.describe()` lists every operation. `bonsai.ops.agentTools()` gives them as tools for an agent. See [docs/getting-started.md](docs/getting-started.md) and [docs/reference/](docs/reference/README.md).
@@ -61,7 +61,7 @@ The viewer's two scripts are classic scripts: the build gives their URLs too (`i
 
 ## Examples
 
-`app/index.html` uses the full flavour and `app/headless.html` the headless one. Both import `../dist/` and have no import map. For a local build (below), serve a folder that holds every checkout it points to: `src/` for ifcopenshell alone, the parent of this repo and drawUI once those are linked.
+`app/index.html` uses the full flavour. It imports `../dist/` and has no import map. [docs/getting-started.md](docs/getting-started.md) has a headless page. For a local build (below), serve a folder that holds every checkout it points to: `src/` for ifcopenshell alone, the parent of this repo and drawUI once those are linked.
 
 ## Build
 

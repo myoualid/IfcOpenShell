@@ -3,32 +3,32 @@
 // The measure tool of the session. The viewer measures: pickSurface() gives
 // the surface point and normal under a click, measure() the readout of the
 // points (the desktop viewer's length tool), volumeOf() the mesh volume of
-// objects. This tool keeps the measurement in state.session.measure:
+// objects. This tool keeps the measurement in bonsai.context, at `measure`:
 //
 //   { mode: 'length' | 'volume' | null, points, normals, volume }
 //
 // Each function reads it, makes the next one and writes it. Nothing else
 // holds a copy.
 
-import { SessionTool } from '../core/session-tool.js';
+import { Tool } from '../core/tool.js';
 
 const MODES = Object.freeze( [ 'length', 'volume' ] );
 const BLANK = Object.freeze( { mode: null, points: [], normals: [], volume: null } );
 
-export class Measure extends SessionTool {
+export class Measure extends Tool {
 
 	static MODES = MODES;
 
 	// The measurement: a blank one when the tool is off.
 	static get() {
 
-		return this.bonsai.state.get().session.measure ?? BLANK;
+		return this.bonsai.context.get().measure ?? BLANK;
 
 	}
 
-	static set( measurement ) {
+	static _set( measurement ) {
 
-		this.bonsai.state.setSession( { measure: measurement } );
+		this.bonsai.context.set( { measure: measurement } );
 
 	}
 
@@ -44,7 +44,7 @@ export class Measure extends SessionTool {
 
 		const next = MODES.includes( mode ) ? mode : null;
 		if ( next === this.mode() ) return;
-		this.set( { ...BLANK, mode: next } );
+		this._set( { ...BLANK, mode: next } );
 		this.syncVolume();
 
 	}
@@ -64,7 +64,7 @@ export class Measure extends SessionTool {
 		const hit = await this.pick( x, y );
 		if ( ! hit || this.mode() !== 'length' ) return null;
 		const m = this.get();
-		this.set( { ...m, points: [ ...m.points, hit.point ], normals: [ ...m.normals, hit.normal ] } );
+		this._set( { ...m, points: [ ...m.points, hit.point ], normals: [ ...m.normals, hit.normal ] } );
 		return hit;
 
 	}
@@ -72,13 +72,13 @@ export class Measure extends SessionTool {
 	static undo() {
 
 		const m = this.get();
-		this.set( { ...m, points: m.points.slice( 0, - 1 ), normals: m.normals.slice( 0, - 1 ) } );
+		this._set( { ...m, points: m.points.slice( 0, - 1 ), normals: m.normals.slice( 0, - 1 ) } );
 
 	}
 
 	static clear() {
 
-		this.set( { ...this.get(), points: [], normals: [] } );
+		this._set( { ...this.get(), points: [], normals: [] } );
 
 	}
 
@@ -88,7 +88,7 @@ export class Measure extends SessionTool {
 		const api = this.bonsai.tool.Viewer.api();
 		if ( this.mode() !== 'volume' || ! api ) return;
 		const list = ids ?? api.getSelection();
-		this.set( { ...this.get(), volume: { total: api.volumeOf( list ), count: list.length } } );
+		this._set( { ...this.get(), volume: { total: api.volumeOf( list ), count: list.length } } );
 
 	}
 

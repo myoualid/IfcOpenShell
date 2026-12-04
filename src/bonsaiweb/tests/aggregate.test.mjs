@@ -8,11 +8,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import * as ifcopenshell from 'ifcopenshell';
-import { initIfcOpenShell } from '../src/runtime.js';
-import { Aggregate } from '../src/tools/pure.js';
+import { Ifc } from '../src/tools/ifc.js';
+import { Aggregate } from '../src/tools/aggregate.js';
 
-const runtime = await initIfcOpenShell();
-if ( ! runtime.loadedPlugins().includes( 'schema:ifc4' ) ) await runtime.loadPlugin( 'schema', 'ifc4' );
+await Ifc.loadSchema( 'ifc4' );
 
 function model() {
 

@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { fakeElement, fakeViewer, installDom } from './helpers/fake.mjs';
 
 installDom();
-const { Bonsai, BonsaiError, Operation, argumentsOf, typed } = await import( '../src/index.js' );
+const { Bonsai, BonsaiError, Operation, typed } = await import( '../src/index.js' );
 const { default: params } = await import( './params.js' );
 const { anything, fakeTools, testOperation } = await import( '../src/testing.js' );
 
@@ -35,7 +35,7 @@ class Paint extends Operation {
 	async execute( { color, delay }, { state } ) {
 
 		if ( delay ) await new Promise( ( resolve ) => setTimeout( resolve, delay ) );
-		state.updateDoc( ( doc ) => {
+		state.update( ( doc ) => {
 
 			doc.render.background = color;
 
@@ -94,7 +94,7 @@ test( 'execute gets the named arguments with their defaults, and the tools of th
 	await bonsai.ops.run( 'test.look', { a: 1 } );
 	assert.deepEqual( seen.args, { a: 1, b: 7 } );
 	assert.equal( seen.context.tool, bonsai.tool );
-	assert.equal( seen.context.tool.Ifc.bonsai, bonsai, 'a session tool is bound to its session' );
+	assert.equal( seen.context.tool.Ifc.bonsai, bonsai, 'a tool is bound to its session' );
 	assert.equal( Object.keys( new Look() ).length, 0, 'an operation keeps nothing on this' );
 	bonsai.destroy();
 
@@ -150,21 +150,21 @@ test( 'an undoable operation that changed the document is recorded once it has f
 
 	const bonsai = session();
 	const running = bonsai.ops.run( 'test.paint', { color: '#112233', delay: 5 } );
-	assert.equal( bonsai.state.get().session.history.undo, 0, 'not while it runs' );
+	assert.equal( bonsai.context.get().history.undo, 0, 'not while it runs' );
 	await running;
-	assert.equal( bonsai.state.get().session.history.undo, 1 );
-	assert.deepEqual( bonsai.state.get().session.history, { undo: 1, redo: 0 } );
+	assert.equal( bonsai.context.get().history.undo, 1 );
+	assert.deepEqual( bonsai.context.get().history, { undo: 1, redo: 0 } );
 
 	await bonsai.ops.run( 'test.paint', { color: '#112233' } );
-	assert.equal( bonsai.state.get().session.history.undo, 1, 'no change, no step' );
+	assert.equal( bonsai.context.get().history.undo, 1, 'no change, no step' );
 	await assert.rejects( bonsai.ops.run( 'test.paint', { color: 'bad' } ) );
-	assert.equal( bonsai.state.get().session.history.undo, 1, 'a refused run is no step' );
+	assert.equal( bonsai.context.get().history.undo, 1, 'a refused run is no step' );
 
 	assert.equal( await bonsai.ops.history.undo(), 'test.paint' );
-	assert.equal( bonsai.state.get().doc.render.background, null );
+	assert.equal( bonsai.state.get().render.background, null );
 	assert.equal( await bonsai.ops.history.redo(), 'test.paint' );
-	assert.equal( bonsai.state.get().doc.render.background, '#112233' );
-	bonsai.history.clear();
+	assert.equal( bonsai.state.get().render.background, '#112233' );
+	bonsai.ops.clearUndo();
 	await assert.rejects( bonsai.ops.history.undo(), { code: 'NOT_ALLOWED', message: 'there is nothing to undo' } );
 	bonsai.destroy();
 
@@ -173,9 +173,9 @@ test( 'an undoable operation that changed the document is recorded once it has f
 test( 'the history keeps at most `limit` steps', async () => {
 
 	const bonsai = session();
-	bonsai.history.limit = 3;
+	bonsai.ops.limit = 3;
 	for ( const color of [ '#000001', '#000002', '#000003', '#000004' ] ) await bonsai.ops.run( 'test.paint', { color } );
-	assert.equal( bonsai.state.get().session.history.undo, 3 );
+	assert.equal( bonsai.context.get().history.undo, 3 );
 	bonsai.destroy();
 
 } );
@@ -213,7 +213,7 @@ test( 'a synchronous operation records its undo step before run() returns', () =
 		static undoable = true;
 		execute( args, { state } ) {
 
-			state.updateDoc( ( doc ) => {
+			state.update( ( doc ) => {
 
 				doc.render.background = '#010203';
 
@@ -225,7 +225,7 @@ test( 'a synchronous operation records its undo step before run() returns', () =
 
 	const bonsai = new Bonsai( { container: fakeElement(), viewerApi: fakeViewer(), plugins: [ { id: 'test', operations: typed( [ Sync ], params ) } ] } );
 	bonsai.ops.run( 'test.sync' );
-	assert.equal( bonsai.state.get().session.history.undo, 1 );
+	assert.equal( bonsai.context.get().history.undo, 1 );
 	bonsai.destroy();
 
 } );
@@ -263,7 +263,7 @@ test( 'every operation describes itself and each parameter, and labels are uniqu
 // rejects with a BonsaiError of its own (a poll, an argument); a TypeError
 // is a read of something it was not given, such as this.bonsai.
 // A session that answers everything: fake tools, and the other parts.
-const fakeSession = () => ( { tool: fakeTools( {}, { fallback: anything } ), state: anything(), ops: anything(), history: anything(), plugins: anything(), events: anything() } );
+const fakeSession = () => ( { tool: fakeTools( {}, { fallback: anything } ), state: anything(), context: anything(), ops: anything(), plugins: anything(), signals: anything() } );
 
 test( 'every operation runs on a fake session', async () => {
 
@@ -286,7 +286,7 @@ test( 'every operation runs on a fake session', async () => {
 		// execute too when poll refuses on the fakes: a refusal must not hide it.
 		try {
 
-			await new OperationClass().execute( argumentsOf( OperationClass, args ), fakeSession() );
+			await new OperationClass().execute( OperationClass.argumentsOf( args ), fakeSession() );
 
 		} catch ( error ) {
 
@@ -311,9 +311,9 @@ test( 'a reversible change joins the undo step of its operation, nested runs inc
 	class Outside extends Operation {
 
 		static id = 'test.outside';
-		execute( { fail }, { history } ) {
+		execute( { fail }, { ops } ) {
 
-			history.add( { undo: () => log.push( 'undo outside' ), redo: () => log.push( 'redo outside' ) } );
+			ops.addUndo( { undo: () => log.push( 'undo outside' ), redo: () => log.push( 'redo outside' ) } );
 			if ( fail ) throw new BonsaiError( 'NOT_ALLOWED', 'no' );
 
 		}
@@ -323,10 +323,10 @@ test( 'a reversible change joins the undo step of its operation, nested runs inc
 	class Twice extends Operation {
 
 		static id = 'test.twice';
-		async execute( args, { ops, history } ) {
+		async execute( args, { ops } ) {
 
 			await ops.run( 'test.outside' );
-			history.add( { undo: () => log.push( 'undo twice' ), redo: () => log.push( 'redo twice' ) } );
+			ops.addUndo( { undo: () => log.push( 'undo twice' ), redo: () => log.push( 'redo twice' ) } );
 
 		}
 
@@ -334,9 +334,9 @@ test( 'a reversible change joins the undo step of its operation, nested runs inc
 
 	const bonsai = new Bonsai( { container: fakeElement(), viewerApi: fakeViewer(), plugins: [ { id: 'test', operations: typed( [ Outside, Twice ], params ) } ] } );
 	await assert.rejects( bonsai.ops.run( 'test.outside', { fail: true } ) );
-	assert.equal( bonsai.state.get().session.history.undo, 0, 'a failed run leaves no step' );
+	assert.equal( bonsai.context.get().history.undo, 0, 'a failed run leaves no step' );
 	await bonsai.ops.run( 'test.twice' );
-	assert.equal( bonsai.state.get().session.history.undo, 1, 'the nested run joins the outer step' );
+	assert.equal( bonsai.context.get().history.undo, 1, 'the nested run joins the outer step' );
 	assert.equal( await bonsai.ops.history.undo(), 'test.twice' );
 	assert.equal( await bonsai.ops.history.redo(), 'test.twice' );
 	assert.deepEqual( log, [ 'undo twice', 'undo outside', 'redo outside', 'redo twice' ] );

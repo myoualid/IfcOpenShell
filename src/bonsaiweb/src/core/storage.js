@@ -1,12 +1,14 @@
 // This file was generated with the assistance of an AI coding tool.
 
+// The browser side of files, in two parts.
+//
 // Where a project goes. A storage is two methods:
 //
 //   write( { filename, blob } ) → false when the user cancelled
 //   read() → a File, project entries [ { path, bytes } ], or null
 //
 // The session never picks one. The page passes options.storage, or calls
-// bonsai.tool.Files.save() and handles the bytes itself.
+// bonsai.tool.Federation.save() and handles the bytes itself.
 //
 //   downloadStorage()     every save is a download
 //   fileSystemStorage()   the File System Access API: open keeps the file
@@ -14,9 +16,14 @@
 //                         Falls back to a download where the API is missing.
 //   opfsStorage( name )   the browser's private file system: autosave and
 //                         recovery, no dialog
+//
+// The .ifcview cache (ifcviewCache, below): the .ifcview of each IFC, kept in
+// the browser's private file system.
 
-import { writeStoredZip } from '../formats/zip.js';
-import { writeProject } from '../formats/project.js';
+import { createLogger } from './log.js';
+import { watch } from './state.js';
+
+const log = createLogger( 'storage' );
 
 const PROJECT_TYPES = [ {
 	description: 'Bonsai project',
@@ -91,7 +98,9 @@ export function pickFile( accept = '.ifc,.ifcview,.ifcfed,.zip,application/zip' 
 
 export function fileSystemStorage() {
 
-	const supported = typeof window !== 'undefined' && typeof window.showSaveFilePicker === 'function';
+	// The File System Access API is not in the DOM types.
+	const page = /** @type {any} */ ( typeof window === 'undefined' ? null : window );
+	const supported = typeof page?.showSaveFilePicker === 'function';
 	let handle = null;
 
 	return {
@@ -125,7 +134,7 @@ export function fileSystemStorage() {
 
 				if ( ! handle ) {
 
-					handle = await window.showSaveFilePicker( { suggestedName: filename, types: [ PROJECT_TYPES[ 0 ] ] } );
+					handle = await page.showSaveFilePicker( { suggestedName: filename, types: [ PROJECT_TYPES[ 0 ] ] } );
 
 				}
 
@@ -144,10 +153,10 @@ export function fileSystemStorage() {
 		},
 		async read() {
 
-			if ( typeof window?.showOpenFilePicker !== 'function' ) return pickFile();
+			if ( typeof page?.showOpenFilePicker !== 'function' ) return pickFile();
 			try {
 
-				const [ picked ] = await window.showOpenFilePicker( { types: PROJECT_TYPES, multiple: false } );
+				const [ picked ] = await page.showOpenFilePicker( { types: PROJECT_TYPES, multiple: false } );
 				const file = await picked.getFile();
 				// Only a project zip can be written back as it is.
 				handle = /\.zip$/i.test( file.name ) ? picked : null;
@@ -219,16 +228,16 @@ export function autosave( bonsai, storage, { delay = 5000 } = {} ) {
 	const run = async () => {
 
 		timer = null;
-		if ( running || ! bonsai.tool.Files.dirty() || ! bonsai.tool.Models.list().length ) return;
+		if ( running || ! bonsai.tool.Federation.dirty() || ! bonsai.tool.Models.list().length ) return;
 		running = true;
 		try {
 
-			const { files, name } = await writeCopy( bonsai );
-			await storage.write( { filename: `${ name }.zip`, blob: files } );
+			const { name, blob } = await bonsai.tool.Federation.copy();
+			await storage.write( { filename: `${ name }.zip`, blob } );
 
 		} catch ( error ) {
 
-			console.warn( '[bonsai] autosave failed:', error );
+			log.warn( 'autosave failed:', error );
 
 		} finally {
 
@@ -245,7 +254,7 @@ export function autosave( bonsai, storage, { delay = 5000 } = {} ) {
 
 	};
 
-	const offState = bonsai.state.subscribe( ( s ) => [ s.revision, s.session.models ], schedule );
+	const offState = watch( bonsai, ( { revision, context } ) => [ revision, context.models ], schedule );
 	return () => {
 
 		offState();
@@ -255,10 +264,95 @@ export function autosave( bonsai, storage, { delay = 5000 } = {} ) {
 
 }
 
-// A copy of the project as a zip Blob, without marking it saved.
-async function writeCopy( bonsai ) {
+// THE .IFCVIEW CACHE
+//
+// The .ifcview cache: the browser's form of the <stem>.ifcview the desktop
+// viewer writes next to an IFC on first open and reads on the next. A page has
+// no path to write beside, so the cache lives in the origin-private file
+// system, one file per IFC, named by the SHA-256 of the IFC bytes. A changed
+// IFC has another name, so a cached .ifcview never goes stale.
+//
+//   const cache = ifcviewCache( formatVersion );
+//   const key = await cache.key( ifcBytes );        // null where unsupported
+//   const file = await cache.get( key );            // a File, or null
+//   await cache.put( key, ifcviewFile );
+//
+// Where the browser has no OPFS or no crypto.subtle (an insecure origin,
+// Node), key() resolves null and the cache does nothing.
+const DIR = 'bonsai-ifcview-cache';
+const HEADER_BYTES = 12; // magic, version, endian
 
-	const written = writeProject( structuredClone( bonsai.state.get().doc ), await bonsai.tool.Files.modelFiles() );
-	return { name: written.stem, files: new Blob( [ writeStoredZip( written.files ) ], { type: 'application/zip' } ) };
+function supported() {
+
+	return typeof navigator !== 'undefined'
+		&& typeof navigator.storage?.getDirectory === 'function'
+		&& typeof crypto !== 'undefined' && typeof crypto.subtle?.digest === 'function';
+
+}
+
+// The cache is optional: a failure is a warning and no value.
+const optional = ( what, promise ) => promise.catch( ( err ) => {
+
+	log.warn( `${ what } failed:`, err );
+	return null;
+
+} );
+
+async function directory() {
+
+	const root = await navigator.storage.getDirectory();
+	return root.getDirectoryHandle( DIR, { create: true } );
+
+}
+
+export function ifcviewCache( formatVersion ) {
+
+	return {
+
+		key( ifcBytes ) {
+
+			if ( ! supported() ) return Promise.resolve( null );
+			return optional( 'hash', crypto.subtle.digest( 'SHA-256', ifcBytes ).then( ( buffer ) => (
+				Array.from( new Uint8Array( buffer ), ( b ) => b.toString( 16 ).padStart( 2, '0' ) ).join( '' )
+			) ) );
+
+		},
+
+		// The cached .ifcview, or null. One written by another format version
+		// is deleted, as the desktop rebuilds a cache it cannot read.
+		get( key ) {
+
+			return optional( 'read', ( async () => {
+
+				if ( ! key ) return null;
+				const dir = await directory();
+				const handle = await dir.getFileHandle( `${ key }.ifcview` ).catch( () => null );
+				if ( ! handle ) return null;
+				const file = await handle.getFile();
+				const head = new DataView( await file.slice( 0, HEADER_BYTES ).arrayBuffer() );
+				if ( file.size > HEADER_BYTES && head.getUint32( 4, true ) === formatVersion ) return file;
+				await dir.removeEntry( handle.name );
+				return null;
+
+			} )() );
+
+		},
+
+		put( key, file ) {
+
+			return optional( 'write', ( async () => {
+
+				if ( ! key || ! file ) return;
+				const dir = await directory();
+				const handle = await dir.getFileHandle( `${ key }.ifcview`, { create: true } );
+				const writable = await handle.createWritable();
+				await writable.write( file );
+				await writable.close();
+
+			} )() );
+
+		},
+
+	};
 
 }

@@ -46,7 +46,7 @@ export async function bootBonsai( container = document.body, { plugins = [] } = 
 		const saved = await recovery.read();
 		if ( saved && confirm( 'Bonsai Web found an unsaved project from your last visit. Open it?' ) ) {
 
-			await bonsai.tool.Files.open( saved );
+			await bonsai.tool.Federation.open( saved );
 
 		} else if ( saved ) {
 
@@ -61,7 +61,7 @@ export async function bootBonsai( container = document.body, { plugins = [] } = 
 	if ( recovery.supported ) {
 
 		autosave( bonsai, recovery );
-		bonsai.events.on( 'projectSaved', () => void recovery.clear() );
+		bonsai.signals.on( 'projectSaved', () => void recovery.clear() );
 
 	}
 

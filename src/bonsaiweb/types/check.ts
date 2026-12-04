@@ -25,7 +25,29 @@ export async function check(): Promise<void> {
 	await bonsai.ops.run( 'view.fit' );
 	// @ts-expect-error: a tool name is for callTool only
 	await bonsai.ops.run( 'view_fit' );
-	await bonsai.ops.run( 'model.load', { source: new File( [], 'a.ifc' ) } );
+	// A run resolves with the @returns of the operation.
+	const opened = await bonsai.ops.run( 'model.load', { source: new File( [], 'a.ifc' ) } );
+	const modelIds: string[] = opened.modelIds;
+	void modelIds;
+	const undone: string | null = await bonsai.ops.history.undo();
+	void undone;
+	const camera = await bonsai.ops.view.getCamera();
+	const distance: number = camera.distance;
+	void distance;
+	const nothing: void = await bonsai.ops.view.fit();
+	void nothing;
+	// @ts-expect-error: model.list gives a list, not a text
+	const wrong: string = await bonsai.ops.model.list();
+	void wrong;
+	try {
+
+		await bonsai.start();
+
+	} catch ( error ) {
+
+		if ( error instanceof BonsaiError && error.code === 'NOT_SUPPORTED' ) void BonsaiError.from( error ).message;
+
+	}
 	await bonsai.ops.run( 'view.look', { side: 'FRONT' } );
 	await bonsai.ops.object.setColor( { ids: [ 'GUID' ], color: '#ff0000' } );
 	await bonsai.ops.view.fit();
@@ -44,23 +66,23 @@ export async function check(): Promise<void> {
 	// @ts-expect-error: unknown argument
 	await bonsai.ops.run( 'view.fit', { zoom: 2 } );
 
-	const off: () => void = bonsai.events.on( 'modelLoaded', ( payload ) => void payload );
+	const off: () => void = bonsai.signals.on( 'modelLoaded', ( payload ) => void payload );
 	off();
-	// @ts-expect-error: no such event
-	bonsai.events.on( 'modelLoad', () => {} );
+	// @ts-expect-error: no such signal
+	bonsai.signals.on( 'modelLoad', () => {} );
 
-	const steps: number = bonsai.state.get().session.history.undo;
+	const steps: number = bonsai.context.get().history.undo;
 	void steps;
-	bonsai.state.updateDoc( ( doc ) => { doc.render.background = '#ffffff'; } );
+	bonsai.state.update( ( draft ) => { draft.render.background = '#ffffff'; } );
 
 	class Hello extends Operation {
 
 		static id = 'hello.say';
-		execute( { name }: { name: string }, { tool, state, plugins } ) {
+		execute( { name }: { name: string }, { tool, context, plugins } ) {
 
-			plugins.setSession( 'hello', { name } );
+			plugins.setContext( 'hello', { name } );
 			const entity = tool.Ifc.entity();
-			return entity ? tool.Element.displayName( entity ) : state.get().session.ready;
+			return entity ? tool.Element.displayName( entity ) : context.get().ready;
 
 		}
 
@@ -77,7 +99,7 @@ export async function check(): Promise<void> {
 
 	}
 
-	definePlugin( { id: 'hello', operations: typed( [ Hello ], { 'hello.say': [ { name: 'name', type: 'string', default: 'world' } ] } ), tools: { Greeter }, setup: ( b ) => b.events.on( 'ready', () => {} ) } );
+	definePlugin( { id: 'hello', operations: typed( [ Hello ], { 'hello.say': [ { name: 'name', type: 'string', default: 'world' } ] } ), tools: { Greeter }, setup: ( b ) => b.signals.on( 'ready', () => {} ) } );
 	const blank = tool.Project.blank( 'A' );
 	void tool.Aggregate.tree( blank );
 	// @ts-expect-error: Assembly is now Aggregate
@@ -91,15 +113,15 @@ export async function check(): Promise<void> {
 
 }
 
-// The UI follows the state: plugin working state and typed events.
+// The UI follows the state: plugin working state and typed signals.
 declare const live: Bonsai;
-live.plugins.setSession<{ active: number }>( 'mine', ( { active } ) => ( { active: active + 1 } ) );
-const models: number = live.state.get().session.models.length;
-live.events.on( 'modelLoaded', ( { modelId } ) => modelId.toUpperCase() );
+live.plugins.setContext<{ active: number }>( 'mine', ( { active } ) => ( { active: active + 1 } ) );
+const models: number = live.context.get().models.length;
+live.signals.on( 'modelLoaded', ( { modelId } ) => modelId.toUpperCase() );
 // @ts-expect-error: the session has no services; the work is in bonsai.tool
 void live.models;
-const opened: string[] = ( await live.tool.Files.open( 'a.ifc' ) ).modelIds;
+const opened: string[] = ( await live.tool.Federation.open( 'a.ifc' ) ).modelIds;
 void opened;
-// @ts-expect-error: a state change is not an event
-live.events.on( 'objectPicked', () => {} );
+// @ts-expect-error: a state change is not a signal
+live.signals.on( 'objectPicked', () => {} );
 void models;

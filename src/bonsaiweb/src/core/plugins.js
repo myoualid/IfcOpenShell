@@ -7,8 +7,8 @@
 //       name: '4D/5D Review',
 //       description: 'Plays the schedules on the model.',
 //       operations: [ ReviewPlay, ReviewPause ],            // ids review.*: the plugin id, in camelCase
-//       events: { reviewExported: [ '{ name: string }', 'a still was written' ] },
-//       doc: { version: 1, initial: { moments: [] } },   // saved in the project
+//       signals: { reviewExported: [ '{ name: string }', 'a still was written' ] },
+//       state: { version: 1, initial: { moments: [] } },   // saved in the project
 //       requires: [ 'sequence', 'cost' ],                  // installed first; missing → not installed
 //       tools: { Review },                                 // bonsai.tool.Review: what its operations, its panels and a page call
 //       setup( bonsai ) { …; return () => { /* cleanup */ }; },
@@ -24,13 +24,13 @@
 // unregistering at runtime: the page chooses its plugins before it creates
 // the session.
 //
-// A plugin keeps its working state in bonsai.plugins.session( id ) and what
-// the project saves in bonsai.plugins.doc( id ); its panels watch both.
+// A plugin keeps its working state in bonsai.plugins.context( id ) and what
+// the project saves in bonsai.plugins.state( id ); its panels watch both.
 // Plugins talk to each other through operations, state and tools:
 // tool.Sequence is undefined when the plugin sequence is not loaded, so an operation
 // can use another plugin when it is there.
 
-import { addTool } from './session-tool.js';
+import { addTool } from './tool.js';
 
 const EMPTY = Object.freeze( {} );
 
@@ -81,8 +81,8 @@ export class Plugins {
 	constructor( bonsai ) {
 
 		this.bonsai = bonsai;
-		this.installed = [];
-		this.cleanups = [];
+		this._installed = [];
+		this._cleanups = [];
 
 	}
 
@@ -98,7 +98,7 @@ export class Plugins {
 			}
 
 			const entry = { plugin, error: null };
-			this.installed.push( entry );
+			this._installed.push( entry );
 			const missing = ( plugin.requires ?? [] ).filter( ( id ) => ! this.has( id ) );
 			if ( missing.length ) {
 
@@ -112,13 +112,13 @@ export class Plugins {
 
 				for ( const [ name, ToolClass ] of Object.entries( plugin.tools ?? {} ) ) addTool( this.bonsai, name, ToolClass );
 
-				for ( const [ name, payload ] of Object.entries( plugin.events ?? {} ) ) this.bonsai.events.define( name, payload );
+				for ( const [ name, payload ] of Object.entries( plugin.signals ?? {} ) ) this.bonsai.signals.define( name, payload );
 				const domain = operationDomain( plugin.id );
 				const stray = ( plugin.operations ?? [] ).find( ( OperationClass ) => OperationClass.id?.split( '.' )[ 0 ] !== domain );
 				if ( stray ) throw new Error( `the operation "${ stray.id }" is not in the domain ${ domain }` );
 				for ( const OperationClass of plugin.operations ?? [] ) this.bonsai.ops.register( OperationClass, plugin.id );
 				const cleanup = plugin.setup?.( this.bonsai );
-				if ( typeof cleanup === 'function' ) this.cleanups.push( cleanup );
+				if ( typeof cleanup === 'function' ) this._cleanups.push( cleanup );
 
 			} catch ( error ) {
 
@@ -133,7 +133,7 @@ export class Plugins {
 
 	get( id ) {
 
-		return this.installed.find( ( entry ) => entry.plugin.id === id )?.plugin ?? null;
+		return this._installed.find( ( entry ) => entry.plugin.id === id )?.plugin ?? null;
 
 	}
 
@@ -141,14 +141,14 @@ export class Plugins {
 	// its tools (bonsai.tool).
 	has( id ) {
 
-		const entry = this.installed.find( ( item ) => item.plugin.id === id );
+		const entry = this._installed.find( ( item ) => item.plugin.id === id );
 		return Boolean( entry && ! entry.error );
 
 	}
 
 	list() {
 
-		return this.installed.map( ( { plugin, error } ) => ( {
+		return this._installed.map( ( { plugin, error } ) => ( {
 			id: plugin.id,
 			name: plugin.name ?? plugin.id,
 			version: plugin.version ?? '',
@@ -160,50 +160,50 @@ export class Plugins {
 
 	all() {
 
-		return this.installed.filter( ( entry ) => ! entry.error ).map( ( entry ) => entry.plugin );
+		return this._installed.filter( ( entry ) => ! entry.error ).map( ( entry ) => entry.plugin );
 
 	}
 
 	// A plugin's working state for this session, such as the active
-	// schedule: state.session.plugins[ id ], not saved. Read it here, change
-	// it with setSession(), and panels watch it like any other state.
-	session( id ) {
+	// schedule: bonsai.context, at plugins[ id ], not saved. Read it here, change
+	// it with setContext(), and panels watch it like any other state.
+	context( id ) {
 
-		return this.bonsai.state.get().session.plugins[ id ] ?? EMPTY;
+		return this.bonsai.context.get().plugins[ id ] ?? EMPTY;
 
 	}
 
 	// Shallow-merges `patch` (or recipe( current ) → patch) into the plugin's
 	// working state.
-	setSession( id, patch ) {
+	setContext( id, patch ) {
 
-		const current = this.session( id );
+		const current = this.context( id );
 		const changes = typeof patch === 'function' ? patch( current ) : patch;
 		if ( ! changes || Object.keys( changes ).every( ( key ) => current[ key ] === changes[ key ] ) ) return;
-		const plugins = this.bonsai.state.get().session.plugins;
-		this.bonsai.state.setSession( { plugins: { ...plugins, [ id ]: { ...current, ...changes } } } );
+		const plugins = this.bonsai.context.get().plugins;
+		this.bonsai.context.set( { plugins: { ...plugins, [ id ]: { ...current, ...changes } } } );
 
 	}
 
 	// What a plugin saved in the project, or its initial state.
-	doc( id ) {
+	state( id ) {
 
-		const saved = this.bonsai.state.get().doc.plugins[ id ];
-		return saved ?? structuredClone( this.get( id )?.doc?.initial ?? null );
+		const saved = this.bonsai.state.get().plugins[ id ];
+		return saved ?? structuredClone( this.get( id )?.state?.initial ?? null );
 
 	}
 
 	// recipe( current ) → next. Saved in the project, and part of undo when
 	// an operation with `undoable` calls it.
-	setDoc( id, recipe ) {
+	setState( id, recipe ) {
 
 		const plugin = this.get( id );
-		this.bonsai.state.updateDoc( ( doc ) => {
+		this.bonsai.state.update( ( draft ) => {
 
-			const current = doc.plugins[ id ] ?? structuredClone( plugin?.doc?.initial ?? null );
+			const current = draft.plugins[ id ] ?? structuredClone( plugin?.state?.initial ?? null );
 			const next = typeof recipe === 'function' ? recipe( current ) : recipe;
-			doc.plugins[ id ] = next === undefined ? current : next;
-			if ( plugin?.doc?.version && doc.plugins[ id ] && typeof doc.plugins[ id ] === 'object' ) doc.plugins[ id ].version = plugin.doc.version;
+			draft.plugins[ id ] = next === undefined ? current : next;
+			if ( plugin?.state?.version && draft.plugins[ id ] && typeof draft.plugins[ id ] === 'object' ) draft.plugins[ id ].version = plugin.state.version;
 
 		} );
 
@@ -211,7 +211,7 @@ export class Plugins {
 
 	destroy() {
 
-		for ( const cleanup of this.cleanups.reverse() ) {
+		for ( const cleanup of this._cleanups.reverse() ) {
 
 			try {
 
@@ -225,7 +225,7 @@ export class Plugins {
 
 		}
 
-		this.cleanups = [];
+		this._cleanups = [];
 
 	}
 

@@ -1,4 +1,4 @@
-// Pins the set of geometry kernels staged in the ifcopenshell-js wasm
+// Pins the set of geometry kernels staged in the @ifcopenshell/wasm
 // plugin bundle. If a rebuild drops a plugin from the output (or forgets
 // to copy a newly-built artifact into the bundle) the Loader falls back
 // to a kernel that isn't on disk and the convert worker fails to start.
@@ -14,15 +14,16 @@ import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 const MANIFEST = fileURLToPath(
-	new URL( '../../ts/ifcopenshell-js/wasm/ifcopenshell_plugins.json', import.meta.url ),
+	new URL( '../../ts/ifcopenshell-wasm/wasm/ifcopenshell_plugins.json', import.meta.url ),
 );
 const WASM_ROOT = fileURLToPath(
-	new URL( '../../ts/ifcopenshell-js/wasm/', import.meta.url ),
+	new URL( '../../ts/ifcopenshell-wasm/wasm/', import.meta.url ),
 );
 
-// The manifest and plugins are build output of src/ts/ifcopenshell-js; skip
+// The manifest and plugins are build output of src/ts/ifcopenshell-wasm
+// (its wasm/ folder is not in the repository); skip
 // rather than fail on a checkout where the wasm has not been built.
-const skip = existsSync( MANIFEST ) ? false : 'ifcopenshell-js wasm not built';
+const skip = existsSync( MANIFEST ) ? false : 'src/ts/ifcopenshell-wasm/wasm is not staged';
 
 const EXPECTED_KERNELS = [ 'passthrough', 'opencascade', 'manifold', 'cgal', 'cgal-simple' ];
 

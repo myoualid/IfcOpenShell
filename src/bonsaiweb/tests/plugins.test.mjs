@@ -21,7 +21,7 @@ class Ping extends Operation {
 
 	execute( args, { plugins } ) {
 
-		plugins.setDoc( 'ping', ( state ) => ( { ...state, count: state.count + 1 } ) );
+		plugins.setState( 'ping', ( state ) => ( { ...state, count: state.count + 1 } ) );
 		return 'pong';
 
 	}
@@ -34,13 +34,13 @@ function pingPlugin( log = [] ) {
 		id: 'ping',
 		name: 'Ping',
 		operations: [ Ping ],
-		events: { pinged: '{ count }: a ping happened' },
-		doc: { version: 1, initial: { count: 0 } },
+		signals: { pinged: '{ count }: a ping happened' },
+		state: { version: 1, initial: { count: 0 } },
 		drop: { types: [ [ 'application/x-ping', ( text ) => ( { ping: text } ) ] ], handle: ( payload ) => Boolean( payload.ping ) },
 		setup( bonsai ) {
 
 			log.push( 'setup' );
-			const off = bonsai.events.on( 'pinged', () => log.push( 'pinged' ) );
+			const off = bonsai.signals.on( 'pinged', () => log.push( 'pinged' ) );
 			return () => {
 
 				off();
@@ -63,20 +63,20 @@ test( 'definePlugin wants an object with a lower-case id', () => {
 
 } );
 
-test( 'a plugin gives operations, documented events and drop handling, and runs setup', () => {
+test( 'a plugin gives operations, documented signals and drop handling, and runs setup', () => {
 
 	const log = [];
 	const bonsai = session( [ pingPlugin( log ) ] );
 	assert.equal( bonsai.ops.describe().find( ( entry ) => entry.id === 'ping.ping' ).plugin, 'ping' );
-	assert.ok( bonsai.events.describe().some( ( entry ) => entry.name === 'pinged' && entry.payload ) );
+	assert.ok( bonsai.signals.describe().some( ( entry ) => entry.name === 'pinged' && entry.payload ) );
 	// The shell's drop reads the plugin's drop types and handler.
 	const [ plugin ] = bonsai.plugins.all();
 	assert.equal( plugin.drop.types[ 0 ][ 0 ], 'application/x-ping' );
 	assert.equal( plugin.drop.handle( { ping: 'x' } ), true );
 	assert.deepEqual( log, [ 'setup' ] );
-	bonsai.events.emit( 'pinged' );
+	bonsai.signals.emit( 'pinged' );
 	bonsai.destroy();
-	bonsai.events.emit( 'pinged' );
+	bonsai.signals.emit( 'pinged' );
 	assert.deepEqual( log, [ 'setup', 'pinged', 'cleanup' ] );
 
 } );
@@ -84,13 +84,13 @@ test( 'a plugin gives operations, documented events and drop handling, and runs 
 test( 'a plugin state is in the document: saved, and undone with the command', async () => {
 
 	const bonsai = session( [ pingPlugin() ] );
-	assert.deepEqual( bonsai.plugins.doc( 'ping' ), { count: 0 } );
-	assert.equal( bonsai.state.get().doc.plugins.ping, undefined, 'the initial state is not written' );
+	assert.deepEqual( bonsai.plugins.state( 'ping' ), { count: 0 } );
+	assert.equal( bonsai.state.get().plugins.ping, undefined, 'the initial state is not written' );
 	bonsai.ops.run( 'ping.ping' );
 	bonsai.ops.run( 'ping.ping' );
-	assert.deepEqual( bonsai.state.get().doc.plugins.ping, { count: 2, version: 1 } );
+	assert.deepEqual( bonsai.state.get().plugins.ping, { count: 2, version: 1 } );
 	await bonsai.ops.history.undo();
-	assert.equal( bonsai.plugins.doc( 'ping' ).count, 1 );
+	assert.equal( bonsai.plugins.state( 'ping' ).count, 1 );
 	bonsai.destroy();
 
 } );
@@ -100,11 +100,11 @@ test( 'working state is per session', () => {
 	const a = session( [ pingPlugin() ] );
 	const b = session( [ pingPlugin() ] );
 	const seen = [];
-	b.state.subscribe( ( state ) => state.session.plugins.ping, ( value ) => seen.push( value ) );
-	a.plugins.setSession( 'ping', { active: 7 } );
-	a.plugins.setSession( 'ping', ( { active } ) => ( { active: active + 1 } ) );
-	assert.equal( a.plugins.session( 'ping' ).active, 8 );
-	assert.equal( b.plugins.session( 'ping' ).active, undefined );
+	b.context.subscribe( ( context ) => context.plugins.ping, ( value ) => seen.push( value ) );
+	a.plugins.setContext( 'ping', { active: 7 } );
+	a.plugins.setContext( 'ping', ( { active } ) => ( { active: active + 1 } ) );
+	assert.equal( a.plugins.context( 'ping' ).active, 8 );
+	assert.equal( b.plugins.context( 'ping' ).active, undefined );
 	assert.deepEqual( seen, [], 'the other session is not told' );
 	a.destroy();
 	b.destroy();

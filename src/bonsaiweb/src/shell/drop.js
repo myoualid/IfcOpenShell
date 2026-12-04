@@ -2,7 +2,7 @@
 
 // Drag and drop onto the viewport: what was dropped, files and folders
 // walked into entries, and the operation that opens it. The shell enables
-// it; a page with no shell runs model.load or file.open itself.
+// it; a page with no shell runs model.load or project.open itself.
 //
 // One file stays a model drop: { file }. Several files: { files }. A folder,
 // or several files that include an `.ifcfed`, is a project:
@@ -16,17 +16,17 @@ import { basename, isProjectPath } from '../core/paths.js';
 import { reportFailure } from './report.js';
 
 // Listens for drops on the viewport of a session: a project opens with
-// file.open, each model with model.load. Returns the function that stops.
+// project.open, each model with model.load. Returns the function that stops.
 export function enableDrop( bonsai, target ) {
 
 	const plugins = bonsai.plugins.all().filter( ( plugin ) => plugin.drop );
 	const types = plugins.flatMap( ( plugin ) => plugin.drop.types ?? [] );
 	const handlers = plugins.filter( ( plugin ) => plugin.drop.handle ).map( ( plugin ) => ( payload ) => plugin.drop.handle( payload, bonsai ) );
-	// A drop has no caller to throw to: a failure becomes the error event.
+	// A drop has no caller to throw to: a failure becomes the error signal.
 	const report = ( promise ) => promise.catch( ( error ) => reportFailure( bonsai, 'drop', error ) );
 	const onDrop = ( payload ) => {
 
-		if ( payload.entries ) return report( bonsai.ops.run( 'file.open', { entries: payload.entries, label: payload.label } ) );
+		if ( payload.entries ) return report( bonsai.ops.run( 'project.open', { entries: payload.entries, label: payload.label } ) );
 		for ( const file of payload.files ?? [ payload.file ].filter( Boolean ) ) report( bonsai.ops.run( 'model.load', { source: file } ) );
 
 	};

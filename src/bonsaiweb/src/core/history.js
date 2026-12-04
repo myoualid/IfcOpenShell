@@ -1,28 +1,28 @@
 // This file was generated with the assistance of an AI coding tool.
 
-// bonsai.history: the undo steps of the session. Each run of an operation
-// is one step at most (core/operations.js calls begin()); the operations
-// history.undo and history.redo move along the steps. The number of steps
-// on each stack is in the state: session.history = { undo, redo }.
+// The undo steps of the session: bonsai.ops holds them (core/operations.js).
+// Each run of an operation is one step at most; bonsai.ops.undo() and redo()
+// move along the steps, and the operations history.undo and history.redo
+// call them. The number of steps on each stack is context.history.
 //
-// Undo: an operation with `undoable = true` that changed bonsai.state.doc is
-// recorded with the document before and after. history.undo puts the
-// earlier document back; the viewer follows the document.
+// Undo: an operation with `undoable = true` that changed bonsai.state is
+// recorded with the state before and after. undo() puts the earlier state
+// back; the viewer follows the state.
 //
 // IFC edits: each run records the changes to the live IFC files of
 // the models in an ifcopenshell transaction. An operation that changed a
 // file is one undo step, whatever its `undoable`; undo and redo revert or
-// make again those changes with the document. An operation that fails puts
+// make again those changes with the state. An operation that fails puts
 // the files back as they were.
 //
-// Other changes: an operation that changes something outside the document
+// Other changes: an operation that changes something outside the state
 // and the IFC files (a plugin's working copy) adds it to its step with
-// history.add( { undo, redo } ). Undo and redo call those, last
+// ops.addUndo( { undo, redo } ). Undo and redo call those, last
 // first, so Ctrl+Z is one history for everything the session changes. A
 // function may return a promise; the plugin keeps its own calls in order.
 //
 
-import { keepModels } from './document.js';
+import { keepModels } from './state.js';
 
 // Starts a transaction on each live file that has none. Returns the files
 // this run owns: an operation run by another one joins the outer one's.
@@ -97,11 +97,11 @@ export class History {
 	}
 
 	// Starts the step of a run: a transaction on each live IFC file, and the
-	// document as it is. Returns { commit(), discard() }. An operation run by
+	// state as it is. Returns { commit(), discard() }. An operation run by
 	// another one joins the outer step.
 	begin( id, undoable ) {
 
-		const before = this.bonsai.state.get().doc;
+		const before = this.bonsai.state.get();
 		const owned = beginIfc( this.bonsai.tool.Models.list() );
 		const outer = this._changes;
 		const changes = outer ?? [];
@@ -111,13 +111,13 @@ export class History {
 			commit: () => {
 
 				if ( ! outer ) this._changes = null;
-				const after = this.bonsai.state.get().doc;
+				const after = this.bonsai.state.get();
 				const files = endIfc( owned, true );
-				const docChanged = undoable && after !== before;
+				const changed = undoable && after !== before;
 				const others = outer ? [] : changes;
-				if ( docChanged || files.length || others.length ) {
+				if ( changed || files.length || others.length ) {
 
-					this._record( id, docChanged ? before : null, docChanged ? after : null, files, others );
+					this._record( id, changed ? before : null, changed ? after : null, files, others );
 
 				}
 
@@ -134,12 +134,12 @@ export class History {
 	}
 
 	// Adds { undo, redo } to the step of the operation that is running: a
-	// change made outside the document and the IFC files (a plugin's working
+	// change made outside the state and the IFC files (a plugin's working
 	// copy). Outside an operation there is no step: the change is not undoable.
-	add( change ) {
+	addUndo( change ) {
 
 		if ( this._changes ) this._changes.push( change );
-		else console.warn( 'history: a change added outside an operation cannot be undone' );
+		else console.warn( 'ops.addUndo: a change added outside an operation cannot be undone' );
 
 	}
 
@@ -178,8 +178,7 @@ export class History {
 	}
 
 	// Undoes one step. Returns the id of its operation, or null when there is
-	// none or an operation runs. The operation history.undo calls it: a page
-	// runs that operation.
+	// none or an operation runs.
 	undo() {
 
 		if ( this._busy() ) return null;
@@ -187,7 +186,7 @@ export class History {
 		if ( ! step ) return null;
 		this._applyIfc( step, 'undo' );
 		for ( const change of [ ...step.changes ].reverse() ) change.undo();
-		if ( step.before ) this.bonsai.state.replaceDoc( keepModels( step.before, this.bonsai.state.get().doc ) );
+		if ( step.before ) this.bonsai.state.replace( keepModels( step.before, this.bonsai.state.get() ) );
 		this.redos.push( step );
 		this._changed();
 		return step.id;
@@ -201,14 +200,14 @@ export class History {
 		if ( ! step ) return null;
 		this._applyIfc( step, 'redo' );
 		for ( const change of step.changes ) change.redo();
-		if ( step.after ) this.bonsai.state.replaceDoc( keepModels( step.after, this.bonsai.state.get().doc ) );
+		if ( step.after ) this.bonsai.state.replace( keepModels( step.after, this.bonsai.state.get() ) );
 		this.undos.push( step );
 		this._changed();
 		return step.id;
 
 	}
 
-	// Forgets every step: opening a project and file.clear call it.
+	// Forgets every step: opening a project and project.clear call it.
 	clear() {
 
 		this.undos.length = 0;
@@ -230,7 +229,7 @@ export class History {
 
 	_changed() {
 
-		this.bonsai.state.setSession( { history: { undo: this.undos.length, redo: this.redos.length } } );
+		this.bonsai.context.set( { history: { undo: this.undos.length, redo: this.redos.length } } );
 
 	}
 

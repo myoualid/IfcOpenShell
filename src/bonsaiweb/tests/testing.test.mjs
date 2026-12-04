@@ -28,7 +28,7 @@ class Greet extends Operation {
 
 	execute( { name }, { plugins } ) {
 
-		plugins.setSession( 'test', { message: `Hello ${ name }` } );
+		plugins.setContext( 'test', { message: `Hello ${ name }` } );
 		return `Hello ${ name }`;
 
 	}
@@ -39,7 +39,7 @@ typed( [ Greet ], params );
 test( 'testOperation applies the defaults, runs poll and execute, and gives the result', async () => {
 
 	const written = [];
-	const plugins = { setSession: ( ...args ) => written.push( args ) };
+	const plugins = { setContext: ( ...args ) => written.push( args ) };
 	assert.equal( await testOperation( Greet, {}, { plugins } ), 'Hello world' );
 	assert.deepEqual( written, [ [ 'test', { message: 'Hello world' } ] ] );
 
@@ -65,7 +65,7 @@ test( 'fakeTools: an override gives its result, another method gives the fallbac
 
 } );
 
-test( 'object.setHidden: refused without a viewer, an error without targets, the document change with them', async () => {
+test( 'object.setHidden: refused without a viewer, an error without targets, the state change with them', async () => {
 
 	await assert.rejects( testOperation( SetHidden, {}, { tool: fakeTools( { Viewer: { api: () => null } } ) } ), { code: 'NOT_ALLOWED' } );
 
@@ -73,15 +73,15 @@ test( 'object.setHidden: refused without a viewer, an error without targets, the
 	await assert.rejects( testOperation( SetHidden, {}, { tool: empty } ), { code: 'INVALID_ARGUMENT' } );
 
 	const guids = new Map( [ [ 1, [ 'A' ] ] ] );
-	const doc = { name: 'doc' };
+	const draft = { objects: {} };
 	const tool = fakeTools( {
 		Viewer: { api: () => ( {} ), guidsByModel: async () => guids },
 	} );
-	const state = { updateDoc: ( recipe ) => recipe( doc ) };
+	const state = { update: ( recipe ) => recipe( draft ) };
 	await testOperation( SetHidden, { ids: [ 7 ] }, { tool, state } );
 	const calls = tool.calls.map( ( call ) => `${ call.tool }.${ call.method }` );
-	assert.deepEqual( calls, [ 'Viewer.api', 'Viewer.guidsByModel', 'Doc.setObjectsVisible', 'Viewer.settled' ] );
-	assert.deepEqual( tool.calls[ 2 ].args, [ doc, guids, false ] );
+	assert.deepEqual( calls, [ 'Viewer.api', 'Viewer.guidsByModel', 'Viewer.settled' ] );
+	assert.deepEqual( draft.objects, { 1: { base: 'shown', except: [ 'A' ], colors: {} } } );
 
 } );
 

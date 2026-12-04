@@ -4,11 +4,12 @@
 
 import { Operation } from '../../core/operations.js';
 import { BonsaiError } from '../../core/errors.js';
+import { clearColors, isolateObjects, setAllObjectsVisible, setObjectsColor, setObjectsVisible } from '../../core/state.js';
 import { asList, viewerReady, ViewerOperation } from '../../core/viewer-operation.js';
 
 /**
  * @typedef {object} ObjectDescribeArgs
- * @property {object} [pick] A pick, as bonsai.state.get().session.active gives it.
+ * @property {object} [pick] A pick, as bonsai.context.get().active gives it.
  * @property {number} [pick.objectId]
  * @property {string} [pick.guid] IFC GlobalId
  * @property {string} [pick.modelId] the model id
@@ -20,7 +21,10 @@ class ObjectDescribe extends Operation {
 	static description = 'Attributes, type, storey, property sets and quantity sets of one element. Without a pick it describes nothing.';
 	static kind = 'query';
 
-	/** @param {ObjectDescribeArgs} args */
+	/**
+	 * @param {ObjectDescribeArgs} args
+	 * @returns {ElementState} what the properties panel shows
+	 */
 	execute( { pick }, { tool } ) {
 
 		return tool.Ifc.describe( pick ?? null );
@@ -40,7 +44,10 @@ class ObjectSummarize extends Operation {
 	static description = 'One element in names only: class, STEP id, Name, ObjectType, Tag, PredefinedType, and the names of its property sets. object.describe gives the values.';
 	static kind = 'query';
 
-	/** @param {ObjectSummarizeArgs} args */
+	/**
+	 * @param {ObjectSummarizeArgs} args
+	 * @returns {{ guid: string, model: string, class: string, step: number, attrs: Record<string, string>, psets: string[] }} the element in names only
+	 */
 	execute( { guid }, { tool } ) {
 
 		const target = guid || tool.Ifc.globalId();
@@ -74,7 +81,7 @@ class ObjectSetHidden extends ViewerOperation {
 		if ( ! targets.length ) throw new BonsaiError( 'INVALID_ARGUMENT', 'no ids and nothing selected' );
 		const guids = await tool.Viewer.guidsByModel( targets );
 		if ( ! guids.size ) throw new BonsaiError( 'NOT_FOUND', 'those objects belong to no model of the project' );
-		state.updateDoc( ( doc ) => tool.Doc.setObjectsVisible( doc, guids, ! hidden ) );
+		state.update( ( draft ) => setObjectsVisible( draft, guids, ! hidden ) );
 		await tool.Viewer.settled();
 
 	}
@@ -90,7 +97,7 @@ class ObjectShowAll extends ViewerOperation {
 
 	async execute( args, { tool, state } ) {
 
-		state.updateDoc( ( doc ) => tool.Doc.setAllObjectsVisible( doc, tool.Models.ids(), true ) );
+		state.update( ( draft ) => setAllObjectsVisible( draft, tool.Models.ids(), true ) );
 		await tool.Viewer.settled();
 
 	}
@@ -106,7 +113,7 @@ class ObjectHideAll extends ViewerOperation {
 
 	async execute( args, { tool, state } ) {
 
-		state.updateDoc( ( doc ) => tool.Doc.setAllObjectsVisible( doc, tool.Models.ids(), false ) );
+		state.update( ( draft ) => setAllObjectsVisible( draft, tool.Models.ids(), false ) );
 		await tool.Viewer.settled();
 
 	}
@@ -130,7 +137,7 @@ class ObjectIsolate extends ViewerOperation {
 		const targets = this.targets( tool, ids );
 		if ( ! targets.length ) throw new BonsaiError( 'INVALID_ARGUMENT', 'no ids and nothing selected' );
 		const guids = await tool.Viewer.guidsByModel( targets );
-		state.updateDoc( ( doc ) => tool.Doc.isolateObjects( doc, tool.Models.ids(), guids ) );
+		state.update( ( draft ) => isolateObjects( draft, tool.Models.ids(), guids ) );
 		await tool.Viewer.settled();
 
 	}
@@ -221,7 +228,10 @@ class ObjectSelectByClass extends ViewerOperation {
 
 	}
 
-	/** @param {ObjectSelectByClassArgs} args */
+	/**
+	 * @param {ObjectSelectByClassArgs} args
+	 * @returns {Promise<{ class: string, matched: number, selected: number }>} the IFC class, the elements of that class and those selected
+	 */
 	async execute( { ifcClass }, { tool } ) {
 
 		const name = tool.Ifc.className( ifcClass );
@@ -262,7 +272,7 @@ class ObjectReveal extends ViewerOperation {
 		const guids = await tool.Viewer.guidsByModel( [ globalId ] );
 		if ( guids.size ) {
 
-			state.updateDoc( ( doc ) => tool.Doc.setObjectsVisible( doc, guids, true ) );
+			state.update( ( draft ) => setObjectsVisible( draft, guids, true ) );
 			await tool.Viewer.settled();
 
 		}
@@ -321,7 +331,10 @@ class ObjectList extends ViewerOperation {
 	static description = 'The objects in the viewer: { objectId, guid, name, type, modelId }. hidden: true lists only the hidden ones. Empty until a model is drawn.';
 	static kind = 'query';
 
-	/** @param {ObjectListArgs} args */
+	/**
+	 * @param {ObjectListArgs} args
+	 * @returns {Promise<Array<{ objectId: number, guid: string, name: string, type: string, modelId: string | null }>>} one row per element
+	 */
 	async execute( { hidden }, { tool } ) {
 
 		const rows = ( await tool.Viewer.objects() ).map( ( { sourceId, ...row } ) => ( { ...row, modelId: tool.Models.modelIdOf( sourceId ) } ) );
@@ -353,7 +366,7 @@ class ObjectSetColor extends ViewerOperation {
 		const targets = this.targets( tool, ids );
 		if ( ! targets.length ) throw new BonsaiError( 'INVALID_ARGUMENT', 'no ids and nothing selected' );
 		const guids = await tool.Viewer.guidsByModel( targets );
-		state.updateDoc( ( doc ) => tool.Doc.setObjectsColor( doc, guids, color ) );
+		state.update( ( draft ) => setObjectsColor( draft, guids, color ) );
 		await tool.Viewer.settled();
 
 	}
@@ -369,7 +382,7 @@ class ObjectClearStyle extends ViewerOperation {
 
 	async execute( args, { tool, state } ) {
 
-		state.updateDoc( ( doc ) => tool.Doc.clearColors( doc ) );
+		state.update( ( draft ) => clearColors( draft ) );
 		await tool.Viewer.settled();
 
 	}

@@ -6,16 +6,17 @@
 //   1. The headless entry and every plugin entry reach no gui code; a
 //      plugin's ui is a lazy import that only a shell makes.
 //   2. Operations touch no DOM, no browser storage and no shell.
-//   3. The core, the tools, the viewer, the geometry and the files never
-//      import a panel, the shell or a plugin. There is no services/ and no
-//      modules/ folder, and no service on the session: bonsai has state,
-//      ops, tool, plugins and the event methods.
+//   3. The core, the tools, the viewer and the formats never import a
+//      panel, the shell or a plugin. There is no services/, geometry/ or
+//      storage/ folder, and no service on the session: bonsai has state,
+//      ops, tool, plugins and the signal methods.
 //   4. Session state lives on the instance: no module-level `let` in the
-//      core, the tools or the operations, and no global API object.
+//      core, the tools or the operations, and no global API object. Its
+//      keys are those of blankContext() (src/core/state.js).
 //   5. The library does not act like an application: no keyboard, no URL,
 //      no global error handler, no patched fetch outside the shell.
-//   6. The UI follows the state. No panel listens to an event, no state
-//      lives in a mutable plugin object, and no event announces a change of
+//   6. The UI follows the state. No panel listens to a signal, no state
+//      lives in a mutable plugin object, and no signal announces a change of
 //      state (a name ending in Changed).
 //   7. An operation is a function of its arguments and its tools: an
 //      operation file imports only Operation, BonsaiError and
@@ -88,10 +89,10 @@ describe( 'rules', () => {
 
 	} );
 
-	it( 'the core, the tools, the viewer, the geometry, the formats and the storage import no panel, shell or plugin', () => {
+	it( 'the core, the tools, the viewer and the formats import no panel, shell or plugin', () => {
 
 		const problems = [];
-		for ( const file of sources( 'src', ( path ) => /^src\/(core|tools|viewer|geometry|formats|storage|ops)\//.test( path ) || path === 'src/session.js' ) ) {
+		for ( const file of sources( 'src', ( path ) => /^src\/(core|tools|viewer|formats)\//.test( path ) || path === 'src/session.js' || path === 'src/convert-worker.js' ) ) {
 
 			for ( const spec of specifiers( readFileSync( file, 'utf8' ) ) ) {
 
@@ -105,14 +106,14 @@ describe( 'rules', () => {
 
 	} );
 
-	// modules → tools → viewer, geometry, formats, storage → core. A lower
-	// folder imports only core and formats (bytes in, objects out); core
-	// imports nothing above it. Above the lower layer only the tools, the
-	// package entries and, for the browser storage, the shell reach into it.
+	// modules → tools → viewer, formats → core. A lower folder imports only
+	// core and formats (bytes in, objects out); core imports nothing above
+	// it. Above the lower layer only the tools and the package entries reach
+	// into it.
 	it( 'the lower layer has one way in and one way out', () => {
 
-		const LOWER = /^src\/(viewer|geometry|formats|storage)\//;
-		const ABOVE = /^src\/(tools|modules|shell|viewer|geometry|formats|storage)\/|^src\/session\.js$/;
+		const LOWER = /^src\/(viewer|formats)\//;
+		const ABOVE = /^src\/(tools|modules|shell|viewer|formats)\/|^src\/session\.js$/;
 		const problems = [];
 		for ( const file of sources( 'src' ) ) {
 
@@ -123,7 +124,7 @@ describe( 'rules', () => {
 				const to = rel( resolve( file, '..', spec ) );
 				if ( from.startsWith( 'src/core/' ) && ABOVE.test( to ) ) problems.push( `${ from } → ${ to }: core imports nothing above it` );
 				if ( LOWER.test( from ) && ! /^src\/(core|formats)\//.test( to ) && from.split( '/' )[ 1 ] !== to.split( '/' )[ 1 ] && to !== 'src/runtime.js' ) problems.push( `${ from } → ${ to }` );
-				const allowed = /^src\/(tools\/|index\.js$)/.test( from ) || LOWER.test( from ) || ( from.startsWith( 'src/shell/' ) && to.startsWith( 'src/storage/' ) );
+				const allowed = /^src\/(tools\/|index\.js$)/.test( from ) || LOWER.test( from );
 				if ( LOWER.test( to ) && ! allowed ) problems.push( `${ from } → ${ to }: go through a tool` );
 
 			}
@@ -164,9 +165,8 @@ describe( 'rules', () => {
 
 	it( 'tools keep no module state and touch no browser storage', () => {
 
-		// A pure tool takes what it works on as arguments; a session tool
-		// keeps its resources on its bound class (src/core/session-tool.js). State
-		// that a panel shows is in the store.
+		// A tool keeps its resources on its bound class (src/core/tool.js). State
+		// that a panel shows is in bonsai.state.
 		const problems = [];
 		for ( const file of sources( 'src', ( path ) => path.startsWith( 'src/tools/' ) ) ) {
 
@@ -214,25 +214,25 @@ describe( 'rules', () => {
 
 	} );
 
-	it( 'the UI follows the state, and events are not state', async () => {
+	it( 'the UI follows the state, and signals are not state', async () => {
 
 		const problems = [];
 		const panels = sources( 'src/modules', ( path ) => path.endsWith( '/ui.js' ) );
 		for ( const file of panels ) {
 
 			const text = code( readFileSync( file, 'utf8' ) );
-			if ( /\.listen\(|\.events\.on\(/.test( text ) ) problems.push( `${ rel( file ) }: a panel listens to an event; watch the state` );
+			if ( /\.listen\(|\.signals\.on\(/.test( text ) ) problems.push( `${ rel( file ) }: a panel listens to a signal; watch the state` );
 
 		}
 
 		for ( const file of [ ...sources( 'src' ) ] ) {
 
-			if ( /plugins\.runtime\(/.test( code( readFileSync( file, 'utf8' ) ) ) ) problems.push( `${ rel( file ) }: plugins.runtime; use plugins.session` );
+			if ( /plugins\.runtime\(/.test( code( readFileSync( file, 'utf8' ) ) ) ) problems.push( `${ rel( file ) }: plugins.runtime; use plugins.context` );
 
 		}
 
-		const { EVENTS } = await import( '../src/core/events.js' );
-		for ( const name of Object.keys( EVENTS ) ) if ( /Changed$/.test( name ) ) problems.push( `event ${ name }: a change of state is state` );
+		const { SIGNALS } = await import( '../src/core/signals.js' );
+		for ( const name of Object.keys( SIGNALS ) ) if ( /Changed$/.test( name ) ) problems.push( `signal ${ name }: a change of state is state` );
 		assert.deepEqual( problems, [] );
 
 	} );
@@ -241,7 +241,7 @@ describe( 'rules', () => {
 
 		const problems = [];
 		// The worker has its own global scope; the Dropbox file browser is a panel.
-		const pageCode = ( path ) => path.startsWith( 'src/shell/' ) || path === 'src/modules/panels.js' || /\/ui\.js$|explorer\.js$|geometry\/worker\.js$/.test( path );
+		const pageCode = ( path ) => path.startsWith( 'src/shell/' ) || path === 'src/modules/panels.js' || /\/ui\.js$|explorer\.js$|^src\/convert-worker\.js$/.test( path );
 		for ( const file of sources( 'src', ( path ) => ! pageCode( path ) ) ) {
 
 			const text = code( readFileSync( file, 'utf8' ) );
@@ -307,6 +307,56 @@ describe( 'one place for each thing', () => {
 			assert.equal( existsSync( resolve( root, dir ) ), false, `${ dir }: a session part is a tool, an operation and its panel are in src/modules/<domain>/` );
 
 		}
+
+	} );
+
+	it( 'IFC to shapes is tool.Ifc, the browser side of files is core/storage.js, the state is core/state.js', () => {
+
+		for ( const path of [ 'src/geometry', 'src/storage', 'src/core/store.js' ] ) {
+
+			assert.equal( existsSync( resolve( root, path ) ), false, path );
+
+		}
+
+	} );
+
+	it( 'every key of the context is in blankContext(), and the state has no session part', async () => {
+
+		const { blankContext } = await import( '../src/core/context.js' );
+		const keys = new Set( Object.keys( blankContext() ) );
+		const problems = [];
+		for ( const file of sources( 'src' ) ) {
+
+			const text = code( readFileSync( file, 'utf8' ) );
+			for ( const match of text.matchAll( /\bcontext\??\.([a-zA-Z]+)\b(?!['(])/g ) ) {
+
+				if ( ! keys.has( match[ 1 ] ) ) problems.push( `${ rel( file ) }: context.${ match[ 1 ] }` );
+
+			}
+
+			for ( const match of text.matchAll( /\bcontext\.set\( \{ ([a-zA-Z]+)\b/g ) ) {
+
+				if ( ! keys.has( match[ 1 ] ) ) problems.push( `${ rel( file ) }: context.set( { ${ match[ 1 ] } } )` );
+
+			}
+
+			// "The session" is the Bonsai. bonsai.state is what a project saves
+			// and bonsai.context is the rest: no other name for either.
+			const old = text.match( /(\bstate|\bs|get\(\))\??\.(session|doc|context)\b|\b(set|blank)Session\b|\bplugins\.(session|doc|setDoc)\(|\b(updateDoc|replaceDoc|blankDoc|setContext\( \{)|\bbonsai\.history\b/ );
+			if ( old ) problems.push( `${ rel( file ) }: ${ old[ 0 ] }` );
+
+		}
+
+		// The comments too: a comment with an old name teaches it again.
+		for ( const file of texts().filter( ( path ) => /\.m?js$/.test( path ) && ! rel( path ).startsWith( 'tests/' ) ) ) {
+
+			const text = readFileSync( file, 'utf8' );
+			const old = text.match( /state\.(session|doc|context)|src\/(ops|panels|services)|bonsai\.(history|events|commands|cmd)|(blankDoc|updateDoc|replaceDoc)/ );
+			if ( old ) problems.push( `${ rel( file ) }: ${ old[ 0 ] } (in a comment)` );
+
+		}
+
+		assert.deepEqual( problems, [] );
 
 	} );
 
@@ -396,6 +446,8 @@ describe( 'operations', () => {
 		'../../core/operations.js': [ 'Operation' ],
 		'../../core/errors.js': [ 'BonsaiError' ],
 		'../../core/viewer-operation.js': [ 'asList', 'setFlag', 'viewerReady', 'ViewerOperation' ],
+		// The recipes that change a draft of the state.
+		'../../core/state.js': [ 'addView', 'clearColors', 'isolateObjects', 'setAllObjectsVisible', 'setObjectsColor', 'setObjectsVisible' ],
 	};
 	const operationFiles = () => [ ...sources( 'src' ) ]
 		.filter( ( file ) => rel( file ) !== 'src/core/operations.js' && /extends (Operation|\w+(Operation|Operator|Base))\b/.test( code( readFileSync( file, 'utf8' ) ) ) );
@@ -461,8 +513,8 @@ describe( 'operation ids', () => {
 	// tell the history of the rename keep them.
 	const OLD = [
 		'element.describe', 'element.summarize', 'hello.greet',
-		'project.addBlankModel', 'project.benchmark', 'project.clear', 'project.describe', 'project.exportModel', 'project.listModels',
-		'project.load', 'project.loadSample', 'project.loadUrl', 'project.openBag', 'project.save', 'project.setModelVisible',
+		'project.addBlankModel', 'project.benchmark', 'project.exportModel', 'project.listModels',
+		'project.load', 'project.loadSample', 'project.loadUrl', 'project.openBag', 'project.setModelVisible',
 		'scene.clearModelTransform', 'scene.setBackground', 'scene.setFalseOrigin', 'scene.setFederationUnit', 'scene.setFog', 'scene.setModelTransform', 'scene.toggleFog',
 		'settings.setGeometry', 'settings.setSnapshot',
 		'view.remove', 'view.restore', 'view.save', 'view.setHome',
@@ -527,11 +579,13 @@ describe( 'one name for each thing', () => {
 
 	it( 'each part of the session is an object, and has one way in', () => {
 
-		// Events are bonsai.events, the undo steps are bonsai.history. The
-		// session has no method that forwards to a part, and no shell. An
-		// operation takes the parts it needs, never the whole session.
+		// Signals are bonsai.signals, the undo steps are in bonsai.ops (undo,
+		// redo, addUndo, clearUndo). The project domain (project.open) has the
+		// tool Federation: no file.* id and no tool.Files. The session has no method that forwards
+		// to a part, and no shell. An operation takes the parts it needs,
+		// never the whole session.
 		const problems = [];
-		const gone = /\bbonsai\??\.(on|once|off|emit|listens|addTool|shell)\b|\bops\.(undo|redo|reversible|clearHistory)\(|^\t+(async )?(poll|execute)\(.*, bonsai \) \{$/m;
+		const gone = /\bbonsai\??\.(on|once|off|emit|listens|addTool|shell|history|events)\b|\bops\.(reversible|clearHistory)\(|\bhistory\.(add|clear|begin)\(|\btool\.Files\b|\bFiles[T]ool\b|\bEVENT[S]\b|\b(execute|poll)\(.*\bevents \}|['"`]file\.(open|save|clear|describe)\b|(core\/events|tools\/files|modules\/file\/ops)\.js|^\t+(async )?(poll|execute)\(.*, bonsai \) \{$/m;
 		for ( const file of texts() ) {
 
 			const match = readFileSync( file, 'utf8' ).match( gone );
@@ -540,9 +594,10 @@ describe( 'one name for each thing', () => {
 		}
 
 		assert.deepEqual( problems, [] );
+		for ( const file of [ 'src/core/events.js', 'src/tools/files.js', 'src/modules/file', 'docs/reference/events.md', 'docs/reference/file.md' ] ) assert.equal( existsSync( resolve( root, file ) ), false, file );
 		const session = readFileSync( resolve( root, 'src/session.js' ), 'utf8' );
-		for ( const part of [ 'state', 'events', 'ops', 'history', 'tool', 'plugins' ] ) assert.ok( session.includes( `this.${ part } = ` ), `bonsai.${ part }` );
-		assert.ok( ! /^\t(on|once|off|emit|listens|events|addTool)\(/m.test( session ), 'the session forwards to a part again' );
+		for ( const part of [ 'state', 'context', 'signals', 'ops', 'tool', 'plugins' ] ) assert.ok( session.includes( `this.${ part } = ` ), `bonsai.${ part }` );
+		assert.ok( ! /^\t(on|once|off|emit|listens|events|signals|addTool)\(/m.test( session ), 'the session forwards to a part again' );
 
 	} );
 
@@ -566,10 +621,17 @@ describe( 'one name for each thing', () => {
 
 	} );
 
-	it( 'only the session tools are bound to a session', () => {
+	it( 'there is one kind of tool: each is in src/tools/index.js, extends Tool, and is bound by the session', async () => {
 
-		const text = readFileSync( resolve( root, 'src/tools/create.js' ), 'utf8' );
-		assert.match( text, /const tool = \{ \.\.\.PURE \};/ );
+		for ( const file of [ 'src/tools/pure.js', 'src/tools/create.js', 'src/core/session-tool.js' ] ) assert.equal( existsSync( resolve( root, file ) ), false, file );
+		const { Tool } = await import( '../src/core/tool.js' );
+		const tools = await import( '../src/tools/index.js' );
+		const files = sources( 'src', ( path ) => /^src\/tools\/(?!index\.js$)/.test( path ) ).map( ( file ) => rel( file ) );
+		assert.equal( Object.keys( tools ).length, files.length, 'a file of src/tools/ is one tool of index.js' );
+		for ( const [ name, ToolClass ] of Object.entries( tools ) ) assert.ok( ToolClass.prototype instanceof Tool, `${ name } extends Tool` );
+		assert.match( readFileSync( resolve( root, 'src/session.js' ), 'utf8' ), /this\.tool = bindTools\( this, tools \);/ );
+		const words = /\b(pure|session) tools?\b|\bSessionTool\b/i;
+		for ( const file of [ ...sources( 'src' ), ...[ 'types/index.d.ts', 'types/tool.d.ts', 'docs/architecture.md', 'docs/explorer.html', 'scripts/docs.mjs', 'README.md' ].map( ( file ) => resolve( root, file ) ) ] ) assert.equal( words.test( readFileSync( file, 'utf8' ) ), false, `${ rel( file ) } names a kind of tool` );
 
 	} );
 

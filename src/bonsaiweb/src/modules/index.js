@@ -5,7 +5,7 @@
 // npm run params from the JSDoc typedef of each operation.
 
 import { typed } from '../core/operations.js';
-import file from './file/ops.js';
+import project from './project/ops.js';
 import history from './history/ops.js';
 import measure from './measure/ops.js';
 import model from './model/ops.js';
@@ -17,4 +17,4 @@ import scene from './scene/ops.js';
 import view from './view/ops.js';
 import viewpoint from './viewpoint/ops.js';
 
-export const operations = typed( [ ...file, ...model, ...viewpoint, ...object, ...view, ...scene, ...pointer, ...measure, ...preferences, ...history ], params );
+export const operations = typed( [ ...project, ...model, ...viewpoint, ...object, ...view, ...scene, ...pointer, ...measure, ...preferences, ...history ], params );

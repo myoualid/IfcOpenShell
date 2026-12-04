@@ -213,7 +213,7 @@ test( 'a handler a plugin adds can take the drop', async () => {
 
 } );
 
-test( 'a dropped file runs model.load, a project runs file.open', async () => {
+test( 'a dropped file runs model.load, a project runs project.open', async () => {
 
 	const target = createTarget();
 	const bonsai = fakeSession();
@@ -222,7 +222,7 @@ test( 'a dropped file runs model.load, a project runs file.open', async () => {
 	await target.listeners.drop( createEvent( { getData: () => '', items: [], files: [ file ] } ) );
 	await target.listeners.drop( createEvent( itemsTransfer( [ fileEntry( 'site.ifcfed', '{}' ) ] ) ) );
 	assert.deepEqual( bonsai.runs[ 0 ], [ 'model.load', { source: file } ] );
-	assert.equal( bonsai.runs[ 1 ][ 0 ], 'file.open' );
+	assert.equal( bonsai.runs[ 1 ][ 0 ], 'project.open' );
 	assert.equal( bonsai.runs[ 1 ][ 1 ].label, 'site.ifcfed' );
 
 } );

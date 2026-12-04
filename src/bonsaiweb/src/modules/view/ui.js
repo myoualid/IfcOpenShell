@@ -2,7 +2,7 @@
 //
 // The shading control over the viewport: three style buttons, and a menu
 // with more styles, X-ray, the selection outline and Clear colors. It
-// follows doc.render.mode and session.viewerFlags.
+// follows state.render.mode and context.viewerFlags.
 
 import { Operator } from '@aeco-dev/gui';
 
@@ -227,12 +227,12 @@ function mountViewportShading( panel ) {
 	};
 
 	paint( 'shaded' );
-	panel.watch( ( state ) => state.doc.render.mode, ( mode ) => {
+	panel.watch( ( { state } ) => state.render.mode, ( mode ) => {
 
 		if ( mode ) paint( mode );
 
 	} );
-	panel.watch( ( state ) => state.session.viewerFlags, ( state ) => {
+	panel.watch( ( { context } ) => context.viewerFlags, ( state ) => {
 
 		if ( ! state ) return;
 		if ( xray.input.checked !== !! state.xray ) xray.input.checked = !! state.xray;

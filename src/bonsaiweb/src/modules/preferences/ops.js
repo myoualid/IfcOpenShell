@@ -30,8 +30,11 @@ class PreferencesSet extends Operation {
 
 	}
 
-	/** @param {PreferencesSetArgs} args */
-	execute( { navPreset, snapshot }, { tool, state } ) {
+	/**
+	 * @param {PreferencesSetArgs} args
+	 * @returns {{ navPreset: string | null, snapshot: { size: string, transparent: boolean } }} the preferences now
+	 */
+	execute( { navPreset, snapshot }, { tool, context } ) {
 
 		const changes = {};
 		if ( navPreset !== undefined ) {
@@ -43,16 +46,15 @@ class PreferencesSet extends Operation {
 
 		if ( snapshot ) {
 
-			const current = state.get().session.snapshot ?? { size: 'viewport', transparent: false };
-			const next = { ...current, ...snapshot };
+			const next = { ...context.get().snapshot, ...snapshot };
 			if ( typeof next.transparent !== 'boolean' ) throw new BonsaiError( 'INVALID_ARGUMENT', 'snapshot.transparent is true or false' );
 			changes.snapshot = next;
 
 		}
 
-		state.setSession( changes );
-		const session = state.get().session;
-		return { navPreset: session.navPreset, snapshot: session.snapshot };
+		context.set( changes );
+		const now = context.get();
+		return { navPreset: now.navPreset, snapshot: now.snapshot };
 
 	}
 

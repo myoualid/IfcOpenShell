@@ -3,6 +3,7 @@
 - [Home](/README.md)
 
 - [Getting started](/getting-started.md)
+- [Write a plugin](/plugins.md)
 - [Architecture](/architecture.md)
 
 - Explore
@@ -11,7 +12,7 @@
 - Reference
 <!-- reference:start -->
   - [Index](/reference/README.md)
-  - [file](/reference/file.md)
+  - [project](/reference/project.md)
   - [model](/reference/model.md)
   - [object](/reference/object.md)
   - [view](/reference/view.md)
@@ -21,7 +22,7 @@
   - [measure](/reference/measure.md)
   - [preferences](/reference/preferences.md)
   - [history](/reference/history.md)
-  - [Events](/reference/events.md)
+  - [Signals](/reference/signals.md)
 <!-- reference:end -->
 
 - Structure

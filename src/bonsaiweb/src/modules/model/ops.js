@@ -27,11 +27,14 @@ class ModelLoad extends Operation {
 
 	}
 
-	/** @param {ModelLoadArgs} args */
-	async execute( { source }, { tool, events } ) {
+	/**
+	 * @param {ModelLoadArgs} args
+	 * @returns {Promise<Opened>} the ids of the models added
+	 */
+	async execute( { source }, { tool, signals } ) {
 
-		events.emit( 'modelLoadStarted', { source: isFile( source ) ? 'file' : 'url', name: source?.name ?? source } );
-		return tool.Files.open( source );
+		signals.emit( 'modelLoadStarted', { source: isFile( source ) ? 'file' : 'url', name: source?.name ?? source } );
+		return tool.Federation.open( source );
 
 	}
 
@@ -43,6 +46,7 @@ class ModelLoadSample extends Operation {
 	static label = 'Load Sample';
 	static description = 'Load the sample model, a small house with a window and a wall.';
 
+	/** @returns {Promise<Opened>} the id of the model added */
 	execute( args, { ops } ) {
 
 		return ops.run( 'model.load', { source: SAMPLE_IFC_URL } );
@@ -63,7 +67,8 @@ class ModelNew extends Operation {
 
 	}
 
-	async execute( args, { tool, events } ) {
+	/** @returns {Promise<{ modelId: string, name: string }>} the new model */
+	async execute( args, { tool, signals } ) {
 
 		const used = new Set( tool.Models.list().map( ( record ) => record.name.toLowerCase() ) );
 		let index = 1;
@@ -75,7 +80,7 @@ class ModelNew extends Operation {
 		const sourceId = tool.Viewer.api().registerFileSource( new Blob() );
 		const name = `${ stem }.ifc`;
 		const { modelId } = tool.Models.add( { sourceId, name, file } );
-		events.emit( 'liveIfcReady', { modelId, name, file } );
+		signals.emit( 'liveIfcReady', { modelId, name, file } );
 		return { modelId, name };
 
 	}
@@ -104,9 +109,9 @@ class ModelSetHidden extends Operation {
 	/** @param {ModelSetHiddenArgs} args */
 	async execute( { modelId, hidden }, { tool, state } ) {
 
-		state.updateDoc( ( doc ) => {
+		state.update( ( draft ) => {
 
-			const model = doc.project.models.find( ( item ) => item.id === modelId );
+			const model = draft.project.models.find( ( item ) => item.id === modelId );
 			if ( model ) model.visible = ! hidden;
 
 		} );
@@ -135,7 +140,10 @@ class ModelExport extends Operation {
 
 	}
 
-	/** @param {ModelExportArgs} args */
+	/**
+	 * @param {ModelExportArgs} args
+	 * @returns {Promise<File>} the .ifc, the .ifcview or the zip
+	 */
 	async execute( { modelId, format }, { tool } ) {
 
 		const record = tool.Models.get( modelId );
@@ -156,7 +164,7 @@ class ModelExport extends Operation {
 		}
 
 		if ( ! ifc || ! view ) throw new BonsaiError( 'NOT_FOUND', 'a zip needs both the .ifc and the .ifcview' );
-		const data = tool.Files.zip( [
+		const data = tool.Federation.zip( [
 			{ name: ifc.name, data: ifc.data },
 			{ name: view.name, data: new Uint8Array( await view.file.arrayBuffer() ) },
 		] );
@@ -173,12 +181,13 @@ class ModelList extends Operation {
 	static description = 'The loaded models: { modelId, name, visible, live, edited }. visible is the project setting; live means an IFC file is open.';
 	static kind = 'query';
 
+	/** @returns {Array<{ modelId: string, name: string, visible: boolean, live: boolean, edited: boolean }>} one entry per loaded model */
 	execute( args, { tool, state } ) {
 
-		const { doc } = state.get();
+		const { models } = state.get().project;
 		return tool.Models.list().map( ( record ) => {
 
-			const model = doc.project.models.find( ( item ) => item.id === record.modelId );
+			const model = models.find( ( item ) => item.id === record.modelId );
 			return {
 				modelId: record.modelId,
 				name: model?.displayName ?? record.name,
@@ -222,9 +231,9 @@ class ModelSetTransform extends ViewerOperation {
 	/** @param {ModelSetTransformArgs} args */
 	async execute( { modelId, transform }, { tool, state } ) {
 
-		state.updateDoc( ( doc ) => {
+		state.update( ( draft ) => {
 
-			const model = doc.project.models.find( ( item ) => item.id === modelId );
+			const model = draft.project.models.find( ( item ) => item.id === modelId );
 			if ( model ) model.transform = tool.Viewer.fromViewerTransform( transform );
 
 		} );

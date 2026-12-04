@@ -48,8 +48,8 @@ class ViewerToolsUI extends Panel {
 		this.overlay.setAttribute( 'aria-hidden', 'true' );
 		this.overlay.hidden = true;
 		viewport?.appendChild( this.overlay );
-		this.watch( ( state ) => state.session.viewerFlags, ( flags ) => flags && this.syncFlags( flags ) );
-		this.watch( ( state ) => state.session.measure, () => this.syncMeasure() );
+		this.watch( ( { context } ) => context.viewerFlags, ( flags ) => flags && this.syncFlags( flags ) );
+		this.watch( ( { context } ) => context.measure, () => this.syncMeasure() );
 		this._down = null;
 		this._raf = 0;
 		this.preview = null;

@@ -9,7 +9,9 @@
 // of their own. Spatial decomposition (site, storey, space) is left out, so a
 // click never selects a whole storey.
 
-export class Aggregate {
+import { Tool } from '../core/tool.js';
+
+export class Aggregate extends Tool {
 
 	static tree( file ) {
 

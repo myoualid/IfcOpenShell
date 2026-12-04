@@ -36,6 +36,8 @@ await bonsai.ops.run( 'view.frame' );
 
 Get Camera (query). The camera now: { target, distance, yaw, pitch, eye, ortho }.
 
+Returns `Camera`: the camera.
+
 ```js
 await bonsai.ops.run( 'view.getCamera' );
 ```
@@ -118,6 +120,8 @@ Snapshot (action). Render the view offscreen and return the image Blob. Without 
 | Argument | Type | |
 | --- | --- | --- |
 | `options` (optional) | object { width, height, scale, transparent, background, type, quality } | The image to render. |
+
+Returns `Blob`: the image.
 
 ```js
 await bonsai.ops.run( 'view.snapshot' );

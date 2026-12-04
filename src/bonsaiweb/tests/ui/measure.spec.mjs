@@ -45,16 +45,16 @@ test( 'two clicks on the model measure a length', async ( { page } ) => {
 	await page.mouse.click( first.x, first.y );
 	await page.mouse.click( second.x, second.y );
 
-	await expect.poll( () => page.evaluate( () => window.bonsai.state.get().session.measure.points.length ) ).toBe( 2 );
-	const normals = await page.evaluate( () => window.bonsai.state.get().session.measure.normals );
+	await expect.poll( () => page.evaluate( () => window.bonsai.context.get().measure.points.length ) ).toBe( 2 );
+	const normals = await page.evaluate( () => window.bonsai.context.get().measure.normals );
 	for ( const n of normals ) expect( Math.hypot( ...n ) ).toBeCloseTo( 1, 2 );
 	await expect( page.locator( '#viewer-tool-hint' ) ).toContainText( 'Length: ' );
 	await expect.poll( () => page.locator( '#measure-overlay line' ).count() ).toBeGreaterThan( 0 );
 
 	await page.keyboard.press( 'Backspace' );
-	await expect.poll( () => page.evaluate( () => window.bonsai.state.get().session.measure.points.length ) ).toBe( 1 );
+	await expect.poll( () => page.evaluate( () => window.bonsai.context.get().measure.points.length ) ).toBe( 1 );
 	await page.keyboard.press( 'Escape' );
-	await expect.poll( () => page.evaluate( () => window.bonsai.state.get().session.measure?.mode ?? null ) ).toBe( null );
+	await expect.poll( () => page.evaluate( () => window.bonsai.context.get().measure?.mode ?? null ) ).toBe( null );
 	expect( app.errors() ).toEqual( [] );
 
 } );

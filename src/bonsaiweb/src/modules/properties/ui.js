@@ -170,7 +170,7 @@ class PropertiesPanelUI extends Panel {
 			);
 
 		// The active object, read again when a model opens or is edited.
-		this.watch( ( state ) => [ state.session.active, state.session.models ], ( [ active ] ) => this._refresh( active ), { immediate: true } );
+		this.watch( ( { context } ) => [ context.active, context.models ], ( [ active ] ) => this._refresh( active ), { immediate: true } );
 
 	}
 

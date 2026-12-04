@@ -3,6 +3,7 @@
 // The IfcViewer of @aeco-dev/viewer: its scripts, its canvas and its
 // constants. src/viewer is the only code that imports the viewer package.
 
+import { BonsaiError } from '../core/errors.js';
 import viewerGlueUrl from '@aeco-dev/viewer/dist/IfcViewerWeb.js?url';
 import viewerApiUrl from '@aeco-dev/viewer/dist/ifcviewer.js?url';
 
@@ -79,6 +80,14 @@ function overlay( viewport, name ) {
 // tool flags change. Resolves { api, dispose }: dispose removes the canvas
 // and the overlays, then ends the viewer.
 export async function createIfcViewer( viewport, onControls ) {
+
+	// The viewer draws with WebGPU only. Without it the page gets a reason
+	// it can show, not a failure from inside the wasm.
+	if ( ! globalThis.navigator?.gpu ) {
+
+		throw new BonsaiError( 'NOT_SUPPORTED', 'This browser has no WebGPU, which the viewer needs. Use a current Chrome, Edge or Safari, or make a session with viewport: false.' );
+
+	}
 
 	const canvas = document.createElement( 'canvas' );
 	// The wasm reads this element's CSS box every frame and sizes the WebGPU

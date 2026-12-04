@@ -1,6 +1,6 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// computeModelGeoref (src/geometry/ifcopenshell/georef.js) must place a local
+// tool.Ifc.georef (src/tools/ifc.js) must place a local
 // point at the same map coordinates as ifcopenshell.util.geolocation
 // .auto_xyz2enh. Expected values were computed with IfcOpenShell 0.9.0 (Python)
 // on the fixtures next to this file:
@@ -13,7 +13,7 @@ import { readFile } from 'node:fs/promises';
 import { URL } from 'node:url';
 
 import * as ifcopenshell from 'ifcopenshell';
-import { computeModelGeoref } from '../src/geometry/ifcopenshell/georef.js';
+import { Ifc } from '../src/tools/ifc.js';
 
 const CASES = [
 	{ file: 'georef_ifc4_feet_wcs.ifc', local: [ 250, - 120, 33 ], map: [ 311554.0231644417, 340256.9103961529, 19.0104 ] },
@@ -44,12 +44,12 @@ function apply( m, [ x, y, z ] ) {
 
 for ( const { file, local, map } of CASES ) {
 
-	test( `computeModelGeoref matches util.geolocation for ${ file }`, async () => {
+	test( `tool.Ifc.georef matches util.geolocation for ${ file }`, async () => {
 
 		const ifc = await open( file );
 		try {
 
-			const georef = computeModelGeoref( ifc );
+			const georef = Ifc.georef( ifc );
 			assert.ok( georef.hasCoordinateOperation, 'expected a coordinate operation' );
 			const metres = local.map( ( v ) => v * georef.projectLengthToMeters );
 			const got = apply( georef.matrix, metres );
@@ -69,12 +69,12 @@ for ( const { file, local, map } of CASES ) {
 
 }
 
-test( 'computeModelGeoref keeps the units without a coordinate operation', async () => {
+test( 'tool.Ifc.georef keeps the units without a coordinate operation', async () => {
 
 	const ifc = await open( 'window_wall.ifc' );
 	try {
 
-		const georef = computeModelGeoref( ifc );
+		const georef = Ifc.georef( ifc );
 		assert.equal( georef.hasCoordinateOperation, false );
 		assert.deepEqual( Array.from( georef.matrix ), [ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 ] );
 		assert.ok( georef.projectLengthToMeters > 0 );

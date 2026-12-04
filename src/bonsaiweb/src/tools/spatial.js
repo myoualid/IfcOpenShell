@@ -12,10 +12,11 @@
 
 import { getDecomposition, getParts } from 'ifcopenshell/util/element';
 import { getStoreyElevation } from 'ifcopenshell/util/placement';
+import { Tool } from '../core/tool.js';
 
 const collator = new Intl.Collator( undefined, { numeric: true, sensitivity: 'base' } );
 
-export class Spatial {
+export class Spatial extends Tool {
 
 	// bonsai.tool.Root.get_spatial_element_class
 	static isSpatial( entity ) {

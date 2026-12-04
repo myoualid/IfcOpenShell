@@ -2,7 +2,7 @@
 //
 // Types of @aeco-dev/bonsaiweb/full: the headless library plus the shell.
 
-import type { Bonsai } from './index.js';
+import type { Bonsai, StateView } from './index.js';
 
 export * from './index.js';
 
@@ -32,10 +32,15 @@ export declare class Panel {
 	readonly bonsai: Bonsai;
 	readonly shell: Shell;
 	/** fn( value, previous ) when the selected part changes; arrays compare item by item. */
-	watch<T>( selector: ( state: ReturnType<Bonsai[ 'state' ][ 'get' ]> ) => T, fn: ( next: T, previous: T ) => void, options?: { equals?: ( a: T, b: T ) => boolean; immediate?: boolean } ): void;
+	watch<T>( selector: ( view: StateView ) => T, fn: ( next: T, previous: T ) => void, options?: { equals?: ( a: T, b: T ) => boolean; immediate?: boolean } ): void;
 	/** Runs an operation and reports a failure on the console. */
 	run( id: string, args?: Record<string, unknown> ): unknown;
 	destroy(): void;
 }
+
+/** Reports a failure that has no caller: a cancel says nothing, any other goes to the `error` signal. */
+export declare function reportFailure( bonsai: Bonsai, source: string, error: unknown ): void;
+/** Runs an operation for the GUI: resolves with its result, or with undefined once a failure is reported. */
+export declare function runFromUi( bonsai: Bonsai, id: string, args?: Record<string, unknown> ): Promise<unknown>;
 
 export declare const gui: any;

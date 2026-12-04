@@ -221,10 +221,9 @@ export function fakeViewer() {
 		getHidden: () => [ ...hidden ],
 		setColor( ids, color ) {
 
-			for ( const id of resolve( ids ) ) colors.set( id, color );
+			for ( const id of resolve( ids ) ) color === null ? colors.delete( id ) : colors.set( id, color );
 
 		},
-		clearColors: () => colors.clear(),
 		setFederationUnit( unit ) {
 
 			api.unit = unit;
@@ -232,7 +231,12 @@ export function fakeViewer() {
 		},
 		setFalseOrigin( origin ) {
 
-			api.origin = origin;
+			api.origin = { ...origin, explicit: true };
+
+		},
+		clearFalseOrigin() {
+
+			api.origin = { xyz: [ 0, 0, 0 ], rzDeg: 0, explicit: false };
 
 		},
 		getFalseOrigin: () => api.origin,

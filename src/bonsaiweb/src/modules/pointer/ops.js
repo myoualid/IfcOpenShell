@@ -25,7 +25,10 @@ class PointerSet extends ViewerOperation {
 
 	}
 
-	/** @param {PointerSetArgs} args */
+	/**
+	 * @param {PointerSetArgs} args
+	 * @returns {MeasureReadout} the measurement now
+	 */
 	execute( { mode }, { tool } ) {
 
 		const api = tool.Viewer.api();

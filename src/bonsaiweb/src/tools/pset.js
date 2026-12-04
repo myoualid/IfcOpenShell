@@ -12,6 +12,7 @@ import * as PsetAPI from 'ifcopenshell/api/pset';
 import { getPsets } from 'ifcopenshell/util/element';
 
 import { Element } from './element.js';
+import { Tool } from '../core/tool.js';
 
 // One cell per property. get_psets gives an enumerated or list value as a
 // list: one value shows as itself, several joined. Its `id` key (the set's
@@ -60,7 +61,7 @@ function propertyKind( property ) {
 
 const VALUES_ATTR = { enum: 'EnumerationValues', list: 'ListValues' };
 
-export class Pset {
+export class Pset extends Tool {
 
 	// Raw values of an occurrence's own property sets:
 	// { [psetName]: { [property]: value | value[] } }. Enumerated and list
