@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs';
 import { open, readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { SIDECAR_FORMAT_VERSION } from '../../src/engine/constants.js';
+import { SIDECAR_FORMAT_VERSION } from '../../src/engine/types.js';
 
 const VIEWER_HEADER = fileURLToPath( new URL( '../../../ifcviewer/IfcViewFormat.h', import.meta.url ) );
 const WASM_ROOT = fileURLToPath( new URL( '../../../ts/ifcopenshell-wasm/wasm/', import.meta.url ) );

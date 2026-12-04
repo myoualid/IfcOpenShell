@@ -4,7 +4,7 @@
 // overlays. The only code that loads the viewer package.
 
 import { bonsaiError } from '../project/index.js';
-import { NAV_PRESET, SIDECAR_FORMAT_VERSION } from './constants.js';
+import { NAV_PRESET, SIDECAR_FORMAT_VERSION } from './types.js';
 import type { ViewerApi } from './viewer-api.js';
 
 // The real viewer: the engine's ViewerApi and what the loader alone uses.

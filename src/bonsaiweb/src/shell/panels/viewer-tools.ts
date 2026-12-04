@@ -8,7 +8,7 @@
 import { measureReadout } from '../../engine/index.js';
 import type { MeasureReadout } from '../../engine/index.js';
 import type { Vec3 } from '../../project/index.js';
-import { definePanel } from '../define.js';
+import { definePanel } from '../plugins.js';
 
 const GUIDE: Record<string, string> = {
 	length: 'Measure — click points: 2 for a length, 3 for an angle, 4 or more for an area. Backspace removes the last. Esc exits.',

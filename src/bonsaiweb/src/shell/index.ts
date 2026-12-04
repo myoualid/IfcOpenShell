@@ -9,11 +9,10 @@
 //   await showProject( shell, project, { plugins: [ counts ] } );
 
 export { confirmDiscard, runAction, saveOperation } from './actions.js';
-export { definePanel, definePlugin } from './define.js';
+export { definePanel, definePlugin, pluginCurrent, pluginSaved, setPluginCurrent, setPluginSaved } from './plugins.js';
 export { collectDrop } from './drop.js';
-export { panelVisible, requestPanel, togglePanel } from './panels.js';
+export { panelVisible, requestPanel, togglePanel } from './panels/host.js';
 export { BUILT_IN_PANELS } from './panels/index.js';
-export { pluginCurrent, pluginSaved, setPluginCurrent, setPluginSaved } from './plugin-data.js';
 export { reportFailure, runFromUi } from './report.js';
 export { setWorkMode } from './ribbon.js';
 export { createShell, destroyShell, showProject } from './shell.js';

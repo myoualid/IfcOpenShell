@@ -1,16 +1,54 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// What a plugin keeps in the project. Its saved data goes in the project
-// file (.bonsaiweb.json, never the .ifcfed) with the version of the plugin
-// that wrote it; undo records it as any other change. Its working state is
-// in current and is never written.
+// Panels and plugins: plain records, and the data a plugin keeps in the
+// project.
+//
+//   export default definePanel( {
+//       id: 'counts',
+//       spec: { position: 'right', label: 'Counts', icon: 'tag' },
+//       mount( { project, watch } ) {
+//           const root = new Text( '' );
+//           watch( ( p ) => p.current.selection, ( ids ) => root.setValue( `${ ids.length } selected` ), { immediate: true } );
+//           return { root };
+//       },
+//   } );
+//
+//   export const counts = definePlugin( {
+//       id: 'counts', name: 'Counts',
+//       saved: { version: 1, initial: { pinned: [] } },
+//       operations: () => import( './operations.js' ),
+//       panels: [ () => import( './panel.js' ) ],
+//       ribbon: { tab: 'Review', group: 'Counts', buttons: [ { operation: 'counts.pin', icon: 'push_pin' } ] },
+//   } );
 //
 //   const pins = pluginSaved( project, counts );            // its initial data until set
 //   setPluginSaved( project, counts, { pinned: [ ...pins.pinned, guid ] } );
+//
+// A plugin's saved data goes in the project file (.bonsaiweb.json, never the
+// .ifcfed) with the version of the plugin that wrote it; undo records it as
+// any other change. Its working state is in current and is never written.
 
 import { update } from '../project/index.js';
 import type { Project } from '../project/index.js';
-import type { PluginDefinition } from './types.js';
+import type { PanelDefinition, PluginDefinition } from './types.js';
+
+const PLUGIN_ID = /^[a-z][a-z0-9-]*$/;
+
+export function definePanel( definition: PanelDefinition ): PanelDefinition {
+
+	if ( ! definition.id ) throw new TypeError( 'definePanel: a panel needs an id' );
+	return Object.freeze( { ...definition } );
+
+}
+
+export function definePlugin<S = unknown>( definition: PluginDefinition<S> ): PluginDefinition<S> {
+
+	if ( ! PLUGIN_ID.test( definition.id ) ) throw new TypeError( `definePlugin: "${ definition.id }" is not an id in lowercase-with-dashes` );
+	return Object.freeze( { ...definition } );
+
+}
+
+// WHAT A PLUGIN KEEPS
 
 interface SavedEntry {
 	version: number;

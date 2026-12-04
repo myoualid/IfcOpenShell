@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from '@playwright/test';
 
 const port = Number( process.env.BONSAI_UI_PORT || 8131 );
-const packageDir = resolve( dirname( fileURLToPath( import.meta.url ) ), '../..' );
+const packageDir = resolve( dirname( fileURLToPath( import.meta.url ) ), '../../..' );
 // The same folder as the default of scripts/serve.mjs.
 const root = resolve( packageDir, '../../../..' );
 const app = `http://127.0.0.1:${ port }/${ relative( root, packageDir ).replaceAll( '\\', '/' ) }/app/`;

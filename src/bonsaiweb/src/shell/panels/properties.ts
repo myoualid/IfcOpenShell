@@ -6,7 +6,7 @@
 
 import type { Row, RowSet } from '../../ifc/index.js';
 import { describe } from '../../object/index.js';
-import { definePanel } from '../define.js';
+import { definePanel } from '../plugins.js';
 import { CollapsiblePanel, InputSearch, Operator, PropertyGrid, StackPanel, SummaryCard } from '../gui.js';
 import type { GridRows } from '../gui.js';
 

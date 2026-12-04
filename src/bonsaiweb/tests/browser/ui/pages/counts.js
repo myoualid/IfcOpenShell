@@ -3,7 +3,7 @@
 // A plugin for the browser tests: a panel that counts the selection, an
 // operation that pins it, a ribbon group, and the pins in the project file.
 
-import { definePanel, definePlugin, pluginSaved, setPluginSaved } from '../../../dist/shell.js';
+import { definePanel, definePlugin, pluginSaved, setPluginSaved } from '../../../../dist/shell.js';
 
 export const counts = definePlugin( {
 	id: 'counts',
@@ -11,7 +11,7 @@ export const counts = definePlugin( {
 	saved: { version: 1, initial: { pinned: 0 } },
 	operations: async () => {
 
-		const { defineOperation } = await import( '../../../dist/catalog.js' );
+		const { defineOperation } = await import( '../../../../dist/catalog.js' );
 		return { default: [ defineOperation( {
 			id: 'counts.pin',
 			label: 'Pin Selection',

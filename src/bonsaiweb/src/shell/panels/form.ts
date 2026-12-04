@@ -4,8 +4,8 @@
 // tooltip, a labelled control, and the origin fields (x, y, z and the angle
 // to north) of the Project panel and the survey point dialog.
 
-import { InputNumber, StackPanel, Text, Tooltip } from './gui.js';
-import type { Control } from './gui.js';
+import { InputNumber, StackPanel, Text, Tooltip } from '../gui.js';
+import type { Control } from '../gui.js';
 
 export function row( ...children: Control[] ): Control {
 

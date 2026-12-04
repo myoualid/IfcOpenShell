@@ -7,7 +7,7 @@
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { ROOT } from './helpers/source.js';
+import { ROOT } from '../helpers/source.js';
 
 interface Api {
 	functions: Array<{ module: string, items: Array<{ name: string }> }>;

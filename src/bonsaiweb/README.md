@@ -85,7 +85,7 @@ npm run check          # tests, types, lint, sizes, docs, browser tests
 
 | Script | Checks |
 | --- | --- |
-| `npm test` | The unit tests (Vitest), with the design rules in `tests/guards.test.ts` |
+| `npm test` | The unit tests (Vitest), with the design rules in `tests/package/guards.test.ts` |
 | `npm run typecheck`, `npm run lint` | TypeScript and the code style |
 | `npm run size` | The gzip size of each entry against `scripts/size-budget.json` |
 | `npm run docs:check` | The reference is what the code says |

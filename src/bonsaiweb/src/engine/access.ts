@@ -8,6 +8,7 @@
 //   const found = findLive( project, guid );                // { modelId, file, entity } or null
 
 import type { EntityInstance, File as IfcFile } from 'ifcopenshell';
+import type * as ifc from '../ifc/index.js';
 import { bonsaiError, update } from '../project/index.js';
 import type { Project } from '../project/index.js';
 import { modelIdOfSource, objectRows } from './engine.js';
@@ -15,6 +16,12 @@ import { guidsByModel, objectIdsOf } from './objects.js';
 import type { ObjectRef } from './objects.js';
 import type { Engine, NamedBytes } from './types.js';
 import type { ObjectRow, ViewerApi } from './viewer-api.js';
+
+export type IfcLayer = typeof ifc;
+
+// The IFC layer, loaded on first use: a page that opens no IFC file never
+// downloads ifcopenshell.
+export const loadIfcLayer = (): Promise<IfcLayer> => import( '../ifc/index.js' );
 
 // Viewer objectIds, GlobalIds or picks; one or a list.
 export type Ids = ObjectRef | ObjectRef[];

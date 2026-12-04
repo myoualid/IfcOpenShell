@@ -4,7 +4,7 @@
 // with more styles, X-ray, the selection outline and Clear colors. It
 // follows saved.render.mode and current.viewerFlags.
 
-import { definePanel } from '../define.js';
+import { definePanel } from '../plugins.js';
 import { Operator } from '../gui.js';
 
 const GLYPHS: Record<string, string> = {

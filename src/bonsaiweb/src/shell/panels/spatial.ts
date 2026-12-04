@@ -8,7 +8,7 @@
 import { liveFile, loadIfcLayer, settled } from '../../engine/index.js';
 import { list } from '../../object/index.js';
 import type { LoadedModel, Pick } from '../../project/index.js';
-import { definePanel } from '../define.js';
+import { definePanel } from '../plugins.js';
 import { NavigationList, Operator, StackPanel, Text, TreeView } from '../gui.js';
 import type { Control, Hierarchy, HierarchyOptions } from '../gui.js';
 import { assignObjectIds, findRow, hiddenCount, modelRow, navigationRoot, pathToRow, pendingRow, spatialRow } from './spatial-tree.js';

@@ -27,7 +27,7 @@ What a library leaves to its page is in `boot-bonsai.js` too:
 - **Shared links.** `?src=<url>` opens that file: a zip from a Dropbox link, for example ([shared-zip.md](shared-zip.md)).
 - **`window.bonsai`.** `{ shell, engine, project, run, togglePanel, panelVisible, requestPanel, ready }`, for the console and the browser tests. `bonsai.run( 'view.fit' )` runs an operation.
 
-`bootBonsai( container, { plugins } )` takes the plugins of the page: `tests/ui/pages/plugin.html` loads the example plugin so.
+`bootBonsai( container, { plugins } )` takes the plugins of the page: `tests/browser/ui/pages/plugin.html` loads the example plugin so.
 
 ## Configuration
 

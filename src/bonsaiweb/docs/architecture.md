@@ -18,7 +18,7 @@ This page is the one description of the structure. [getting-started.md](getting-
 
 ## Folders
 
-Each folder of `src/` imports only the folders above it in this list. `tests/guards.test.ts` checks it.
+Each folder of `src/` imports only the folders above it in this list. `tests/package/guards.test.ts` checks it.
 
 | Folder | What it holds | Imports |
 | --- | --- | --- |
@@ -187,8 +187,8 @@ While the version is `0.x`, a patch release changes no exported name, and a mino
 
 | Test | What it keeps |
 | --- | --- |
-| `tests/guards.test.ts` | No class, no `this`, no `any`, no module-level mutable state; the folder layers; the main entry reaches no IFC library, zip, undo, catalog, storage or GUI |
-| `tests/package.test.ts` | Each export of `package.json` has its build entry and its declarations |
+| `tests/package/guards.test.ts` | No class, no `this`, no `any`, no module-level mutable state; the folder layers; the main entry reaches no IFC library, zip, undo, catalog, storage or GUI |
+| `tests/package/package.test.ts` | Each export of `package.json` has its build entry and its declarations |
 | `npm run size` | Each entry within its gzip budget (`scripts/size-budget.json`) |
 | `npm run docs:check` | The reference is what the code says |
 | `npm run test:ui` | The example app in a browser: boot, ribbon, panels, settings, measure, a plugin |

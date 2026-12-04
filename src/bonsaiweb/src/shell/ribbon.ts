@@ -10,7 +10,7 @@ import { subscribe } from '../project/index.js';
 import type { Project } from '../project/index.js';
 import { runAction } from './actions.js';
 import { TabView, World } from './gui.js';
-import { togglePanel } from './panels.js';
+import { togglePanel } from './panels/host.js';
 import { reportFailure, runFromUi } from './report.js';
 import { pointerMode, valueArgs } from './ribbon-config.js';
 import type { RibbonControl, RibbonGroup, Shell } from './types.js';

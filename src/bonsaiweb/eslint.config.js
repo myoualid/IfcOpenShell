@@ -112,7 +112,7 @@ export default tseslint.config(
 	// Browser tests: their callbacks run in the page.
 	{
 		name: 'browser tests',
-		files: [ 'tests/ui/**/*.mjs', 'tests/cdn/**/*.mjs' ],
+		files: [ 'tests/browser/**/*.mjs' ],
 		languageOptions: { globals: { ...globals.node, ...globals.browser } },
 	},
 );

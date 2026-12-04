@@ -4,7 +4,7 @@
 // ribbon, a terminal and an agent.
 
 import { defineOperation, needsViewer, p } from '../catalog/index.js';
-import { describe, summarize } from './element.js';
+import { describe, summarize } from './describe.js';
 import { list, reveal, select, selectAll, selectByClass, setActive } from './selection.js';
 import { clearStyle, hideAll, isolate, setColor, setHidden, showAll } from './visibility.js';
 

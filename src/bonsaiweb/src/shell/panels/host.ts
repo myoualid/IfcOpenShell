@@ -10,12 +10,12 @@
 // a floating dialog; with neither it draws itself. Its watch() and
 // onCleanup() end when it is destroyed.
 
-import { subscribe } from '../project/index.js';
-import type { Project } from '../project/index.js';
-import { FloatingDialog, InputList, LabeledBoxItem, LayoutPanel } from './gui.js';
-import type { Control, LayoutPanel as DockedPanel } from './gui.js';
-import { runFromUi } from './report.js';
-import type { DialogSpec, PanelDefinition, PanelEntry, PanelHost, PanelSpec, Shell } from './types.js';
+import { subscribe } from '../../project/index.js';
+import type { Project } from '../../project/index.js';
+import { FloatingDialog, InputList, LabeledBoxItem, LayoutPanel } from '../gui.js';
+import type { Control, LayoutPanel as DockedPanel } from '../gui.js';
+import { runFromUi } from '../report.js';
+import type { DialogSpec, PanelDefinition, PanelEntry, PanelHost, PanelSpec, Shell } from '../types.js';
 
 function dockedHost( shell: Shell, id: string, spec: PanelSpec, root: Control ): PanelHost {
 

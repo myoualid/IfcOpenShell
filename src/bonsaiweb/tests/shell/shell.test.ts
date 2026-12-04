@@ -4,7 +4,7 @@
 // definitions, the data a plugin keeps, the ribbon a plugin adds, what a
 // ribbon control sends, the edge where a failure is reported, the actions
 // and what a drop carries. The gui itself is tested in the browser
-// (tests/ui).
+// (tests/browser/ui).
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { addOperations, findOperation, run } from '../../src/catalog/index.js';
@@ -12,9 +12,8 @@ import { attachUndo } from '../../src/undo/index.js';
 import { bonsaiError, createProject, isDirty, markSaved, on, update } from '../../src/project/index.js';
 import { projectFiles } from '../../src/storage/index.js';
 import { createActions, runAction, saveOperation } from '../../src/shell/actions.js';
-import { definePanel, definePlugin } from '../../src/shell/define.js';
+import { definePanel, definePlugin, pluginCurrent, pluginSaved, setPluginCurrent, setPluginSaved } from '../../src/shell/plugins.js';
 import { collectDrop } from '../../src/shell/drop.js';
-import { pluginCurrent, pluginSaved, setPluginCurrent, setPluginSaved } from '../../src/shell/plugin-data.js';
 import { pointerMode, valueArgs, withPluginRibbons } from '../../src/shell/ribbon-config.js';
 import { reportFailure, runFromUi } from '../../src/shell/report.js';
 import type { RibbonConfig, Shell, UiConfig } from '../../src/shell/types.js';

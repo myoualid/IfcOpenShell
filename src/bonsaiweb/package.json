@@ -57,11 +57,11 @@
     "lint": "eslint --no-error-on-unmatched-pattern src app scripts tests",
     "lint:fix": "eslint --no-error-on-unmatched-pattern src app scripts tests --fix",
     "test": "vitest run",
-    "test:ui": "playwright test -c tests/ui/playwright.config.mjs",
+    "test:ui": "playwright test -c tests/browser/ui/playwright.config.mjs",
     "check": "npm test && npm run typecheck && npm run lint && npm run size && npm run docs:check && npm run test:ui",
     "typecheck": "tsc -p tsconfig.json",
     "size": "node scripts/size.mjs",
-    "test:cdn": "playwright test -c tests/cdn/playwright.config.mjs",
+    "test:cdn": "playwright test -c tests/browser/cdn/playwright.config.mjs",
     "docs": "node scripts/docs.mjs",
     "docs:check": "node scripts/docs.mjs --check"
   },

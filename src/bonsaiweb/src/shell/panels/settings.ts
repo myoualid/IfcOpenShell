@@ -4,14 +4,14 @@
 // with its controls. It follows saved.render.background and the current
 // preferences, and changes them with operations.
 
-import { definePanel } from '../define.js';
-import { hint, labeled, row } from '../form.js';
+import { definePanel } from '../plugins.js';
+import { hint, labeled, row } from './form.js';
 import { Caption, Checkbox, CollapsiblePanel, InputColor, InputDropdown, Kbd, StackPanel, TabView, Text } from '../gui.js';
 import type { Control } from '../gui.js';
 
 const DEFAULT_BACKGROUND = '#202329';
 
-// The keys of SNAPSHOT_SIZES (engine/constants.ts), as the dropdown names them.
+// The keys of SNAPSHOT_SIZES (engine/types.ts), as the dropdown names them.
 const SNAPSHOT_SIZES: Record<string, string> = {
 	viewport: 'Viewport',
 	viewport2x: 'Viewport 2×',

@@ -13,7 +13,7 @@
 
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
-import { at, files, imports, nodes, parse, reach, resolveImport, sources } from './helpers/source.js';
+import { at, files, imports, nodes, parse, reach, resolveImport, sources } from '../helpers/source.js';
 
 // The domains: one folder each, plain functions over the project.
 export const DOMAINS = [ 'model', 'object', 'view' ];

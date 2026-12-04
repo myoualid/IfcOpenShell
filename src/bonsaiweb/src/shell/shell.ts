@@ -22,7 +22,7 @@ import type { Storage } from '../storage/index.js';
 import { bindKeyboard, createActions, saveOperation } from './actions.js';
 import { enableDrop } from './drop.js';
 import { Layout, World } from './gui.js';
-import { destroyPanel, mountPanel, panelsDialog, requestPanel } from './panels.js';
+import { destroyPanel, mountPanel, panelsDialog, requestPanel } from './panels/host.js';
 import { BUILT_IN_PANELS } from './panels/index.js';
 import { createProgress, followProgress } from './progress.js';
 import { addRibbonGroups, bindRibbon } from './ribbon.js';

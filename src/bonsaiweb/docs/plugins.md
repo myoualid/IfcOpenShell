@@ -163,5 +163,5 @@ Without a shell, a page adds the operations alone: `addOperations( project, ( aw
 ## Where to go next
 
 - [architecture.md](architecture.md#plugins) has the other keys of `definePlugin`: `drop` (files that the plugin opens) and `setup` (code that runs once its panels are up).
-- `tests/ui/pages/counts.js` is a complete small plugin, which a browser test loads into the example app.
+- `tests/browser/ui/pages/counts.js` is a complete small plugin, which a browser test loads into the example app.
 - [The API explorer](explorer.html ':ignore') searches the functions, the operations, the signals and the data that a plugin can use.

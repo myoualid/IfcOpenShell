@@ -1,7 +1,7 @@
 // This file was generated with the assistance of an AI coding tool.
 //
 // npm test: the unit tests of the library, in Node. The browser tests are
-// Playwright (tests/ui, tests/cdn).
+// Playwright (tests/browser).
 
 import { defineConfig } from 'vitest/config';
 

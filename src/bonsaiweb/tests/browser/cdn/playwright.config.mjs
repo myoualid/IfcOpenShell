@@ -10,14 +10,14 @@
 // not on npm, or a version of one that lacks what the library calls, fails
 // here and not at a user. The publish workflow runs this before it uploads.
 //
-// It needs the network, and a browser with WebGPU (tests/ui has the notes).
+// It needs the network, and a browser with WebGPU (tests/browser/ui has the notes).
 
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from '@playwright/test';
 
 const port = Number( process.env.BONSAI_CDN_PORT || 8132 );
-const packageDir = resolve( dirname( fileURLToPath( import.meta.url ) ), '../..' );
+const packageDir = resolve( dirname( fileURLToPath( import.meta.url ) ), '../../..' );
 
 const gpu = process.platform === 'linux'
 	? [ '--enable-unsafe-webgpu', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--use-angle=vulkan', '--use-vulkan=swiftshader' ]

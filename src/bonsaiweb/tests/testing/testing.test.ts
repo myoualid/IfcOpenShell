@@ -4,11 +4,11 @@
 // without the catalog.
 
 import { expect, it } from 'vitest';
-import { defineOperation, p } from '../src/catalog/index.js';
-import { setHidden } from '../src/object/index.js';
-import { isBonsaiError } from '../src/project/index.js';
-import { createTestProject, testOperation } from '../src/testing/index.js';
-import { attachUndo } from '../src/undo/index.js';
+import { defineOperation, p } from '../../src/catalog/index.js';
+import { setHidden } from '../../src/object/index.js';
+import { isBonsaiError } from '../../src/project/index.js';
+import { createTestProject, testOperation } from '../../src/testing/index.js';
+import { attachUndo } from '../../src/undo/index.js';
 
 it( 'draws a test project, and runs an operation with no catalog and no undo step', async () => {
 

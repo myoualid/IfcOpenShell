@@ -6,7 +6,7 @@
 
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { files, ROOT } from './helpers/source.js';
+import { files, ROOT } from '../helpers/source.js';
 
 interface Package {
 	exports: Record<string, string | { types: string, default: string }>;
@@ -43,7 +43,7 @@ it( 'exports each entry of src with its declarations', () => {
 
 it( 'gives a page the live IFC files and the IFC helpers', async () => {
 
-	const main = await import( '../src/index.js' );
+	const main = await import( '../../src/index.js' );
 	expect( typeof main.liveFile ).toBe( 'function' );
 	expect( typeof main.findLive ).toBe( 'function' );
 	expect( pkg.exports[ './ifc' ] ).toEqual( { types: './types/ifc/index.d.ts', default: './dist/ifc.js' } );

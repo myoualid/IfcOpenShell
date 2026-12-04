@@ -6,8 +6,8 @@
 
 import { engineModel, settled } from '../../engine/index.js';
 import type { Vec3 } from '../../project/index.js';
-import { definePanel } from '../define.js';
-import { fillOrigin, hint, iconButton, labeled, originFields, readOrigin, row } from '../form.js';
+import { definePanel } from '../plugins.js';
+import { fillOrigin, hint, iconButton, labeled, originFields, readOrigin, row } from './form.js';
 import { FloatingDialog, InputDropdown, Operator, StackPanel, Text } from '../gui.js';
 
 const UNITS: Record<string, string> = {

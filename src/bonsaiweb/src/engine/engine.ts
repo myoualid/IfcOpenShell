@@ -17,7 +17,7 @@ import { createLogger, emit, subscribe, update } from '../project/index.js';
 import type { LoadedModel, Pick, Project } from '../project/index.js';
 import { createConvertWorker, stopGeometry, warmGeometry } from './geometry.js';
 import { createIfcViewer } from './load-viewer.js';
-import { syncVolume } from './measure.js';
+import { syncVolume } from './measurement.js';
 import { applyModel, applyRender, reconcile, setOrigin } from './reconcile.js';
 import type { Drawn } from './reconcile.js';
 import type { Engine, EngineModel, EngineOptions } from './types.js';

@@ -14,9 +14,8 @@
 
 import { update } from '../project/index.js';
 import type { Project } from '../project/index.js';
-import { objectIdsOfModel } from './access.js';
+import { loadIfcLayer, objectIdsOfModel } from './access.js';
 import { settled } from './engine.js';
-import { loadIfcLayer } from './ifc.js';
 import type { Shape } from './viewer-api.js';
 
 // `ids` are the entity ids of the products in the live file; `removed` the
