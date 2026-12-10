@@ -47,7 +47,7 @@
 				},
 			},
 			plugins: [
-				// A link to a file that is not a doc page (../../src/session.js,
+				// A link to a file that is not a doc page (../app/README.md,
 				// ../../README.md) opens that file in a new tab.
 				( hook, vm ) => hook.beforeEach( ( markdown ) => markdown.replace( /\]\((?!https?:|#|mailto:)([^)\s]+)\)/g, ( all, href ) => {
 

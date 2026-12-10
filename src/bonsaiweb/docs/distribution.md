@@ -2,57 +2,81 @@
 
 # Distribution
 
-From npm:
+With a bundler (Vite, webpack) or in Node:
 
 ```sh
-npm install @aeco-dev/bonsaiweb
+npm install @aeco-dev/bonsaiweb ifcopenshell
 ```
 
-Or from a CDN, with no install and no import map:
+`ifcopenshell` is a peer dependency: the app installs it, so the app, Bonsai Web and each plugin use one copy. `@aeco-dev/gui` and `@aeco-dev/layout` install with the package.
 
-```js
-import { attachUndo, createEngine, createProject, setColor } from 'https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.1.0/dist/index.js';
-```
+With no build tool, an import map gives each dependency by its name: see [A page with no build tool](#a-page-with-no-build-tool).
 
 ## The files
 
-The package has one entry, `@aeco-dev/bonsaiweb`. `npm run build` writes `dist/`, every file at the top, so a URL relative to one module means the same from all of them:
+The package has one entry, `@aeco-dev/bonsaiweb`. `npm run build` writes `dist/`:
 
 | File | What it is |
 | --- | --- |
 | `index.js` | The entry: everything the package exports |
 | `chunk-*.js` | What `index.js` loads by dynamic import on first use: the IFC layer, the shell, each built-in panel, zip code |
-| `ifc-worker.js` | The worker that makes the geometry of an `.ifc`; the engine starts it by URL |
-| `viewer/` | The scripts and the wasm of the viewer |
+| `assets/viewer/` | The scripts and the wasm of the viewer (`@aeco-dev/viewer`) |
+| `assets/ifc-worker.js` | The worker that makes the geometry of an `.ifc`. It holds its own copy of the ifcopenshell code, because a worker does not see the import map of its page |
+| `assets/wasm/` | The wasm that the worker loads: the core, each schema and its mapping, and the kernels of `KERNEL_PLUGINS` |
 
-Serve `dist/` as it is, with the page. The declarations are in `types/`; `types/index.d.ts` is the entry. The shell's styles are in its chunk as text, and `createShell` adds them to the page: there is no stylesheet to link.
+`index.js` and the chunks import `ifcopenshell`, `@aeco-dev/gui` and `@aeco-dev/layout` by their names. The package carries only its own code and the files of `assets/`, which only it has. The declarations are in `types/`; `types/index.d.ts` is the entry. The styles of the shell, the gui and the layout are in the shell's chunk as text, and `createShell` adds them to the page: there is no stylesheet to link.
 
-A bundler keeps only what a page imports, since no module has a side effect. `npm run size` builds four real pages with the package and gives what each downloads, gzipped, at once and on use:
+## The assets folder
 
-| Page | What it does |
+`createEngine` finds the viewer and the worker in `dist/assets/`, beside `index.js`. An app that bundles the package copies that folder to its server and gives its URL:
+
+```ts
+import { createEngine } from '@aeco-dev/bonsaiweb';
+
+const engine = await createEngine( document.body, { assets: '/bonsaiweb-assets/' } );
+```
+
+A page that reads only `.ifcview` files never loads the worker or its wasm.
+
+## What loads when
+
+| Part | When it loads |
 | --- | --- |
-| viewer | Opens a model, fits it, selects, describes the click |
-| editor | The viewer, edits with undo, and a save to a file |
-| app | The full shell with its built-in panels |
-| headless | Reads an IFC file with no viewer |
+| `index.js` and its static chunks | With the page. They hold no ifcopenshell and no GUI |
+| `ifcopenshell` and its wasm | The first time the page opens an IFC file as a live file. The `@ifcopenshell/wasm` of the app finds its own wasm files: the bundler copies them, Node reads them from disk, an import map points to them |
+| `@aeco-dev/gui`, `@aeco-dev/layout` | With the shell |
+| `assets/viewer/` | With an engine that has a container |
+| `assets/ifc-worker.js`, `assets/wasm/` | The first time an `.ifc` streams to the viewer |
 
-With no bundler, `dist/index.js` and the chunks it imports at once are the whole package without ifcopenshell, the GUI and the panels, which load on use.
+A bundler keeps only what a page imports, since no module has a side effect. `npm run size` checks the entry: what a page downloads at once, gzipped, stays within one budget and holds no dependency, no IFC layer, no shell and no panel.
 
-## Dependencies
+## A page with no build tool
 
-The bundles hold only Bonsai Web's own code. `npm run build` writes each import of a dependency as a jsDelivr URL at the installed version, and the browser fetches it when it is needed:
+The import map gives each name that the code imports. Each path points to the files of that package, on a CDN or on your server. Give the CDN address of each package at the same version as your `package.json`:
 
-| Dependency | When it loads |
-| --- | --- |
-| `ifcopenshell` | The first time an IFC file opens. Its browser build loads its wasm by URL itself |
-| `@aeco-dev/gui`, `@aeco-dev/layout` | With the shell, which also adds their stylesheets to the page |
-| `@aeco-dev/viewer` | Copied into `dist/viewer/`; `createEngine` adds its two scripts to the page |
+```html
+<script type="importmap">
+{
+	"imports": {
+		"@aeco-dev/bonsaiweb": "https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.1.0/dist/index.js",
+		"@aeco-dev/gui": "https://cdn.jsdelivr.net/npm/@aeco-dev/gui@0.2.4/gui.js",
+		"@aeco-dev/layout": "https://cdn.jsdelivr.net/npm/@aeco-dev/layout@0.2.4/layout.js",
+		"ifcopenshell": "https://cdn.jsdelivr.net/npm/ifcopenshell@0.1.0/dist/index.js",
+		"ifcopenshell/geom": "https://cdn.jsdelivr.net/npm/ifcopenshell@0.1.0/dist/geom/index.js",
+		"ifcopenshell/api/pset": "https://cdn.jsdelivr.net/npm/ifcopenshell@0.1.0/dist/python/api/pset/index.js",
+		"ifcopenshell/util/element": "https://cdn.jsdelivr.net/npm/ifcopenshell@0.1.0/dist/python/util/element.js",
+		"ifcopenshell/util/placement": "https://cdn.jsdelivr.net/npm/ifcopenshell@0.1.0/dist/python/util/placement.js",
+		"@ifcopenshell/wasm": "https://cdn.jsdelivr.net/npm/@ifcopenshell/wasm@0.1.0/browser.js",
+		"@ifcopenshell/wasm/api": "https://cdn.jsdelivr.net/npm/@ifcopenshell/wasm@0.1.0/wasm/ifcopenshell_api.mjs"
+	}
+}
+</script>
+<script type="module">
+	import { createEngine, createContext } from '@aeco-dev/bonsaiweb';
+</script>
+```
 
-A bundler leaves those URL imports as they are, so a bundled app fetches the same files at run time.
-
-`npm run build:local` writes the same files with each dependency from `node_modules`, for development: serve the folder that holds every checkout it points to (`npm run serve` does).
-
-`npm run test:cdn` opens `docs/examples/headless.html` on a release build, with the dependencies from the CDN. It passes only once the dependency versions in the build are on npm.
+The assets stay beside `index.js`, so `createEngine` needs no option. `docs/examples/viewer.html` is such a page, with the paths into `node_modules`; `npm run test:ui` opens it.
 
 ## Browsers
 
@@ -60,9 +84,9 @@ The viewer needs WebGPU, and a page served over `https` or from `localhost`. In 
 
 | Browser | State |
 | --- | --- |
-| Microsoft Edge on Windows | Tested on each change: the browser tests (`npm run test:ui`, `npm run test:cdn`) run in it |
+| Microsoft Edge on Windows | Tested on each change: the browser tests (`npm run test:ui`) run in it |
 | Chrome on Windows, macOS and Linux | Expected to work: it is the same engine as Edge |
 | Firefox, Safari | Not tested. They work only where the browser has WebGPU turned on |
 | A phone or a tablet | Not tested |
 
-A headless engine (`createEngine( null )`) has no viewer and needs no WebGPU: it runs in any of them, and in a worker.
+A headless engine (`createEngine( null )`) has no viewer and needs no WebGPU: it runs in any of them, in a worker and in Node. `tests/package/node.test.ts` opens an IFC file with the built package in Node.

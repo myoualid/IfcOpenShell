@@ -1,22 +1,18 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// The preferences: the settings of the page, in project.current.
-//
-//   setPreferences( project, { navPreset: 'revit', snapshot: { size: 'hd' } } );
+// The preferences: the settings of the page, in context.
 
 import { SNAPSHOT_SIZES } from '../engine/types.js';
 import { viewerOf } from '../engine/access.js';
-import { bonsaiError } from '../project/errors.js';
-import { update } from '../project/project.js';
-import type { Project } from '../project/types.js';
+import { bonsaiError } from '../context/errors.js';
+import { update } from '../context/context.js';
+import type { Context } from '../context/types.js';
+import { defineOperation } from '../context/operation.js';
 
 /** The mouse controls of the viewer: those of Blender, Rhino, Revit, or a web map. */
 export type NavPreset = 'blender' | 'rhino' | 'revit' | 'web';
 
-const NAV_PRESETS: readonly NavPreset[] = /* @__PURE__ */ Object.freeze( [ 'blender', 'rhino', 'revit', 'web' ] );
-
-
-/** The preferences of the page: never saved in the project. */
+/** The preferences: the mouse preset and the snapshot settings. */
 export interface Preferences {
 	/** which mouse buttons orbit, pan and select: the program whose controls to copy */
 	navPreset?: NavPreset;
@@ -25,19 +21,21 @@ export interface Preferences {
 }
 
 /** Changes the keys given. Returns the preferences now. */
-export function setPreferences( project: Project, { navPreset, snapshot }: Preferences ): { navPreset: string | null, snapshot: { size: string, transparent: boolean } } {
+export const setPreferences = /* @__PURE__ */ defineOperation( {
+	id: 'setPreferences',
+	label: 'Set Preferences',
+	run: ( context: Context, { navPreset, snapshot }: Preferences ): { navPreset: string | null, snapshot: { size: string, transparent: boolean } } => {
 
-	if ( navPreset !== undefined && ! NAV_PRESETS.includes( navPreset ) ) throw bonsaiError( 'INVALID_ARGUMENT', `unknown preset "${ String( navPreset ) }"` );
-	const next = { ...project.current.snapshot, ...snapshot };
-	if ( ! SNAPSHOT_SIZES[ next.size ] ) throw bonsaiError( 'INVALID_ARGUMENT', `unknown size "${ next.size }"` );
-	if ( typeof next.transparent !== 'boolean' ) throw bonsaiError( 'INVALID_ARGUMENT', 'snapshot.transparent is true or false' );
-	if ( navPreset !== undefined ) viewerOf( project ).setNavPreset( navPreset );
-	update( project, ( draft ) => {
+		const next = { ...context.snapshot, ...snapshot };
+		if ( ! SNAPSHOT_SIZES[ next.size ] ) throw bonsaiError( 'INVALID_ARGUMENT', `unknown size "${ next.size }"` );
+		if ( navPreset !== undefined ) viewerOf( context ).setNavPreset( navPreset );
+		update( context, ( draft ) => {
 
-		if ( navPreset !== undefined ) draft.current.navPreset = navPreset;
-		if ( snapshot ) draft.current.snapshot = next;
+			if ( navPreset !== undefined ) draft.navPreset = navPreset;
+			if ( snapshot ) draft.snapshot = next;
 
-	} );
-	return { navPreset: project.current.navPreset, snapshot: project.current.snapshot };
+		} );
+		return { navPreset: context.navPreset, snapshot: context.snapshot };
 
-}
+	},
+} );

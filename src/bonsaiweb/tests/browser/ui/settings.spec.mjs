@@ -20,7 +20,7 @@ test( 'Settings opens from the ribbon and sets the mouse preset', async ( { page
 
 	await dialog.locator( '.Tab', { hasText: 'Controls' } ).click();
 	await dialog.locator( 'select:visible' ).first().selectOption( 'rhino' );
-	await page.waitForFunction( () => window.bonsai.project.current.navPreset === 'rhino' );
+	await page.waitForFunction( () => window.bonsai.context.navPreset === 'rhino' );
 	await expect( dialog.locator( '.SettingsShortcut' ).first() ).toContainText( 'RMB' );
 
 	await page.locator( '#RB_Settings' ).click();
@@ -37,7 +37,7 @@ test( 'the shading menu sets the render mode and shows it', async ( { page } ) =
 	const item = bar.locator( '.ViewportShading-item' ).first();
 	const mode = await item.getAttribute( 'data-mode' );
 	await item.click();
-	await page.waitForFunction( ( m ) => window.bonsai.project.saved.render.mode === m, mode );
+	await page.waitForFunction( ( m ) => window.bonsai.context.render.mode === m, mode );
 	await expect( item ).toHaveAttribute( 'aria-checked', 'true' );
 	await expect( bar.locator( '.ViewportShading-menu' ) ).toBeHidden();
 	expect( app.errors() ).toEqual( [] );

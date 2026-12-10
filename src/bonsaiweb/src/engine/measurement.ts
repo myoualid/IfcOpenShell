@@ -1,12 +1,13 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// The measurement of a project, in project.current.measure: never saved.
+// The measurement of a context, in context.measure.
 // The viewer measures: pickSurface() gives the point and normal under a
 // click, measure() the readout of the points, volumeOf() the volume of
-// objects. The pointer and measure domains both change it, so it is here.
+// objects. view/pointer.ts and view/measure.ts change it, and the engine
+// makes the volume follow the selection (./engine.ts), so it is here.
 
-import { update } from '../project/project.js';
-import type { Measurement, Project, Vec3 } from '../project/types.js';
+import { update } from '../context/context.js';
+import type { Measurement, Context, Vec3 } from '../context/types.js';
 import type { MeasureSegment } from './viewer-api.js';
 
 export const MEASURE_MODES = /* @__PURE__ */ Object.freeze( [ 'length', 'volume' ] as const );
@@ -26,26 +27,26 @@ export interface MeasureReadout {
 
 const blank = ( mode: MeasureMode | null ): Measurement => ( { mode, points: [], normals: [], volume: null } );
 
-export const measurementOf = ( project: Project ): Measurement => project.current.measure ?? blank( null );
+export const measurementOf = ( context: Context ): Measurement => context.measure ?? blank( null );
 
-export function setMeasurement( project: Project, measurement: Measurement ): void {
+export function setMeasurement( context: Context, measurement: Measurement ): void {
 
-	update( project, ( draft ) => {
+	update( context, ( draft ) => {
 
-		draft.current.measure = measurement;
+		draft.measure = measurement;
 
 	} );
 
 }
 
 /** In volume mode, the volume of these viewer objects (the selection when not given). */
-export function syncVolume( project: Project, given?: number[] ): void {
+export function syncVolume( context: Context, given?: number[] ): void {
 
-	const api = project.engine?.viewer;
-	const measurement = measurementOf( project );
+	const api = context.engine?.viewer;
+	const measurement = measurementOf( context );
 	if ( measurement.mode !== 'volume' || ! api ) return;
 	const ids = given ?? api.getSelection();
-	setMeasurement( project, { ...measurement, volume: { total: api.volumeOf( ids ), count: ids.length } } );
+	setMeasurement( context, { ...measurement, volume: { total: api.volumeOf( ids ), count: ids.length } } );
 
 }
 
@@ -53,11 +54,11 @@ export function syncVolume( project: Project, given?: number[] ): void {
  * A blank measurement in this mode; null turns measuring off. The same mode
  * keeps the points.
  */
-export function setMeasureMode( project: Project, mode: MeasureMode | null ): void {
+export function setMeasureMode( context: Context, mode: MeasureMode | null ): void {
 
-	if ( measurementOf( project ).mode === mode ) return;
-	setMeasurement( project, blank( mode ) );
-	syncVolume( project );
+	if ( measurementOf( context ).mode === mode ) return;
+	setMeasurement( context, blank( mode ) );
+	syncVolume( context );
 
 }
 
@@ -65,10 +66,10 @@ export function setMeasureMode( project: Project, mode: MeasureMode | null ): vo
  * The measurement as the viewport shows it: its lines with their labels,
  * and the total.
  */
-export function measureReadout( project: Project ): MeasureReadout {
+export function measureReadout( context: Context ): MeasureReadout {
 
-	const { mode, points, normals, volume } = measurementOf( project );
-	const api = project.engine?.viewer;
+	const { mode, points, normals, volume } = measurementOf( context );
+	const api = context.engine?.viewer;
 	if ( mode === 'length' ) {
 
 		const { lines, segments } = api ? api.measure( points, normals ) : { lines: [], segments: [] };

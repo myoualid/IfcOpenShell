@@ -4,21 +4,24 @@
 // app/README.md and docs/ (not docs/reference, which TypeDoc writes) is a
 // module that imports from @aeco-dev/bonsaiweb, type-checked strict against
 // the source. A sample may use the names of CONTEXT without declaring them:
-// a project, an engine, a shell… as the text around it has made them.
+// a context, an engine, a shell… as the text around it has made them.
 //
 // A block the line before marks <!-- docs-check:skip --> is not compiled:
 // a fragment, or code for another package.
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { expect, it } from 'vitest';
-import { ROOT } from '../helpers/source.js';
+
+const ROOT = resolve( dirname( fileURLToPath( import.meta.url ) ), '../..' );
 
 const CONTEXT = `
 type Lib = typeof import( '@aeco-dev/bonsaiweb' );
 declare const container: HTMLElement;
 declare const engine: import( '@aeco-dev/bonsaiweb' ).Engine;
-declare const project: import( '@aeco-dev/bonsaiweb' ).Project;
+declare const context: import( '@aeco-dev/bonsaiweb' ).Context;
 declare const shell: import( '@aeco-dev/bonsaiweb' ).Shell;
 declare const file: File;
 declare const guid: string;

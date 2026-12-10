@@ -4,10 +4,12 @@
 //
 //   node scripts/serve.mjs [port] [--root <folder>]
 //
-// Without --root it serves the folder four levels above this package: the
-// one that holds every checkout a --local build points to (this repository,
-// and drawUI beside it). A release build needs only this package:
-// --root . serves it alone.
+// Without --root it serves this package. The pages map the dependencies
+// into node_modules, and a linked dependency (file:, npm link) is read
+// through its link.
+//
+// It listens on 127.0.0.1 only: no other computer of the network can read
+// the folder.
 //
 // python -m http.server sends no Cache-Control, and the browser then keeps
 // the previous bundle: a refresh never shows the latest build. Every
@@ -20,7 +22,7 @@ import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const given = process.argv.indexOf( '--root' );
-const root = given > 0 ? resolve( process.argv[ given + 1 ] ) : resolve( fileURLToPath( new URL( '.', import.meta.url ) ), '../../../../..' );
+const root = given > 0 ? resolve( process.argv[ given + 1 ] ) : resolve( fileURLToPath( new URL( '.', import.meta.url ) ), '..' );
 const port = Number( process.argv.slice( 2 ).find( ( arg, index, list ) => /^\d+$/.test( arg ) && list[ index - 1 ] !== '--root' ) || 8080 );
 
 const types = {
@@ -92,7 +94,7 @@ const server = createServer( async ( request, response ) => {
 
 } );
 
-server.listen( port, '0.0.0.0', () => {
+server.listen( port, '127.0.0.1', () => {
 
 	console.log( `no-store  http://127.0.0.1:${ port }/` );
 	console.log( root );

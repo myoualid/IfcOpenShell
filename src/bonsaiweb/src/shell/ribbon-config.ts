@@ -1,19 +1,9 @@
 // This file was generated with the assistance of an AI coding tool.
 //
 // The ribbon as data: the groups and work modes plugins add to the page's
-// configuration, and the pointer mode a pointer button shows. ribbon.ts
-// wires the controls the gui built.
+// configuration. ribbon.ts wires the controls the gui built.
 
-import type { Current } from '../project/types.js';
 import type { PluginDefinition, RibbonConfig, RibbonControl, RibbonGroup, UiConfig, WorkMode, WorldNode } from './types.js';
-
-/** What a click does now: a measure mode, fly or select. */
-export function pointerMode( current: Current ): string {
-
-	if ( current.measure?.mode ) return `measure.${ current.measure.mode }`;
-	return current.viewerFlags?.fly ? 'fly' : 'select';
-
-}
 
 // A plugin's ribbon as groups of the page's ribbon.
 function pluginRibbon( plugin: PluginDefinition ): { workModes: WorkMode[], groups: RibbonGroup[] } {

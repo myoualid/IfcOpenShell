@@ -6,23 +6,19 @@
 //
 //   npm run test:ui
 //
-// The web server builds the bundles with --local (no CDN) and serves the
-// folder that holds every checkout such a build points to, as
-// scripts/serve.mjs does for development. The address of the app comes from
-// where this package is in that folder, so the tests run in any checkout.
+// The web server builds the package and serves it, as scripts/serve.mjs
+// does for development. The pages map the dependencies into node_modules.
 //
 // The browser is Microsoft Edge on Windows (no browser download, and WebGPU
 // works) and Chrome elsewhere. BONSAI_UI_CHANNEL names another one.
 
-import { dirname, relative, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from '@playwright/test';
 
 const port = Number( process.env.BONSAI_UI_PORT || 8131 );
 const packageDir = resolve( dirname( fileURLToPath( import.meta.url ) ), '../../..' );
-// The same folder as the default of scripts/serve.mjs.
-const root = resolve( packageDir, '../../../..' );
-const app = `http://127.0.0.1:${ port }/${ relative( root, packageDir ).replaceAll( '\\', '/' ) }/app/`;
+const app = `http://127.0.0.1:${ port }/app/`;
 
 // WebGPU in a browser with no window. Linux has no GPU on a build machine:
 // Vulkan there is the software one.
@@ -39,7 +35,7 @@ export default defineConfig( {
 	workers: 1,
 	reporter: [[ 'list' ]],
 	webServer: {
-		command: `npm run build:local && node scripts/serve.mjs ${ port } --root "${ root }"`,
+		command: `npm run build && node scripts/serve.mjs ${ port }`,
 		cwd: packageDir,
 		url: `${ app }index.html`,
 		reuseExistingServer: ! process.env.CI,

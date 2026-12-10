@@ -33,9 +33,22 @@ export interface Shape {
 	type: string;
 }
 
+/**
+ * One part of the work of a file. The iterator plans the work as tasks: one
+ * task is one shape, with every element that has it (the occurrences of a
+ * mapped shape). A part is each `count`-th task, from the `index`-th: `count`
+ * workers that each take one part convert each shape once.
+ */
+export interface Part {
+	index: number;
+	count: number;
+}
+
 export interface StreamOptions {
 	/** only these entity ids */
 	only?: Iterable<number> | null;
+	/** only this part of the work: the other parts are for other workers */
+	part?: Part | null;
 	numThreads?: number;
 	onShape: ( shape: Shape ) => void;
 	onProgress?: ( ratio: number ) => void;
@@ -203,8 +216,53 @@ export function prioritisedContexts( file: File ): number[] {
 
 }
 
+// The tasks the iterator plans for these elements, each one as the ids of
+// its elements. Nothing converts.
+function planTasks( file: File, values: Record<string, SettingInput>, ids: Set<number> ): number[][] {
+
+	let settings: Settings | null = null;
+	let iterator: Iterator | null = null;
+	try {
+
+		settings = makeSettings( { ...values, 'defer-processing-first-element': true } );
+		iterator = new Iterator( settings, file, { geometryLibrary: KERNEL, include: [ ...ids ] } );
+		return iterator.initialize() ? iterator.getTaskProducts().map( ( products ) => products.map( ( product ) => product.id() ) ) : [];
+
+	} finally {
+
+		iterator?.dispose();
+		settings?.destroy();
+
+	}
+
+}
+
+// The elements of one part: those of each count-th task. The plan follows
+// the contexts as the stream does, so an element is of the first context
+// that has a task for it. The plan of a file is the same in each worker.
+function partOf( file: File, ids: Set<number>, values: Record<string, SettingInput>, contexts: number[], { index, count }: Part ): Set<number> {
+
+	const left = new Set( ids );
+	const part = new Set<number>();
+	let task = 0;
+	for ( const context of contexts.length ? contexts : [ null ] ) {
+
+		if ( ! left.size ) break;
+		for ( const elements of planTasks( file, context === null ? values : { ...values, 'context-ids': [ context ] }, left ) ) {
+
+			const mine = task ++ % count === index;
+			for ( const id of elements ) if ( left.delete( id ) && mine ) part.add( id );
+
+		}
+
+	}
+
+	return part;
+
+}
+
 /** Streams the geometry of `file` as the desktop viewer does. */
-export async function streamShapes( file: File, { only = null, numThreads, onShape, onProgress, signal }: StreamOptions ): Promise<StreamResult> {
+export async function streamShapes( file: File, { only = null, part = null, numThreads, onShape, onProgress, signal }: StreamOptions ): Promise<StreamResult> {
 
 	const runtime = await ifcRuntime();
 	await ensurePlugin( runtime, 'mapping', file.schema().toLowerCase() );
@@ -220,11 +278,24 @@ export async function streamShapes( file: File, { only = null, numThreads, onSha
 
 	}
 
+	const contexts = prioritisedContexts( file );
+	const settingsOf = ( isGross: boolean ): Record<string, SettingInput> => ( { ...baseSettings(), ...( isGross && { 'disable-opening-subtractions': true } ) } );
+	if ( part ) {
+
+		net = partOf( file, net, settingsOf( false ), contexts, part );
+		gross = partOf( file, gross, settingsOf( true ), contexts, part );
+
+	}
+
 	const georef = georefOf( file );
 	const total = net.size + gross.size;
-	if ( ! total ) return { georef, shapeCount: 0 };
+	if ( ! total ) {
 
-	const contexts = prioritisedContexts( file );
+		onProgress?.( 1 );
+		return { georef, shapeCount: 0 };
+
+	}
+
 	const sent = new Set<string>();
 	let shapeCount = 0;
 	let lastProgress = - 1;
@@ -251,8 +322,10 @@ export async function streamShapes( file: File, { only = null, numThreads, onSha
 
 					if ( ! geometry || ! geometry.vertsBufferSize() || ! geometry.facesBufferSize() ) continue;
 					const id = element.id();
-					// once an element yields geometry, lower contexts skip it
-					remaining.delete( id );
+					// once an element yields geometry, lower contexts skip it. The
+					// iterator gives an element twice when the others of its mapped
+					// shape are not in the stream: the second time is not drawn
+					if ( ! remaining.delete( id ) ) continue;
 					// @ifcopenshell/wasm 0.9 gives no representation id: every shape
 					// carries its arrays and the viewer's MeshDedup folds the copies
 					const geometryId = ( geometry as { id?: () => string } ).id?.() ?? '';
@@ -303,8 +376,7 @@ export async function streamShapes( file: File, { only = null, numThreads, onSha
 	const runPass = ( ids: Set<number>, isGross: boolean ): void => {
 
 		const remaining = new Set( ids );
-		const values = baseSettings();
-		if ( isGross ) values[ 'disable-opening-subtractions' ] = true;
+		const values = settingsOf( isGross );
 		if ( ! contexts.length ) {
 
 			runIterator( values, remaining );

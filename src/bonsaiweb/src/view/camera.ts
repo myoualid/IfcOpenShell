@@ -1,16 +1,12 @@
 // This file was generated with the assistance of an AI coding tool.
 //
 // The camera. It belongs to the viewer and is not saved: a named view or the
-// home view (viewpoint/) keeps one.
-//
-//   fitView( project );
-//   look( project, 'TOP' );
-//   setCamera( project, { distance: 20, ortho: true } );
+// home view (./viewpoints.ts) keeps one.
 
 import { viewerOf } from '../engine/access.js';
 import type { ViewerCamera } from '../engine/viewer-api.js';
-import { bonsaiError } from '../project/errors.js';
-import type { Project, Vec3 } from '../project/types.js';
+import type { Context, Vec3 } from '../context/types.js';
+import { defineOperation, needsViewer } from '../context/operation.js';
 
 /** A side of the models to look from. */
 export type Side = 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT' | 'TOP' | 'BOTTOM';
@@ -19,27 +15,40 @@ const SIDES: Readonly<Record<Side, number>> = /* @__PURE__ */ Object.freeze( { F
 
 
 /** Fits every model. */
-export function fitAll( project: Project ): void {
+export const fitAll = /* @__PURE__ */ defineOperation( {
+	id: 'fitAll',
+	label: 'Fit All',
+	available: needsViewer,
+	run: ( context: Context ): void => {
 
-	viewerOf( project ).viewAll();
+		viewerOf( context ).viewAll();
 
-}
+	},
+} );
 
 /** Fits the selection. */
-export function fitSelection( project: Project ): void {
+export const fitSelection = /* @__PURE__ */ defineOperation( {
+	id: 'fitSelection',
+	label: 'Fit Selection',
+	available: needsViewer,
+	run: ( context: Context ): void => {
 
-	viewerOf( project ).frameSelection();
+		viewerOf( context ).frameSelection();
 
-}
+	},
+} );
 
-/** Looks at the models from one side, or its number 0 to 5. */
-export function lookFrom( project: Project, side: Side | number ): void {
+/** Looks at the models from one side. */
+export const lookFrom = /* @__PURE__ */ defineOperation( {
+	id: 'lookFrom',
+	label: 'Look From Side',
+	available: needsViewer,
+	run: ( context: Context, side: Side ): void => {
 
-	const id = typeof side === 'number' ? side : SIDES[ side ];
-	if ( ! Number.isInteger( id ) || id < 0 || id > 5 ) throw bonsaiError( 'INVALID_ARGUMENT', `unknown side "${ String( side ) }"` );
-	viewerOf( project ).setStandardView( id );
+		viewerOf( context ).setStandardView( SIDES[ side ] );
 
-}
+	},
+} );
 
 /** What setCamera() changes: the keys given; the others stay. */
 export interface CameraChange {
@@ -52,17 +61,22 @@ export interface CameraChange {
 }
 
 /** Moves the camera, or switches its projection. Only the keys given change. */
-export function setCamera( project: Project, change: CameraChange ): void {
+export const setCamera = /* @__PURE__ */ defineOperation( {
+	id: 'setCamera',
+	label: 'Set Camera',
+	available: needsViewer,
+	run: ( context: Context, change: CameraChange ): void => {
 
-	const api = viewerOf( project );
-	const given = Object.entries( change ).filter( ( [ , value ] ) => value !== undefined );
-	api.setCamera( { ...api.getCamera(), ...Object.fromEntries( given ) } );
+		const api = viewerOf( context );
+		const given = Object.entries( change ).filter( ( [ , value ] ) => value !== undefined );
+		api.setCamera( { ...api.getCamera(), ...Object.fromEntries( given ) } );
 
-}
+	},
+} );
 
 /** The camera now: { target, distance, yaw, pitch, eye, ortho }. */
-export function getCamera( project: Project ): ViewerCamera {
+export function getCamera( context: Context ): ViewerCamera {
 
-	return viewerOf( project ).getCamera();
+	return viewerOf( context ).getCamera();
 
 }

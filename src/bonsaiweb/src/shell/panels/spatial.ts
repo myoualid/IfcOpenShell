@@ -5,11 +5,12 @@
 // properties, as a pick in the viewer does; Shift adds, Ctrl removes.
 // Hide, show and isolate act on every object under the row.
 
-import { objectIsolate, objectSelect, objectSetActive, objectSetHidden, objectShowAll } from '../../operations/object.js';
-import { liveFile, loadIfcLayer } from '../../engine/access.js';
+import { isolate, setHidden, showAll } from '../../object/visibility.js';
+import { listObjects, select, setActive } from '../../object/selection.js';
+import { loadIfcLayer } from '../../engine/access.js';
+import { liveFile } from '../../engine/live.js';
 import { whenSettled } from '../../engine/engine.js';
-import { listObjects } from '../../object/selection.js';
-import type { LoadedModel, Pick } from '../../project/types.js';
+import type { LoadedModel, Pick } from '../../context/types.js';
 import { definePanel } from '../plugins.js';
 import { NavigationList, Operator, StackPanel, Text, TreeView } from '../gui.js';
 import type { Control, Hierarchy, HierarchyOptions } from '../gui.js';
@@ -43,7 +44,7 @@ function actionButton( icon: string, tooltip: string, onClick: () => void ): Ope
 export default definePanel( {
 	id: 'spatial',
 	spec: { position: 'left', group: 'spatial-structure', label: 'Spatial', icon: 'account_tree', title: 'Navigator' },
-	mount( { project, run, watch } ) {
+	mount( { context, run, watch } ) {
 
 		const state = {
 			ifc: null as IfcLayer | null,
@@ -60,7 +61,7 @@ export default definePanel( {
 		// A container reads its elements from the live file when it opens.
 		const expand = ( row: SpatialRow, recursive: boolean ): void => {
 
-			const file = row.modelId ? liveFile( project, row.modelId ) : null;
+			const file = row.modelId ? liveFile( context, row.modelId ) : null;
 			if ( row.lazy && file && state.ifc && row.ifcId != null && row.modelId ) {
 
 				row.lazy = false;
@@ -105,11 +106,11 @@ export default definePanel( {
 
 		};
 
-		const activate = ( row: SpatialRow, guid = row.guid ): Promise<unknown> => ( guid ? run( objectSetActive, { pick: {
+		const activate = ( row: SpatialRow, guid = row.guid ): Promise<unknown> => ( guid ? run( setActive, {
 			guid,
 			modelId: row.modelId,
 			...( guid === row.guid ? { type: row.ifcType, name: row.label } : {} ),
-		} } ) : Promise.resolve() );
+		} ) : Promise.resolve() );
 
 		const selectFromPanel = async ( row: SpatialRow, mode: 'set' | 'add' | 'remove' ): Promise<void> => {
 
@@ -117,7 +118,7 @@ export default definePanel( {
 			state.selectedNodeId = row.nodeId;
 			selectRow( row.nodeId );
 			// the row is one entity; the objects under it stay with hide, show and isolate
-			if ( row.drawn ) await run( objectSelect, { ids: [ row.guid! ], mode } );
+			if ( row.drawn ) await run( select, [ row.guid! ], mode );
 			await activate( row );
 
 		};
@@ -129,7 +130,7 @@ export default definePanel( {
 			if ( ! ids.length ) return;
 			if ( action !== 'isolate' ) {
 
-				await run( objectSetHidden, { ids, hidden: action === 'hide' } );
+				await run( setHidden, ids, action === 'hide' );
 				return;
 
 			}
@@ -137,7 +138,7 @@ export default definePanel( {
 			state.fromPanel = true;
 			state.selectedNodeId = row.nodeId;
 			selectRow( row.nodeId );
-			await run( objectIsolate, { ids } );
+			await run( isolate, ids );
 			await activate( row, ids[ 0 ] );
 
 		};
@@ -208,7 +209,7 @@ export default definePanel( {
 		viewBar.dom.setAttribute( 'aria-label', 'Spatial view' );
 		const hiddenCaption = new Text( '' );
 		const summary = new StackPanel( { isVertical: false } ).addClass( 'SpatialTree-summary' ).gap( '0.25rem' ).setStyle( 'alignItems', [ 'center' ] )
-			.add( hiddenCaption, actionsRow( actionButton( 'visibility', 'Show all', () => void run( objectShowAll ) ) ) );
+			.add( hiddenCaption, actionsRow( actionButton( 'visibility', 'Show all', () => void run( showAll ) ) ) );
 		summary.dom.hidden = true;
 
 		const paintChrome = (): void => {
@@ -241,8 +242,8 @@ export default definePanel( {
 
 		const readGuids = async (): Promise<void> => {
 
-			if ( ! project.engine?.viewer ) return;
-			state.drawn = new Set( ( await listObjects( project ) ).map( ( row ) => row.guid ) );
+			if ( ! context.engine?.viewer ) return;
+			state.drawn = new Set( ( await listObjects( context ) ).map( ( row ) => row.guid ) );
 			for ( const root of state.roots ) assignDrawn( root, state.drawn );
 			tree.refresh();
 			navigation.refresh();
@@ -251,8 +252,8 @@ export default definePanel( {
 
 		const readHidden = async (): Promise<void> => {
 
-			if ( ! project.engine?.viewer ) return;
-			state.hidden = new Set( ( await listObjects( project, { hidden: true } ) ).map( ( row ) => row.guid ) );
+			if ( ! context.engine?.viewer ) return;
+			state.hidden = new Set( ( await listObjects( context, { hidden: true } ) ).map( ( row ) => row.guid ) );
 			paintSummary();
 
 		};
@@ -281,13 +282,13 @@ export default definePanel( {
 			state.ifc ??= await loadIfcLayer();
 			const ifc = state.ifc;
 			await readGuids();
-			const models = project.current.models;
+			const models = context.models;
 			state.roots = models.map( ( model ) => {
 
 				const kept = state.rootByModelId.get( model.id );
 				if ( kept && modelIds && ! modelIds.includes( model.id ) ) return kept;
-				const file = liveFile( project, model.id );
-				const name = project.saved.federation.models.find( ( entry ) => entry.id === model.id )?.displayName || model.name || `Model ${ model.id }`;
+				const file = liveFile( context, model.id );
+				const name = context.federation.models.find( ( entry ) => entry.id === model.id )?.displayName || model.name || `Model ${ model.id }`;
 				const root = modelRow( model.id, name, file ? ifc.spatialTree( file ) : [] );
 				assignDrawn( root, state.drawn );
 				state.rootByModelId.set( model.id, root );
@@ -354,10 +355,10 @@ export default definePanel( {
 		};
 
 		paintChrome();
-		watch( ( p ) => p.current.models, onModels );
-		watch( ( p ) => p.current.active, onActive );
+		watch( ( p ) => p.models, onModels );
+		watch( ( p ) => p.active, onActive );
 		// visibility is saved; read the viewer once it shows it
-		watch( ( p ) => p.saved.objects, () => void ( project.engine ? whenSettled( project.engine ) : Promise.resolve() ).then( async () => {
+		watch( ( p ) => p.objects, () => void ( context.engine ? whenSettled( context.engine ) : Promise.resolve() ).then( async () => {
 
 			await readHidden();
 			tree.refresh();
@@ -368,7 +369,7 @@ export default definePanel( {
 
 		const views = new StackPanel( { isVertical: true } ).addClass( 'SpatialNavigator-views' ).add( tree.panel, navigation.panel );
 		const root = new StackPanel( { isVertical: true } ).addClass( 'SpatialNavigator' ).gap( '0.5rem' ).add( viewBar, summary, views );
-		return { root };
+		return { root: root.dom };
 
 	},
 } );

@@ -1,6 +1,6 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// Where a project goes. A storage is two functions:
+// Where a context goes. A storage is two functions:
 //
 //   write( { filename, blob } )   false when the user cancelled
 //   read()                        a File, or null
@@ -15,20 +15,20 @@
 //                         recovery, no dialog
 
 /**
- * Where Save writes a project and Open reads one. fileSystemStorage(),
+ * Where Save writes a context and Open reads one. fileSystemStorage(),
  * downloadStorage() and opfsStorage() make one; a page can give its own.
  */
 export interface Storage {
 	/** what it is, for a log: download, file-system, opfs */
 	name: string;
-	/** writes the project zip; false when the user cancelled */
+	/** writes the context zip; false when the user cancelled */
 	write( file: { filename: string, blob: Blob } ): Promise<boolean>;
-	/** reads a project or a model file; null when the user cancelled */
+	/** reads a context or a model file; null when the user cancelled */
 	read(): Promise<File | null>;
 }
 
 const PROJECT_TYPES = [
-	{ description: 'Bonsai project', accept: { 'application/zip': [ '.zip' ] } },
+	{ description: 'Bonsai federation', accept: { 'application/zip': [ '.zip' ] } },
 	{ description: 'IFC model or federation', accept: { 'application/octet-stream': [ '.ifc', '.ifcview', '.ifcfed' ] } },
 ];
 
@@ -171,7 +171,7 @@ export function fileSystemStorage(): FileSystemStorage {
 				const [ picked ] = await page.showOpenFilePicker( { types: PROJECT_TYPES, multiple: false } );
 				if ( ! picked ) return null;
 				const file = await picked.getFile();
-				// only a project zip can be written back as it is
+				// only a context zip can be written back as it is
 				state.handle = /\.zip$/i.test( file.name ) ? picked : null;
 				return file;
 
@@ -197,7 +197,7 @@ export interface OpfsStorage extends Storage {
 
 /**
  * The origin-private file system: no dialog, and it survives a reload. Keeps
- * one project zip under `name`.
+ * one context zip under `name`.
  */
 export function opfsStorage( name = 'autosave' ): OpfsStorage {
 

@@ -1,31 +1,25 @@
 # @aeco-dev/bonsaiweb
 
-A browser library for BIM: open IFC models, draw them in a WebGPU viewer, and change them with IfcOpenShell. A project is plain data, and plain functions change it. A project saves as an `.ifcfed` federation that the desktop BonsaiViewer also opens. A GUI shell is optional.
+A browser library for BIM: open IFC models, draw them in a WebGPU viewer, and change them with IfcOpenShell. A context is plain data, and plain functions change it. A context saves as an `.ifcfed` federation that the desktop BonsaiViewer also opens. A GUI shell is optional.
 
 ```sh
-npm install @aeco-dev/bonsaiweb
+npm install @aeco-dev/bonsaiweb ifcopenshell
 ```
 
 ```ts
-import { attachUndo, createEngine, createProject, loadModel, selectByClass, setColor, undo } from '@aeco-dev/bonsaiweb';
+import { attachUndo, createEngine, createContext, loadModel, selectByClass, setColor, undo } from '@aeco-dev/bonsaiweb';
 
 const engine = await createEngine( container );    // the viewer fills this element
-const project = createProject( engine );
-attachUndo( project );
+const context = createContext( engine );
+attachUndo( context );
 
-await loadModel( project, './house.ifc' );
-await selectByClass( project, 'IfcWall' );
-await setColor( project, undefined, '#d04040' );   // no ids: the selection
-undo( project );
+await loadModel( context, './house.ifc' );
+await selectByClass( context, 'IfcWall' );
+await setColor( context, '#d04040' );              // no ids: the selection
+undo( context );
 ```
 
-The package has one entry and no side effects: a bundler keeps only what a page imports. ifcopenshell loads the first time a page reads IFC data, and the GUI the first time it makes a shell. With no bundler, import `dist/index.js` from a CDN:
-
-```html
-<script type="module">
-	import { createEngine, createProject } from 'https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.1.0/dist/index.js';
-</script>
-```
+The package has one entry and no side effects: a bundler keeps only what a page imports. ifcopenshell (a peer dependency) loads the first time a page reads IFC data, and the GUI the first time it makes a shell. With no build tool, an import map in the page gives each dependency by its name ([distribution.md](docs/distribution.md#a-page-with-no-build-tool)).
 
 ## Docs
 

@@ -6,10 +6,10 @@
 // a floating dialog; with neither it draws itself. Its watch() and
 // onCleanup() end when it is destroyed.
 
-import { subscribe } from '../../project/project.js';
-import type { Project } from '../../project/types.js';
-import { FloatingDialog, InputList, LabeledBoxItem, LayoutPanel } from '../gui.js';
-import type { Control, LayoutPanel as DockedPanel } from '../gui.js';
+import { subscribe } from '../../context/context.js';
+import type { Context } from '../../context/types.js';
+import { Control, FloatingDialog, InputList, LabeledBoxItem, LayoutPanel } from '../gui.js';
+import type { LayoutPanel as DockedPanel } from '../gui.js';
 import { runFromUi } from '../report.js';
 import { togglePanel } from '../state.js';
 import type { DialogSpec, PanelDefinition, PanelEntry, PanelHost, PanelSpec, Shell } from '../types.js';
@@ -51,7 +51,7 @@ function dockedHost( shell: Shell, id: string, spec: PanelSpec, root: Control ):
 
 }
 
-function dialogHost( spec: DialogSpec, root: Control, shown: () => void ): PanelHost {
+function dialogHost( shell: Shell, id: string, spec: DialogSpec, root: Control, shown: () => void ): PanelHost {
 
 	const dialog = new FloatingDialog( {
 		title: spec.title,
@@ -59,7 +59,14 @@ function dialogHost( spec: DialogSpec, root: Control, shown: () => void ): Panel
 		panelStyles: { width: spec.width ?? '22rem', ...( spec.maxHeight ? { maxHeight: spec.maxHeight } : {} ) },
 	} );
 	dialog.content( root );
-	const paintButton = (): void => void document.getElementById( spec.ribbonButton ?? '' )?.classList.toggle( 'Active', dialog.isActive );
+	// the ribbon buttons that show this panel show whether it is open
+	const buttons = shell.ribbon.buttons.flatMap( ( group ) => group.children ).filter( ( control ) => control.panel === id );
+	const paintButton = (): void => {
+
+		for ( const control of buttons ) document.getElementById( control.id )?.classList.toggle( 'Active', dialog.isActive );
+
+	};
+
 	dialog.onShow = () => {
 
 		paintButton();
@@ -76,20 +83,20 @@ function dialogHost( spec: DialogSpec, root: Control, shown: () => void ): Panel
 
 }
 
-/** Mounts a panel for the project the shell shows. `owner` is the plugin that gave it. */
-export function mountPanel( shell: Shell, project: Project, definition: PanelDefinition, owner: string | null = null ): PanelEntry {
+/** Mounts a panel for the context the shell shows. `owner` is the plugin that gave it. */
+export function mountPanel( shell: Shell, context: Context, definition: PanelDefinition, owner: string | null = null ): PanelEntry {
 
 	if ( shell.panels.has( definition.id ) ) throw new Error( `mountPanel: a panel "${ definition.id }" is already mounted` );
 	const cleanups: Array<() => void> = [];
 	const mounted = definition.mount( {
-		project,
+		context,
 		shell,
-		run: ( operation, ...args ) => runFromUi( project, operation, ...args ),
-		watch: ( selector, fn, options ) => void cleanups.push( subscribe( project, selector, fn, options ) ),
+		run: ( operation, ...args ) => runFromUi( context, operation, ...args ),
+		watch: ( selector, fn, options ) => void cleanups.push( subscribe( context, selector, fn, options ) ),
 		onCleanup: ( fn ) => void cleanups.push( fn ),
 	} ) ?? {};
-	const root = mounted.root ?? null;
-	const host = root && definition.dialog ? dialogHost( definition.dialog, root, () => mounted.shown?.() )
+	const root = mounted.root ? new Control( mounted.root ) : null;
+	const host = root && definition.dialog ? dialogHost( shell, definition.id, definition.dialog, root, () => mounted.shown?.() )
 		: root && definition.spec ? dockedHost( shell, definition.id, definition.spec, root )
 			: null;
 	const entry: PanelEntry = { definition, mounted, host, cleanups, owner };

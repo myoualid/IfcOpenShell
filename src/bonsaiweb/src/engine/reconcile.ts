@@ -1,14 +1,14 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// The viewer follows project.saved. reconcile() compares two saved branches
-// and applies the difference: the unit, the false origin, the model
+// The viewer follows the context. reconcile() compares two snapshots of the
+// data and applies the difference: the unit, the false origin, the model
 // transforms, which models and objects are visible, the colours and the
 // render settings. applyModel() applies the part of one model that has just
-// been drawn. Each takes the viewer, the drawn models and a reader of the
-// element rows, and reads nothing else.
+// been drawn. applyPage() applies the selection, the tool flags and the
+// mouse preset. Each takes the viewer and reads nothing else.
 
-import { isDefaultTransform, isModelVisible, isObjectVisible, objectState, vec3 } from '../project/saved.js';
-import type { FalseOrigin, ModelEntry, Render, Saved, Transform } from '../project/types.js';
+import { isDefaultTransform, isModelVisible, isObjectVisible, objectState, vec3 } from '../context/data.js';
+import type { ContextData, FalseOrigin, ModelEntry, Render, Transform } from '../context/types.js';
 import { objectIdsOf } from './objects.js';
 import type { Row } from './objects.js';
 import type { ViewerApi, ViewerTransform } from './viewer-api.js';
@@ -21,8 +21,8 @@ export interface Drawn {
 
 type Rows = () => Promise<Row[]>;
 
-// The saved branch shares each part that did not change, so most
-// comparisons end at ===.
+// The data shares each part that did not change, so most comparisons end
+// at ===.
 const json = ( value: unknown ): string => JSON.stringify( value ?? null );
 const same = ( a: unknown, b: unknown ): boolean => a === b || json( a ) === json( b );
 
@@ -43,7 +43,7 @@ export function viewerTransform( xf: Transform | null | undefined ): ViewerTrans
 
 }
 
-/** A transform as the viewer gives it, as the project keeps it. */
+/** A transform as the viewer gives it, as the context keeps it. */
 export function fromViewerTransform( xf: Partial<ViewerTransform> | null | undefined ): Transform | null {
 
 	if ( ! xf ) return null;
@@ -74,11 +74,11 @@ function applyTransform( api: ViewerApi, sourceId: number, model: ModelEntry ): 
 
 }
 
-const modelOf = ( saved: Saved | undefined, modelId: string ): ModelEntry | undefined => saved?.federation.models.find( ( model ) => model.id === modelId );
+const modelOf = ( saved: ContextData | undefined, modelId: string ): ModelEntry | undefined => saved?.federation.models.find( ( model ) => model.id === modelId );
 
-const modelShown = ( saved: Saved, modelId: string ): boolean => isModelVisible( saved.federation, modelOf( saved, modelId ) );
+const modelShown = ( saved: ContextData, modelId: string ): boolean => isModelVisible( saved.federation, modelOf( saved, modelId ) );
 
-function applyVisibility( api: ViewerApi, rows: Row[], sourceId: number, modelId: string, saved: Saved ): void {
+function applyVisibility( api: ViewerApi, rows: Row[], sourceId: number, modelId: string, saved: ContextData ): void {
 
 	const ids = objectIdsOf( rows, sourceId );
 	if ( ! ids.length ) return;
@@ -133,7 +133,7 @@ export function applyRender( api: ViewerApi, before: Render | null | undefined, 
  * Applies what changed from `previous` to `next`. `rows` reads the element
  * rows, only when visibility or colours changed.
  */
-export async function reconcile( api: ViewerApi, drawn: Iterable<Drawn>, rows: Rows, previous: Saved | undefined, next: Saved ): Promise<void> {
+export async function reconcile( api: ViewerApi, drawn: Iterable<Drawn>, rows: Rows, previous: ContextData | undefined, next: ContextData ): Promise<void> {
 
 	const before = previous?.federation;
 	const after = next.federation;
@@ -160,13 +160,46 @@ export async function reconcile( api: ViewerApi, drawn: Iterable<Drawn>, rows: R
 
 }
 
-/** Everything the saved branch says about one model that has just been drawn. */
-export async function applyModel( api: ViewerApi, rows: Rows, { modelId, sourceId }: Drawn, saved: Saved ): Promise<void> {
+/** Everything the data says about one model that has just been drawn. */
+export async function applyModel( api: ViewerApi, rows: Rows, { modelId, sourceId }: Drawn, saved: ContextData ): Promise<void> {
 
 	const model = modelOf( saved, modelId );
 	if ( model?.transform ) applyTransform( api, sourceId, model );
 	const entry = saved.objects[ modelId ];
 	if ( ! modelShown( saved, modelId ) || ( entry && ( entry.base !== 'shown' || entry.except.length ) ) ) applyVisibility( api, await rows(), sourceId, modelId, saved );
 	if ( entry && Object.keys( entry.colors ).length ) applyColors( api, await rows(), sourceId, undefined, entry.colors );
+
+}
+
+/** Sets a flag that the viewer can only flip: flips it when it differs. */
+export function setFlag( value: boolean | undefined, read: () => boolean, flip: () => void ): void {
+
+	if ( typeof value === 'boolean' && value !== Boolean( read() ) ) flip();
+
+}
+
+/**
+ * The selection, the tool flags and the mouse preset of the data, applied
+ * where the viewer differs: a value that came from the viewer changes
+ * nothing. Undo and open give the viewer what the data holds. With no
+ * selection, the selection of the viewer does not change.
+ */
+export function applyPage( api: ViewerApi, { selection, viewerFlags: flags, navPreset }: Pick<ContextData, 'viewerFlags' | 'navPreset'> & { selection?: string[] } ): void {
+
+	if ( flags ) {
+
+		setFlag( flags.section, () => api.sectionActive(), () => api.toggleSection() );
+		setFlag( flags.fly, () => api.flyActive(), () => api.toggleFly() );
+		setFlag( flags.xray, () => api.xrayActive(), () => api.toggleXray() );
+		setFlag( flags.ortho, () => Boolean( api.getCamera().ortho ), () => api.setCamera( { ...api.getCamera(), ortho: flags.ortho } ) );
+		if ( typeof flags.grid === 'boolean' ) api.setGridVisible( flags.grid );
+		if ( typeof flags.axes === 'boolean' ) api.setOriginAxesVisible( flags.axes );
+		if ( typeof flags.outline === 'boolean' ) api.setSelectionOutline( flags.outline );
+
+	}
+
+	if ( navPreset && navPreset !== api.navPreset() ) api.setNavPreset( navPreset );
+	const selected = [ ...new Set( api.getSelectedObjects().map( ( row ) => row.guid ).filter( Boolean ) ) ];
+	if ( selection && json( selected ) !== json( selection ) ) api.setSelection( selection );
 
 }

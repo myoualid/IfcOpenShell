@@ -1,11 +1,11 @@
 // This file was generated with the assistance of an AI coding tool.
 //
 // The progress bar in the footer, and what feeds it: the signals of the
-// project. A signal is an occurrence, not data, so this is where signals
+// context. A signal is an occurrence, not data, so this is where signals
 // belong: a load starting, a save done, a failure nobody awaited.
 
-import { on } from '../project/signals.js';
-import type { Project } from '../project/types.js';
+import { on } from '../context/signals.js';
+import type { Context } from '../context/types.js';
 import { StatusBar } from './gui.js';
 import type { Progress } from './types.js';
 
@@ -29,13 +29,13 @@ const PHASES: Record<string, string> = {
 };
 
 /**
- * Model loads, saves and failures, as the project reports them. Returns the
+ * Model loads, saves and failures, as the context reports them. Returns the
  * function that stops.
  */
-export function followProgress( project: Project, progress: Progress ): () => void {
+export function followProgress( context: Context, progress: Progress ): () => void {
 
 	const offs = [
-		on( project, 'modelLoadStarted', ( payload ) => {
+		on( context, 'modelLoadStarted', ( payload ) => {
 
 			if ( payload.phase !== undefined ) {
 
@@ -48,16 +48,16 @@ export function followProgress( project: Project, progress: Progress ): () => vo
 			progress.show( `Opening ${ payload.name?.split( '/' ).pop() ?? 'model' }…`, null );
 
 		} ),
-		on( project, 'modelLoaded', ( { modelId } ) => {
+		on( context, 'modelLoaded', ( { modelId } ) => {
 
-			const name = project.current.models.find( ( model ) => model.id === modelId )?.name ?? 'model';
+			const name = context.models.find( ( model ) => model.id === modelId )?.name ?? 'model';
 			progress.settle( `Model loaded (${ name })`, 1200 );
 
 		} ),
-		on( project, 'liveIfcReady', ( { name } ) => progress.settle( `Ready — ${ name }`, 700 ) ),
-		on( project, 'projectOpened', ( { name } ) => progress.settle( `Opened ${ name }`, 1200 ) ),
-		on( project, 'projectSaved', ( { name, warnings } ) => progress.settle( warnings.length ? `Saved ${ name } with ${ warnings.length } warning(s)` : `Saved ${ name }`, 1500 ) ),
-		on( project, 'error', ( { message } ) => progress.settle( message, 2500 ) ),
+		on( context, 'liveIfcReady', ( { name } ) => progress.settle( `Ready — ${ name }`, 700 ) ),
+		on( context, 'contextOpened', ( { name } ) => progress.settle( `Opened ${ name }`, 1200 ) ),
+		on( context, 'contextSaved', ( { name, warnings } ) => progress.settle( warnings.length ? `Saved ${ name } with ${ warnings.length } warning(s)` : `Saved ${ name }`, 1500 ) ),
+		on( context, 'error', ( { message } ) => progress.settle( message, 2500 ) ),
 	];
 	return () => offs.forEach( ( off ) => off() );
 

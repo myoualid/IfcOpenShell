@@ -2,10 +2,10 @@
 //
 // The shading control over the viewport: three style buttons, and a menu
 // with more styles, X-ray, the selection outline and Clear colors. It
-// follows saved.render.mode and current.viewerFlags.
+// follows render.mode and viewerFlags of the context.
 
-import { objectClearStyle } from '../../operations/object.js';
-import { viewSetOverlay, viewSetShading } from '../../operations/view.js';
+import { clearStyle } from '../../object/visibility.js';
+import { setOverlay, setShading } from '../../view/display.js';
 import type { RenderMode } from '../../view/display.js';
 import { definePanel } from '../plugins.js';
 import { Operator } from '../gui.js';
@@ -43,7 +43,7 @@ export default definePanel( {
 	id: 'viewport-shading',
 	mount( { shell, run, watch, onCleanup } ) {
 
-		const setMode = ( mode: string ): void => void run( viewSetShading, { mode: mode as RenderMode } );
+		const setMode = ( mode: string ): void => void run( setShading, { mode: mode as RenderMode } );
 		const root = element( 'div', 'ViewportShading' );
 		root.setAttribute( 'role', 'toolbar' );
 		root.setAttribute( 'aria-label', 'Viewport shading' );
@@ -121,14 +121,14 @@ export default definePanel( {
 
 		};
 
-		const xray = check( 'X-ray', ( on ) => void run( viewSetShading, { xray: on } ) );
-		const outline = check( 'Selection outline', ( on ) => void run( viewSetOverlay, { selectionOutline: on } ) );
+		const xray = check( 'X-ray', ( on ) => void run( setShading, { xray: on } ) );
+		const outline = check( 'Selection outline', ( on ) => void run( setOverlay, { selectionOutline: on } ) );
 		const clear = element( 'button', 'ViewportShading-action' );
 		clear.type = 'button';
 		clear.append( element( 'span', 'material-symbols-outlined', 'format_color_reset' ), document.createTextNode( 'Clear colors' ) );
 		clear.addEventListener( 'click', () => {
 
-			void run( objectClearStyle );
+			void run( clearStyle );
 			showMenu( false );
 
 		} );
@@ -159,8 +159,8 @@ export default definePanel( {
 
 		};
 
-		watch( ( p ) => p.saved.render.mode, ( mode ) => paint( mode ?? 'shaded' ), { immediate: true } );
-		watch( ( p ) => p.current.viewerFlags, ( flags ) => {
+		watch( ( p ) => p.render.mode, ( mode ) => paint( mode ?? 'shaded' ), { immediate: true } );
+		watch( ( p ) => p.viewerFlags, ( flags ) => {
 
 			xray.input.checked = Boolean( flags?.xray );
 			outline.input.checked = Boolean( flags?.outline );

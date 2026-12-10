@@ -1,23 +1,24 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// Storage: a project as files, saved and opened again; where the files go;
+// Storage: a context as files, saved and opened again; where the files go;
 // autosave; and the .ifcview cache that loadIfc uses.
 
 import { readFile } from 'node:fs/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createEngine, markFileEdited, whenSettled } from '../../src/engine/index.js';
+import { createEngine, whenSettled } from '../../src/engine/index.js';
 import { engineModel } from '../../src/engine/engine.js';
 import type { NamedBytes } from '../../src/engine/index.js';
 import type { ViewCache } from '../../src/engine/types.js';
-import { loadModel, openProject } from '../../src/model/index.js';
+import { loadModel, openContext } from '../../src/model/index.js';
 import { addModel, loadIfc } from '../../src/model/load.js';
 import { setColor, setHidden } from '../../src/object/index.js';
-import { createProject, isDirty, on, update } from '../../src/project/index.js';
-import { autosave, opfsStorage, opfsViewCache, saveProjectZip, writeProject } from '../../src/storage/index.js';
-import { projectFiles, saveProject } from '../../src/storage/save.js';
+import { createContext, isDirty, on, update } from '../../src/context/index.js';
+import { autosave, opfsStorage, opfsViewCache, saveContextZip, writeContext } from '../../src/storage/index.js';
+import { step } from '../../src/undo/index.js';
+import { contextFiles, saveContext } from '../../src/storage/save.js';
 import type { Storage } from '../../src/storage/index.js';
 import { saveViewpoint } from '../../src/view/index.js';
-import { fakeViewer } from '../../src/testing/fake-viewer.js';
+import { fakeViewer } from '../helpers/fake-viewer.js';
 import { inlineWorker } from '../helpers/inline-worker.js';
 import { scene } from '../helpers/scene.js';
 
@@ -49,67 +50,78 @@ afterEach( () => {
 
 } );
 
-describe( 'saving a project', () => {
+describe( 'saving a context', () => {
 
 	it( 'holds visibility, colours, views, the camera and render settings, and opens again', async () => {
 
-		const { project, viewer, modelId } = await scene();
-		await setHidden( project, [ 'a' ] );
-		await setColor( project, [ 'b' ], '#00ff00' );
-		saveViewpoint( project, 'Entrance' );
-		update( project, ( draft ) => {
+		const { context, viewer, modelId } = await scene();
+		await setHidden( context, [ 'a' ] );
+		await setColor( context, '#00ff00', [ 'b' ] );
+		saveViewpoint( context, 'Entrance' );
+		update( context, ( draft ) => {
 
-			draft.saved.render.background = '#101010';
+			draft.render.background = '#101010';
+
+		} );
+		update( context, ( draft ) => {
+
+			draft.selection = [ 'b' ];
 
 		} );
 		viewer.setCamera( { distance: 12 } );
 		const saved = vi.fn();
-		on( project, 'projectSaved', saved );
+		on( context, 'contextSaved', saved );
 		// a model with no bytes is written with a warning
-		const { name, files, warnings } = await saveProject( project );
-		expect( name ).toBe( 'project' );
+		const { name, files, warnings } = await saveContext( context );
+		expect( name ).toBe( 'federation' );
 		expect( warnings.length ).toBe( 1 );
-		expect( isDirty( project ) ).toBe( false );
-		expect( saved ).toHaveBeenCalledWith( { name: 'project', warnings } );
-		const reopened = createProject( await createEngine( null, { viewerApi: fakeViewer() } ) );
-		await openProject( reopened, entries( files ) );
-		expect( reopened.saved.objects[ modelId ] ).toEqual( project.saved.objects[ modelId ] );
-		expect( reopened.saved.views.map( ( view ) => view.name ) ).toEqual( [ 'Entrance' ] );
-		expect( reopened.saved.render.background ).toBe( '#101010' );
-		expect( reopened.saved.federation.homeView ).toMatchObject( { distance: 12 } );
+		expect( isDirty( context ) ).toBe( false );
+		expect( saved ).toHaveBeenCalledWith( { name: 'federation', warnings } );
+		// the page facts are not written
+		const json = JSON.parse( new TextDecoder().decode( files.find( ( file ) => file.name.endsWith( '.bonsaiweb.json' ) )!.data ) );
+		expect( [ 'models', 'undo', 'lastSave', 'federation' ].filter( ( key ) => key in json ) ).toEqual( [] );
+		expect( json.selection ).toEqual( [ 'b' ] );
+		const reopened = createContext( await createEngine( null, { viewerApi: fakeViewer() } ) );
+		await openContext( reopened, entries( files ) );
+		expect( reopened.objects[ modelId ] ).toEqual( context.objects[ modelId ] );
+		expect( reopened.views.map( ( view ) => view.name ) ).toEqual( [ 'Entrance' ] );
+		expect( reopened.render.background ).toBe( '#101010' );
+		expect( reopened.federation.homeView ).toMatchObject( { distance: 12 } );
+		// the model has no bytes: the viewer does not draw it, and the saved selection stays
+		expect( reopened.selection ).toEqual( [ 'b' ] );
+		expect( isDirty( reopened ) ).toBe( false );
 
 	} );
 
 	it( 'writes the live IFC once it was edited, and the bytes as loaded before', async () => {
 
 		const engine = await createEngine( null );
-		const project = createProject( engine );
+		const context = createContext( engine );
 		const source = await windowWall();
-		const modelId = addModel( project, await loadIfc( engine, source ) );
+		const modelId = addModel( context, await loadIfc( engine, source ) );
 		const ifcOf = ( files: Array<{ name: string, data: Uint8Array }> ) => files.find( ( file ) => file.name.endsWith( '.ifc' ) )!;
-		expect( ifcOf( projectFiles( project ).files ).data.byteLength ).toBe( source.size );
+		expect( ifcOf( contextFiles( context ).files ).data.byteLength ).toBe( source.size );
 		const wall = engineModel( engine, modelId )!.file!.byType( 'IfcWall' )[ 0 ]!;
-		wall.set( 'Name', 'Edited wall' );
-		markFileEdited( project, modelId );
-		expect( isDirty( project ) ).toBe( true );
-		const { files } = await saveProject( project );
+		await step( context, 'Rename', () => wall.set( 'Name', 'Edited wall' ) );
+		expect( isDirty( context ) ).toBe( true );
+		const { files } = await saveContext( context );
 		expect( new TextDecoder().decode( ifcOf( files ).data ) ).toContain( 'Edited wall' );
-		expect( isDirty( project ) ).toBe( false );
+		expect( isDirty( context ) ).toBe( false );
 
 	} );
 
 	it( 'gives one zip, and writes it to a storage', async () => {
 
 		const engine = await createEngine( null );
-		const project = createProject( engine );
-		addModel( project, await loadIfc( engine, await windowWall() ) );
-		const { file } = await saveProjectZip( project );
-		expect( file.name ).toBe( 'project.zip' );
+		const context = createContext( engine );
+		addModel( context, await loadIfc( engine, await windowWall() ) );
+		const { file } = await saveContextZip( context );
+		expect( file.name ).toBe( 'federation.zip' );
 		const storage = memoryStorage();
-		expect( await writeProject( project, storage ) ).toEqual( { filename: 'project.zip', warnings: [] } );
-		expect( storage.written[ 0 ]!.filename ).toBe( 'project.zip' );
-		const other = createProject( await createEngine( null ) );
-		const opened = await loadModel( other, new File( [ storage.written[ 0 ]!.blob ], 'project.zip' ) );
+		expect( await writeContext( context, storage ) ).toEqual( { filename: 'federation.zip', warnings: [] } );
+		expect( storage.written[ 0 ]!.filename ).toBe( 'federation.zip' );
+		const other = createContext( await createEngine( null ) );
+		const opened = await loadModel( other, new File( [ storage.written[ 0 ]!.blob ], 'federation.zip' ) );
 		expect( opened.modelIds ).toHaveLength( 1 );
 
 	} );
@@ -118,27 +130,27 @@ describe( 'saving a project', () => {
 
 describe( 'autosave', () => {
 
-	it( 'writes a copy a while after a change, while the project is dirty, and stops', async () => {
+	it( 'writes a copy a while after a change, while the context is dirty, and stops', async () => {
 
 		vi.useFakeTimers();
 		const engine = await createEngine( null );
-		const project = createProject( engine );
-		addModel( project, await loadIfc( engine, await windowWall() ) );
+		const context = createContext( engine );
+		addModel( context, await loadIfc( engine, await windowWall() ) );
 		const storage = memoryStorage();
-		const stop = autosave( project, storage, { delay: 1000 } );
-		update( project, ( draft ) => {
+		const stop = autosave( context, storage, { delay: 1000 } );
+		update( context, ( draft ) => {
 
-			draft.saved.render.background = '#000001';
+			draft.render.background = '#000001';
 
 		} );
 		await vi.advanceTimersByTimeAsync( 1000 );
-		expect( storage.written.map( ( file ) => file.filename ) ).toEqual( [ 'project.zip' ] );
+		expect( storage.written.map( ( file ) => file.filename ) ).toEqual( [ 'federation.zip' ] );
 		// a copy marks nothing saved
-		expect( isDirty( project ) ).toBe( true );
+		expect( isDirty( context ) ).toBe( true );
 		stop();
-		update( project, ( draft ) => {
+		update( context, ( draft ) => {
 
-			draft.saved.render.background = '#000002';
+			draft.render.background = '#000002';
 
 		} );
 		await vi.advanceTimersByTimeAsync( 1000 );
@@ -159,13 +171,13 @@ describe( 'the .ifcview cache', () => {
 		};
 		const first = fakeViewer();
 		const engine = await createEngine( null, { viewerApi: first, createWorker: inlineWorker, viewCache: cache } );
-		const project = createProject( engine );
-		const [ modelId ] = ( await loadModel( project, await windowWall() ) ).modelIds;
+		const context = createContext( engine );
+		const [ modelId ] = ( await loadModel( context, await windowWall() ) ).modelIds;
 		await vi.waitFor( () => expect( kept.size ).toBe( 1 ) );
 		expect( first.calls.some( ( call ) => call[ 0 ] === 'streamBegin' ) ).toBe( true );
 		await whenSettled( engine );
 		const second = fakeViewer();
-		const again = createProject( await createEngine( null, { viewerApi: second, viewCache: cache } ) );
+		const again = createContext( await createEngine( null, { viewerApi: second, viewCache: cache } ) );
 		await loadModel( again, await windowWall() );
 		expect( second.calls.filter( ( call ) => call[ 0 ] === 'streamBegin' ) ).toEqual( [] );
 		expect( second.calls ).toContainEqual( [ 'addFile', 'window_wall.ifcview', { replace: true } ] );

@@ -3,4 +3,5 @@ dist/
 vendor/
 test-results/
 types/
+docs/reference/
 .tmp*/

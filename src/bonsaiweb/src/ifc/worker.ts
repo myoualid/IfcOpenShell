@@ -3,23 +3,26 @@
 // The convert worker: the web form of the desktop's GeometryStreamer thread.
 // The page keeps its own ifcopenshell for live files; this one runs the
 // geometry iterator and posts the shapes. The engine starts it
-// (engine/geometry.ts) and sends it one job at a time.
+// (engine/geometry.ts) and sends it one job at a time. With `part`, it
+// converts one part of the shapes of the file: other workers convert the
+// other parts.
 //
 //   { type: 'warm', id }                      → { type: 'warmed', ok }
-//   { type: 'stream', id, bytes, filename }
+//   { type: 'stream', id, bytes, filename, part? }
 //        → { type: 'shapes', shapes }*  { type: 'progress', ratio }*
 //        → { type: 'result', ok, georef, shapeCount, timings }
 //        or { type: 'result', ok: false, fatal?, bytes?, error }
 
 import { openIfc, warmIfc } from './runtime.js';
 import { streamShapes } from './stream.js';
-import type { Shape } from './stream.js';
+import type { Part, Shape } from './stream.js';
 
 export interface WorkerRequest {
 	id: number;
 	type: 'warm' | 'stream';
 	bytes?: Uint8Array;
 	filename?: string;
+	part?: Part;
 }
 
 type Post = ( message: object, transfer?: Transferable[] ) => void;
@@ -80,7 +83,7 @@ function batcher( id: number, post: Post ) {
 
 }
 
-async function stream( id: number, bytes: Uint8Array, filename: string, post: Post ) {
+async function stream( id: number, bytes: Uint8Array, filename: string, part: Part | undefined, post: Post ) {
 
 	const started = performance.now();
 	const file = await openIfc( bytes, filename );
@@ -89,6 +92,7 @@ async function stream( id: number, bytes: Uint8Array, filename: string, post: Po
 
 		const batch = batcher( id, post );
 		const result = await streamShapes( file, {
+			part,
 			onShape: batch.add,
 			onProgress: ( ratio ) => post( { id, type: 'progress', ratio } ),
 		} );
@@ -116,7 +120,7 @@ export function createHandler( post: Post ): ( request: WorkerRequest ) => Promi
 
 	};
 
-	return async ( { id, type, bytes, filename = 'model.ifc' } ) => {
+	return async ( { id, type, bytes, filename = 'model.ifc', part } ) => {
 
 		if ( type === 'warm' ) {
 
@@ -144,7 +148,7 @@ export function createHandler( post: Post ): ( request: WorkerRequest ) => Promi
 
 		try {
 
-			post( { id, type: 'result', ok: true, ...( await stream( id, bytes, filename, post ) ) } );
+			post( { id, type: 'result', ok: true, ...( await stream( id, bytes, filename, part, post ) ) } );
 
 		} catch ( error ) {
 

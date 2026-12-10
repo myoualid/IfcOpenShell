@@ -8,7 +8,7 @@ import * as gui from '@aeco-dev/gui';
 import * as layout from '@aeco-dev/layout';
 
 export { Badge, Caption, Checkbox, InputSearch, Kbd, LabeledBoxItem, StackPanel, StatusBar, SummaryCard, Text } from '@aeco-dev/gui';
-export type { Control } from '@aeco-dev/gui';
+export { Control } from '@aeco-dev/gui';
 export { Layout, World } from '@aeco-dev/layout';
 export type { LayoutPosition } from '@aeco-dev/layout';
 

@@ -2,17 +2,15 @@
 	"$schema": "https://typedoc.org/schema.json",
 	"name": "@aeco-dev/bonsaiweb",
 	"entryPoints": [
-		"src/project/index.ts",
+		"src/context/index.ts",
 		"src/engine/index.ts",
 		"src/model/index.ts",
 		"src/object/index.ts",
 		"src/view/index.ts",
 		"src/undo/index.ts",
 		"src/storage/index.ts",
-		"src/operations/index.ts",
 		"src/ifc/index.ts",
-		"src/shell/index.ts",
-		"src/testing/index.ts"
+		"src/shell/index.ts"
 	],
 	"tsconfig": "tsconfig.build.json",
 	"plugin": [
@@ -40,7 +38,8 @@
 		"invalidLink": true,
 		"notDocumented": true
 	},
-	"treatWarningsAsErrors": false,
+	"treatWarningsAsErrors": true,
+	"logLevel": "Warn",
 	"requiredToBeDocumented": [
 		"Enum",
 		"Variable",

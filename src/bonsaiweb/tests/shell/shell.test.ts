@@ -1,72 +1,46 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// The parts of the shell that need no browser: panel and plugin
-// definitions, the data a plugin keeps, the ribbon a plugin adds, what a
-// ribbon control sends, the edge where a failure is reported, the actions
-// and what a drop carries. The gui itself is tested in the browser
+// The parts of the shell that need no browser: the data a plugin keeps,
+// the ribbon a plugin adds, what a ribbon control sends, the edge where a
+// failure is reported, the actions and what a drop carries. The gui itself is tested in the browser
 // (tests/browser/ui).
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { attachUndo } from '../../src/undo/index.js';
-import { bonsaiError, createProject, isDirty, on, update } from '../../src/project/index.js';
-import { markSaved } from '../../src/project/project.js';
-import { projectFiles } from '../../src/storage/save.js';
+import { bonsaiError, createContext, isDirty, on, update } from '../../src/context/index.js';
+import { markSaved } from '../../src/context/context.js';
+import { contextFiles } from '../../src/storage/save.js';
 import { createActions, runAction } from '../../src/shell/actions.js';
-import { definePanel, definePlugin, pluginCurrent, pluginSaved, setPluginCurrent, setPluginSaved } from '../../src/shell/plugins.js';
+import { definePlugin, pluginData, setPluginData } from '../../src/shell/plugins.js';
 import { collectDrop } from '../../src/shell/drop.js';
-import { pointerMode, withPluginRibbons } from '../../src/shell/ribbon-config.js';
+import { withPluginRibbons } from '../../src/shell/ribbon-config.js';
 import { reportFailure, runFromUi } from '../../src/shell/report.js';
 import type { RibbonConfig, Shell, UiConfig } from '../../src/shell/types.js';
-import { measureUndoPoint, viewFitAll } from '../../src/operations/index.js';
+import { fitAll } from '../../src/view/camera.js';
+import { undoMeasurePoint } from '../../src/view/measure.js';
 import { scene } from '../helpers/scene.js';
 
 afterEach( () => vi.restoreAllMocks() );
 
-describe( 'definitions', () => {
-
-	it( 'a panel and a plugin are frozen records with an id', () => {
-
-		const panel = definePanel( { id: 'counts', spec: { position: 'right', label: 'Counts', icon: 'tag' }, mount: () => ( {} ) } );
-		expect( Object.isFrozen( panel ) ).toBe( true );
-		expect( () => definePanel( { id: '', mount: () => ( {} ) } ) ).toThrow( /id/ );
-		const plugin = definePlugin( { id: 'counts', name: 'Counts', saved: { version: 1, initial: { n: 0 } } } );
-		expect( Object.isFrozen( plugin ) ).toBe( true );
-		expect( () => definePlugin( { id: 'Not An Id' } ) ).toThrow( /id/ );
-
-	} );
-
-} );
-
 describe( 'the data of a plugin', () => {
 
-	const counts = definePlugin( { id: 'counts', saved: { version: 2, initial: { n: 0 } } } );
+	const counts = definePlugin( { id: 'counts', data: { version: 2, initial: { n: 0 } } } );
 
-	it( 'is saved in the project file, by version, and is undone like any change', () => {
+	it( 'is saved in the context file, by version, and is undone like any change', () => {
 
-		const project = createProject();
-		attachUndo( project );
-		markSaved( project );
-		expect( pluginSaved( project, counts ) ).toEqual( { n: 0 } );
-		setPluginSaved( project, counts, { n: 3 } );
-		expect( pluginSaved( project, counts ) ).toEqual( { n: 3 } );
-		expect( project.saved.plugins.counts ).toEqual( { version: 2, data: { n: 3 } } );
-		expect( isDirty( project ) ).toBe( true );
+		const context = createContext();
+		attachUndo( context );
+		markSaved( context );
+		expect( pluginData( context, counts ) ).toEqual( { n: 0 } );
+		setPluginData( context, counts, { n: 3 } );
+		expect( pluginData( context, counts ) ).toEqual( { n: 3 } );
+		expect( context.plugins.counts ).toEqual( { version: 2, data: { n: 3 } } );
+		expect( isDirty( context ) ).toBe( true );
 		// the .bonsaiweb.json keeps it; the .ifcfed does not change
-		const json = projectFiles( project ).files.find( ( file ) => file.name.endsWith( '.bonsaiweb.json' ) )!;
+		const json = contextFiles( context ).files.find( ( file ) => file.name.endsWith( '.bonsaiweb.json' ) )!;
 		expect( JSON.parse( new TextDecoder().decode( json.data ) ).plugins.counts ).toEqual( { version: 2, data: { n: 3 } } );
 		// another version of the plugin starts again from its initial data
-		expect( pluginSaved( project, definePlugin( { id: 'counts', saved: { version: 3, initial: { n: - 1 } } } ) ) ).toEqual( { n: - 1 } );
-
-	} );
-
-	it( 'keeps its working state in current, which is never saved', () => {
-
-		const project = createProject();
-		expect( pluginCurrent( project, counts, { open: false } ) ).toEqual( { open: false } );
-		const revision = project.revision;
-		setPluginCurrent( project, counts, { open: true } );
-		expect( pluginCurrent( project, counts, { open: false } ) ).toEqual( { open: true } );
-		expect( project.revision ).toBe( revision );
+		expect( pluginData( context, definePlugin( { id: 'counts', data: { version: 3, initial: { n: - 1 } } } ) ) ).toEqual( { n: - 1 } );
 
 	} );
 
@@ -75,19 +49,19 @@ describe( 'the data of a plugin', () => {
 describe( 'the ribbon of a plugin', () => {
 
 	const ui: UiConfig = { WorldComponent: { id: 'World', children: [ { id: 'Bar', type: 'RibbonBar', children: [] } ] }, layout: {} };
-	const ribbon: RibbonConfig = { workModes: [ { id: 'Project', name: 'Project' } ], defaultWorkMode: 'Project', buttons: [] };
+	const ribbon: RibbonConfig = { workModes: [ { id: 'Federation', name: 'Federation' } ], defaultWorkMode: 'Federation', buttons: [] };
 
 	it( 'adds its groups to the ribbon bar and its work modes once', () => {
 
-		const counts = definePlugin( { id: 'counts', name: 'Counts', ribbon: { tab: 'Review', tabName: 'Reviews', group: 'Counts', buttons: [ { operation: viewFitAll, icon: 'tag' }, { panel: 'counts' } ] } } );
-		const more = definePlugin( { id: 'more', ribbon: { tab: 'Review', groups: [ { name: 'A', buttons: [ { action: 'save' } ] }, { name: 'B', tab: 'Project', buttons: [] } ] } } );
+		const counts = definePlugin( { id: 'counts', name: 'Counts', ribbon: { tab: 'Review', tabName: 'Reviews', group: 'Counts', buttons: [ { operation: fitAll, icon: 'tag' }, { panel: 'counts' } ] } } );
+		const more = definePlugin( { id: 'more', ribbon: { tab: 'Review', groups: [ { name: 'A', buttons: [ { action: 'save' } ] }, { name: 'B', tab: 'Federation', buttons: [] } ] } } );
 		const merged = withPluginRibbons( ui, ribbon, [ counts, more ] );
-		expect( merged.ribbon.workModes ).toEqual( [ { id: 'Project', name: 'Project' }, { id: 'Review', name: 'Reviews' } ] );
+		expect( merged.ribbon.workModes ).toEqual( [ { id: 'Federation', name: 'Federation' }, { id: 'Review', name: 'Reviews' } ] );
 		const groups = merged.ribbon.buttons;
 		expect( groups.map( ( group ) => [ group.id, group.name, group.workMode ] ) ).toEqual( [
 			[ 'RG_plugin_counts_0', 'Counts', 'Review' ],
 			[ 'RG_plugin_more_0', 'A', 'Review' ],
-			[ 'RG_plugin_more_1', 'B', 'Project' ],
+			[ 'RG_plugin_more_1', 'B', 'Federation' ],
 		] );
 		// a button with no label takes its operation's, panel's or action's name
 		expect( groups[ 0 ]!.children.map( ( item ) => [ item.id, item.name, item.icon ] ) ).toEqual( [
@@ -102,36 +76,24 @@ describe( 'the ribbon of a plugin', () => {
 
 } );
 
-describe( 'a ribbon control', () => {
-
-	it( 'shows what a click does: a measure mode, fly or select', () => {
-
-		const { current } = createProject();
-		expect( pointerMode( current ) ).toBe( 'select' );
-		expect( pointerMode( { ...current, viewerFlags: { fly: true } } ) ).toBe( 'fly' );
-		expect( pointerMode( { ...current, viewerFlags: { fly: true }, measure: { mode: 'length', points: [], normals: [], volume: null } } ) ).toBe( 'measure.length' );
-
-	} );
-
-} );
 
 describe( 'the edge for failures', () => {
 
 	it( 'reports a refusal in the error signal and the console stays quiet', async () => {
 
-		const project = createProject();
+		const context = createContext();
 		const errors: string[] = [];
-		on( project, 'error', ( { message } ) => errors.push( message ) );
+		on( context, 'error', ( { message } ) => errors.push( message ) );
 		const console = vi.spyOn( globalThis.console, 'error' ).mockImplementation( () => {} );
 		// no viewer: measure.undoPoint is refused
-		expect( await runFromUi( project, measureUndoPoint ) ).toBeUndefined();
+		expect( await runFromUi( context, undoMeasurePoint ) ).toBeUndefined();
 		expect( errors ).toEqual( [ 'the viewer is not ready' ] );
 		expect( console ).not.toHaveBeenCalled();
-		reportFailure( project, 'drop', new Error( 'disk on fire' ) );
+		reportFailure( context, 'drop', new Error( 'disk on fire' ) );
 		expect( errors.at( - 1 ) ).toBe( 'disk on fire' );
 		expect( console ).toHaveBeenCalledTimes( 1 );
 		// a cancel says nothing
-		reportFailure( project, 'drop', bonsaiError( 'ABORTED', 'cancelled' ) );
+		reportFailure( context, 'drop', bonsaiError( 'ABORTED', 'cancelled' ) );
 		expect( errors ).toHaveLength( 2 );
 
 	} );
@@ -140,10 +102,10 @@ describe( 'the edge for failures', () => {
 
 describe( 'the actions', () => {
 
-	// A shell with what the actions read: a project, a storage and a dialog.
-	function shellOf( project: ReturnType<typeof createProject>, storage: Shell[ 'storage' ] = null ): Shell {
+	// A shell with what the actions read: a context, a storage and a dialog.
+	function shellOf( context: ReturnType<typeof createContext>, storage: Shell[ 'storage' ] = null ): Shell {
 
-		const shell = { project, storage, panels: new Map(), actions: new Map() } as unknown as Shell;
+		const shell = { context, storage, panels: new Map(), actions: new Map() } as unknown as Shell;
 		shell.actions = createActions( shell );
 		return shell;
 
@@ -151,63 +113,63 @@ describe( 'the actions', () => {
 
 	it( 'saves to the storage of the page and opens what it reads', async () => {
 
-		const { project } = await scene();
+		const { context } = await scene();
 		const written: string[] = [];
 		const storage = { name: 'memory', write: async ( { filename }: { filename: string } ) => Boolean( written.push( filename ) ), read: async () => null };
-		const shell = shellOf( project, storage );
-		update( project, ( draft ) => {
+		const shell = shellOf( context, storage );
+		update( context, ( draft ) => {
 
-			draft.saved.federation.name = 'House';
+			draft.federation.name = 'House';
 
 		} );
-		expect( isDirty( project ) ).toBe( true );
+		expect( isDirty( context ) ).toBe( true );
 		await runAction( shell, 'save' );
 		expect( written ).toEqual( [ 'House.zip' ] );
-		expect( isDirty( project ) ).toBe( false );
+		expect( isDirty( context ) ).toBe( false );
 		// nothing read: nothing opened
 		expect( await runAction( shell, 'open' ) ).toBeUndefined();
 
 	} );
 
-	it( 'undoes with the undo of the project, and does nothing without one', async () => {
+	it( 'undoes with the undo of the context, and does nothing without one', async () => {
 
-		const project = createProject();
-		const shell = shellOf( project );
+		const context = createContext();
+		const shell = shellOf( context );
 		expect( await runAction( shell, 'undo' ) ).toBe( null );
-		attachUndo( project );
-		update( project, ( draft ) => {
+		attachUndo( context );
+		update( context, ( draft ) => {
 
-			draft.saved.federation.name = 'B';
+			draft.federation.name = 'B';
 
 		} );
 		expect( await runAction( shell, 'undo' ) ).toBe( 'change' );
-		expect( project.saved.federation.name ).not.toBe( 'B' );
+		expect( context.federation.name ).not.toBe( 'B' );
 		expect( await runAction( shell, 'redo' ) ).toBe( 'change' );
-		expect( project.saved.federation.name ).toBe( 'B' );
+		expect( context.federation.name ).toBe( 'B' );
 
 	} );
 
 	it( 'asks before New drops unsaved work, and reports a failure', async () => {
 
-		const { project } = await scene();
-		const shell = shellOf( project );
-		update( project, ( draft ) => {
+		const { context } = await scene();
+		const shell = shellOf( context );
+		update( context, ( draft ) => {
 
-			draft.saved.federation.name = 'Unsaved';
+			draft.federation.name = 'Unsaved';
 
 		} );
 		const confirm = vi.fn( () => false );
 		vi.stubGlobal( 'confirm', confirm );
 		await runAction( shell, 'new' );
 		expect( confirm ).toHaveBeenCalledTimes( 1 );
-		expect( project.current.models ).toHaveLength( 1 );
+		expect( context.models ).toHaveLength( 1 );
 		confirm.mockReturnValue( true );
 		await runAction( shell, 'new' );
-		expect( project.current.models ).toHaveLength( 0 );
+		expect( context.models ).toHaveLength( 0 );
 		vi.unstubAllGlobals();
 
 		const errors: string[] = [];
-		on( project, 'error', ( { message } ) => errors.push( message ) );
+		on( context, 'error', ( { message } ) => errors.push( message ) );
 		shell.actions.set( 'boom', () => {
 
 			throw bonsaiError( 'NOT_ALLOWED', 'not now' );
@@ -263,7 +225,7 @@ describe( 'a drop', () => {
 
 	} );
 
-	it( 'of a folder with a federation is a project', async () => {
+	it( 'of a folder with a federation is a context', async () => {
 
 		const payload = await collectDrop( transfer( [ folder( 'House', [ entry( 'House.ifcfed' ), entry( 'a.ifc' ) ] ) ] ) );
 		expect( payload?.label ).toBe( 'House.ifcfed' );

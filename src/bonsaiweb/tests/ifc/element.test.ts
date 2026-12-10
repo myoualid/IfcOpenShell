@@ -1,12 +1,12 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// Reading an element of a real IFC4 file: its attributes, the safe read of
-// one its class may not have, its description and its summary.
+// Reading an element of a real IFC4 file: the attributes its class has, its
+// description and its summary.
 
 import * as ifcopenshell from 'ifcopenshell';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { describeElement, editPset, psetValues, summarizeElement } from '../../src/ifc/layer.js';
-import { attributeOf, hasAttribute, scalarsOf } from '../../src/ifc/values.js';
+import { hasAttribute } from '../../src/ifc/values.js';
 import { loadSchema } from '../../src/ifc/runtime.js';
 
 beforeAll( () => loadSchema( 'ifc4' ) );
@@ -17,36 +17,21 @@ function house() {
 	file.create( 'IfcProject', { GlobalId: ifcopenshell.guid.new(), Name: 'House' } );
 	const wall = file.create( 'IfcWall', { GlobalId: '0WALL00000000000000000', Name: 'W1', Tag: 'A' } );
 	file.create( 'IfcWall', { GlobalId: ifcopenshell.guid.new(), Name: 'W2' } );
-	editPset( file, wall, 'Pset_WallCommon', { IsExternal: true } );
-	editPset( file, wall, 'Other', { FireRating: 'long value' } );
+	editPset( wall, 'Pset_WallCommon', { IsExternal: true } );
+	editPset( wall, 'Other', { FireRating: 'long value' } );
 	return { file, wall };
 
 }
 
 describe( 'reading an attribute', () => {
 
-	it( 'knows direct and inverse attributes, and gives undefined for one the class has not', () => {
+	it( 'knows the direct and inverse attributes of a class', () => {
 
-		const { file, wall } = house();
-		const profile = file.create( 'IfcRectangleProfileDef', { ProfileType: 'AREA', XDim: 2, YDim: 3 } );
+		const { wall } = house();
 		expect( () => wall.get( 'Depth' ) ).toThrow();
 		expect( hasAttribute( wall, 'Name' ) ).toBe( true );
 		expect( hasAttribute( wall, 'ContainedInStructure' ) ).toBe( true );
 		expect( hasAttribute( wall, 'Depth' ) ).toBe( false );
-		expect( attributeOf( wall, 'Tag' ) ).toBe( 'A' );
-		expect( attributeOf( wall, 'Description' ) ).toBe( null );
-		expect( [ ...attributeOf( wall, 'ContainedInStructure' ) as unknown[] ] ).toEqual( [] );
-		expect( attributeOf( profile, 'XDim' ) ).toBe( 2 );
-		expect( attributeOf( profile, 'Radius' ) ).toBeUndefined();
-
-	} );
-
-	it( 'gives the text, number and boolean attributes only', () => {
-
-		const { file, wall } = house();
-		const profile = file.create( 'IfcRectangleProfileDef', { ProfileType: 'AREA', XDim: 2, YDim: 3 } );
-		expect( scalarsOf( wall ) ).toEqual( { GlobalId: '0WALL00000000000000000', Name: 'W1', Tag: 'A' } );
-		expect( scalarsOf( profile ) ).toEqual( { ProfileType: 'AREA', XDim: 2, YDim: 3 } );
 
 	} );
 
@@ -78,11 +63,11 @@ describe( 'describeElement and summarizeElement', () => {
 
 	it( 'edits a property, and removes it with null', () => {
 
-		const { file, wall } = house();
+		const { wall } = house();
 		expect( psetValues( wall ).Pset_WallCommon ).toEqual( { IsExternal: true } );
-		editPset( file, wall, 'Pset_WallCommon', { IsExternal: false, Reference: { value: 'W-01', type: 'IfcIdentifier' } } );
+		editPset( wall, 'Pset_WallCommon', { IsExternal: false, Reference: { value: 'W-01', type: 'IfcIdentifier' } } );
 		expect( psetValues( wall ).Pset_WallCommon ).toEqual( { IsExternal: false, Reference: 'W-01' } );
-		editPset( file, wall, 'Pset_WallCommon', { Reference: null } );
+		editPset( wall, 'Pset_WallCommon', { Reference: null } );
 		expect( psetValues( wall ).Pset_WallCommon ).toEqual( { IsExternal: false } );
 
 	} );

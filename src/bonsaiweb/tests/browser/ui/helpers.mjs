@@ -1,19 +1,19 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// Opens the example app and waits until the project is shown (window.bonsai). Collects
+// Opens the example app and waits until the context is shown (window.bonsai). Collects
 // the console errors and page errors, so a test can check that there are
 // none.
 
-// Messages that are not defects of Bonsai Web: a missing favicon, and a
-// 404 for an add-on whose build is absent.
-const IGNORED = [ /favicon/i, /Failed to load resource.*404/ ];
+// A missing favicon is not a defect of Bonsai Web. The text of the message
+// has no URL: its location has.
+const ignored = ( message ) => /favicon/i.test( message.location().url );
 
 export async function openApp( page, path = 'index.html' ) {
 
 	const errors = [];
 	page.on( 'console', ( message ) => {
 
-		if ( message.type() === 'error' && ! IGNORED.some( ( pattern ) => pattern.test( message.text() ) ) ) errors.push( message.text() );
+		if ( message.type() === 'error' && ! ignored( message ) ) errors.push( `${ message.text() } ${ message.location().url }` );
 
 	} );
 	page.on( 'pageerror', ( error ) => errors.push( error.message ) );
@@ -34,10 +34,10 @@ export async function openApp( page, path = 'index.html' ) {
 
 }
 
-// Loads the sample model of the example app into the project the page shows.
+// Loads the sample model of the example app into the context the page shows.
 export async function loadSample( page ) {
 
-	const url = new URL( 'app/files/ifc/window_wall.ifc', page.url().replace( /(\/src\/bonsaiweb\/).*$/, '$1' ) ).href;
-	await page.evaluate( ( source ) => window.bonsai.lib.loadModel( window.bonsai.project, source ), url );
+	const url = new URL( '/app/files/ifc/window_wall.ifc', page.url() ).href;
+	await page.evaluate( ( source ) => window.bonsai.lib.loadModel( window.bonsai.context, source ), url );
 
 }

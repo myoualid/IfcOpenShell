@@ -1,10 +1,10 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// createShell() and showProject() as the package gives them: the first call
+// createShell() and showContext() as the package gives them: the first call
 // loads the shell module, and the gui and layout code with it. A page that
 // shows no shell never downloads them.
 
-import type { Project } from '../project/types.js';
+import type { Context } from '../context/types.js';
 import type * as ShellModule from './shell.js';
 import type { Shell, ShellOptions, ShowOptions } from './types.js';
 
@@ -22,12 +22,12 @@ export async function createShell( container: HTMLElement, options: ShellOptions
 }
 
 /**
- * Shows a project in the shell: the ribbon changes it, the panels follow
+ * Shows a context in the shell: the ribbon changes it, the panels follow
  * it, a drop opens into it. Resolves once the panels and the plugins' panels
  * are up.
  */
-export async function showProject( shell: Shell, project: Project, options: ShowOptions = {} ): Promise<void> {
+export async function showContext( shell: Shell, context: Context, options: ShowOptions = {} ): Promise<void> {
 
-	return ( await shellModule() ).showProject( shell, project, options );
+	return ( await shellModule() ).showContext( shell, context, options );
 
 }

@@ -23,6 +23,7 @@ on:
 
 permissions:
   contents: read
+  actions: read  # the wasm artifact of another workflow
 
 concurrency:
   group: publish-aeco-dev-bonsaiweb
@@ -56,6 +57,23 @@ jobs:
           cache: npm
           cache-dependency-path: src/bonsaiweb/package-lock.json
 
+      # ifcopenshell is a package of this repository (file:../ts/ifcopenshell-js),
+      # and a clean checkout has not built it. Its wasm is the artifact of the
+      # last good run of build-ifcopenshell-native-wasm.yml (kept 30 days: run
+      # that workflow again when it is older).
+      - name: Build the local ifcopenshell package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build-ifcopenshell-native-wasm.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name ifcopenshell-native-wasm --dir "$RUNNER_TEMP/wasm"
+          cd src/ts/ifcopenshell-wasm
+          npm ci
+          IFCOPENSHELL_WASM_DIR="$RUNNER_TEMP/wasm" npm run stage
+          cd ../ifcopenshell-js
+          npm ci
+          npm run build
+
       - name: Install and set version
         working-directory: src/bonsaiweb
         env:
@@ -75,16 +93,16 @@ jobs:
             console.log("version " + version);
           '
 
-      # A release build writes each dependency as a jsDelivr URL at its
-      # version. A dependency that is a local folder (file:), or a version
-      # that is not on npm, gives a package that cannot load: stop here.
+      # An app installs each dependency and the peer dependency from npm. A
+      # dependency that is a local folder (file:), or a version that is not on
+      # npm, gives a package that cannot install: stop here.
       - name: Require every dependency on npm
         working-directory: src/bonsaiweb
         run: |
           node --input-type=module -e '
             import { readFileSync } from "node:fs";
             import { execFileSync } from "node:child_process";
-            const { dependencies } = JSON.parse(readFileSync("package.json", "utf8"));
+            const { dependencies, peerDependencies } = JSON.parse(readFileSync("package.json", "utf8"));
             const lock = JSON.parse(readFileSync("package-lock.json", "utf8")).packages;
             let failed = false;
             for (const [name, range] of Object.entries(dependencies)) {
@@ -102,6 +120,14 @@ jobs:
                 failed = true;
               }
             }
+            for (const [name, range] of Object.entries(peerDependencies)) {
+              const versions = execFileSync("npm", ["view", `${name}@${range}`, "version"], { encoding: "utf8" }).trim();
+              if (versions) console.log(`${name}@${range} is on npm`);
+              else {
+                console.error(`::error::no version of ${name} on npm matches ${range}.`);
+                failed = true;
+              }
+            }
             process.exit(failed ? 1 : 0);
           '
 
@@ -112,22 +138,10 @@ jobs:
           npm run typecheck
           npm test
 
-      - name: Test the add-ons against this build
-        working-directory: src/bonsaiweb-addons
-        run: |
-          npm run setup
-          npm test
-
       # WebGPU with no GPU: Chrome on the software Vulkan (tests/ui has the flags).
       - name: Browser tests of the example app
         working-directory: src/bonsaiweb
         run: xvfb-run --auto-servernum npm run test:ui
-
-      # The release build, loaded as a user loads it: this package alone, each
-      # dependency from jsDelivr.
-      - name: Browser test of the release build
-        working-directory: src/bonsaiweb
-        run: xvfb-run --auto-servernum npm run test:cdn
 
       # dist/ is not in git. This build, and the prepack build npm publish
       # runs again, are what the tarball contains.

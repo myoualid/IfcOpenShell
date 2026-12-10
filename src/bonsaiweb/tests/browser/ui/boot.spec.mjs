@@ -19,7 +19,7 @@ test( 'the ribbon shows the built-in work modes', async ( { page } ) => {
 
 	await openApp( page );
 	const labels = await page.locator( '.RibbonWorkModes > .TabView-tabs > .Tab' ).allTextContents();
-	expect( labels ).toEqual( expect.arrayContaining( [ 'Project', 'Navigate', 'View' ] ) );
+	expect( labels ).toEqual( expect.arrayContaining( [ 'Federation', 'Navigate', 'View' ] ) );
 
 } );
 

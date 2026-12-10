@@ -5,11 +5,13 @@
 // names the operation in an error.
 
 import { describe, expect, it } from 'vitest';
-import * as operations from '../../src/operations/index.js';
-import { defineOperation, modelRename, objectReveal, objectSetColor, objectSetHidden, objectShowAll, runOperation, viewFitAll } from '../../src/operations/index.js';
-import type { Operation } from '../../src/operations/index.js';
-import { createProject, isBonsaiError } from '../../src/project/index.js';
-import { attachUndo, undo } from '../../src/undo/index.js';
+import { renameModel } from '../../src/model/models.js';
+import { reveal } from '../../src/object/selection.js';
+import { setColor, setHidden, showAll } from '../../src/object/visibility.js';
+import { createContext, defineOperation, isBonsaiError } from '../../src/context/index.js';
+import type { Context } from '../../src/context/index.js';
+import { fitAll } from '../../src/view/camera.js';
+import { attachUndo, runOperation, undo } from '../../src/undo/index.js';
 import { scene } from '../helpers/scene.js';
 
 const code = async ( promise: Promise<unknown> ): Promise<string> => promise.then( () => 'resolved', ( error ) => ( isBonsaiError( error ) ? error.code : String( error ) ) );
@@ -18,32 +20,32 @@ describe( 'runOperation', () => {
 
 	it( 'refuses with the reason when the operation cannot run now', async () => {
 
-		const error = await runOperation( createProject(), viewFitAll ).catch( ( caught: unknown ) => caught );
-		expect( error ).toMatchObject( { code: 'NOT_ALLOWED', message: 'the viewer is not ready', operation: 'view.fitAll' } );
+		const error = await runOperation( createContext(), fitAll ).catch( ( caught: unknown ) => caught );
+		expect( error ).toMatchObject( { code: 'NOT_ALLOWED', message: 'the viewer is not ready', operation: 'fitAll' } );
 
 	} );
 
 	it( 'makes an undoable run one undo step', async () => {
 
-		const { project, modelId } = await scene();
-		attachUndo( project );
-		await runOperation( project, modelRename, { modelId, name: 'Architecture' } );
-		expect( project.saved.federation.models[ 0 ]!.displayName ).toBe( 'Architecture' );
-		expect( undo( project ) ).toBe( 'Rename Model' );
-		expect( project.saved.federation.models[ 0 ]!.displayName ).not.toBe( 'Architecture' );
+		const { context, modelId } = await scene();
+		attachUndo( context );
+		await runOperation( context, renameModel, modelId, 'Architecture' );
+		expect( context.federation.models[ 0 ]!.displayName ).toBe( 'Architecture' );
+		expect( undo( context ) ).toBe( 'Rename Model' );
+		expect( context.federation.models[ 0 ]!.displayName ).not.toBe( 'Architecture' );
 
 	} );
 
 	it( 'runs an operation of a plugin, typed by its run', async () => {
 
-		const { project } = await scene();
-		const count: Operation<{ add: number }, number> = defineOperation( {
-			id: 'test.count',
+		const { context } = await scene();
+		const count = defineOperation( {
+			id: 'count',
 			label: 'Count',
-			run: ( target, { add } ) => target.current.models.length + add,
+			run: ( target: Context, add: number ) => target.models.length + add,
 		} );
-		expect( await runOperation( project, count, { add: 1 } ) ).toBe( 2 );
-		expect( () => defineOperation( { id: 'Bad Id', label: 'Bad', run: () => null } ) ).toThrow( /domain\.verb/ );
+		expect( await runOperation( context, count, 1 ) ).toBe( 2 );
+		expect( count( context, 2 ) ).toBe( 3 );
 
 	} );
 
@@ -51,36 +53,18 @@ describe( 'runOperation', () => {
 
 describe( 'the operations of the library', () => {
 
-	const named = Object.entries( operations as Record<string, unknown> ).filter( ( entry ): entry is [ string, Operation<unknown> ] => typeof entry[ 1 ] === 'object' && entry[ 1 ] !== null && 'run' in entry[ 1 ] );
-	const all = named.map( ( [ , operation ] ) => operation );
-
-	it( 'each is exported under its id: object.setColor is objectSetColor', () => {
-
-		const flat = ( id: string ): string => id.replace( /\.(\w)/, ( _, letter: string ) => letter.toUpperCase() );
-		expect( named.filter( ( [ name, operation ] ) => flat( operation.id ) !== name ).map( ( [ name ] ) => name ) ).toEqual( [] );
-
-	} );
-
-	it( 'each has a domain.verb id and a label of its own', () => {
-
-		expect( all.length ).toBeGreaterThan( 35 );
-		const labels = all.map( ( operation ) => operation.label );
-		expect( labels.filter( ( label, index ) => labels.indexOf( label ) !== index ) ).toEqual( [] );
-		expect( all.filter( ( operation ) => ! /^[a-z]+\.[a-z][a-zA-Z]*$/.test( operation.id ) ).map( ( operation ) => operation.id ) ).toEqual( [] );
-
-	} );
 
 	it( 'hide, show, colour and reveal, as the ribbon does', async () => {
 
-		const { project, viewer } = await scene();
+		const { context, viewer } = await scene();
 		viewer.setSelection( [ 1 ] );
-		await runOperation( project, objectSetHidden, {} );
+		await runOperation( context, setHidden );
 		expect( viewer.state().hidden ).toEqual( [ 1 ] );
-		await runOperation( project, objectShowAll );
+		await runOperation( context, showAll );
 		expect( viewer.state().hidden ).toEqual( [] );
-		await runOperation( project, objectSetColor, { ids: [ 'a' ], color: '#d04040' } );
+		await runOperation( context, setColor, '#d04040', [ 'a' ] );
 		expect( viewer.state().colors ).toMatchObject( { 1: expect.anything() } );
-		expect( await code( runOperation( project, objectReveal, { guid: 'nothing' } ) ) ).toBe( 'NOT_FOUND' );
+		expect( await code( runOperation( context, reveal, 'nothing' ) ) ).toBe( 'NOT_FOUND' );
 
 	} );
 

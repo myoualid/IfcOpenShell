@@ -8,9 +8,8 @@
  * @module engine
  */
 
-export { findEntity, liveFile, markFileEdited } from './access.js';
-export type { Ids } from './access.js';
-export { createEngine, destroyEngine, whenDrawn, whenSettled } from './engine.js';
+export { findEntity, liveFile } from './live.js';
+export { createEngine, destroyEngine, whenSettled } from './engine.js';
 export { SNAPSHOT_SIZES } from './types.js';
-export type { Engine, EngineOptions, NamedBytes, ViewCache } from './types.js';
+export type { Engine, EngineOptions, Ids, NamedBytes, ViewCache } from './types.js';
 export type { MeasureSegment, ViewerCamera, ViewerTransform } from './viewer-api.js';

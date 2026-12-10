@@ -5,17 +5,17 @@
 // other failure goes to the `error` signal (the status bar shows it), and an
 // unexpected one also to the console.
 
-import { emit } from '../project/signals.js';
-import { isBonsaiError } from '../project/errors.js';
-import type { Project } from '../project/types.js';
-import { runOperation } from '../operations/operation.js';
-import type { Operation, RunArgs } from '../operations/operation.js';
+import { emit } from '../context/signals.js';
+import { isBonsaiError } from '../context/errors.js';
+import type { Context } from '../context/types.js';
+import { runOperation } from '../undo/history.js';
+import type { OperationInfo } from '../context/operation.js';
 
-export function reportFailure( project: Project, source: string, error: unknown ): void {
+export function reportFailure( context: Context, source: string, error: unknown ): void {
 
 	const failure = error as { name?: string, message?: string, cause?: unknown } | null;
 	if ( failure?.name === 'AbortError' ) return;
-	emit( project, 'error', { source, message: failure?.message ?? String( error ) } );
+	emit( context, 'error', { source, message: failure?.message ?? String( error ) } );
 	if ( ! isBonsaiError( error ) || error.code === 'FAILED' ) console.error( `[bonsai] ${ source }:`, failure?.cause ?? error );
 
 }
@@ -24,15 +24,15 @@ export function reportFailure( project: Project, source: string, error: unknown 
  * Runs an operation for the GUI: resolves with its result, or with
  * undefined once a failure is reported.
  */
-export async function runFromUi<A, R>( project: Project, operation: Operation<A, R>, ...args: RunArgs<A> ): Promise<R | undefined> {
+export async function runFromUi<A extends unknown[], R>( context: Context, operation: ( ( context: Context, ...args: A ) => R ) & OperationInfo, ...args: A ): Promise<Awaited<R> | undefined> {
 
 	try {
 
-		return await runOperation( project, operation, ...args );
+		return await runOperation( context, operation, ...args );
 
 	} catch ( error ) {
 
-		reportFailure( project, operation.id, error );
+		reportFailure( context, operation.id, error );
 		return undefined;
 
 	}

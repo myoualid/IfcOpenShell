@@ -1,6 +1,6 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// The project is plain data: what structuredClone copies and JSON writes
+// The context is plain data: what structuredClone copies and JSON writes
 // is all of it, with no function, class instance, Map or Set inside.
 
 import { expect } from 'vitest';

@@ -2,40 +2,27 @@
 //
 // The engine of a page: the viewer, the open IFC files and the worker.
 //
-//   const engine = await createEngine( container );
-//   const project = createProject( engine );
-//   …
-//   destroyEngine( engine );
-//
-// The viewer follows project.saved: each change goes to reconcile(), in
-// order. Clicks, box selections and finished draws come from the viewer:
-// they change project.current (the selection, the active object, a model's
-// `drawn`) and emit signals. A headless engine (createEngine( null )) has no
+// The viewer follows the context: a change of the federation, the objects
+// or the render goes to reconcile(), in order; a change of the selection,
+// the tool flags or the mouse preset goes to the viewer at once. Clicks,
+// box selections and finished draws come from the viewer: they change the
+// context (the selection, the active object, a model's `drawn`) and emit
+// signals. A headless engine (createEngine( null )) has no
 // viewer: IFC files open as live files only.
 
-import { createLogger } from '../project/log.js';
-import { emit } from '../project/signals.js';
-import { same, subscribe, update } from '../project/project.js';
-import type { LoadedModel, Pick, Project } from '../project/types.js';
+import { createLogger } from '../context/log.js';
+import { emit } from '../context/signals.js';
+import { dataOf, replaceData, same, subscribe, update } from '../context/context.js';
+import type { Context, ContextData, LoadedModel, Pick } from '../context/types.js';
 import { createConvertWorker, stopGeometry, warmGeometry } from './geometry.js';
 import { createIfcViewer } from './load-viewer.js';
 import { syncVolume } from './measurement.js';
-import { applyModel, applyRender, reconcile, setOrigin } from './reconcile.js';
+import { applyModel, applyPage, applyRender, reconcile, setOrigin } from './reconcile.js';
 import type { Drawn } from './reconcile.js';
 import type { Engine, EngineModel, EngineOptions } from './types.js';
 import type { ObjectRow, ViewerApi, ViewerPick } from './viewer-api.js';
 
 const log = /* @__PURE__ */ createLogger( 'engine' );
-
-function dispose( model: EngineModel ): void {
-
-	try {
-
-		model.file?.dispose();
-
-	} catch { /* disposed already */ }
-
-}
 
 // The engine models the viewer draws.
 function drawnModels( engine: Engine ): Drawn[] {
@@ -80,7 +67,7 @@ export async function whenSettled( engine: Engine ): Promise<void> {
 export function reportFailure( engine: Engine, source: string, error: unknown ): void {
 
 	log.error( `${ source }:`, error );
-	if ( engine.project ) emit( engine.project, 'error', { source: `viewer.${ source }`, message: ( error as Error | null )?.message ?? String( error ) } );
+	if ( engine.context ) emit( engine.context, 'error', { source: `viewer.${ source }`, message: ( error as Error | null )?.message ?? String( error ) } );
 
 }
 
@@ -121,8 +108,8 @@ async function elementRow( api: ViewerApi, objectId: number ): Promise<ObjectRow
 
 function setActive( engine: Engine, pick: ( Partial<ObjectRow> & { modelId?: unknown } ) | null ): void {
 
-	const project = engine.project;
-	if ( ! project ) return;
+	const context = engine.context;
+	if ( ! context ) return;
 	// an element is its GlobalId: a pick of a mesh with none makes nothing active
 	const active: Pick | null = pick?.guid ? {
 		guid: pick.guid,
@@ -130,9 +117,9 @@ function setActive( engine: Engine, pick: ( Partial<ObjectRow> & { modelId?: unk
 		...( typeof pick.name === 'string' ? { name: pick.name } : {} ),
 		...( typeof pick.type === 'string' ? { type: pick.type } : {} ),
 	} : null;
-	update( project, ( draft ) => {
+	update( context, ( draft ) => {
 
-		draft.current.active = active;
+		draft.active = active;
 
 	} );
 
@@ -164,17 +151,17 @@ function selectedGuids( api: ViewerApi, ids: readonly number[] ): string[] {
 
 function onSelection( engine: Engine, ids: number[] | null ): void {
 
-	const project = engine.project;
-	if ( project && engine.viewer ) {
+	const context = engine.context;
+	if ( context && engine.viewer ) {
 
 		const guids = selectedGuids( engine.viewer, ids ?? [] );
-		if ( ! same( guids, project.current.selection ) ) update( project, ( draft ) => {
+		if ( ! same( guids, context.selection ) ) update( context, ( draft ) => {
 
-			draft.current.selection = guids;
+			draft.selection = guids;
 
 		} );
 		// in volume mode, the measurement follows the selection
-		syncVolume( project, ids ?? [] );
+		syncVolume( context, ids ?? [] );
 
 	}
 
@@ -201,11 +188,11 @@ function onSelection( engine: Engine, ids: number[] | null ): void {
 
 }
 
-/** The unit and the false origin of the project, applied now. */
+/** The unit and the false origin of the context, applied now. */
 export function applyPlacement( engine: Engine ): void {
 
 	const api = engine.viewer;
-	const federation = engine.project?.saved.federation;
+	const federation = engine.context?.federation;
 	if ( ! api || ! federation ) return;
 	api.setFederationUnit( federation.unit );
 	setOrigin( api, federation.origin );
@@ -224,19 +211,35 @@ function onModelLoaded( engine: Engine, sourceId: number ): void {
 
 	}
 
-	for ( const waiter of [ ...engine.waiters ] ) waiter( sourceId );
-	const project = engine.project;
-	if ( ! project ) return;
-	update( project, ( draft ) => {
+	const context = engine.context;
+	if ( ! context ) return;
+	update( context, ( draft ) => {
 
-		const model = draft.current.models.find( ( item ) => item.id === modelId );
+		const model = draft.models.find( ( item ) => item.id === modelId );
 		if ( model ) model.drawn = true;
 
 	} );
-	// the first draw of an opened project clears the scene and its origin
-	if ( project.saved.federation.origin ) applyPlacement( engine );
-	void enqueue( engine, 'applyModel', ( api ) => applyModel( api, () => api.getObjects(), { modelId, sourceId }, project.saved ) );
-	emit( project, 'modelLoaded', { modelId } );
+	// the first draw of an opened context clears the scene and its origin
+	if ( context.federation.origin ) applyPlacement( engine );
+	const data = dataOf( context );
+	void enqueue( engine, 'applyModel', async ( api ) => {
+
+		await applyModel( api, () => api.getObjects(), { modelId, sourceId }, data );
+		// the element table now knows the objects of the model: select the saved ones
+		if ( context.selection.length ) applyPage( api, pageOf( context ) );
+
+	} );
+	const model = engine.models.get( modelId );
+	if ( model?.assemblies ) void enqueue( engine, 'assemblies', ( api ) => applyAssemblies( api, model ) );
+	// The viewer frames the first model of a scene: the home view of an open goes on after it.
+	if ( engine.homeView ) {
+
+		engine.viewer?.setCamera( engine.homeView );
+		engine.homeView = null;
+
+	}
+
+	emit( context, 'modelLoaded', { modelId } );
 
 }
 
@@ -248,39 +251,58 @@ function listen( engine: Engine, api: ViewerApi ): void {
 
 }
 
-// THE PROJECT
+// THE CONTEXT
 
-// The viewer follows `project`, and reports into it. One project at a time:
+// The viewer follows `context`, and reports into it. One context at a time:
 // a second one replaces the first.
-function attach( engine: Engine, project: Project ): void {
+function attach( engine: Engine, context: Context ): void {
 
 	for ( const cleanup of engine.cleanups.splice( 0 ) ) cleanup();
-	engine.project = project;
+	engine.context = context;
 	const api = engine.viewer;
-	if ( api ) update( project, ( draft ) => {
+	// the preset of the viewer is the first value: it counts no revision
+	if ( api && ! context.navPreset ) replaceData( context, { ...dataOf( context ), navPreset: api.navPreset() }, { revision: context.revision } );
+	let last = dataOf( context );
+	engine.cleanups.push(
+		subscribe( context, ( p ) => [ p.federation, p.objects, p.render ], () => {
 
-		draft.current.navPreset = api.navPreset();
+			const previous = last;
+			const next = last = dataOf( context );
+			void enqueue( engine, 'reconcile', ( viewer ) => reconcile( viewer, drawnModels( engine ), () => viewer.getObjects(), previous, next ) );
 
-	} );
-	engine.cleanups.push( subscribe( project, ( p ) => p.saved, ( next, previous ) => {
+		} ),
+		subscribe( context, ( p ) => [ p.selection, p.viewerFlags, p.navPreset ], () => {
 
-		void enqueue( engine, 'reconcile', ( viewer ) => reconcile( viewer, drawnModels( engine ), () => viewer.getObjects(), previous, next ) );
+			if ( engine.viewer ) applyPage( engine.viewer, pageOf( context ) );
 
-	} ) );
+		} ),
+	);
 
 }
 
-/** Everything the project says, applied from scratch: an open calls it. */
-export async function applyProject( engine: Engine ): Promise<void> {
+/** Everything the context says, applied from scratch: an open calls it. */
+export async function applyContext( engine: Engine ): Promise<void> {
 
 	await whenSettled( engine );
 	const api = engine.viewer;
-	const project = engine.project;
-	if ( ! api || ! project ) return;
+	const context = engine.context;
+	if ( ! api || ! context ) return;
 	applyPlacement( engine );
-	applyRender( api, null, project.saved.render );
-	for ( const drawn of drawnModels( engine ) ) await applyModel( api, () => api.getObjects(), drawn, project.saved );
-	if ( project.saved.sections ) api.setSectionPlanes( project.saved.sections );
+	applyRender( api, null, context.render );
+	const data = dataOf( context );
+	for ( const drawn of drawnModels( engine ) ) await applyModel( api, () => api.getObjects(), drawn, data );
+	if ( data.sections ) api.setSectionPlanes( data.sections );
+	applyPage( api, pageOf( data ) );
+
+}
+
+// The selection goes to the viewer when each model of the federation is drawn.
+// Before, the viewer knows no element of a model, and its report of the
+// selection would drop the saved elements of that model.
+function pageOf( data: ContextData ): Parameters<typeof applyPage>[ 1 ] {
+
+	const drawn = data.federation.models.every( ( entry ) => data.models.some( ( model ) => model.id === entry.id && model.drawn ) );
+	return { viewerFlags: data.viewerFlags, navPreset: data.navPreset, selection: drawn ? data.selection : undefined };
 
 }
 
@@ -297,19 +319,19 @@ export interface TrackedModel {
 
 /**
  * Records a loaded model: its resources in the engine, its record in
- * project.current.models. The model is already in project.saved.
+ * context.models. The model is already in context.
  */
-export function trackModel( project: Project, { modelId, name, sourceId = null, file = null, ifc = null, view = null }: TrackedModel ): EngineModel {
+export function trackModel( context: Context, { modelId, name, sourceId = null, file = null, ifc = null, view = null }: TrackedModel ): EngineModel {
 
-	const engine = project.engine;
-	if ( ! engine ) throw new Error( 'trackModel: the project has no engine' );
+	const engine = context.engine;
+	if ( ! engine ) throw new Error( 'trackModel: the context has no engine' );
 	if ( engine.models.has( modelId ) ) throw new Error( `trackModel: "${ modelId }" is tracked twice` );
-	const model: EngineModel = { modelId, sourceId, file, ifc, view };
+	const model: EngineModel = { modelId, sourceId, file, ifc, view, assemblies: null };
 	engine.models.set( modelId, model );
 	const record: LoadedModel = { id: modelId, name, live: !! file, drawn: false, viewStale: false, revision: 0 };
-	update( project, ( draft ) => {
+	update( context, ( draft ) => {
 
-		draft.current.models.push( record );
+		draft.models.push( record );
 
 	} );
 	if ( sourceId != null && engine.early.delete( sourceId ) ) onModelLoaded( engine, sourceId );
@@ -318,52 +340,43 @@ export function trackModel( project: Project, { modelId, name, sourceId = null, 
 }
 
 /** Forgets a model: disposes its live file and drops its records. */
-export function untrackModel( project: Project, modelId: string ): void {
+export function untrackModel( context: Context, modelId: string ): void {
 
-	const engine = project.engine;
+	const engine = context.engine;
 	const model = engine?.models.get( modelId );
 	if ( model ) {
 
-		dispose( model );
+		model.file?.dispose();
 		engine!.models.delete( modelId );
 
 	}
 
-	update( project, ( draft ) => {
+	update( context, ( draft ) => {
 
-		draft.current.models = draft.current.models.filter( ( item ) => item.id !== modelId );
+		draft.models = draft.models.filter( ( item ) => item.id !== modelId );
 
 	} );
 
 }
 
-/** Resolves once a model is drawn, or after the timeout. */
-export function whenDrawn( project: Project, modelId: string, timeoutMs = 10000 ): Promise<void> {
+// A GlobalId of an assembly needs the element table: getObjects() builds it.
+async function applyAssemblies( api: ViewerApi, model: EngineModel ): Promise<void> {
 
-	const engine = project.engine;
+	if ( model.sourceId == null || ! model.assemblies ) return;
+	if ( ! model.assemblies.length ) return api.clearAssemblies( model.sourceId );
+	await api.getObjects();
+	api.setAssemblies( model.sourceId, model.assemblies );
+
+}
+
+/** The assemblies of a model: the viewer gets them when the model is drawn, or now if it is. */
+export function setModelAssemblies( context: Context, modelId: string, assemblies: unknown[] ): void {
+
+	const engine = context.engine;
 	const model = engine?.models.get( modelId );
-	const record = project.current.models.find( ( item ) => item.id === modelId );
-	if ( ! engine || ! model || model.sourceId == null || ! record || record.drawn ) return Promise.resolve();
-	return new Promise( ( resolve ) => {
-
-		const done = (): void => {
-
-			clearTimeout( timer );
-			engine.waiters.delete( onDrawn );
-			resolve();
-
-		};
-
-		const onDrawn = ( sourceId: number ): void => {
-
-			if ( sourceId === model.sourceId ) done();
-
-		};
-
-		const timer = setTimeout( done, timeoutMs );
-		engine.waiters.add( onDrawn );
-
-	} );
+	if ( ! engine || ! model ) return;
+	model.assemblies = assemblies;
+	if ( context.models.find( ( item ) => item.id === modelId )?.drawn ) void enqueue( engine, 'assemblies', ( api ) => applyAssemblies( api, model ) );
 
 }
 
@@ -375,26 +388,30 @@ export function whenDrawn( project: Project, modelId: string, timeoutMs = 10000 
  */
 export async function createEngine( container: HTMLElement | null, options: EngineOptions = {} ): Promise<Engine> {
 
+	// the build keeps index.js and its chunks flat in dist/, beside assets/
+	const assets = options.assets ?? new URL( './assets/', import.meta.url );
 	const engine: Engine = {
 		alive: true,
 		container,
 		viewer: null,
 		disposeViewer: null,
-		project: null,
+		context: null,
 		models: new Map(),
 		queue: Promise.resolve(),
 		pickSerial: 0,
 		boxSerial: 0,
-		waiters: new Set(),
+		homeView: null,
 		early: new Set(),
 		worker: null,
 		spawning: null,
 		jobs: new Map(),
 		lastJob: 0,
-		createWorker: options.createWorker ?? ( () => createConvertWorker() ),
+		createWorker: options.createWorker ?? ( () => createConvertWorker( new URL( 'ifc-worker.js', assets ).href ) ),
+		workerCount: options.workerCount ?? 1,
+		streaming: Promise.resolve(),
 		viewCache: options.viewCache ?? null,
 		cleanups: [],
-		attach: ( project ) => attach( engine, project ),
+		attach: ( context ) => attach( engine, context ),
 	};
 
 	if ( options.viewerApi ) {
@@ -407,15 +424,19 @@ export async function createEngine( container: HTMLElement | null, options: Engi
 
 		const onFlags = ( flags: Record<string, boolean> ): void => {
 
-			if ( engine.project ) update( engine.project, ( draft ) => {
+			const context = engine.context;
+			if ( ! context ) return;
+			// the first report fills the data and counts no revision
+			if ( ! context.viewerFlags ) replaceData( context, { ...dataOf( context ), viewerFlags: flags }, { revision: context.revision } );
+			else update( context, ( draft ) => {
 
-				draft.current.viewerFlags = flags;
+				draft.viewerFlags = flags;
 
 			} );
 
 		};
 
-		const { api, dispose: disposeViewer } = await createIfcViewer( container, onFlags );
+		const { api, dispose: disposeViewer } = await createIfcViewer( container, onFlags, assets );
 		engine.viewer = api;
 		engine.disposeViewer = disposeViewer;
 		warmGeometry( engine );
@@ -429,7 +450,7 @@ export async function createEngine( container: HTMLElement | null, options: Engi
 
 /**
  * Ends the viewer, the worker and the open files, and stops following the
- * project. The project stays as it is: plain data.
+ * context. The context stays as it is: plain data.
  */
 export function destroyEngine( engine: Engine ): void {
 
@@ -437,13 +458,13 @@ export function destroyEngine( engine: Engine ): void {
 	engine.alive = false;
 	for ( const cleanup of engine.cleanups.splice( 0 ) ) cleanup();
 	stopGeometry( engine );
-	for ( const model of engine.models.values() ) dispose( model );
+	for ( const model of engine.models.values() ) model.file?.dispose();
 	engine.models.clear();
-	engine.waiters.clear();
+	engine.homeView = null;
 	engine.early.clear();
 	engine.disposeViewer?.();
 	engine.viewer = null;
 	engine.disposeViewer = null;
-	engine.project = null;
+	engine.context = null;
 
 }

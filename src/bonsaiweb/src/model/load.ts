@@ -1,35 +1,71 @@
 // This file was generated with the assistance of an AI coding tool.
 //
 // Loading a model: the engine draws it and opens its IFC file, then the
-// project takes it.
-//
-//   const modelId = addModel( project, await loadIfc( engine, file ) );
-//   const { modelIds } = await loadModel( project, 'https://…/house.ifc' );   // any type
+// context takes it.
 //
 //   .ifc       the worker streams its geometry into the viewer, which writes
 //              an .ifcview of it; the live file opens alongside. With no
 //              viewer, the live file only.
 //   .ifcview   the viewer draws it.
-//   .zip       a project: an .ifcfed and the files it names (./project.ts);
+//   .zip       a context: an .ifcfed and the files it names (./context.ts);
 //              with no .ifcfed, one model: an .ifc and its .ifcview.
-//   .ifcfed    a project with no model bytes.
+//   .ifcfed    a context with no model bytes.
 
-import { whenDrawn, engineModel, objectRows, reportFailure, trackModel } from '../engine/engine.js';
+import { engineModel, reportFailure, setModelAssemblies, trackModel } from '../engine/engine.js';
 import { loadIfcLayer } from '../engine/access.js';
 import { streamGeometry } from '../engine/geometry.js';
 import type { Engine, NamedBytes } from '../engine/types.js';
 import type { File as IfcFile } from 'ifcopenshell';
-import { addLocalModel } from '../project/saved.js';
-import { bonsaiError } from '../project/errors.js';
-import { createLogger } from '../project/log.js';
-import { emit } from '../project/signals.js';
-import { isProjectPath } from '../project/paths.js';
-import { update } from '../project/project.js';
-import type { Project } from '../project/types.js';
+import { findModel } from '../context/data.js';
+import { bonsaiError } from '../context/errors.js';
+import { createLogger } from '../context/log.js';
+import { emit } from '../context/signals.js';
+import { basename, isContextPath, newId, normalizeRelativePath } from '../context/paths.js';
+import { update } from '../context/context.js';
+import type { Context, ContextData, ModelEntry } from '../context/types.js';
+import { defineOperation, needsEngine } from '../context/operation.js';
+
+/**
+ * The entry of a file added outside a context: a local model whose path is
+ * the file name. A `.ifc` arriving after its `.ifcview` takes over the path.
+ * Returns the model id.
+ */
+export function addLocalModel( data: ContextData, filename: string, modelId: string | null = null ): string {
+
+	const path = normalizeRelativePath( filename ) || 'model.ifc';
+	const existing = modelId ? findModel( data, modelId ) : null;
+	if ( existing ) {
+
+		if ( /\.ifc$/i.test( path ) && /\.ifcview$/i.test( existing.path ) ) {
+
+			if ( existing.displayName === basename( existing.path ) ) existing.displayName = basename( path );
+			existing.path = path;
+
+		}
+
+		return existing.id;
+
+	}
+
+	const model: ModelEntry = {
+		id: modelId ?? newId(),
+		displayName: basename( path ) || path,
+		connector: 'local',
+		path,
+		sourceData: {},
+		transform: null,
+		visible: true,
+		groupId: '',
+	};
+	data.federation.models.push( model );
+	return model.id;
+
+}
+
 
 const log = /* @__PURE__ */ createLogger( 'model' );
 
-/** A model the engine has loaded, before a project takes it (addModel). */
+/** A model the engine has loaded, before a context takes it (addModel). */
 export interface LoadedFiles {
 	/** the file name, .ifc or .ifcview */
 	name: string;
@@ -52,7 +88,7 @@ export interface Opened {
 
 /** What loadIfc() takes besides the file. */
 export interface LoadIfcOptions {
-	/** an .ifcview of these bytes (a project's, a cache's): drawn in place of a stream */
+	/** an .ifcview of these bytes (a context's, a cache's): drawn in place of a stream */
 	view?: NamedBytes | null;
 	/** called as the viewer streams the geometry, from 0 to 1 */
 	onProgress?: ( ratio: number ) => void;
@@ -67,7 +103,7 @@ const firstModel = ( engine: Engine ): boolean => engine.models.size === 0;
 
 function progress( engine: Engine, ratio: number ): void {
 
-	if ( engine.project ) emit( engine.project, 'modelLoadStarted', {
+	if ( engine.context ) emit( engine.context, 'modelLoadStarted', {
 		source: 'convert',
 		phase: ratio < 1 ? 'tessellating' : 'complete',
 		message: ratio < 1 ? `Tessellating… ${ Math.round( ratio * 100 ) }%` : 'Geometry ready',
@@ -179,43 +215,38 @@ export async function loadView( engine: Engine, source: Blob & { name: string } 
 }
 
 // An element assembly (a crane, a stair) selects as a whole; Shift reaches its parts.
-async function useAssemblies( project: Project, modelId: string ): Promise<void> {
+async function useAssemblies( context: Context, modelId: string ): Promise<void> {
 
-	const engine = project.engine!;
-	const model = engineModel( engine, modelId );
-	if ( ! engine.viewer || ! model?.file || model.sourceId == null ) return;
-	const nodes = ( await loadIfcLayer() ).assemblyTree( model.file );
-	if ( ! nodes.length ) return void engine.viewer.clearAssemblies( model.sourceId );
-	await whenDrawn( project, modelId );
-	await objectRows( engine );
-	engine.viewer?.setAssemblies( model.sourceId, nodes );
+	const model = engineModel( context.engine!, modelId );
+	if ( ! context.engine?.viewer || ! model?.file ) return;
+	setModelAssemblies( context, modelId, ( await loadIfcLayer() ).assemblyTree( model.file ) );
 
 }
 
 /**
- * Adds a loaded model to the project: its entry in the federation (a new
- * one, or the entry `modelId` of an opening project), its record in
- * project.current.models. Returns the model id.
+ * Adds a loaded model to the context: its entry in the federation (a new
+ * one, or the entry `modelId` of an opening context), its record in
+ * context.models. Returns the model id.
  */
-export function addModel( project: Project, loaded: LoadedFiles, { modelId = null }: { modelId?: string | null } = {} ): string {
+export function addModel( context: Context, loaded: LoadedFiles, { modelId = null }: { modelId?: string | null } = {} ): string {
 
 	const name = loaded.ifc?.name ?? loaded.name;
 	let id = '';
-	update( project, ( draft ) => {
+	update( context, ( draft ) => {
 
-		id = addLocalModel( draft.saved, name, modelId );
+		id = addLocalModel( draft, name, modelId );
 
 	} );
-	const held = trackModel( project, { modelId: id, name, sourceId: loaded.sourceId, file: loaded.file, ifc: loaded.ifc, view: loaded.view } );
+	const held = trackModel( context, { modelId: id, name, sourceId: loaded.sourceId, file: loaded.file, ifc: loaded.ifc, view: loaded.view } );
 	void loaded.pendingView?.then( ( view ) => {
 
-		if ( view && project.engine?.models.get( id ) === held ) held.view = view;
+		if ( view && context.engine?.models.get( id ) === held ) held.view = view;
 
 	} );
 	if ( loaded.file ) {
 
-		emit( project, 'liveIfcReady', { modelId: id, name } );
-		useAssemblies( project, id ).catch( ( error ) => project.engine && reportFailure( project.engine, 'assemblies', error ) );
+		emit( context, 'liveIfcReady', { modelId: id, name } );
+		useAssemblies( context, id ).catch( ( error ) => context.engine && reportFailure( context.engine, 'assemblies', error ) );
 
 	}
 
@@ -224,40 +255,50 @@ export function addModel( project: Project, loaded: LoadedFiles, { modelId = nul
 }
 
 /**
- * Loads a model or a project from a File or a URL: .ifc, .ifcview, .ifcfed
- * or .zip. A model is added; a project replaces what is there.
+ * Loads a model or a context from a File or a URL: .ifc, .ifcview, .ifcfed
+ * or .zip. A model is added; a context replaces what is there.
  */
-export async function loadModel( project: Project, source: ( Blob & { name: string } ) | string ): Promise<Opened> {
+export const loadModel = /* @__PURE__ */ defineOperation( {
+	id: 'loadModel',
+	label: 'Load Model',
+	available: needsEngine,
+	run: async ( context: Context, source: ( Blob & { name: string } ) | string ): Promise<Opened> => {
 
-	const engine = project.engine;
-	if ( ! engine?.alive ) throw bonsaiError( 'NOT_ALLOWED', 'the project has no engine' );
-	emit( project, 'modelLoadStarted', { source: typeof source === 'string' ? 'url' : 'file', name: typeof source === 'string' ? source : source.name } );
-	const file = typeof source === 'string' ? await fetchFile( source ) : source;
-	const lower = file.name.toLowerCase();
-	const model = ( modelId: string ): Opened => ( { name: file.name, modelIds: [ modelId ], warnings: [] } );
-	if ( lower.endsWith( '.ifcview' ) ) return model( addModel( project, await loadView( engine, file ) ) );
-	if ( lower.endsWith( '.ifc' ) ) return model( addModel( project, await loadIfc( engine, file ) ) );
-	if ( lower.endsWith( '.zip' ) ) return ( await import( './project.js' ) ).openZip( project, file );
-	if ( isProjectPath( lower ) ) return ( await import( './project.js' ) ).openProject( project, file );
+		const engine = context.engine;
+		if ( ! engine?.alive ) throw bonsaiError( 'NOT_ALLOWED', 'the context has no engine' );
+		emit( context, 'modelLoadStarted', { source: typeof source === 'string' ? 'url' : 'file', name: typeof source === 'string' ? source : source.name } );
+		const file = typeof source === 'string' ? await fetchFile( source ) : source;
+		const lower = file.name.toLowerCase();
+		const model = ( modelId: string ): Opened => ( { name: file.name, modelIds: [ modelId ], warnings: [] } );
+		if ( lower.endsWith( '.ifcview' ) ) return model( addModel( context, await loadView( engine, file ) ) );
+		if ( lower.endsWith( '.ifc' ) ) return model( addModel( context, await loadIfc( engine, file ) ) );
+		if ( lower.endsWith( '.zip' ) ) return ( await import( './context.js' ) ).openZip( context, file );
+		if ( isContextPath( lower ) ) return ( await import( './context.js' ) ).openContext( context, file );
 
-	throw bonsaiError( 'INVALID_ARGUMENT', `${ file.name }: not a model or a project (.ifc, .ifcview, .ifcfed, .zip)` );
+		throw bonsaiError( 'INVALID_ARGUMENT', `${ file.name }: not a model or a federation (.ifc, .ifcview, .ifcfed, .zip)` );
 
-}
+	},
+} );
 
-/** Adds an empty IFC4 model (project, site, building, storey). */
-export async function newModel( project: Project ): Promise<{ modelId: string, name: string }> {
+/** Adds an empty IFC4 model (context, site, building, storey). */
+export const newModel = /* @__PURE__ */ defineOperation( {
+	id: 'newModel',
+	label: 'New Model',
+	available: needsEngine,
+	run: async ( context: Context ): Promise<{ modelId: string, name: string }> => {
 
-	const engine = project.engine;
-	if ( ! engine?.alive ) throw bonsaiError( 'NOT_ALLOWED', 'the project has no engine' );
-	const used = new Set( project.current.models.map( ( model ) => model.name.toLowerCase() ) );
-	let index = 1;
-	while ( used.has( `${ index === 1 ? 'project' : `project ${ index }` }.ifc` ) ) index ++;
-	const stem = index === 1 ? 'Project' : `Project ${ index }`;
-	const file = await ( await loadIfcLayer() ).blankIfc( stem );
-	// a source id of its own, so a later load does not take this model's
-	const sourceId = engine.viewer?.registerFileSource( new Blob() ) ?? null;
-	const name = `${ stem }.ifc`;
-	const modelId = addModel( project, { name, sourceId, file, ifc: null, view: null, pendingView: null } );
-	return { modelId, name };
+		const engine = context.engine;
+		if ( ! engine?.alive ) throw bonsaiError( 'NOT_ALLOWED', 'the context has no engine' );
+		const used = new Set( context.models.map( ( model ) => model.name.toLowerCase() ) );
+		let index = 1;
+		while ( used.has( `${ index === 1 ? 'project' : `project ${ index }` }.ifc` ) ) index ++;
+		const stem = index === 1 ? 'Project' : `Project ${ index }`;
+		const file = await ( await loadIfcLayer() ).blankIfc( stem );
+		// a source id of its own, so a later load does not take this model's
+		const sourceId = engine.viewer?.registerFileSource( new Blob() ) ?? null;
+		const name = `${ stem }.ifc`;
+		const modelId = addModel( context, { name, sourceId, file, ifc: null, view: null, pendingView: null } );
+		return { modelId, name };
 
-}
+	},
+} );

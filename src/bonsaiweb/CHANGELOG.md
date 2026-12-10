@@ -6,6 +6,38 @@ Each release of `@aeco-dev/bonsaiweb`, newest first. While the version is `0.x`,
 
 ## Unreleased
 
+### Context, not project
+
+IFC uses the word project (`IfcProject`). The record of the library is now a context. The sections below use the old names: read them with this table.
+
+| Before | Now |
+| --- | --- |
+| `Project`, `createProject`, `openProject`, `clearProject`, `describeProject`, `showProject` | `Context`, `createContext`, `openContext`, `clearContext`, `describeContext`, `showContext` |
+| `saveProject`, `saveProjectZip`, `writeProject`, `projectFiles` | `saveContext`, `saveContextZip`, `writeContext`, `contextFiles` |
+| `readProjectFiles`, `writeProjectFiles` | `readContextFiles`, `writeContextFiles` |
+| the signals `projectOpened`, `projectSaved` | `contextOpened`, `contextSaved` |
+| `describeProject(…).project` | `describeContext(…).name` |
+| `PanelContext`, `mount( context )` | `PanelTools`, `mount( tools )` |
+
+The page shows "Federation": the ribbon tab, the panel (id `federation`), the default file name `federation.ifcfed`, and the actions New Federation and Open Federation. A new model is `Project.ifc`, after its `IfcProject`.
+
+### One saved record
+
+- `Context` has no `saved` and no `current`: read `context.selection`, not `context.current.selection`, and write `draft.render`, not `draft.saved.render`. `Saved` and `Current` are `ContextData`.
+- A save writes the whole context, so an open gives the same session again: the selection, the active element, the viewer flags, the mouse preset, the snapshot settings and the measurement too. The schema stays `bonsaiweb/1`: a file of an earlier version opens, and the keys it does not have take their first value.
+- Three keys are page facts (`PageFact`): `models`, `undo` and `lastSave`. This page computes them: a save does not write them, an open starts them again, and a change of them counts no revision.
+- Each other change counts a revision, is an undo step and makes the context dirty, as in Blender: a click that selects an element is one undo step.
+- `pluginSaved`, `setPluginSaved`, `pluginCurrent` and `setPluginCurrent` are `pluginData` and `setPluginData`. The field of `definePlugin` is `data: { version, initial }`, not `saved`.
+- The internal undo history is `context.history`; `context.undo` is the count of steps.
+
+### Dependencies by name
+
+- `dist/` imports `ifcopenshell`, `@aeco-dev/gui` and `@aeco-dev/layout` by their names, not by jsDelivr URLs. Install `ifcopenshell` beside the package: it is a peer dependency, so the app, Bonsai Web and each plugin use one copy. The package runs in Node.
+- A page with no build tool needs an import map for the dependencies ([distribution.md](docs/distribution.md#a-page-with-no-build-tool)).
+- The files that only this package has are in `dist/assets/`: the viewer, the convert worker with its own ifcopenshell code, and the wasm that the worker loads. `createEngine( container, { assets } )` gives their URL; the default is beside `index.js`. An app that bundles the package copies `dist/assets/` to its server.
+- The shell adds the gui and layout styles as text, as it adds its own: the page loads no stylesheet of the GUI packages.
+- `npm run build:local`, `npm run test:cdn` and `tests/browser/cdn/` are gone. `npm run serve` serves this package; `npm run test:ui` also opens `docs/examples/viewer.html`.
+
 ### One entry
 
 - The package has one entry: import everything from `@aeco-dev/bonsaiweb`. The sub-paths `/undo`, `/storage`, `/operations`, `/ifc`, `/shell`, `/testing` and `/bonsai.css` are gone: change `from '@aeco-dev/bonsaiweb/undo'` to `from '@aeco-dev/bonsaiweb'`.
@@ -16,7 +48,17 @@ Each release of `@aeco-dev/bonsaiweb`, newest first. While the version is `0.x`,
 
 ### Operations
 
-- Each operation is its own export, named after its id: `object.setColor` is `objectSetColor`, `view.fitAll` is `viewFitAll`. The group objects are gone.
+- An operation is its function: `setColor` is a function and an operation. `objectSetColor`, `viewFitAll` and the other wrappers are gone, and so are the group objects. The id of an operation is the name of its function: `setColor`, not `object.setColor`.
+- `runOperation( project, operation, ...args )` takes the arguments of the function, not one object: `runOperation( project, setColor, '#d04040' )`. A ribbon control gives them as a list: `args: [ 'FRONT' ]`.
+- `defineOperation( { id, label, run } )` gives `run` back with the fields on it. Call it as a function, or run it with `runOperation`.
+- `setColor( project, color, ids )` takes the colour first. With no ids, `setHidden`, `isolate` and `setColor` take the selection: the default is in their signature.
+
+### IFC edits
+
+- Edit IFC data inside a `step`. The step marks each live file that it changed as edited, with or without undo. `markFileEdited` is gone.
+- `editPset( entity, name, properties )` takes the entity: the file comes from `entity.file()`.
+- `runOperation` is in the undo part, beside `step`.
+- `describeObject`, `summarizeObject` and `ObjectSummary` are gone. Get the entity with `findEntity( project, guid )`, then call `describeElement( found.entity )` or `summarizeElement( found.entity )`.
 
 ### Elements by GlobalId
 
@@ -25,10 +67,43 @@ Each release of `@aeco-dev/bonsaiweb`, newest first. While the version is `0.x`,
 ### Loading
 
 - `loadIfc`, `loadView`, `addModel` and `fetchFile` are public: open a file, then add it to a project.
+- `createEngine( container, { workerCount: 4 } )` converts an `.ifc` of 16 MB or more on 4 workers. The iterator plans one task for each shape, with each element that has it, and each worker takes a part of the tasks: a shape that many elements share converts once. One file converts at a time. Each worker opens the whole file, so memory grows with the number. The default is 1.
 
 ### Types
 
-- The engine's fields other than `alive` and `container`, and the project's `watchers`, `listeners` and `attached`, are internal: they are not in the declarations.
+- The engine's fields other than `alive` and `container`, and the project's `watchers`, `listeners` and `undo`, are internal: they are not in the declarations.
+
+### Shell
+
+- A panel's `mount()` returns `{ root }` as an `HTMLElement`, not a gui `Control`. Any DOM code makes it. With a gui widget, give its `dom`.
+- A ribbon control has `pressed( context )` in place of `state` and `pointer`. `state: 'ortho'` is `pressed: ( context ) => Boolean( context.viewerFlags?.ortho )`. A pointer button is `{ operation: setPointer, pressed: ( context ) => pointerOf( context ) === mode, value: ( on ) => [ on ? mode : 'select' ] }`.
+- `pointerOf( context )` gives what a click does now: `select`, `fly`, `measure.length` or `measure.volume`.
+- `DialogSpec.ribbonButton` is gone. Each ribbon button with `panel: id` shows whether the dialog of that panel is open.
+
+### Removed
+
+- `off`, `once` and `SIGNALS` are gone. `on( project, name, fn )` returns the function that stops it: call that in place of `off`. The interface `Signals` says what each signal means.
+- `errorData` and the type `ErrorData` are gone: read `code`, `message` and `operation` from the error.
+- The error code `NO_TRANSACTION` is gone: nothing threw it.
+- `whenDrawn` is gone. Nothing waits for the viewer to draw a model: the engine gives the viewer the assemblies of a model, and the home view of an opened project, when the viewer reports the model drawn. Follow the signal `modelLoaded` to act on a drawn model.
+- `createTestProject` and `addTestModel` are gone. The package ships no test helpers. A test of a plugin can run an operation on `createProject()`, which has no engine.
+- A recipe of `update` changes the draft only. It can no longer return a whole new `{ saved, current }`: what a recipe returns is ignored.
+
+### Checks
+
+- A function no longer checks at run time what its TypeScript type says. `select`, `setActive`, `setClipping`, `setShading`, `setPointer`, `setPreferences`, `exportModel`, `writeProject` and `bonsaiError` no longer throw for a value that the type forbids.
+- `lookFrom` takes the name of a side only, not its number.
+- `defineOperation`, `definePanel` and `definePlugin` no longer check the id and no longer freeze the record.
+- An id is `crypto.randomUUID()`: the page must be a secure context (https or localhost), as the viewer needs.
+- `npm run size` checks one budget, the entry at once. `scripts/size-budget.json` and the four sample pages are gone.
+- `npm run serve` listens on `127.0.0.1` only.
+
+### Corrections
+
+- A recipe that put in a value made from the draft, for example a filtered list, and then read that value again left a draft in the project. The project now holds plain data only.
+- A recipe that put a record in front of a record with the same data, then changed one of the two, changed both. Each record now changes alone.
+- An element was drawn twice when it streamed without the other elements of its mapped shape, for example after an edit of that element. It is now drawn once.
+- The Properties panel read an element of a closed file when the context was cleared during its read: an unhandled error. It now finds the element after the read starts.
 
 ## 0.1.0
 

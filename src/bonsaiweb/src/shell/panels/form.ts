@@ -2,7 +2,7 @@
 //
 // The form pieces the built-in panels share: a row, a control with a
 // tooltip, a labelled control, and the origin fields (x, y, z and the angle
-// to north) of the Project panel and the survey point dialog.
+// to north) of the Context panel and the survey point dialog.
 
 import { InputNumber, StackPanel, Text, Tooltip } from '../gui.js';
 import type { Control } from '../gui.js';
@@ -48,7 +48,7 @@ function numberField( precision: number, nudge: number, width: string ): InputNu
 
 /**
  * x, y, z and north. `hold` is true while the user types, so a redraw from
- * the project does not overwrite the field being edited; `seed` is what the
+ * the context does not overwrite the field being edited; `seed` is what the
  * fields were last filled from.
  */
 export interface OriginFields {

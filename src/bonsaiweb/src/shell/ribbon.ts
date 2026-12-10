@@ -2,39 +2,34 @@
 //
 // Wires the ribbon controls the gui built from the configuration
 // (ribbon-config.ts says what each sends), and builds the work-mode tabs.
-// A pressed state follows the project, as a panel does. In the compact
+// A pressed state follows the context, as a panel does. In the compact
 // shell the work modes sit in the bottom bar and the ribbon is a tray.
 
-import { runOperation } from '../operations/operation.js';
-import { pointerSet } from '../operations/pointer.js';
-import { subscribe } from '../project/project.js';
-import type { Project } from '../project/types.js';
-import type { PointerMode } from '../view/pointer.js';
+import { runOperation } from '../undo/history.js';
+import { subscribe } from '../context/context.js';
+import type { Context } from '../context/types.js';
 import { runAction } from './actions.js';
 import { TabView, World } from './gui.js';
 import { setWorkMode, togglePanel } from './state.js';
 import { reportFailure, runFromUi } from './report.js';
-import { pointerMode } from './ribbon-config.js';
 import type { RibbonControl, RibbonGroup, Shell } from './types.js';
 
-const flag = ( project: Project, name: string ): boolean => Boolean( project.current.viewerFlags?.[ name ] );
-
-// The arguments of the operation: from the value of the control, or fixed.
-const argsOf = ( control: RibbonControl, value: unknown ): unknown => ( control.value ? control.value( value ) : control.args );
+// The arguments of the operation: from the value of the control, or fixed. The
+// configuration gives them, so their types are not known here.
+const argsOf = ( control: RibbonControl, value: unknown ): never[] => ( control.value ? control.value( value ) : control.args ?? [] ) as never[];
 
 // What a click on a plain button does.
-function press( shell: Shell, project: Project, control: RibbonControl ): unknown {
+function press( shell: Shell, context: Context, control: RibbonControl ): unknown {
 
 	if ( control.panel ) return togglePanel( shell, control.panel );
 	if ( control.action ) return runAction( shell, control.action, control.args as Record<string, unknown> | undefined );
-	if ( control.pointer ) return runFromUi( project, pointerSet, { mode: ( pointerMode( project.current ) === control.pointer ? 'select' : control.pointer ) as PointerMode } );
 	if ( ! control.operation ) return undefined;
-	return runFromUi( project, control.operation, argsOf( control, control.state ? ! flag( project, control.state ) : undefined ) );
+	return runFromUi( context, control.operation, ...argsOf( control, control.pressed ? ! control.pressed( context ) : undefined ) );
 
 }
 
 // Enter in a Search runs the operation with the text; a refusal shows on the field.
-function bindSearch( project: Project, element: HTMLElement, control: RibbonControl ): void {
+function bindSearch( context: Context, element: HTMLElement, control: RibbonControl ): void {
 
 	const input = element.querySelector( 'input' );
 	const operation = control.operation;
@@ -45,7 +40,7 @@ function bindSearch( project: Project, element: HTMLElement, control: RibbonCont
 		event.preventDefault();
 		const value = input.value.trim();
 		if ( ! value ) return;
-		void runOperation( project, operation, argsOf( control, value ) ).then( () => input.setCustomValidity( '' ), ( error: unknown ) => {
+		void runOperation( context, operation, ...argsOf( control, value ) ).then( () => input.setCustomValidity( '' ), ( error: unknown ) => {
 
 			if ( ( error as Error | null )?.name === 'AbortError' ) return;
 			input.setCustomValidity( ( error as Error | null )?.message || 'Not found' );
@@ -59,7 +54,7 @@ function bindSearch( project: Project, element: HTMLElement, control: RibbonCont
 }
 
 // A change of a Checkbox runs the operation with the checked value; the box follows the viewer flag.
-function bindCheckbox( project: Project, element: HTMLElement, control: RibbonControl ): Array<() => void> {
+function bindCheckbox( context: Context, element: HTMLElement, control: RibbonControl ): Array<() => void> {
 
 	const input = element.querySelector( 'input' );
 	const operation = control.operation;
@@ -67,48 +62,43 @@ function bindCheckbox( project: Project, element: HTMLElement, control: RibbonCo
 	input.addEventListener( 'change', () => {
 
 		const want = input.checked;
-		void runOperation( project, operation, argsOf( control, want ) ).catch( ( error: unknown ) => {
+		void runOperation( context, operation, ...argsOf( control, want ) ).catch( ( error: unknown ) => {
 
 			input.checked = ! want;
-			reportFailure( project, operation.id, error );
+			reportFailure( context, operation.id, error );
 
 		} );
 
 	} );
-	if ( ! control.state ) return [];
-	const state = control.state;
-	return [ subscribe( project, ( p ) => flag( p, state ), ( on ) => void ( input.checked = on ), { immediate: true } ) ];
+	if ( ! control.pressed ) return [];
+	return [ subscribe( context, control.pressed, ( on ) => void ( input.checked = on ), { immediate: true } ) ];
 
 }
 
-function bindControl( shell: Shell, project: Project, control: RibbonControl ): Array<() => void> {
+function bindControl( shell: Shell, context: Context, control: RibbonControl ): Array<() => void> {
 
 	const element = document.getElementById( control.id );
 	if ( ! element ) return [];
 	if ( control.type === 'Search' ) {
 
-		bindSearch( project, element, control );
+		bindSearch( context, element, control );
 		return [];
 
 	}
 
-	if ( control.type === 'Checkbox' ) return bindCheckbox( project, element, control );
+	if ( control.type === 'Checkbox' ) return bindCheckbox( context, element, control );
 	if ( control.type === 'Dropdown' ) {
 
 		const operation = control.operation;
-		if ( operation ) element.addEventListener( 'change', () => void runFromUi( project, operation, argsOf( control, ( element as HTMLSelectElement ).value ) ) );
+		if ( operation ) element.addEventListener( 'change', () => void runFromUi( context, operation, ...argsOf( control, ( element as HTMLSelectElement ).value ) ) );
 		return [];
 
 	}
 
-	if ( ! control.operation && ! control.action && ! control.panel && ! control.pointer ) return [];
+	if ( ! control.operation && ! control.action && ! control.panel ) return [];
 	( element as HTMLButtonElement ).type = 'button';
-	element.addEventListener( 'click', () => void press( shell, project, control ) );
-	const state = control.state;
-	const pressed = control.pointer ? ( p: Project ) => pointerMode( p.current ) === control.pointer
-		: state ? ( p: Project ) => flag( p, state )
-			: null;
-	return pressed ? [ subscribe( project, pressed, ( on ) => void element.classList.toggle( 'selected', on ), { immediate: true } ) ] : [];
+	element.addEventListener( 'click', () => void press( shell, context, control ) );
+	return control.pressed ? [ subscribe( context, control.pressed, ( on ) => void element.classList.toggle( 'selected', on ), { immediate: true } ) ] : [];
 
 }
 
@@ -127,9 +117,9 @@ export function addRibbonGroups( shell: Shell, groups: RibbonGroup[] ): void {
 }
 
 /** Wires every control and builds the work-mode tabs. Returns the functions that unwire. */
-export function bindRibbon( shell: Shell, project: Project ): Array<() => void> {
+export function bindRibbon( shell: Shell, context: Context ): Array<() => void> {
 
-	const cleanups = shell.ribbon.buttons.flatMap( ( group ) => group.children.flatMap( ( control ) => bindControl( shell, project, control ) ) );
+	const cleanups = shell.ribbon.buttons.flatMap( ( group ) => group.children.flatMap( ( control ) => bindControl( shell, context, control ) ) );
 	const workModes = new TabView();
 	workModes.setId( 'RibbonWorkModes' );
 	workModes.addClass( 'RibbonWorkModes' );

@@ -3,14 +3,11 @@
 // What one IFC element is, for display, and its property sets. Functions of
 // the entity they read; the relationship walks are ifcopenshell's
 // (ifcopenshell.util.element).
-//
-//   describeElement( wall )   → { entity, attributes, relationships, property_sets, quantity_sets }
-//   summarizeElement( wall )  → { class, step, attrs, psets }: names only
-//   storeyOf( wall )          → the IfcBuildingStorey it is in, or null
 
 import { addPset } from 'ifcopenshell/api/pset';
-import type { AttributeValueType, EntityInstance, File } from 'ifcopenshell';
+import type { AttributeValueType, EntityInstance } from 'ifcopenshell';
 import { getContainer, getPredefinedType, getPsets, getType } from 'ifcopenshell/util/element';
+import { bonsaiError } from '../context/errors.js';
 import { asEntities, asEntity, asString } from './values.js';
 
 /** One row of a property table: a name and its value as text. */
@@ -242,10 +239,13 @@ export interface PropertySpec {
  * Writes properties of one property set of an occurrence; the set is added
  * when it is missing. A value is the value, or { value, type, kind } to
  * choose the measure and the kind of a new property. An existing property
- * keeps its kind and measure. null removes the property.
+ * keeps its kind and measure. null removes the property. Edit in a step:
+ * it records the change and marks the file edited.
  */
-export function editPset( file: File, element: EntityInstance, name: string, properties: Record<string, unknown> ): EntityInstance {
+export function editPset( element: EntityInstance, name: string, properties: Record<string, unknown> ): EntityInstance {
 
+	const file = element.file();
+	if ( ! file ) throw bonsaiError( 'INVALID_ARGUMENT', 'editPset takes an entity of a file' );
 	const pset = addPset( file, element, name );
 	const existing = asEntities( pset.get( 'HasProperties' ) );
 	for ( const [ key, spec ] of Object.entries( properties ) ) {

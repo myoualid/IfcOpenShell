@@ -4,9 +4,9 @@
 // grid north), its unit, and whether each model has a map conversion.
 // Typing the fields moves the survey marker; models stay where they are.
 
-import { sceneSetGeoreference, sceneSetUnits } from '../../operations/scene.js';
+import { setGeoreference, setUnits } from '../../view/scene.js';
 import { engineModel, whenSettled } from '../../engine/engine.js';
-import type { Vec3 } from '../../project/types.js';
+import type { Vec3 } from '../../context/types.js';
 import { definePanel } from '../plugins.js';
 import { fillOrigin, hint, iconButton, labeled, originFields, readOrigin, row } from './form.js';
 import { FloatingDialog, InputDropdown, Operator, StackPanel, Text } from '../gui.js';
@@ -41,10 +41,10 @@ const sameOrigin = ( a: { xyz: Vec3, rzDeg: number } | null, b: { xyz: Vec3, rzD
 
 export default definePanel( {
 	id: 'georeferencing',
-	dialog: { title: 'Survey point', icon: 'my_location', width: '22rem', ribbonButton: 'RB_SurveyPoint' },
-	mount( { project, run, watch } ) {
+	dialog: { title: 'Survey point', icon: 'my_location', width: '22rem' },
+	mount( { context, run, watch } ) {
 
-		const viewer = () => project.engine?.viewer ?? null;
+		const viewer = () => context.engine?.viewer ?? null;
 		const state = { baseline: null as Origin | null, applying: false };
 		const lines = { survey: new Text( 'Survey point  —' ), world: new Text( 'World origin  —' ), marker: new Text( 'False origin  —' ), georef: new Text( 'Load a model to read its map conversion.' ) };
 		for ( const line of Object.values( lines ) ) line.setStyle( 'whiteSpace', [ 'pre-wrap' ] );
@@ -68,7 +68,7 @@ export default definePanel( {
 			const pose = state.applying ? null : readOrigin( fields );
 			if ( ! pose ) return;
 			fields.hold = true;
-			void run( sceneSetGeoreference, pose );
+			void run( setGeoreference, pose );
 			paintSurvey( { ...pose, explicit: true, unit: viewer()?.getFalseOrigin()?.unit } );
 
 		};
@@ -100,8 +100,8 @@ export default definePanel( {
 
 		const paintGeoref = (): void => {
 
-			const engine = project.engine;
-			const models = project.current.models;
+			const engine = context.engine;
+			const models = context.models;
 			if ( ! models.length || ! engine ) {
 
 				lines.georef.setValue( 'Load a model to read its map conversion.' );
@@ -113,7 +113,7 @@ export default definePanel( {
 
 				const sourceId = engineModel( engine, model.id )?.sourceId;
 				const georef = sourceId == null ? null : viewer()?.getModelGeoref( sourceId ) as { hasCoordinateOperation?: boolean } | null;
-				const name = project.saved.federation.models.find( ( entry ) => entry.id === model.id )?.displayName || model.name;
+				const name = context.federation.models.find( ( entry ) => entry.id === model.id )?.displayName || model.name;
 				return `${ name }: ${ ! georef ? 'still loading' : georef.hasCoordinateOperation ? 'map conversion' : 'no map conversion' }`;
 
 			} ).join( '\n' ) );
@@ -132,7 +132,7 @@ export default definePanel( {
 			const origin = state.baseline ?? viewer()?.getFalseOrigin();
 			if ( ! origin ) return;
 			state.applying = true;
-			void run( sceneSetGeoreference, { xyz: origin.xyz, rzDeg: origin.rzDeg } );
+			void run( setGeoreference, { xyz: origin.xyz, rzDeg: origin.rzDeg } );
 			fields.hold = false;
 			fields.seed = '';
 			state.applying = false;
@@ -143,7 +143,7 @@ export default definePanel( {
 		unit.onChange( () => {
 
 			const [ name = 'METRE', prefix = '' ] = unit.getValue().split( '|' );
-			void run( sceneSetUnits, { name, prefix } );
+			void run( setUnits, { name, prefix } );
 			syncSurvey();
 
 		} );
@@ -152,11 +152,11 @@ export default definePanel( {
 		help.content( new StackPanel( { isVertical: true } ).gap( '0.5rem' ).add( new Text( 'X, Y, Z and grid north are the survey marker in the world. Typing them moves the marker. Models stay where they are. A model’s own X, Y, Z and grid north place that model in the same world, about this survey point. Reset puts the marker back where it was when the model was loaded.' ) ) );
 
 		// The origin and unit are saved; the viewer draws them and the dialog
-		// reads it once it has. An undo or a project opened replaces the fields.
-		watch( ( p ) => [ p.current.models, p.saved.federation.origin, p.saved.federation.unit ] as const, ( next, previous ) => {
+		// reads it once it has. An undo or a context opened replaces the fields.
+		watch( ( p ) => [ p.models, p.federation.origin, p.federation.unit ] as const, ( next, previous ) => {
 
 			if ( previous && ( next[ 1 ] !== previous[ 1 ] || next[ 2 ] !== previous[ 2 ] ) && ! sameOrigin( readOrigin( fields ), next[ 1 ] ) ) fields.hold = false;
-			void ( project.engine ? whenSettled( project.engine ) : Promise.resolve() ).then( refresh );
+			void ( context.engine ? whenSettled( context.engine ) : Promise.resolve() ).then( refresh );
 
 		}, { immediate: true } );
 
@@ -174,7 +174,7 @@ export default definePanel( {
 			),
 			labeled( 'Grid north °', fields.north, 'Grid north of the survey point, in degrees. Turns the drawing frame, not the models.' ),
 		);
-		return { root, shown: refresh };
+		return { root: root.dom, shown: refresh };
 
 	},
 } );

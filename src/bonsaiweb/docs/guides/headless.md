@@ -17,37 +17,15 @@ for ( const wall of ifc.byType( 'IfcWall' ) ) console.log( await psetValues( wal
 
 The helpers take ifcopenshell files and entities. [The reference](../reference/ifc.md) lists them: elements, property sets, the spatial tree, georeferencing.
 
-## A project with no viewer
+## A context with no viewer
 
 ```ts
-import { createEngine, createProject, describeProject, loadModel } from '@aeco-dev/bonsaiweb';
+import { createEngine, createContext, describeContext, loadModel } from '@aeco-dev/bonsaiweb';
 
 const engine = await createEngine( null );          // no viewer, no DOM, no WebGPU
-const headless = createProject( engine );
+const headless = createContext( engine );
 await loadModel( headless, file );
-console.log( await describeProject( headless ) );
+console.log( await describeContext( headless ) );
 ```
 
-A headless engine opens IFC files as live files and draws nothing. A function that needs the viewer, such as `fitAll`, throws a `BonsaiError` with the code `NOT_ALLOWED`. `createProject()` with no engine is the data alone.
-
-## Test your own code
-
-`createTestProject( guids )` gives a project with one drawn model on a fake viewer, in Node:
-
-```ts
-import { expect, it } from 'vitest';
-import { attachUndo, createTestProject, setHidden, undo } from '@aeco-dev/bonsaiweb';
-
-it( 'hides a wall, and undo shows it', async () => {
-
-	const { project, modelId } = await createTestProject( [ 'wall-guid', 'door-guid' ] );
-	attachUndo( project );
-	await setHidden( project, [ 'wall-guid' ] );
-	expect( project.saved.objects[ modelId ]?.except ).toEqual( [ 'wall-guid' ] );
-	undo( project );
-	expect( project.saved.objects[ modelId ] ).toBeUndefined();   // as before the hide
-
-} );
-```
-
-`addTestModel( project, name, guids, file )` adds another model, with a live ifcopenshell file (`blankIfc`, `openIfc`) when the test reads IFC data.
+A headless engine opens IFC files as live files and draws nothing. A function that needs the viewer, such as `fitAll`, throws a `BonsaiError` with the code `NOT_ALLOWED`. `createContext()` with no engine is the data alone.

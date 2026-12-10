@@ -1,30 +1,28 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// Autosave: a copy of the project to a storage a while after each change,
-// while the project is dirty. The page decides to use it.
-//
-//   const stop = autosave( project, opfsStorage() );
+// Autosave: a copy of the context to a storage a while after each change,
+// while the context is dirty. The page decides to use it.
 
-import { createLogger } from '../project/log.js';
-import { isDirty, subscribe } from '../project/project.js';
-import type { Project } from '../project/types.js';
-import { copyProjectZip } from './save.js';
+import { createLogger } from '../context/log.js';
+import { isDirty, subscribe } from '../context/context.js';
+import type { Context } from '../context/types.js';
+import { copyContextZip } from './save.js';
 import type { Storage } from './storages.js';
 
 const log = /* @__PURE__ */ createLogger( 'storage' );
 
 /** Returns the function that stops. */
-export function autosave( project: Project, storage: Storage, { delay = 5000 }: { delay?: number } = {} ): () => void {
+export function autosave( context: Context, storage: Storage, { delay = 5000 }: { delay?: number } = {} ): () => void {
 
 	const state: { timer: ReturnType<typeof setTimeout> | null, running: boolean } = { timer: null, running: false };
 	const run = async (): Promise<void> => {
 
 		state.timer = null;
-		if ( state.running || ! isDirty( project ) || ! project.current.models.length ) return;
+		if ( state.running || ! isDirty( context ) || ! context.models.length ) return;
 		state.running = true;
 		try {
 
-			const file = copyProjectZip( project );
+			const file = copyContextZip( context );
 			await storage.write( { filename: file.name, blob: file } );
 
 		} catch ( error ) {
@@ -46,7 +44,7 @@ export function autosave( project: Project, storage: Storage, { delay = 5000 }: 
 
 	};
 
-	const off = subscribe( project, ( p ) => [ p.revision, p.current.models ], schedule );
+	const off = subscribe( context, ( p ) => [ p.revision, p.models ], schedule );
 	return () => {
 
 		off();

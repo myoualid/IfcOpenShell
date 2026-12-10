@@ -1,19 +1,13 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// The data of the shell: the GUI around a project. A shell is a record, as
-// a project is; the functions of this folder take it.
-//
-//   const shell = createShell( document.body, { ui, ribbon } );
-//   const engine = await createEngine( shell.canvas );
-//   const project = createProject( engine );
-//   await showProject( shell, project, { plugins: [ counts ] } );
+// The data of the shell: the GUI around a context. A shell is a record, as
+// a context is; the functions of this folder take it.
 
-import type { Control } from '@aeco-dev/gui';
 import type { Layout, LayoutOptions, LayoutPosition, World } from '@aeco-dev/layout';
-import type { FileEntry } from '../project/files/ifcfed.js';
-import type { Operation, RunArgs } from '../operations/operation.js';
-import type { Project } from '../project/types.js';
-import type { SubscribeOptions } from '../project/project.js';
+import type { FileEntry } from '../context/files/ifcfed.js';
+import type { Operation, OperationInfo } from '../context/operation.js';
+import type { Context } from '../context/types.js';
+import type { SubscribeOptions } from '../context/context.js';
 import type { Storage } from '../storage/storages.js';
 
 // THE RIBBON
@@ -21,14 +15,14 @@ import type { Storage } from '../storage/storages.js';
 /**
  * A ribbon control does one thing:
  *
- * - `operation: view.fitAll, args: { … }` runs an operation
- * - `pointer: 'measure.length'` sets what a click does, or goes back to select
+ * - `operation: fitAll, args: [ … ]` runs an operation with these arguments
  * - `action: 'save'` runs a shell action
  * - `panel: 'settings'` shows or hides a panel
  *
  * A Checkbox, Dropdown or Search gives its value to `value`, which returns
- * the arguments of the operation. A button with `state` shows that viewer
- * flag and gives `value` its opposite. A failure goes to the footer.
+ * the arguments of the operation. A control with `pressed` shows what it
+ * returns, and a button gives `value` its opposite. A failure goes to the
+ * footer.
  */
 export interface RibbonControl {
 	id: string;
@@ -36,13 +30,13 @@ export interface RibbonControl {
 	name?: string;
 	icon?: string;
 	workMode?: string;
-	operation?: Operation<unknown>;
-	/** the arguments of the operation or of the action */
+	operation?: Operation;
+	/** the arguments of the operation (a list), or of the action */
 	args?: unknown;
-	/** the arguments of the operation from the value of the control */
-	value?: ( value: unknown ) => unknown;
-	state?: string;
-	pointer?: string;
+	/** the arguments of the operation (a list) from the value of the control */
+	value?: ( value: unknown ) => unknown[];
+	/** whether the control shows pressed, from the context */
+	pressed?: ( context: Context ) => boolean;
 	action?: string;
 	panel?: string;
 	placeholder?: string;
@@ -118,7 +112,7 @@ export interface PanelSpec {
 }
 
 /**
- * A panel in a floating dialog. The ribbon button `ribbonButton` shows
+ * A panel in a floating dialog. A ribbon button with `panel: id` shows
  * whether it is open.
  */
 export interface DialogSpec {
@@ -126,27 +120,27 @@ export interface DialogSpec {
 	icon: string;
 	width?: string;
 	maxHeight?: string;
-	ribbonButton?: string;
 }
 
 /** What a panel's mount() gets. watch() and onCleanup() end with the panel. */
-export interface PanelContext {
-	project: Project;
+export interface PanelTools {
+	context: Context;
 	shell: Shell;
-	/** calls fn with the project; a failure is reported and resolves undefined */
-	run<A, R>( operation: Operation<A, R>, ...args: RunArgs<A> ): Promise<R | undefined>;
+	/** calls fn with the context; a failure is reported and resolves undefined */
+	run<A extends unknown[], R>( operation: ( ( context: Context, ...args: A ) => R ) & OperationInfo, ...args: A ): Promise<Awaited<R> | undefined>;
 	/** subscribe() for the life of the panel: calls fn when what selector picks changes */
-	watch<T>( selector: ( project: Project ) => T, fn: ( next: T, previous: T | undefined ) => void, options?: SubscribeOptions<T> ): void;
+	watch<T>( selector: ( context: Context ) => T, fn: ( next: T, previous: T | undefined ) => void, options?: SubscribeOptions<T> ): void;
 	/** runs fn when the panel is destroyed */
 	onCleanup( fn: () => void ): void;
 }
 
 /**
- * What mount() returns. With no root, the panel draws itself (over the
- * viewport, in the footer).
+ * What mount() returns. `root` is the element the shell docks or puts in a
+ * dialog. With no root, the panel draws itself (over the viewport, in the
+ * footer).
  */
 export interface MountedPanel {
-	root?: Control | null;
+	root?: HTMLElement | null;
 	/** shell.panels request( id, data ) hands it data */
 	request?( data: Record<string, unknown> ): void;
 	/** the dialog opened */
@@ -163,8 +157,8 @@ export interface PanelDefinition {
 	id: string;
 	spec?: PanelSpec;
 	dialog?: DialogSpec;
-	/** draws the panel; watch() and onCleanup() of the context end with it */
-	mount( context: PanelContext ): MountedPanel | void;
+	/** draws the panel; watch() and onCleanup() end with it */
+	mount( tools: PanelTools ): MountedPanel | void;
 }
 
 /**
@@ -220,7 +214,7 @@ export interface DropPayload {
  * shows or hides `panel`, or runs the shell's `action`.
  */
 export interface PluginRibbonButton {
-	operation?: Operation<unknown>;
+	operation?: Operation;
 	args?: unknown;
 	panel?: string;
 	action?: string;
@@ -244,13 +238,13 @@ export interface PluginRibbon {
 
 /**
  * A plugin: what it saves, its panels, its ribbon buttons, the drops it takes,
- * and setup(). definePlugin() checks one; showProject() mounts it.
+ * and setup(). definePlugin() checks one; showContext() mounts it.
  */
 export interface PluginDefinition<S = unknown> {
 	id: string;
 	name?: string;
-	/** what the plugin keeps in the project file: saved.plugins[ id ] */
-	saved?: { version: number, initial: S };
+	/** the data the plugin keeps in the context: plugins[ id ], with this version */
+	data?: { version: number, initial: S };
 	panels?: PanelLoader[];
 	ribbon?: PluginRibbon;
 	/** the drops it takes */
@@ -258,15 +252,15 @@ export interface PluginDefinition<S = unknown> {
 		/** the drag types it reads besides files */
 		types?: DropType[],
 		/** takes a drop; true when it did, so the shell does not open it */
-		handle?( payload: DropPayload, project: Project ): boolean,
+		handle?( payload: DropPayload, context: Context ): boolean,
 	};
 	/** once its panels are up; returns what undoes it */
-	setup?( context: { project: Project, shell: Shell } ): ( () => void ) | void;
+	setup?( args: { context: Context, shell: Shell } ): ( () => void ) | void;
 }
 
 // THE SHELL
 
-/** What showProject() takes besides the shell and the project. */
+/** What showContext() takes besides the shell and the context. */
 export interface ShowOptions {
 	plugins?: PluginDefinition[];
 	/** where Save writes and Open reads; with none, Save downloads a zip */
@@ -290,7 +284,7 @@ export interface Progress {
 }
 
 /**
- * The GUI around a project, as createShell() made it. Pass it to the shell
+ * The GUI around a context, as createShell() made it. Pass it to the shell
  * functions; its fields are for reading.
  */
 export interface Shell {
@@ -308,8 +302,8 @@ export interface Shell {
 	panels: Map<string, PanelEntry>;
 	/** @internal by action name: open, save, saveAs, new, snapshot, exportModel, undo, redo, panels */
 	actions: Map<string, Action>;
-	/** the project showProject() shows, and where it saves */
-	project: Project | null;
+	/** the context showContext() shows, and where it saves */
+	context: Context | null;
 	storage: Storage | null;
 	plugins: PluginDefinition[];
 	/** @internal what destroyShell() undoes */

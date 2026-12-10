@@ -1,81 +1,113 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// Which objects are visible, and their colours. The project keeps both by
-// GlobalId (project.saved.objects); the viewer follows. Each function
+// Which objects are visible, and their colours. The context keeps both by
+// GlobalId (context.objects); the viewer follows. Each function
 // resolves once the change is on screen.
-//
-//   await setHidden( project, [ guid ] );
-//   await isolate( project );                  // the selection
-//   await setColor( project, ids, '#ff0000' );
 
-import { guidsByModelOf, modelIds, targetsOf } from '../engine/access.js';
+import { asList, guidsByModelOf, modelIds } from '../engine/access.js';
 import { whenSettled } from '../engine/engine.js';
-import type { Ids } from '../engine/access.js';
-import { bonsaiError } from '../project/errors.js';
-import { clearColors, isolateObjects, setAllObjectsVisible, setObjectsColor, setObjectsVisible } from '../project/saved.js';
-import { update } from '../project/project.js';
-import type { Project } from '../project/types.js';
+import type { Ids } from '../engine/types.js';
+import { bonsaiError } from '../context/errors.js';
+import { clearColors, isolateObjects, setAllObjectsVisible, setObjectsColor, setObjectsVisible } from './state.js';
+import { update } from '../context/context.js';
+import type { Context } from '../context/types.js';
+import { defineOperation, needsViewer } from '../context/operation.js';
 
-const done = ( project: Project ): Promise<void> => ( project.engine ? whenSettled( project.engine ) : Promise.resolve() );
+const done = ( context: Context ): Promise<void> => ( context.engine ? whenSettled( context.engine ) : Promise.resolve() );
 
-// The GlobalIds by model of the ids given, or of the selection.
-async function guidsOf( project: Project, ids: Ids | undefined ): Promise<Map<string, string[]>> {
+// The GlobalIds by model of the ids given.
+async function guidsOf( context: Context, ids: Ids ): Promise<Map<string, string[]>> {
 
-	const targets = targetsOf( project, ids );
+	const targets = asList( ids );
 	if ( ! targets.length ) throw bonsaiError( 'INVALID_ARGUMENT', 'no ids and nothing selected' );
-	const guids = await guidsByModelOf( project, targets );
-	if ( ! guids.size ) throw bonsaiError( 'NOT_FOUND', 'those objects belong to no model of the project' );
+	const guids = await guidsByModelOf( context, targets );
+	if ( ! guids.size ) throw bonsaiError( 'NOT_FOUND', 'those objects belong to no model of the context' );
 	return guids;
 
 }
 
 /** Hides objects, or shows them with hidden false. Without ids, the selection. */
-export async function setHidden( project: Project, ids?: Ids, hidden = true ): Promise<void> {
+export const setHidden = /* @__PURE__ */ defineOperation( {
+	id: 'setHidden',
+	label: 'Hide Objects',
+	undoable: true,
+	available: needsViewer,
+	run: async ( context: Context, ids: Ids = context.selection, hidden = true ): Promise<void> => {
 
-	const guids = await guidsOf( project, ids );
-	update( project, ( draft ) => setObjectsVisible( draft.saved, guids, ! hidden ) );
-	await done( project );
+		const guids = await guidsOf( context, ids );
+		update( context, ( draft ) => setObjectsVisible( draft, guids, ! hidden ) );
+		await done( context );
 
-}
+	},
+} );
 
-/** Every object visible again. Models hidden in the project stay hidden. */
-export async function showAll( project: Project ): Promise<void> {
+/** Every object visible again. Models hidden in the context stay hidden. */
+export const showAll = /* @__PURE__ */ defineOperation( {
+	id: 'showAll',
+	label: 'Show All',
+	undoable: true,
+	available: needsViewer,
+	run: async ( context: Context ): Promise<void> => {
 
-	update( project, ( draft ) => setAllObjectsVisible( draft.saved, modelIds( project ), true ) );
-	await done( project );
+		update( context, ( draft ) => setAllObjectsVisible( draft, modelIds( context ), true ) );
+		await done( context );
 
-}
+	},
+} );
 
 /** Hides every element of every model. One revision. */
-export async function hideAll( project: Project ): Promise<void> {
+export const hideAll = /* @__PURE__ */ defineOperation( {
+	id: 'hideAll',
+	label: 'Hide All',
+	undoable: true,
+	available: needsViewer,
+	run: async ( context: Context ): Promise<void> => {
 
-	update( project, ( draft ) => setAllObjectsVisible( draft.saved, modelIds( project ), false ) );
-	await done( project );
+		update( context, ( draft ) => setAllObjectsVisible( draft, modelIds( context ), false ) );
+		await done( context );
 
-}
+	},
+} );
 
 /** Hides everything except these objects. Without ids, the selection. */
-export async function isolate( project: Project, ids?: Ids ): Promise<void> {
+export const isolate = /* @__PURE__ */ defineOperation( {
+	id: 'isolate',
+	label: 'Isolate',
+	undoable: true,
+	available: needsViewer,
+	run: async ( context: Context, ids: Ids = context.selection ): Promise<void> => {
 
-	const guids = await guidsOf( project, ids );
-	update( project, ( draft ) => isolateObjects( draft.saved, modelIds( project ), guids ) );
-	await done( project );
+		const guids = await guidsOf( context, ids );
+		update( context, ( draft ) => isolateObjects( draft, modelIds( context ), guids ) );
+		await done( context );
 
-}
+	},
+} );
 
 /** Paints objects with one colour (#rrggbb). Without ids, the selection. */
-export async function setColor( project: Project, ids: Ids | undefined, color: string ): Promise<void> {
+export const setColor = /* @__PURE__ */ defineOperation( {
+	id: 'setColor',
+	label: 'Set Color',
+	undoable: true,
+	available: needsViewer,
+	run: async ( context: Context, color: string, ids: Ids = context.selection ): Promise<void> => {
 
-	const guids = await guidsOf( project, ids );
-	update( project, ( draft ) => setObjectsColor( draft.saved, guids, color ) );
-	await done( project );
+		const guids = await guidsOf( context, ids );
+		update( context, ( draft ) => setObjectsColor( draft, guids, color ) );
+		await done( context );
 
-}
+	},
+} );
 
 /** Removes every colour setColor gave. */
-export async function clearStyle( project: Project ): Promise<void> {
+export const clearStyle = /* @__PURE__ */ defineOperation( {
+	id: 'clearStyle',
+	label: 'Clear Colors',
+	undoable: true,
+	run: async ( context: Context ): Promise<void> => {
 
-	update( project, ( draft ) => clearColors( draft.saved ) );
-	await done( project );
+		update( context, ( draft ) => clearColors( draft ) );
+		await done( context );
 
-}
+	},
+} );

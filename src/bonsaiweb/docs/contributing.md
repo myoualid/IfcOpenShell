@@ -7,12 +7,12 @@ The rules of the code, the scripts that check them, and how to build with local 
 ## The rules of the code
 
 - **TypeScript, strict.** The library has no JavaScript file. No `any`.
-- **Data and functions.** No classes, no `this`. A function takes the project first. A module keeps no state at the top level: no `let` or `var`, and no `new Map()` or `new Set()` there. What a project needs goes in the project; what a part needs per project goes in `project.attached`.
+- **Data and functions.** No classes, no `this`. A function takes the context first. A module keeps no state at the top level: no `let` or `var`, and no `new Map()` or `new Set()` there. What a context needs goes in the context; what a part needs for each context goes in a typed field of the context, as undo does with `context.undo`.
 - **No side effects on import.** A top-level call is marked `/* @__PURE__ */`, so a bundler can drop the module.
 - **One name for each thing.** The public API speaks of models by `modelId` and of elements by GlobalId. The viewer's numbers stay in `engine/`.
 - **Internals are marked.** A field or a type that a user must not touch has `@internal` in its comment; the build strips it.
-- **Every export has a comment.** TypeDoc writes the reference from it. Say what it does and what it returns; a sample where it helps.
-- **The UI follows the data.** A panel watches `saved` and `current` and changes them with operations. A signal is only for an occurrence.
+- **Every export has a comment.** TypeDoc writes the reference from it. Say what it does and what it returns. A comment has no code sample: samples are in the guides, where `tests/package/docs.test.ts` compiles them.
+- **The UI follows the data.** A panel watches the context and changes it with operations. A signal is only for an occurrence.
 - **Heavy code loads on use.** Code that needs ifcopenshell goes in `ifc/`; code that needs the gui goes behind `shell/load.ts`. A new optional dependency loads by dynamic import.
 - **A new file** starts with `// This file was generated with the assistance of an AI coding tool.` when a tool wrote it.
 
@@ -23,17 +23,16 @@ The rules of the code, the scripts that check them, and how to build with local 
 | `npm test` | The unit tests (Vitest), with the rules above in `tests/package/` |
 | `npm run typecheck` | TypeScript, strict, on the library and the tests |
 | `npm run lint`, `npm run lint:fix` | The code style |
-| `npm run size` | Builds four real pages and checks what each downloads (`scripts/size-budget.json`); `-- --write` sets the budgets to the sizes now plus 10 % |
-| `npm run docs`, `npm run docs:check` | Writes the reference with TypeDoc; the check fails on an export with no comment or a reference that is out of date |
-| `npm run test:ui` | The example app in Microsoft Edge (Playwright). Run `npm run build:local` first |
-| `npm run test:cdn` | `docs/examples/headless.html` on a release build; needs the dependency versions on npm |
-| `npm run check` | All of the above but `test:cdn` |
+| `npm run size` | Builds the package and checks what the entry downloads at once: one budget (`BUDGET` in `scripts/size.mjs`), and no dependency, IFC layer or shell at once |
+| `npm run docs` | Writes `docs/reference/` with TypeDoc. It fails on an export with no comment. The reference is not in git: the docs workflow writes it |
+| `npm run test:ui` | The example app, the plugin page and `docs/examples/viewer.html` in Microsoft Edge (Playwright). It builds the package first |
+| `npm run check` | All of the above |
 
-A change is ready when `npm run build:local` and `npm run check` pass.
+A change is ready when `npm run check` passes.
 
 ## Local dependencies
 
-A local build uses whatever `node_modules` holds: the npm copies, or local checkouts you link in. `ifcopenshell` is linked to `../ts/ifcopenshell-js`; build its browser copy there with `npm run build:browser:local`. To also use a local viewer and gui, build them, then link all of them in one command (a second `npm link` drops the first one's links, and `npm install` drops them all):
+The build, the tests and the pages use whatever `node_modules` holds: the npm copies, or local checkouts you link in. `ifcopenshell` is linked to `../ts/ifcopenshell-js`; build it there with `npm run build`. It has its own `@ifcopenshell/wasm`, so the import maps of the pages point into `node_modules/ifcopenshell/node_modules/`. To also use a local viewer and gui, build them, then link all of them in one command (a second `npm link` drops the first one's links, and `npm install` drops them all):
 
 ```sh
 npm link ../ifcviewer-web/npm <drawUI>/packages/gui <drawUI>/packages/layout

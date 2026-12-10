@@ -1,41 +1,37 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// The models of a project: list, show, place, group, rename, export and
+// The models of a context: list, show, place, group, rename, export and
 // remove them. Placement, visibility and groups are saved; the viewer follows.
-//
-//   await setModelHidden( project, modelId );
-//   const group = addGroup( project, 'Site' );
-//   setModelGroup( project, modelId, group );
-//   const file = await exportModel( project, modelId, 'ifc' );
 
 import { fromViewerTransform } from '../engine/reconcile.js';
 import { modelBytes } from '../engine/access.js';
 import { objectIdsOf } from '../engine/objects.js';
 import { objectRows, whenSettled, untrackModel } from '../engine/engine.js';
 import type { ViewerTransform } from '../engine/viewer-api.js';
-import { bonsaiError } from '../project/errors.js';
-import { findModel } from '../project/saved.js';
-import { newId } from '../project/paths.js';
-import { update } from '../project/project.js';
-import type { Group, ModelEntry, Project } from '../project/types.js';
+import { bonsaiError } from '../context/errors.js';
+import { findModel } from '../context/data.js';
+import { newId } from '../context/paths.js';
+import { update } from '../context/context.js';
+import type { Group, ModelEntry, Context } from '../context/types.js';
+import { defineOperation, needsViewer } from '../context/operation.js';
 
-const done = ( project: Project ): Promise<void> => ( project.engine ? whenSettled( project.engine ) : Promise.resolve() );
+const done = ( context: Context ): Promise<void> => ( context.engine ? whenSettled( context.engine ) : Promise.resolve() );
 
-function entryOf( project: Project, modelId: string ): ModelEntry {
+function entryOf( context: Context, modelId: string ): ModelEntry {
 
-	const model = findModel( project.saved, modelId );
+	const model = findModel( context, modelId );
 	if ( ! model ) throw bonsaiError( 'NOT_FOUND', `no model "${ modelId }"` );
 	return model;
 
 }
 
 // Changes the entry of one model.
-function changeModel( project: Project, modelId: string, change: ( model: ModelEntry ) => void ): void {
+function changeModel( context: Context, modelId: string, change: ( model: ModelEntry ) => void ): void {
 
-	entryOf( project, modelId );
-	update( project, ( draft ) => {
+	entryOf( context, modelId );
+	update( context, ( draft ) => {
 
-		const model = draft.saved.federation.models.find( ( item ) => item.id === modelId );
+		const model = draft.federation.models.find( ( item ) => item.id === modelId );
 		if ( model ) change( model );
 
 	} );
@@ -46,7 +42,7 @@ function changeModel( project: Project, modelId: string, change: ( model: ModelE
 export interface ModelListRow {
 	modelId: string;
 	name: string;
-	/** the project setting */
+	/** the context setting */
 	visible: boolean;
 	/** its IFC file is open */
 	live: boolean;
@@ -55,11 +51,11 @@ export interface ModelListRow {
 }
 
 /** The loaded models. */
-export function listModels( project: Project ): ModelListRow[] {
+export function listModels( context: Context ): ModelListRow[] {
 
-	return project.current.models.map( ( model ) => {
+	return context.models.map( ( model ) => {
 
-		const entry = findModel( project.saved, model.id );
+		const entry = findModel( context, model.id );
 		return { modelId: model.id, name: entry?.displayName ?? model.name, visible: entry?.visible !== false, live: model.live, edited: model.revision > 0 };
 
 	} );
@@ -67,69 +63,89 @@ export function listModels( project: Project ): ModelListRow[] {
 }
 
 /** Hides a whole model, or shows it with hidden false. */
-export async function setModelHidden( project: Project, modelId: string, hidden = true ): Promise<void> {
+export const setModelHidden = /* @__PURE__ */ defineOperation( {
+	id: 'setModelHidden',
+	label: 'Hide Model',
+	undoable: true,
+	run: async ( context: Context, modelId: string, hidden = true ): Promise<void> => {
 
-	changeModel( project, modelId, ( model ) => {
+		changeModel( context, modelId, ( model ) => {
 
-		model.visible = ! hidden;
+			model.visible = ! hidden;
 
-	} );
-	await done( project );
+		} );
+		await done( context );
 
-}
+	},
+} );
 
 /**
  * Moves, rotates or re-pivots a model: rotate about pivot, then slide so
  * point a lands on b. null puts it back where its file puts it.
  */
-export async function setModelTransform( project: Project, modelId: string, transform: Partial<ViewerTransform> | null ): Promise<void> {
+export const setModelTransform = /* @__PURE__ */ defineOperation( {
+	id: 'setModelTransform',
+	label: 'Set Model Transform',
+	undoable: true,
+	available: needsViewer,
+	run: async ( context: Context, modelId: string, transform: Partial<ViewerTransform> | null ): Promise<void> => {
 
-	changeModel( project, modelId, ( model ) => {
+		changeModel( context, modelId, ( model ) => {
 
-		model.transform = fromViewerTransform( transform );
+			model.transform = fromViewerTransform( transform );
 
-	} );
-	await done( project );
+		} );
+		await done( context );
 
-}
+	},
+} );
 
 /** Renames a model in the federation. One revision. */
-export function renameModel( project: Project, modelId: string, name: string ): void {
+export const renameModel = /* @__PURE__ */ defineOperation( {
+	id: 'renameModel',
+	label: 'Rename Model',
+	undoable: true,
+	run: ( context: Context, modelId: string, name: string ): void => {
 
-	const displayName = String( name ?? '' ).trim();
-	if ( ! displayName ) throw bonsaiError( 'INVALID_ARGUMENT', 'a name is required' );
-	changeModel( project, modelId, ( model ) => {
+		const displayName = name.trim();
+		if ( ! displayName ) throw bonsaiError( 'INVALID_ARGUMENT', 'a name is required' );
+		changeModel( context, modelId, ( model ) => {
 
-		model.displayName = displayName;
+			model.displayName = displayName;
 
-	} );
+		} );
 
-}
+	},
+} );
 
-/** Takes a model out of the project and the viewer, and closes its live file. */
-export async function removeModel( project: Project, modelId: string ): Promise<void> {
+/** Takes a model out of the context and the viewer, and closes its live file. */
+export const removeModel = /* @__PURE__ */ defineOperation( {
+	id: 'removeModel',
+	label: 'Remove Model',
+	run: async ( context: Context, modelId: string ): Promise<void> => {
 
-	entryOf( project, modelId );
-	const engine = project.engine;
-	const sourceId = engine?.models.get( modelId )?.sourceId;
-	if ( engine?.viewer && sourceId != null ) {
+		entryOf( context, modelId );
+		const engine = context.engine;
+		const sourceId = engine?.models.get( modelId )?.sourceId;
+		if ( engine?.viewer && sourceId != null ) {
 
-		const ids = objectIdsOf( await objectRows( engine ), sourceId );
-		if ( ids.length ) engine.viewer.removeObjects( ids );
-		engine.viewer.clearAssemblies( sourceId );
-		engine.viewer.requestRedraw();
+			const ids = objectIdsOf( await objectRows( engine ), sourceId );
+			if ( ids.length ) engine.viewer.removeObjects( ids );
+			engine.viewer.clearAssemblies( sourceId );
+			engine.viewer.requestRedraw();
 
-	}
+		}
 
-	untrackModel( project, modelId );
-	update( project, ( draft ) => {
+		untrackModel( context, modelId );
+		update( context, ( draft ) => {
 
-		draft.saved.federation.models = draft.saved.federation.models.filter( ( model ) => model.id !== modelId );
-		delete draft.saved.objects[ modelId ];
+			draft.federation.models = draft.federation.models.filter( ( model ) => model.id !== modelId );
+			delete draft.objects[ modelId ];
 
-	} );
+		} );
 
-}
+	},
+} );
 
 // GROUPS
 
@@ -154,13 +170,13 @@ function groupIds( group: Group ): string[] {
 }
 
 /** A new group, at the top or in the group `parentId`. Returns its id. */
-export function addGroup( project: Project, name: string, parentId = '' ): string {
+export function addGroup( context: Context, name: string, parentId = '' ): string {
 
-	if ( parentId && ! findGroup( project.saved.federation.groups, parentId ) ) throw bonsaiError( 'NOT_FOUND', `no group "${ parentId }"` );
-	const group: Group = { id: newId(), displayName: String( name ?? '' ).trim() || 'Group', visible: true, children: [] };
-	update( project, ( draft ) => {
+	if ( parentId && ! findGroup( context.federation.groups, parentId ) ) throw bonsaiError( 'NOT_FOUND', `no group "${ parentId }"` );
+	const group: Group = { id: newId(), displayName: name.trim() || 'Group', visible: true, children: [] };
+	update( context, ( draft ) => {
 
-		const { groups } = draft.saved.federation;
+		const { groups } = draft.federation;
 		( parentId ? findGroup( groups, parentId )!.children : groups ).push( group );
 
 	} );
@@ -169,15 +185,15 @@ export function addGroup( project: Project, name: string, parentId = '' ): strin
 }
 
 /** Removes a group and the groups in it; their models belong to no group. */
-export function removeGroup( project: Project, groupId: string ): void {
+export function removeGroup( context: Context, groupId: string ): void {
 
-	const group = findGroup( project.saved.federation.groups, groupId );
+	const group = findGroup( context.federation.groups, groupId );
 	if ( ! group ) throw bonsaiError( 'NOT_FOUND', `no group "${ groupId }"` );
 	const gone = new Set( groupIds( group ) );
 	const prune = ( groups: Group[] ): Group[] => groups.filter( ( item ) => item.id !== groupId ).map( ( item ) => ( { ...item, children: prune( item.children ) } ) );
-	update( project, ( draft ) => {
+	update( context, ( draft ) => {
 
-		const federation = draft.saved.federation;
+		const federation = draft.federation;
 		federation.groups = prune( federation.groups );
 		for ( const model of federation.models ) if ( gone.has( model.groupId ) ) model.groupId = '';
 
@@ -186,23 +202,23 @@ export function removeGroup( project: Project, groupId: string ): void {
 }
 
 /** Hides a group and every model in it, or shows it with hidden false. */
-export async function setGroupHidden( project: Project, groupId: string, hidden = true ): Promise<void> {
+export async function setGroupHidden( context: Context, groupId: string, hidden = true ): Promise<void> {
 
-	if ( ! findGroup( project.saved.federation.groups, groupId ) ) throw bonsaiError( 'NOT_FOUND', `no group "${ groupId }"` );
-	update( project, ( draft ) => {
+	if ( ! findGroup( context.federation.groups, groupId ) ) throw bonsaiError( 'NOT_FOUND', `no group "${ groupId }"` );
+	update( context, ( draft ) => {
 
-		findGroup( draft.saved.federation.groups, groupId )!.visible = ! hidden;
+		findGroup( draft.federation.groups, groupId )!.visible = ! hidden;
 
 	} );
-	await done( project );
+	await done( context );
 
 }
 
 /** Puts a model in a group; '' takes it out of any. */
-export function setModelGroup( project: Project, modelId: string, groupId: string ): void {
+export function setModelGroup( context: Context, modelId: string, groupId: string ): void {
 
-	if ( groupId && ! findGroup( project.saved.federation.groups, groupId ) ) throw bonsaiError( 'NOT_FOUND', `no group "${ groupId }"` );
-	changeModel( project, modelId, ( model ) => {
+	if ( groupId && ! findGroup( context.federation.groups, groupId ) ) throw bonsaiError( 'NOT_FOUND', `no group "${ groupId }"` );
+	changeModel( context, modelId, ( model ) => {
 
 		model.groupId = groupId;
 
@@ -216,27 +232,30 @@ export function setModelGroup( project: Project, modelId: string, groupId: strin
 export type ExportFormat = 'ifc' | 'view' | 'zip';
 
 /** One model as a File: its .ifc (with every edit), its .ifcview, or both in one zip. */
-export async function exportModel( project: Project, modelId: string, format: ExportFormat ): Promise<File> {
+export const exportModel = /* @__PURE__ */ defineOperation( {
+	id: 'exportModel',
+	label: 'Export Model',
+	run: async ( context: Context, modelId: string, format: ExportFormat ): Promise<File> => {
 
-	if ( ! project.current.models.some( ( model ) => model.id === modelId ) ) throw bonsaiError( 'NOT_FOUND', `no model "${ modelId }"` );
-	const { ifc, view } = modelBytes( project, modelId );
-	if ( format === 'ifc' ) {
+		if ( ! context.models.some( ( model ) => model.id === modelId ) ) throw bonsaiError( 'NOT_FOUND', `no model "${ modelId }"` );
+		const { ifc, view } = modelBytes( context, modelId );
+		if ( format === 'ifc' ) {
 
-		if ( ! ifc ) throw bonsaiError( 'NOT_FOUND', 'the model has no .ifc' );
-		return new File( [ ifc.data as BlobPart ], ifc.name );
+			if ( ! ifc ) throw bonsaiError( 'NOT_FOUND', 'the model has no .ifc' );
+			return new File( [ ifc.data as BlobPart ], ifc.name );
 
-	}
+		}
 
-	if ( format === 'view' ) {
+		if ( format === 'view' ) {
 
-		if ( ! view ) throw bonsaiError( 'NOT_FOUND', 'the model has no up-to-date .ifcview' );
-		return new File( [ view.data as BlobPart ], view.name );
+			if ( ! view ) throw bonsaiError( 'NOT_FOUND', 'the model has no up-to-date .ifcview' );
+			return new File( [ view.data as BlobPart ], view.name );
 
-	}
+		}
 
-	if ( format !== 'zip' ) throw bonsaiError( 'INVALID_ARGUMENT', `unknown format "${ String( format ) }"` );
-	if ( ! ifc || ! view ) throw bonsaiError( 'NOT_FOUND', 'a zip needs both the .ifc and the .ifcview' );
-	const { writeStoredZip } = await import( '../project/files/zip.js' );
-	return new File( [ writeStoredZip( [ ifc, view ] ) as BlobPart ], `${ ifc.name.replace( /\.ifc$/i, '' ) }.zip`, { type: 'application/zip' } );
+		if ( ! ifc || ! view ) throw bonsaiError( 'NOT_FOUND', 'a zip needs both the .ifc and the .ifcview' );
+		const { writeStoredZip } = await import( '../context/files/zip.js' );
+		return new File( [ writeStoredZip( [ ifc, view ] ) as BlobPart ], `${ ifc.name.replace( /\.ifc$/i, '' ) }.zip`, { type: 'application/zip' } );
 
-}
+	},
+} );

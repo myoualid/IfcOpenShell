@@ -13,20 +13,16 @@
   - [Build an app with the shell](/guides/shell.md)
 
 - Reference
-<!-- reference:start -->
   - [Index](/reference/README.md)
-  - [project](/reference/project.md)
+  - [context](/reference/context.md)
   - [engine](/reference/engine.md)
   - [model](/reference/model.md)
   - [object](/reference/object.md)
   - [view](/reference/view.md)
   - [undo](/reference/undo.md)
   - [storage](/reference/storage.md)
-  - [operations](/reference/operations.md)
   - [ifc](/reference/ifc.md)
   - [shell](/reference/shell.md)
-  - [testing](/reference/testing.md)
-<!-- reference:end -->
 
 - For contributors
   - [Architecture](/architecture.md)

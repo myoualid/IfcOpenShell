@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<!-- This file was generated with the assistance of an AI coding tool. -->
+<!--
+	The smallest page: an engine, a context, the sample model, one change
+	and its undo. No install and no build step: the import map gives each
+	dependency by its name.
+
+	To use it outside this repository, copy the file and give each path of
+	the import map, and the import of the package, the address of that
+	package on a CDN, for example:
+
+	    https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.1.0/dist/index.js
+	    https://cdn.jsdelivr.net/npm/ifcopenshell@0.1.0/dist/index.js
+
+	tests/browser/ui/example.spec.mjs opens this page, so it is known to work.
+-->
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Bonsai Web: a viewer page</title>
+	<style>
+		html, body { margin: 0; height: 100%; font: 14px system-ui, sans-serif; }
+		#app { width: 100vw; height: 100vh; }
+		#status { position: fixed; left: 12px; bottom: 12px; padding: 6px 10px; border-radius: 4px; background: #1c1f24; color: #fff; }
+	</style>
+	<script type="importmap">
+	{
+		"imports": {
+			"@aeco-dev/gui": "../../node_modules/@aeco-dev/gui/gui.js",
+			"@aeco-dev/layout": "../../node_modules/@aeco-dev/layout/layout.js",
+			"ifcopenshell": "../../node_modules/ifcopenshell/dist/index.js",
+			"ifcopenshell/geom": "../../node_modules/ifcopenshell/dist/geom/index.js",
+			"ifcopenshell/api/pset": "../../node_modules/ifcopenshell/dist/python/api/pset/index.js",
+			"ifcopenshell/util/element": "../../node_modules/ifcopenshell/dist/python/util/element.js",
+			"ifcopenshell/util/placement": "../../node_modules/ifcopenshell/dist/python/util/placement.js",
+			"@ifcopenshell/wasm": "../../node_modules/ifcopenshell/node_modules/@ifcopenshell/wasm/browser.js",
+			"@ifcopenshell/wasm/api": "../../node_modules/ifcopenshell/node_modules/@ifcopenshell/wasm/wasm/ifcopenshell_api.mjs"
+		}
+	}
+	</script>
+</head>
+<body>
+	<div id="app"></div>
+	<div id="status">Starting</div>
+	<script type="module">
+
+		import { attachUndo, createEngine, createContext, loadModel, selectByClass, setColor, undo } from '../../dist/index.js';
+
+		const status = document.getElementById( 'status' );
+
+		try {
+
+			const engine = await createEngine( document.getElementById( 'app' ) );
+			const context = createContext( engine );
+			attachUndo( context );
+			window.bonsai = { engine, context, undo: () => undo( context ) };
+
+			const { modelIds } = await loadModel( context, new URL( '../../app/files/ifc/window_wall.ifc', import.meta.url ).href );
+			const { matched } = await selectByClass( context, 'IfcWall' );
+			await setColor( context, '#d04040' );                 // no ids: the selection
+			status.textContent = `${ modelIds.length } model, ${ matched } walls painted. undo( context ) takes it back.`;
+
+		} catch ( error ) {
+
+			// NOT_SUPPORTED: the browser has no WebGPU.
+			window.bonsaiError = error;
+			status.textContent = `${ error.code ?? 'Error' }: ${ error.message }`;
+
+		}
+
+	</script>
+</body>
+</html>

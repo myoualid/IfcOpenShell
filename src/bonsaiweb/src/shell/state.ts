@@ -3,10 +3,6 @@
 // What a page does with a shell once it is up: show and hide panels, change
 // the work mode, remove the shell. Nothing here needs the gui code, so the
 // main entry gives these at once and loads the gui only in createShell().
-//
-//   togglePanel( shell, 'settings' );          // show or hide
-//   togglePanel( shell, 'properties', true );  // show
-//   requestPanel( shell, 'counts', { guid } ); // show it and hand it data
 
 import type { Shell } from './types.js';
 
@@ -67,13 +63,13 @@ export function destroyPanel( shell: Shell, id: string ): void {
 
 }
 
-/** Removes the shell from the page. The project and the engine stay. */
+/** Removes the shell from the page. The context and the engine stay. */
 export function destroyShell( shell: Shell ): void {
 
 	for ( const id of [ ...shell.panels.keys() ] ) destroyPanel( shell, id );
 	for ( const cleanup of shell.cleanups.splice( 0 ).reverse() ) cleanup();
 	shell.layout.destroy();
 	shell.world.dom?.remove();
-	shell.project = null;
+	shell.context = null;
 
 }

@@ -4,16 +4,16 @@
 // walked into entries, and the operation that opens it.
 //
 // One file is a model: { file }. Several files: { files }. A folder, or
-// files that include an .ifcfed, is a project: { entries, label }. A plugin
+// files that include an .ifcfed, is a context: { entries, label }. A plugin
 // adds drag types that carry something else (a row of a cloud file list),
 // and a handler that takes such a payload.
 
-import { modelLoad } from '../operations/model.js';
-import { projectOpen } from '../operations/project.js';
-import { runOperation } from '../operations/operation.js';
-import type { FileEntry } from '../project/files/ifcfed.js';
-import { basename, isProjectPath } from '../project/paths.js';
-import type { Project } from '../project/types.js';
+import { loadModel } from '../model/load.js';
+import { openContext } from '../model/context.js';
+import { runOperation } from '../undo/history.js';
+import type { FileEntry } from '../context/files/ifcfed.js';
+import { basename, isContextPath } from '../context/paths.js';
+import type { Context } from '../context/types.js';
 import { reportFailure } from './report.js';
 import type { DropPayload, DropType, PluginDefinition } from './types.js';
 
@@ -89,7 +89,7 @@ export async function collectDrop( transfer: DataTransfer | null, types: readonl
 
 	}
 
-	const federation = walked.find( ( row ) => isProjectPath( row.path ) );
+	const federation = walked.find( ( row ) => isContextPath( row.path ) );
 	if ( federation ) return { entries: walked.map( ( { path, bytes } ) => ( { path, bytes } ) ), label: basename( federation.path ) };
 	if ( walked.length === 1 ) return { file: walked[ 0 ]!.file };
 	if ( walked.length > 1 ) return { files: walked.filter( ( row ) => /\.(ifc|ifcview|zip)$/i.test( row.path ) ).map( ( row ) => row.file ) };
@@ -99,18 +99,18 @@ export async function collectDrop( transfer: DataTransfer | null, types: readonl
 }
 
 /**
- * Opens what is dropped on `target`: a project with project.open, each
- * model with modelLoad. Returns the function that stops.
+ * Opens what is dropped on `target`: a context with context.open, each
+ * model with loadModel. Returns the function that stops.
  */
-export function enableDrop( project: Project, target: HTMLElement, plugins: readonly PluginDefinition[] = [] ): () => void {
+export function enableDrop( context: Context, target: HTMLElement, plugins: readonly PluginDefinition[] = [] ): () => void {
 
 	const types = plugins.flatMap( ( plugin ) => plugin.drop?.types ?? [] );
-	const handlers = plugins.filter( ( plugin ) => plugin.drop?.handle ).map( ( plugin ) => ( payload: DropPayload ) => plugin.drop!.handle!( payload, project ) );
-	const report = ( promise: Promise<unknown> ): void => void promise.catch( ( error: unknown ) => reportFailure( project, 'drop', error ) );
+	const handlers = plugins.filter( ( plugin ) => plugin.drop?.handle ).map( ( plugin ) => ( payload: DropPayload ) => plugin.drop!.handle!( payload, context ) );
+	const report = ( promise: Promise<unknown> ): void => void promise.catch( ( error: unknown ) => reportFailure( context, 'drop', error ) );
 	const open = ( payload: DropPayload ): void => {
 
-		if ( payload.entries ) return report( runOperation( project, projectOpen, { entries: payload.entries, label: payload.label } ) );
-		for ( const file of payload.files ?? ( payload.file ? [ payload.file ] : [] ) ) report( runOperation( project, modelLoad, { source: file } ) );
+		if ( payload.entries ) return report( runOperation( context, openContext, payload.entries, { label: payload.label } ) );
+		for ( const file of payload.files ?? ( payload.file ? [ payload.file ] : [] ) ) report( runOperation( context, loadModel, file ) );
 
 	};
 
@@ -156,7 +156,7 @@ export function enableDrop( project: Project, target: HTMLElement, plugins: read
 
 	};
 
-	const onTargetDrop = ( event: DragEvent ): void => void onDrop( event ).catch( ( error: unknown ) => reportFailure( project, 'drop', error ) );
+	const onTargetDrop = ( event: DragEvent ): void => void onDrop( event ).catch( ( error: unknown ) => reportFailure( context, 'drop', error ) );
 	window.addEventListener( 'dragover', onWindowOver );
 	window.addEventListener( 'drop', onWindowDrop );
 	window.addEventListener( 'dragend', onWindowEnd );

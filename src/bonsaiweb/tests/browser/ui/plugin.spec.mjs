@@ -1,8 +1,8 @@
 // This file was generated with the assistance of an AI coding tool.
 //
 // A plugin (pages/counts.js) in the real shell: its ribbon group runs its
-// operation, its panel follows the project, its data is saved with the
-// project and undone with Ctrl+Z.
+// operation, its panel follows the context, its data is saved with the
+// context and undone with Ctrl+Z.
 
 import { expect, test } from '@playwright/test';
 import { loadSample, openApp } from './helpers.mjs';
@@ -15,11 +15,11 @@ test( 'a plugin adds a work mode, a panel and saved data', async ( { page } ) =>
 	await expect( page.locator( '#counts-text' ) ).toHaveText( '0 selected, 0 pinned' );
 
 	await loadSample( page );
-	await page.evaluate( () => window.bonsai.lib.selectByClass( window.bonsai.project, 'IfcWall' ) );
+	await page.evaluate( () => window.bonsai.lib.selectByClass( window.bonsai.context, 'IfcWall' ) );
 	await expect( page.locator( '#counts-text' ) ).toHaveText( /^[1-9]\d* selected, 0 pinned$/ );
 	await page.locator( '#RB_plugin_counts_0_0' ).click();
 	await expect( page.locator( '#counts-text' ) ).toHaveText( /selected, [1-9]\d* pinned$/ );
-	expect( await page.evaluate( () => window.bonsai.project.saved.plugins.counts.version ) ).toBe( 1 );
+	expect( await page.evaluate( () => window.bonsai.context.plugins.counts.version ) ).toBe( 1 );
 
 	await page.keyboard.press( 'Control+z' );
 	await expect( page.locator( '#counts-text' ) ).toHaveText( /selected, 0 pinned$/ );

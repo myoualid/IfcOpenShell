@@ -1,42 +1,32 @@
 // This file was generated with the assistance of an AI coding tool.
 //
 // A plugin for the browser tests: a panel that counts the selection, an
-// operation that pins it, a ribbon group, and the pins in the project file.
+// operation that pins it, a ribbon group, and the pins in the context file.
 
-import { defineOperation, definePanel, definePlugin, pluginSaved, setPluginSaved } from '../../../../dist/index.js';
+import { defineOperation, definePanel, definePlugin, pluginData, setPluginData } from '../../../../dist/index.js';
 
-// Keeps the size of the selection in the project file: one undo step.
+// Keeps the size of the selection in the context file: one undo step.
 const pin = defineOperation( {
-	id: 'counts.pin',
+	id: 'pinSelection',
 	label: 'Pin Selection',
 	undoable: true,
-	run: ( project ) => setPluginSaved( project, counts, { pinned: project.current.selection.length } ),
+	run: ( context ) => setPluginData( context, counts, { pinned: context.selection.length } ),
 } );
 
 export const counts = definePlugin( {
 	id: 'counts',
 	name: 'Counts',
-	saved: { version: 1, initial: { pinned: 0 } },
+	data: { version: 1, initial: { pinned: 0 } },
 	panels: [ async () => ( { default: definePanel( {
 		id: 'counts',
 		spec: { position: 'right', label: 'Counts', icon: 'tag' },
 		mount( { watch } ) {
 
-			// what the layout takes as a gui Control
-			const root = {
-				dom: document.createElement( 'div' ),
-				add: () => root,
-				addClass( name ) {
+			const root = document.createElement( 'div' );
+			root.id = 'counts-text';
+			watch( ( p ) => [ p.selection, pluginData( p, counts ) ], ( [ ids, saved ] ) => {
 
-					root.dom.classList.add( name );
-					return root;
-
-				},
-			};
-			root.dom.id = 'counts-text';
-			watch( ( p ) => [ p.current.selection, pluginSaved( p, counts ) ], ( [ ids, saved ] ) => {
-
-				root.dom.textContent = `${ ids.length } selected, ${ saved.pinned } pinned`;
+				root.textContent = `${ ids.length } selected, ${ saved.pinned } pinned`;
 
 			}, { immediate: true } );
 			return { root };

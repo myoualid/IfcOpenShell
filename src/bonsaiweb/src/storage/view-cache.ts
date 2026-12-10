@@ -6,14 +6,12 @@
 // file system, one file per IFC, named by the SHA-256 of its bytes. A
 // changed IFC has another name, so a cached .ifcview is never stale.
 //
-//   const engine = await createEngine( canvas, { viewCache: opfsViewCache() } );
-//
 // Where the browser has no private file system or no crypto.subtle (an
 // insecure origin, Node), the cache does nothing.
 
 import { SIDECAR_FORMAT_VERSION } from '../engine/types.js';
 import type { ViewCache } from '../engine/types.js';
-import { createLogger } from '../project/log.js';
+import { createLogger } from '../context/log.js';
 
 const log = /* @__PURE__ */ createLogger( 'storage' );
 

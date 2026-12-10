@@ -2,19 +2,19 @@
 
 # Build an app with the shell
 
-The shell is a complete BIM application around a project: a ribbon, docked panels, a progress bar, drops, keyboard shortcuts and an unsaved-changes prompt. It is optional: it calls the same functions and operations as a script does. Its code, the gui and the layout load the first time a page calls `createShell`, and each panel loads when it mounts.
+The shell is a complete BIM application around a context: a ribbon, docked panels, a progress bar, drops, keyboard shortcuts and an unsaved-changes prompt. It is optional: it calls the same functions and operations as a script does. Its code, the gui and the layout load the first time a page calls `createShell`, and each panel loads when it mounts.
 
 ```ts
-import { attachUndo, createEngine, createProject, createShell, fileSystemStorage, showProject } from '@aeco-dev/bonsaiweb';
+import { attachUndo, createEngine, createContext, createShell, fileSystemStorage, showContext } from '@aeco-dev/bonsaiweb';
 
 const shell = await createShell( document.body, configuration );
 const engine = await createEngine( shell.canvas );
-const app = createProject( engine );
+const app = createContext( engine );
 attachUndo( app );
-await showProject( shell, app, { storage: fileSystemStorage() } );
+await showContext( shell, app, { storage: fileSystemStorage() } );
 ```
 
-`createShell` draws the page before the viewer loads, so the page shows at once, and adds the styles of the gui, the layout and the shell to the page. The engine draws in `shell.canvas`. `showProject` connects the ribbon, the panels, drops, the keyboard and the prompt to the project.
+`createShell` draws the page before the viewer loads, so the page shows at once, and adds the styles of the gui, the layout and the shell to the page. The engine draws in `shell.canvas`. `showContext` connects the ribbon, the panels, drops, the keyboard and the prompt to the context.
 
 ## The configuration
 
@@ -37,7 +37,7 @@ World
         LayoutToggleBar
     RibbonBar              one node for each ribbon group
   WorkspaceBottom
-  WorkspaceLeft            project, spatial tree
+  WorkspaceLeft            context, spatial tree
   WorkspaceRight           properties
   Viewport                 shell.canvas goes here
   Footer                   progress and status
@@ -49,35 +49,34 @@ A work mode is a tab of the header; a group with a `workMode` shows only in that
 
 <!-- docs-check:skip: JavaScript of app/configuration/config.ribbon.js -->
 ```ts
-button( 'RB_ViewFront', 'Front', 'filter_center_focus', { operation: viewLookFrom, args: { side: 'FRONT' } } )
+button( 'RB_ViewFront', 'Front', 'filter_center_focus', { operation: lookFrom, args: [ 'FRONT' ] } )
 ```
 
 That is the DOM id, the label, a Material icon, and what the button does. It does one of these:
 
 | Key | Effect |
 | --- | --- |
-| `operation`, `args` | Runs the operation. A failure shows in the footer |
-| `pointer` | Makes it what a click in the viewport does: `select`, `fly`, `measure.length`, `measure.volume` |
+| `operation`, `args` | Runs the operation with the list of arguments. A failure shows in the footer |
 | `action` | Runs a command of the shell: `open`, `save`, `saveAs`, `new`, `snapshot`, `exportModel`, `undo`, `redo`, `panels` |
 | `panel` | Shows or hides a panel |
 
-A checkbox gives its value to the operation, and `state` names the viewer flag that it follows. A plugin adds its own groups ([Write a plugin](plugins.md)).
+A checkbox gives its value to the operation. `pressed( context )` keeps a checkbox or a button in step with the context, and a button with `pressed` gives the operation the opposite value: the Fly and Measure buttons are `setPointer` with `pressed: ( context ) => pointerOf( context ) === mode`. A plugin adds its own groups ([Write a plugin](plugins.md)).
 
 ## The panels
 
-`BUILT_IN_PANELS` mount unless the page gives its own list (`showProject( shell, project, { panels } )`):
+`BUILT_IN_PANELS` mount unless the page gives its own list (`showContext( shell, context, { panels } )`):
 
 | Panel | Where | What it does |
 | --- | --- | --- |
-| Project | Left | One row for each model: visibility, placement, export of its `.ifc`, `.ifcview` or both |
+| Context | Left | One row for each model: visibility, placement, export of its `.ifc`, `.ifcview` or both |
 | Spatial | Left | The spatial tree of the live IFC files. A row selects its elements; a selection in the viewport opens its row |
 | Properties | Right | The active element: class, attributes, type, container, property sets and quantity sets |
-| Federation | Dialog | The survey point and the false origin of the project |
+| Federation | Dialog | The survey point and the false origin of the context |
 | Settings | Dialog | The background, the snapshot size, the mouse preset |
 | Shading | Over the viewport | The render mode and its settings |
 | Viewer tools | Over the viewport | The hint line and the measure readout |
 
-After `showProject`, a page shows and hides panels by id:
+After `showContext`, a page shows and hides panels by id:
 
 ```ts
 import { panelVisible, requestPanel, togglePanel } from '@aeco-dev/bonsaiweb';
@@ -92,8 +91,8 @@ console.log( panelVisible( shell, 'settings' ) );
 
 Pressing **Hide** on the View tab:
 
-1. The ribbon calls `runOperation( project, objectSetHidden, {} )`: the button holds the operation itself.
+1. The ribbon calls `runOperation( context, setHidden )`: the button holds the operation itself. With no ids, `setHidden` takes the selection.
 2. `runOperation` asks `available`: the viewer must be ready.
-3. `setHidden` writes the GlobalIds of the selection into `project.saved.objects`. Undo records the step.
-4. The engine sees the change of `saved` and hides those elements. The Project panel and the page title (`•` for unsaved) follow the project.
-5. Ctrl+Z puts the earlier `saved` back, and the engine shows the elements again.
+3. `setHidden` writes the GlobalIds of the selection into `context.objects`. Undo records the step.
+4. The engine sees the change of `context.objects` and hides those elements. The Federation panel and the page title (`•` for unsaved) follow the context.
+5. Ctrl+Z puts the earlier data back, and the engine shows the elements again.

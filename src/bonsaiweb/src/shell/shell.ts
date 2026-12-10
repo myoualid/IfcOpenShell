@@ -1,19 +1,19 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// The shell: the GUI around a project. The layout, the ribbon, the panels,
+// The shell: the GUI around a context. The layout, the ribbon, the panels,
 // the progress bar, drops, keyboard shortcuts and the unsaved-changes
 // prompt. The package loads this module, and the gui with it, in the first
 // createShell() (load.ts).
 //
 // createShell() draws the page before the viewer loads, so the page shows
-// at once; showProject() wires it to the project.
+// at once; showContext() wires it to the context.
 
-import guiCss from '@aeco-dev/gui/gui.css?url';
-import layoutCss from '@aeco-dev/layout/layout.css?url';
+import guiCss from '@aeco-dev/gui/gui.css?inline';
+import layoutCss from '@aeco-dev/layout/layout.css?inline';
 import shellCss from './css/bonsai.css?inline';
-import { isDirty, subscribe } from '../project/project.js';
-import { on } from '../project/signals.js';
-import type { Project } from '../project/types.js';
+import { isDirty, subscribe } from '../context/context.js';
+import { on } from '../context/signals.js';
+import type { Context } from '../context/types.js';
 import { bindKeyboard, createActions } from './actions.js';
 import { enableDrop } from './drop.js';
 import { Layout, World } from './gui.js';
@@ -26,25 +26,17 @@ import { requestPanel } from './state.js';
 import type { PluginDefinition, Shell, ShellOptions, ShowOptions } from './types.js';
 
 // The styles of the gui, the layout and the shell, first in <head> so the
-// page overrides them: gui, layout, then the shell's own.
+// page overrides them: gui, layout, then the shell's own. One <style> for
+// each: the @import of the gui's fonts must start its sheet.
 function addStylesheets(): void {
 
-	if ( ! document.querySelector( 'style[data-bonsai]' ) ) {
+	if ( document.querySelector( 'style[data-bonsai]' ) ) return;
+	for ( const css of [ shellCss, layoutCss, guiCss ] ) {
 
 		const style = document.createElement( 'style' );
 		style.dataset.bonsai = '';
-		style.textContent = shellCss;
+		style.textContent = css;
 		document.head.prepend( style );
-
-	}
-
-	for ( const href of [ layoutCss, guiCss ] ) {
-
-		if ( document.querySelector( `link[rel="stylesheet"][href="${ href }"]` ) ) continue;
-		const link = document.createElement( 'link' );
-		link.rel = 'stylesheet';
-		link.href = href;
-		document.head.prepend( link );
 
 	}
 
@@ -83,7 +75,7 @@ export function createShell( container: HTMLElement, options: ShellOptions ): Sh
 		workMode: options.ribbon.defaultWorkMode,
 		panels: new Map(),
 		actions: new Map(),
-		project: null,
+		context: null,
 		storage: null,
 		plugins: [],
 		cleanups: [],
@@ -93,24 +85,24 @@ export function createShell( container: HTMLElement, options: ShellOptions ): Sh
 
 }
 
-function trackTitle( project: Project, base: string ): () => void {
+function trackTitle( context: Context, base: string ): () => void {
 
 	const paint = (): void => {
 
-		const name = project.current.models.length ? project.saved.federation.name : '';
-		document.title = `${ isDirty( project ) ? '• ' : '' }${ name ? `${ name } — ` : '' }${ base }`;
+		const name = context.models.length ? context.federation.name : '';
+		document.title = `${ isDirty( context ) ? '• ' : '' }${ name ? `${ name } — ` : '' }${ base }`;
 
 	};
 
-	return subscribe( project, ( p ) => [ p.revision, p.current.lastSave, p.current.models ], paint, { immediate: true } );
+	return subscribe( context, ( p ) => [ p.revision, p.lastSave, p.models ], paint, { immediate: true } );
 
 }
 
-function confirmUnload( project: Project ): () => void {
+function confirmUnload( context: Context ): () => void {
 
 	const onBeforeUnload = ( event: BeforeUnloadEvent ): void => {
 
-		if ( ! isDirty( project ) ) return;
+		if ( ! isDirty( context ) ) return;
 		event.preventDefault();
 		event.returnValue = '';
 
@@ -121,22 +113,22 @@ function confirmUnload( project: Project ): () => void {
 
 }
 
-async function mountPlugin( shell: Shell, project: Project, plugin: PluginDefinition ): Promise<void> {
+async function mountPlugin( shell: Shell, context: Context, plugin: PluginDefinition ): Promise<void> {
 
-	for ( const load of plugin.panels ?? [] ) mountPanel( shell, project, ( await load() ).default, plugin.id );
-	const undo = plugin.setup?.( { project, shell } );
+	for ( const load of plugin.panels ?? [] ) mountPanel( shell, context, ( await load() ).default, plugin.id );
+	const undo = plugin.setup?.( { context, shell } );
 	if ( undo ) shell.cleanups.push( undo );
 
 }
 
 /**
- * Shows a project in the shell: the ribbon changes it, the panels
+ * Shows a context in the shell: the ribbon changes it, the panels
  * follow it, a drop opens into it. Resolves once the plugins' panels are up.
  */
-export async function showProject( shell: Shell, project: Project, { plugins = [], storage = null, panels = BUILT_IN_PANELS }: ShowOptions = {} ): Promise<void> {
+export async function showContext( shell: Shell, context: Context, { plugins = [], storage = null, panels = BUILT_IN_PANELS }: ShowOptions = {} ): Promise<void> {
 
-	if ( shell.project ) throw new Error( 'showProject: the shell already shows a project' );
-	shell.project = project;
+	if ( shell.context ) throw new Error( 'showContext: the shell already shows a context' );
+	shell.context = context;
 	shell.storage = storage;
 	shell.plugins = plugins;
 	const merged = withPluginRibbons( shell.options.ui, shell.options.ribbon, plugins );
@@ -144,21 +136,21 @@ export async function showProject( shell: Shell, project: Project, { plugins = [
 	shell.ribbon = merged.ribbon;
 	shell.actions.set( 'panels', panelsDialog( shell ) );
 	shell.cleanups.push(
-		...bindRibbon( shell, project ),
-		followProgress( project, shell.progress ),
-		enableDrop( project, shell.canvas, plugins ),
-		trackTitle( project, shell.options.title ?? document.title ),
+		...bindRibbon( shell, context ),
+		followProgress( context, shell.progress ),
+		enableDrop( context, shell.canvas, plugins ),
+		trackTitle( context, shell.options.title ?? document.title ),
 		// a function that wants a panel shown asks for it
-		on( project, 'panelRequested', ( { panel, ...data } ) => void requestPanel( shell, panel, data ) ),
+		on( context, 'panelRequested', ( { panel, ...data } ) => void requestPanel( shell, panel, data ) ),
 	);
 	if ( shell.options.keyboard !== false ) shell.cleanups.push( bindKeyboard( shell ) );
-	if ( shell.options.confirmUnload !== false ) shell.cleanups.push( confirmUnload( project ) );
-	for ( const panel of await Promise.all( panels.map( async ( load ) => ( await load() ).default ) ) ) mountPanel( shell, project, panel );
+	if ( shell.options.confirmUnload !== false ) shell.cleanups.push( confirmUnload( context ) );
+	for ( const panel of await Promise.all( panels.map( async ( load ) => ( await load() ).default ) ) ) mountPanel( shell, context, panel );
 	for ( const plugin of plugins ) {
 
 		try {
 
-			await mountPlugin( shell, project, plugin );
+			await mountPlugin( shell, context, plugin );
 
 		} catch ( error ) {
 

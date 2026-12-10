@@ -2,11 +2,11 @@ name: Publish Bonsai Web docs
 
 # This file was generated with the assistance of an AI coding tool.
 #
-# Puts the docs of src/bonsaiweb on GitHub Pages, with the API explorer, the
-# headless example and the example app, all on the release build:
+# Puts the docs of src/bonsaiweb on GitHub Pages, with the viewer example
+# and the example app, all on the release build:
 #
-#   <pages>/bonsaiweb/docs/                     the docs and the explorer
-#   <pages>/bonsaiweb/docs/examples/headless.html
+#   <pages>/bonsaiweb/docs/                     the docs and the reference
+#   <pages>/bonsaiweb/docs/examples/viewer.html
 #   <pages>/bonsaiweb/app/                      the example app
 #
 # It is started by hand, from aeco, after the package of the same commit is
@@ -33,6 +33,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: write  # push to gh-pages
+      actions: read  # the wasm artifact of another workflow
     steps:
       - name: Require the release branch
         env:
@@ -55,27 +56,53 @@ jobs:
           cache: npm
           cache-dependency-path: src/bonsaiweb/package-lock.json
 
+      # ifcopenshell is a package of this repository (file:../ts/ifcopenshell-js),
+      # and a clean checkout has not built it. Its wasm is the artifact of the
+      # last good run of build-ifcopenshell-native-wasm.yml (kept 30 days: run
+      # that workflow again when it is older).
+      - name: Build the local ifcopenshell package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build-ifcopenshell-native-wasm.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name ifcopenshell-native-wasm --dir "$RUNNER_TEMP/wasm"
+          cd src/ts/ifcopenshell-wasm
+          npm ci
+          IFCOPENSHELL_WASM_DIR="$RUNNER_TEMP/wasm" npm run stage
+          cd ../ifcopenshell-js
+          npm ci
+          npm run build
+
       - name: Install
         working-directory: src/bonsaiweb
         run: npm ci
 
-      # The docs are written from the code: a stale page fails here.
       - name: Tests
         working-directory: src/bonsaiweb
         run: npm test
 
-      # Makes the release build (dist/) and opens the headless example on it.
-      - name: Browser test of the release build
+      # TypeDoc writes docs/reference/ from the code. It fails on an export
+      # with no comment.
+      - name: Write the reference
         working-directory: src/bonsaiweb
-        run: xvfb-run --auto-servernum npm run test:cdn
+        run: npm run docs
+
+      # The release build (dist/), which the pages of the site load.
+      - name: Build
+        working-directory: src/bonsaiweb
+        run: npm run build
 
       # The same layout as the package, so each link of the docs resolves:
-      # ../dist/ from the pages, ../src/ from the docs.
+      # ../dist/ from the pages, ../src/ from the docs, and the files that the
+      # import maps of the pages name in node_modules/.
       - name: Assemble the site
         working-directory: src/bonsaiweb
         run: |
-          mkdir -p _site
+          mkdir -p _site/node_modules/@aeco-dev _site/node_modules/ifcopenshell/node_modules/@ifcopenshell
           cp -r docs dist app src README.md CHANGELOG.md _site/
+          cp -rL node_modules/@aeco-dev/gui node_modules/@aeco-dev/layout _site/node_modules/@aeco-dev/
+          cp -rL node_modules/ifcopenshell/package.json node_modules/ifcopenshell/dist _site/node_modules/ifcopenshell/
+          cp -rL node_modules/ifcopenshell/node_modules/@ifcopenshell/wasm _site/node_modules/ifcopenshell/node_modules/@ifcopenshell/
           printf '%s\n' '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=docs/"><a href="docs/">Bonsai Web docs</a>' > _site/index.html
 
       - name: Publish to GitHub Pages

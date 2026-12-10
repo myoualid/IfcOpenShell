@@ -3,7 +3,7 @@
 // The IfcViewer of @aeco-dev/viewer: its scripts, its canvas and its
 // overlays. The only code that loads the viewer package.
 
-import { bonsaiError } from '../project/errors.js';
+import { bonsaiError } from '../context/errors.js';
 import { NAV_PRESET, SIDECAR_FORMAT_VERSION } from './types.js';
 import type { ViewerApi } from './viewer-api.js';
 
@@ -30,9 +30,8 @@ interface ViewerGlobals {
 
 const viewerGlobals = (): ViewerGlobals => globalThis as unknown as ViewerGlobals;
 
-// The scripts of the viewer package. The build serves them beside the
-// library: dist/viewer/, and every file of the library is flat in dist/.
-const SCRIPTS = [ './viewer/IfcViewerWeb.js', './viewer/ifcviewer.js' ];
+// The scripts of the viewer package, in the assets folder (scripts/build.mjs).
+const SCRIPTS = [ 'viewer/IfcViewerWeb.js', 'viewer/ifcviewer.js' ];
 
 function appendScript( src: string ): Promise<void> {
 
@@ -52,7 +51,7 @@ function appendScript( src: string ): Promise<void> {
 // on the page, not in this module, and every engine waits for the same one.
 const LOADING = /* @__PURE__ */ Symbol.for( 'bonsai.viewerScripts' );
 
-async function loadViewerScripts(): Promise<NonNullable<ViewerGlobals[ 'IfcViewer' ]>> {
+async function loadViewerScripts( assets: string | URL ): Promise<NonNullable<ViewerGlobals[ 'IfcViewer' ]>> {
 
 	const globals = viewerGlobals();
 	if ( typeof globals.createIfcViewer !== 'function' || ! globals.IfcViewer ) {
@@ -60,7 +59,7 @@ async function loadViewerScripts(): Promise<NonNullable<ViewerGlobals[ 'IfcViewe
 		const page = globalThis as unknown as Record<symbol, Promise<void> | undefined>;
 		page[ LOADING ] ??= ( async () => {
 
-			for ( const src of SCRIPTS ) await appendScript( new URL( src, import.meta.url ).href );
+			for ( const src of SCRIPTS ) await appendScript( new URL( src, assets ).href );
 
 		} )();
 		await page[ LOADING ];
@@ -98,7 +97,7 @@ function overlay( container: HTMLElement, name: string ): HTMLElement {
  * flags change. Resolves { api, dispose }: dispose removes the canvas and
  * the overlays, then ends the viewer.
  */
-export async function createIfcViewer( container: HTMLElement, onFlags: ( flags: Record<string, boolean> ) => void ): Promise<{ api: ViewerApi, dispose: () => void }> {
+export async function createIfcViewer( container: HTMLElement, onFlags: ( flags: Record<string, boolean> ) => void, assets: string | URL ): Promise<{ api: ViewerApi, dispose: () => void }> {
 
 	// The viewer draws with WebGPU only: say so, rather than fail in the wasm.
 	if ( ! ( globalThis.navigator as { gpu?: unknown } | undefined )?.gpu ) {
@@ -114,7 +113,7 @@ export async function createIfcViewer( container: HTMLElement, onFlags: ( flags:
 	canvas.style.cssText = 'position:absolute;inset:0;display:block;width:100%;height:100%;outline:none;';
 	container.appendChild( canvas );
 	const marquee = overlay( container, 'marquee' );
-	const IfcViewer = await loadViewerScripts();
+	const IfcViewer = await loadViewerScripts( assets );
 
 	let x = 0;
 	let y = 0;

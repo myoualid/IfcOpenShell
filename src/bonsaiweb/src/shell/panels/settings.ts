@@ -1,11 +1,11 @@
 // This file was generated with the assistance of an AI coding tool.
 //
 // Settings: the background colour, the snapshot size, and the mouse preset
-// with its controls. It follows saved.render.background and the current
-// preferences, and changes them with operations.
+// with its controls. It follows render.background, snapshot and navPreset
+// of the context, and changes them with operations.
 
-import { preferencesSet } from '../../operations/preferences.js';
-import { sceneSetBackground } from '../../operations/scene.js';
+import { setPreferences } from '../../view/preferences.js';
+import { setBackground } from '../../view/scene.js';
 import type { NavPreset } from '../../view/preferences.js';
 import { definePanel } from '../plugins.js';
 import { hint, labeled, row } from './form.js';
@@ -91,8 +91,8 @@ function dropdown( options: Record<string, string>, tip: string, value: string )
 
 export default definePanel( {
 	id: 'settings',
-	dialog: { title: 'Settings', icon: 'settings', width: 'min(24rem, calc(100% - 1rem))', maxHeight: 'min(32rem, calc(100% - 2rem))', ribbonButton: 'RB_Settings' },
-	mount( { project, run, watch } ) {
+	dialog: { title: 'Settings', icon: 'settings', width: 'min(24rem, calc(100% - 1rem))', maxHeight: 'min(32rem, calc(100% - 2rem))' },
+	mount( { context, run, watch } ) {
 
 		const state = { background: DEFAULT_BACKGROUND };
 		const color = hint( new InputColor(), 'Viewport clear colour.' );
@@ -103,22 +103,22 @@ export default definePanel( {
 			const value = color.getValue();
 			if ( ! value || value === state.background ) return;
 			state.background = value;
-			if ( project.engine?.viewer ) void run( sceneSetBackground, { background: value } );
+			if ( context.engine?.viewer ) void run( setBackground, { background: value } );
 
 		};
 
 		color.dom.addEventListener( 'input', onBackground );
 		color.onChange( onBackground );
 
-		const size = dropdown( SNAPSHOT_SIZES, 'Image size the Snapshot button renders at.', project.current.snapshot.size );
-		const transparent = new Checkbox( project.current.snapshot.transparent );
+		const size = dropdown( SNAPSHOT_SIZES, 'Image size the Snapshot button renders at.', context.snapshot.size );
+		const transparent = new Checkbox( context.snapshot.transparent );
 		transparent.dom.setAttribute( 'aria-label', 'Transparent background' );
-		const setSnapshot = (): void => void run( preferencesSet, { snapshot: { size: size.getValue(), transparent: transparent.getValue() } } );
+		const setSnapshot = (): void => void run( setPreferences, { snapshot: { size: size.getValue(), transparent: transparent.getValue() } } );
 		size.onChange( setSnapshot );
 		transparent.onChange( setSnapshot );
 
 		const preset = dropdown( NAV_PRESETS, 'Which mouse buttons orbit, pan and select.', 'blender' );
-		preset.onChange( () => void run( preferencesSet, { navPreset: preset.getValue() as NavPreset } ) );
+		preset.onChange( () => void run( setPreferences, { navPreset: preset.getValue() as NavPreset } ) );
 		const mouse = new StackPanel( { isVertical: true } ).gap( '0.2rem' );
 
 		const tabs = new TabView();
@@ -134,7 +134,7 @@ export default definePanel( {
 		) ] );
 		tabs.select( 'settings-view' );
 
-		watch( ( p ) => p.saved.render.background, ( value ) => {
+		watch( ( p ) => p.render.background, ( value ) => {
 
 			const hex = typeof value === 'string' ? value.slice( 0, 7 ) : '';
 			if ( color.dom.matches( ':focus' ) || ! /^#[0-9a-fA-F]{6}$/.test( hex ) ) return;
@@ -142,20 +142,20 @@ export default definePanel( {
 			color.setValue( hex );
 
 		}, { immediate: true } );
-		watch( ( p ) => p.current.navPreset ?? 'blender', ( value ) => {
+		watch( ( p ) => p.navPreset ?? 'blender', ( value ) => {
 
 			if ( preset.getValue() !== value ) preset.setValue( value );
 			mouse.clear();
 			mouse.add( ...mouseShortcuts( value ).map( shortcut ) );
 
 		}, { immediate: true } );
-		watch( ( p ) => p.current.snapshot, ( snapshot ) => {
+		watch( ( p ) => p.snapshot, ( snapshot ) => {
 
 			size.setValue( snapshot.size );
 			transparent.setValue( snapshot.transparent );
 
 		} );
-		return { root: tabs };
+		return { root: tabs.dom };
 
 	},
 } );

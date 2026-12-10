@@ -1,65 +1,82 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// Undo: each change of project.saved is a step, a step() groups changes and
+// Undo: each change of context.saved is a step, a step() groups changes and
 // the IFC edits made in it, and undo and redo walk the steps. Models load
 // and close outside the history.
 
 import { describe, expect, it, vi } from 'vitest';
 import { liveFile, whenSettled } from '../../src/engine/index.js';
-import { clearProject, removeModel } from '../../src/model/index.js';
+import { clearContext, removeModel } from '../../src/model/index.js';
 import { isolate, setColor, setHidden } from '../../src/object/index.js';
-import { update } from '../../src/project/index.js';
+import { update } from '../../src/context/index.js';
 import { setBackground } from '../../src/view/index.js';
 import { addUndo, attachUndo, clearUndo, redo, step, undo } from '../../src/undo/index.js';
-import { addTestModel } from '../../src/testing/test-project.js';
-import { liveScene, scene } from '../helpers/scene.js';
+import { addFakeModel, liveScene, scene } from '../helpers/scene.js';
 
 describe( 'single changes', () => {
 
+	it( 'makes a change of the selection a step, as in Blender, and the viewer follows', async () => {
+
+		const { context, viewer } = await scene();
+		attachUndo( context );
+		viewer.click( 2 );
+		await whenSettled( context.engine! );
+		expect( context.selection ).toEqual( [ 'b' ] );
+		expect( context.undo.undo ).toBe( 1 );
+		undo( context );
+		await whenSettled( context.engine! );
+		expect( context.selection ).toEqual( [] );
+		expect( viewer.getSelection() ).toEqual( [] );
+		redo( context );
+		await whenSettled( context.engine! );
+		expect( viewer.getSelection() ).toEqual( [ 2 ] );
+
+	} );
+
 	it( 'makes each change of the saved branch a step, and the viewer follows', async () => {
 
-		const { project, viewer, modelId } = await scene();
-		attachUndo( project );
-		await setHidden( project, [ 'a' ] );
-		await setColor( project, [ 'b' ], '#ff0000' );
-		expect( project.current.undo ).toEqual( { undo: 2, redo: 0 } );
-		expect( undo( project ) ).toBe( 'change' );
-		await whenSettled( project.engine! );
-		expect( project.saved.objects[ modelId ]!.colors ).toEqual( {} );
+		const { context, viewer, modelId } = await scene();
+		attachUndo( context );
+		await setHidden( context, [ 'a' ] );
+		await setColor( context, '#ff0000', [ 'b' ] );
+		expect( context.undo ).toEqual( { undo: 2, redo: 0 } );
+		expect( undo( context ) ).toBe( 'change' );
+		await whenSettled( context.engine! );
+		expect( context.objects[ modelId ]!.colors ).toEqual( {} );
 		expect( viewer.state() ).toEqual( { hidden: [ 1 ], colors: {} } );
-		undo( project );
-		await whenSettled( project.engine! );
+		undo( context );
+		await whenSettled( context.engine! );
 		expect( viewer.state().hidden ).toEqual( [] );
-		expect( project.current.undo ).toEqual( { undo: 0, redo: 2 } );
-		expect( undo( project ) ).toBe( null );
-		redo( project );
-		redo( project );
-		await whenSettled( project.engine! );
+		expect( context.undo ).toEqual( { undo: 0, redo: 2 } );
+		expect( undo( context ) ).toBe( null );
+		redo( context );
+		redo( context );
+		await whenSettled( context.engine! );
 		expect( viewer.state() ).toEqual( { hidden: [ 1 ], colors: { 2: '#ff0000' } } );
 
 	} );
 
 	it( 'forgets the redo steps on a new change, and keeps at most `limit` steps', async () => {
 
-		const { project } = await scene();
-		attachUndo( project, { limit: 2 } );
-		for ( const color of [ '#000001', '#000002', '#000003' ] ) await setBackground( project, { background: color } );
-		expect( project.current.undo.undo ).toBe( 2 );
-		undo( project );
-		await setBackground( project, { background: '#000004' } );
-		expect( project.current.undo ).toEqual( { undo: 2, redo: 0 } );
+		const { context } = await scene();
+		attachUndo( context, { limit: 2 } );
+		for ( const color of [ '#000001', '#000002', '#000003' ] ) await setBackground( context, { background: color } );
+		expect( context.undo.undo ).toBe( 2 );
+		undo( context );
+		await setBackground( context, { background: '#000004' } );
+		expect( context.undo ).toEqual( { undo: 2, redo: 0 } );
 
 	} );
 
 	it( 'records nothing before attachUndo and after the function it returns', async () => {
 
-		const { project } = await scene();
-		await setBackground( project, { background: '#000001' } );
-		const detach = attachUndo( project );
-		expect( attachUndo( project ) ).toBe( detach );
+		const { context } = await scene();
+		await setBackground( context, { background: '#000001' } );
+		const detach = attachUndo( context );
+		expect( attachUndo( context ) ).toBe( detach );
 		detach();
-		await setBackground( project, { background: '#000002' } );
-		expect( undo( project ) ).toBe( null );
+		await setBackground( context, { background: '#000002' } );
+		expect( undo( context ) ).toBe( null );
 
 	} );
 
@@ -69,78 +86,78 @@ describe( 'steps', () => {
 
 	it( 'groups the changes of a step into one', async () => {
 
-		const { project, modelId } = await scene();
-		attachUndo( project );
-		const result = await step( project, 'Paint and isolate', async () => {
+		const { context, modelId } = await scene();
+		attachUndo( context );
+		const result = await step( context, 'Paint and isolate', async () => {
 
-			await setColor( project, [ 'a' ], '#ff0000' );
-			await isolate( project, [ 'a' ] );
+			await setColor( context, '#ff0000', [ 'a' ] );
+			await isolate( context, [ 'a' ] );
 			return 'done';
 
 		} );
 		expect( result ).toBe( 'done' );
-		expect( project.current.undo.undo ).toBe( 1 );
-		expect( undo( project ) ).toBe( 'Paint and isolate' );
-		expect( project.saved.objects[ modelId ] ?? { base: 'shown', colors: {} } ).toMatchObject( { base: 'shown', colors: {} } );
+		expect( context.undo.undo ).toBe( 1 );
+		expect( undo( context ) ).toBe( 'Paint and isolate' );
+		expect( context.objects[ modelId ] ?? { base: 'shown', colors: {} } ).toMatchObject( { base: 'shown', colors: {} } );
 
 	} );
 
 	it( 'joins a nested step to the outer one, and runs a step without undo attached', async () => {
 
-		const { project } = await scene();
-		expect( await step( project, 'plain', () => 1 ) ).toBe( 1 );
-		attachUndo( project );
-		await step( project, 'outer', async () => {
+		const { context } = await scene();
+		expect( await step( context, 'plain', () => 1 ) ).toBe( 1 );
+		attachUndo( context );
+		await step( context, 'outer', async () => {
 
-			await setBackground( project, { background: '#000001' } );
-			await step( project, 'inner', () => setBackground( project, { background: '#000002' } ) );
+			await setBackground( context, { background: '#000001' } );
+			await step( context, 'inner', () => setBackground( context, { background: '#000002' } ) );
 
 		} );
-		expect( project.current.undo.undo ).toBe( 1 );
+		expect( context.undo.undo ).toBe( 1 );
 
 	} );
 
 	it( 'records an IFC edit with the step, and reverts the edits of a step that fails', async () => {
 
-		const { project, modelId, walls } = await liveScene();
-		attachUndo( project );
-		await step( project, 'Rename', () => walls[ 0 ]!.set( 'Name', 'Renamed' ) );
+		const { context, modelId, walls } = await liveScene();
+		attachUndo( context );
+		await step( context, 'Rename', () => walls[ 0 ]!.set( 'Name', 'Renamed' ) );
 		expect( walls[ 0 ]!.get( 'Name' ) ).toBe( 'Renamed' );
-		expect( project.current.undo.undo ).toBe( 1 );
-		undo( project );
+		expect( context.undo.undo ).toBe( 1 );
+		undo( context );
 		expect( walls[ 0 ]!.get( 'Name' ) ).toBe( 'W1' );
 		// the step and its undo each count an edit: a save writes the file
-		expect( project.current.models.find( ( model ) => model.id === modelId )!.revision ).toBe( 2 );
-		redo( project );
+		expect( context.models.find( ( model ) => model.id === modelId )!.revision ).toBe( 2 );
+		redo( context );
 		expect( walls[ 0 ]!.get( 'Name' ) ).toBe( 'Renamed' );
-		await expect( step( project, 'Broken', () => {
+		await expect( step( context, 'Broken', () => {
 
 			walls[ 1 ]!.set( 'Name', 'Half done' );
 			throw new Error( 'broken' );
 
 		} ) ).rejects.toThrow( 'broken' );
 		expect( walls[ 1 ]!.get( 'Name' ) ).toBe( 'W2' );
-		expect( liveFile( project, modelId )!.transaction ).toBe( null );
+		expect( liveFile( context, modelId )!.transaction ).toBe( null );
 
 	} );
 
 	it( 'undoes what a step added with addUndo, last first', async () => {
 
-		const { project } = await scene();
-		attachUndo( project );
+		const { context } = await scene();
+		attachUndo( context );
 		const order: string[] = [];
 		const warn = vi.spyOn( console, 'warn' ).mockImplementation( () => {} );
-		addUndo( project, { undo: () => order.push( 'never' ), redo: () => {} } );
+		addUndo( context, { undo: () => order.push( 'never' ), redo: () => {} } );
 		expect( warn ).toHaveBeenCalled();
 		warn.mockRestore();
-		await step( project, 'Plugin', () => {
+		await step( context, 'Plugin', () => {
 
-			addUndo( project, { undo: () => order.push( 'first' ), redo: () => order.push( 'redo first' ) } );
-			addUndo( project, { undo: () => order.push( 'second' ), redo: () => order.push( 'redo second' ) } );
+			addUndo( context, { undo: () => order.push( 'first' ), redo: () => order.push( 'redo first' ) } );
+			addUndo( context, { undo: () => order.push( 'second' ), redo: () => order.push( 'redo second' ) } );
 
 		} );
-		undo( project );
-		redo( project );
+		undo( context );
+		redo( context );
 		expect( order ).toEqual( [ 'second', 'first', 'redo first', 'redo second' ] );
 
 	} );
@@ -151,34 +168,35 @@ describe( 'models', () => {
 
 	it( 'keeps a model that was loaded after the step, and records no load or removal', async () => {
 
-		const { project, modelId } = await scene();
-		attachUndo( project );
-		await setHidden( project, [ 'a' ] );
-		const later = await addTestModel( project, 'b.ifcview', [ 'x' ] );
-		expect( project.current.undo.undo ).toBe( 1 );
-		undo( project );
-		expect( project.saved.federation.models.map( ( model ) => model.id ) ).toEqual( [ modelId, later ] );
-		await removeModel( project, later );
-		expect( project.current.undo ).toEqual( { undo: 0, redo: 1 } );
+		const { context, viewer, modelId } = await scene();
+		attachUndo( context );
+		await setHidden( context, [ 'a' ] );
+		const { modelId: later } = await addFakeModel( context, viewer, 'b.ifcview', [ 'x' ] );
+		expect( context.undo.undo ).toBe( 1 );
+		undo( context );
+		expect( context.federation.models.map( ( model ) => model.id ) ).toEqual( [ modelId, later ] );
+		await removeModel( context, later );
+		expect( context.undo ).toEqual( { undo: 0, redo: 1 } );
 
 	} );
 
-	it( 'forgets every step when a project opens, and on clearUndo', async () => {
+	it( 'forgets every step when a context opens, and on clearUndo', async () => {
 
-		const { project } = await scene();
-		attachUndo( project );
-		await setBackground( project, { background: '#000001' } );
-		clearUndo( project );
-		expect( project.current.undo ).toEqual( { undo: 0, redo: 0 } );
-		await setBackground( project, { background: '#000002' } );
-		clearProject( project );
-		expect( project.current.undo ).toEqual( { undo: 0, redo: 0 } );
-		update( project, ( draft ) => {
+		const { context } = await scene();
+		attachUndo( context );
+		await setBackground( context, { background: '#000001' } );
+		clearUndo( context );
+		expect( context.undo ).toEqual( { undo: 0, redo: 0 } );
+		await setBackground( context, { background: '#000002' } );
+		clearContext( context );
+		expect( context.undo ).toEqual( { undo: 0, redo: 0 } );
+		// a change of a page fact is no step
+		update( context, ( draft ) => {
 
-			draft.current.selection = [ 'a' ];
+			draft.lastSave = { revision: 9, models: {} };
 
 		} );
-		expect( project.current.undo.undo ).toBe( 0 );
+		expect( context.undo.undo ).toBe( 0 );
 
 	} );
 

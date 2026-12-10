@@ -66,7 +66,7 @@ export const WorldComponent = {
 					id: 'Logo',
 					name: 'Logo',
 					type: 'Image',
-					url: './files/images/BonsaiWeb.svg',
+					url: new URL( '../files/images/BonsaiWeb.svg', import.meta.url ).href,
 				},
 				{ id: 'ProfilerFooter', name: 'Profiler', type: 'Row', children: [] },
 			],

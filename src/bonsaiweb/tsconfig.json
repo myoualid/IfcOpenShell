@@ -2,7 +2,7 @@
   // This file was generated with the assistance of an AI coding tool.
   //
   // npm run typecheck: every TypeScript file of the library and its tests,
-  // strict. The library has no JavaScript file (tests/guards.test.ts).
+  // strict.
   "compilerOptions": {
     "target": "ES2022",
     "module": "ESNext",

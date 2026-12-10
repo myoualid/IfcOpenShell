@@ -1,12 +1,12 @@
 // This file was generated with the assistance of an AI coding tool.
 //
 // The engine: the resources of a page that are not data. The viewer, the
-// open IFC files and their bytes, and the convert worker. A project names a
+// open IFC files and their bytes, and the convert worker. A context names a
 // model by its id; the engine keeps what that model holds outside the
-// project, keyed by the same id.
+// context, keyed by the same id.
 
 import type { File as IfcFile } from 'ifcopenshell';
-import type { Project } from '../project/types.js';
+import type { Camera, Context } from '../context/types.js';
 import type { ViewerApi } from './viewer-api.js';
 
 /** A file as bytes, with its name. */
@@ -15,7 +15,7 @@ export interface NamedBytes {
 	data: Uint8Array;
 }
 
-/** What the engine holds for one model of the project. */
+/** What the engine holds for one model of the context. */
 export interface EngineModel {
 	modelId: string;
 	/** the viewer's handle, or null for a model the viewer does not draw */
@@ -26,6 +26,8 @@ export interface EngineModel {
 	ifc: NamedBytes | null;
 	/** the .ifcview bytes, or null */
 	view: NamedBytes | null;
+	/** the element assemblies the viewer selects as a whole, or null until they are known */
+	assemblies: unknown[] | null;
 }
 
 /** The part of a Worker the engine uses: a test gives a fake one. */
@@ -58,10 +60,24 @@ export interface ViewCache {
 
 /** What createEngine() takes besides the container. */
 export interface EngineOptions {
+	/**
+	 * The URL of the assets folder of the package (`dist/assets/`): the viewer
+	 * scripts and the convert worker. The default is beside the package. An
+	 * app that bundles the package copies the folder to its server and gives
+	 * its URL here.
+	 */
+	assets?: string | URL;
 	/** @internal an object with the IfcViewer methods, used in place of it (the tests) */
 	viewerApi?: ViewerApi;
-	/** @internal makes the convert worker (the tests give a fake one) */
+	/** @internal makes a convert worker (the tests give a fake one) */
 	createWorker?: () => WorkerLike;
+	/**
+	 * How many workers convert a large .ifc at the same time: each one takes a
+	 * part of its shapes. The default is 1: no file is split. Each worker
+	 * opens the whole file and loads ifcopenshell, so a higher number uses
+	 * more memory, and it is faster only when a worker starts fast.
+	 */
+	workerCount?: number;
 	/** where loadIfc finds and keeps the .ifcview of each IFC */
 	viewCache?: ViewCache;
 }
@@ -79,21 +95,21 @@ export interface Engine {
 	viewer: ViewerApi | null;
 	/** @internal */
 	disposeViewer: ( () => void ) | null;
-	/** @internal the project the viewer draws, or null */
-	project: Project | null;
+	/** @internal the context the viewer draws, or null */
+	context: Context | null;
 	/** @internal per model id */
 	models: Map<string, EngineModel>;
-	/** @internal the viewer changes in order: each change of the project waits for the one before */
+	/** @internal the viewer changes in order: each change of the context waits for the one before */
 	queue: Promise<void>;
 	/** @internal a slower lookup of an earlier click does not publish after a later one */
 	pickSerial: number;
 	/** @internal */
 	boxSerial: number;
-	/** @internal run when a source is drawn (drawn()) */
-	waiters: Set<( sourceId: number ) => void>;
+	/** @internal the camera that an open sets when its first model is drawn */
+	homeView: Camera | null;
 	/** @internal sources drawn before they had a model (trackModel adopts them) */
 	early: Set<number>;
-	/** @internal the convert worker and its jobs */
+	/** @internal the convert worker that stays, and the jobs of each convert worker */
 	worker: WorkerLike | null;
 	/** @internal */
 	spawning: Promise<WorkerLike> | null;
@@ -103,12 +119,16 @@ export interface Engine {
 	lastJob: number;
 	/** @internal */
 	createWorker: () => WorkerLike;
+	/** @internal how many workers share a large file */
+	workerCount: number;
+	/** @internal settles when the stream that converts now ends: one file converts at a time */
+	streaming: Promise<void>;
 	/** @internal */
 	viewCache: ViewCache | null;
 	/** @internal what destroyEngine() and the next attach undo */
 	cleanups: Array<() => void>;
-	/** @internal createProject( engine ) calls it: the viewer follows that project */
-	attach: ( project: Project ) => void;
+	/** @internal createContext( engine ) calls it: the viewer follows that context */
+	attach: ( context: Context ) => void;
 }
 
 // THE VIEWER BUILD
@@ -130,3 +150,9 @@ export const SNAPSHOT_SIZES: Readonly<Record<string, { scale?: number, width?: n
 	uhd: { width: 3840, height: 2160 },
 	uhd8k: { width: 7680, height: 4320 },
 } );
+
+/**
+ * The elements a function acts on: one GlobalId or a list. A GlobalId
+ * names the element in every model that has it.
+ */
+export type Ids = string | readonly string[];

@@ -5,11 +5,11 @@
 // under the pointer). A click adds a measure point; Backspace removes the
 // last; Esc goes back to select. The ribbon shows which tool is on.
 
-import { measureAddPoint, measureUndoPoint } from '../../operations/measure.js';
-import { pointerSet } from '../../operations/pointer.js';
+import { addMeasurePoint, undoMeasurePoint } from '../../view/measure.js';
+import { setPointer } from '../../view/pointer.js';
 import { measureReadout } from '../../engine/measurement.js';
 import type { MeasureReadout } from '../../engine/measurement.js';
-import type { Vec3 } from '../../project/types.js';
+import type { Vec3 } from '../../context/types.js';
 import { definePanel } from '../plugins.js';
 
 const GUIDE: Record<string, string> = {
@@ -37,7 +37,7 @@ const typing = (): boolean => {
 
 export default definePanel( {
 	id: 'viewer-tools',
-	mount( { project, shell, run, watch, onCleanup } ) {
+	mount( { context, shell, run, watch, onCleanup } ) {
 
 		const viewport = shell.canvas;
 		const hint = document.createElement( 'div' );
@@ -48,7 +48,7 @@ export default definePanel( {
 		overlay.toggleAttribute( 'hidden', true );
 		viewport.append( hint, overlay );
 		const state = {
-			readout: measureReadout( project ) as MeasureReadout,
+			readout: measureReadout( context ) as MeasureReadout,
 			preview: null as Vec3 | null,
 			down: null as { x: number, y: number } | null,
 			hovering: false,
@@ -56,8 +56,8 @@ export default definePanel( {
 			frame: 0,
 		};
 		const canvas = (): HTMLCanvasElement | null => viewport.querySelector( 'canvas' );
-		const flags = (): Record<string, boolean> => project.current.viewerFlags ?? {};
-		const project2d = ( point: Vec3 ) => project.engine?.viewer?.projectWorld( point ) ?? null;
+		const flags = (): Record<string, boolean> => context.viewerFlags ?? {};
+		const project2d = ( point: Vec3 ) => context.engine?.viewer?.projectWorld( point ) ?? null;
 
 		const paintHint = (): void => {
 
@@ -85,7 +85,7 @@ export default definePanel( {
 			const { mode, points, segments } = state.readout;
 			overlay.toggleAttribute( 'hidden', mode !== 'length' );
 			overlay.replaceChildren();
-			if ( mode !== 'length' || ! project.engine?.viewer ) return;
+			if ( mode !== 'length' || ! context.engine?.viewer ) return;
 			for ( const segment of segments ) {
 
 				const color = segment.color || '#f7fafc';
@@ -114,7 +114,7 @@ export default definePanel( {
 
 		};
 
-		// The camera moves with no change of the project: redraw each frame while measuring.
+		// The camera moves with no change of the context: redraw each frame while measuring.
 		const follow = (): void => {
 
 			if ( state.frame || typeof requestAnimationFrame !== 'function' ) return;
@@ -138,7 +138,7 @@ export default definePanel( {
 
 		const onMeasure = (): void => {
 
-			state.readout = measureReadout( project );
+			state.readout = measureReadout( context );
 			if ( state.readout.mode !== 'length' ) state.preview = null;
 			paintHint();
 			paintOverlay();
@@ -162,7 +162,7 @@ export default definePanel( {
 		// One surface pick at a time: only the latest position is picked next.
 		const pickHover = (): void => {
 
-			const api = project.engine?.viewer;
+			const api = context.engine?.viewer;
 			if ( state.hovering || ! state.hoverNext || ! api ) return;
 			const { x, y } = state.hoverNext;
 			state.hoverNext = null;
@@ -195,7 +195,7 @@ export default definePanel( {
 			const point = at( event );
 			if ( ! down || ! point || event.button !== 0 || ! measuring() ) return;
 			if ( Math.hypot( event.clientX - down.x, event.clientY - down.y ) > CLICK_SLOP_PX ) return;
-			void run( measureAddPoint, point );
+			void run( addMeasurePoint, point );
 
 		};
 
@@ -205,12 +205,12 @@ export default definePanel( {
 			if ( event.key === 'Escape' ) {
 
 				event.preventDefault();
-				void run( pointerSet, { mode: 'select' } );
+				void run( setPointer, 'select' );
 
 			} else if ( event.key === 'Backspace' && state.readout.mode === 'length' ) {
 
 				event.preventDefault();
-				void run( measureUndoPoint );
+				void run( undoMeasurePoint );
 
 			}
 
@@ -231,8 +231,8 @@ export default definePanel( {
 			overlay.remove();
 
 		} );
-		watch( ( p ) => p.current.viewerFlags, paintHint );
-		watch( ( p ) => p.current.measure, onMeasure, { immediate: true } );
+		watch( ( p ) => p.viewerFlags, paintHint );
+		watch( ( p ) => p.measure, onMeasure, { immediate: true } );
 		return {};
 
 	},

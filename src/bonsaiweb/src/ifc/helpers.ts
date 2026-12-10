@@ -3,8 +3,6 @@
 // The IFC helpers as the package gives them: each one loads the IFC layer,
 // and ifcopenshell with it, the first time a page calls one. A page that
 // reads no IFC data never downloads ifcopenshell.
-//
-//   const values = await psetValues( entity );
 
 import type { EntityInstance, File } from 'ifcopenshell';
 import type * as Layer from './layer.js';
@@ -49,11 +47,12 @@ export async function displayName( entity: EntityInstance ): Promise<string> {
  * Writes properties of one property set of an occurrence; the set is added
  * when it is missing. A value is the value, or { value, type, kind } to
  * choose the measure and the kind of a new property. An existing property
- * keeps its kind and measure. null removes the property.
+ * keeps its kind and measure. null removes the property. Edit in a step:
+ * it records the change and marks the file edited.
  */
-export async function editPset( file: File, element: EntityInstance, name: string, properties: Record<string, unknown> ): Promise<EntityInstance> {
+export async function editPset( element: EntityInstance, name: string, properties: Record<string, unknown> ): Promise<EntityInstance> {
 
-	return ( await layer() ).editPset( file, element, name, properties );
+	return ( await layer() ).editPset( element, name, properties );
 
 }
 
