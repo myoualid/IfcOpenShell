@@ -25,6 +25,7 @@
 #include "ViewportCore.h"
 
 #include "CameraMath.h"
+#include "GpuKit.h"
 #include "Log.h"
 
 #include <algorithm>
@@ -33,20 +34,7 @@
 #include <limits>
 
 namespace {
-
-WGPUStringView shadowLabel(const char* s) {
-    return WGPUStringView{ s, std::strlen(s) };
-}
-
-WGPUBuffer makeBuffer(WGPUDevice device, std::uint64_t size, WGPUBufferUsage usage,
-                      const char* label) {
-    WGPUBufferDescriptor d = {};
-    d.size  = std::max<std::uint64_t>(size, 16);
-    d.usage = usage;
-    d.label = shadowLabel(label);
-    return wgpuDeviceCreateBuffer(device, &d);
-}
-
+namespace gpu = ifcviewer::gpu;
 } // namespace
 
 void ViewportCore::setShadows(const ShadowSettings& s) {
@@ -76,19 +64,7 @@ void ViewportCore::encodeGround(WGPURenderPassEncoder pass) {
 bool ViewportCore::buildShadowPipeline() {
     if (!device_ || !main_shader_module_ || !model_bgl_ || !frame_uniform_buffer_) return false;
 
-    WGPUSamplerDescriptor sd = {};
-    sd.addressModeU  = WGPUAddressMode_ClampToEdge;
-    sd.addressModeV  = WGPUAddressMode_ClampToEdge;
-    sd.addressModeW  = WGPUAddressMode_ClampToEdge;
-    sd.magFilter     = WGPUFilterMode_Linear;
-    sd.minFilter     = WGPUFilterMode_Linear;
-    sd.mipmapFilter  = WGPUMipmapFilterMode_Nearest;
-    sd.lodMinClamp   = 0.0f;
-    sd.lodMaxClamp   = 1.0f;
-    sd.compare       = WGPUCompareFunction_LessEqual;
-    sd.maxAnisotropy = 1;
-    sd.label         = shadowLabel("ifcviewer-wgpu.shadow_sampler");
-    shadow_sampler_ = wgpuDeviceCreateSampler(device_, &sd);
+    shadow_sampler_ = gpu::sampler(device_, 1.0f, WGPUCompareFunction_LessEqual, "ifcviewer-wgpu.shadow_sampler");
 
     // The frame bind group samples the map; it needs one before any shadow
     // is drawn.
@@ -98,116 +74,54 @@ bool ViewportCore::buildShadowPipeline() {
     // state, and must not bind the map it renders into, so it has its own
     // frame layout. Its bind group is built with the main one
     // (buildFrameBindGroup), since both follow the object-state buffer.
-    WGPUBindGroupLayoutEntry e[2] = {};
-    e[0].binding    = 0;
-    e[0].visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
-    e[0].buffer.type = WGPUBufferBindingType_Uniform;
-    e[0].buffer.minBindingSize = sizeof(FrameUniforms);
-    e[1].binding    = 5;   // object_state, as the main frame layout numbers it
-    e[1].visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
-    e[1].buffer.type = WGPUBufferBindingType_ReadOnlyStorage;
-    WGPUBindGroupLayoutDescriptor bgl = {};
-    bgl.entryCount = 2;
-    bgl.entries    = e;
-    bgl.label      = shadowLabel("ifcviewer-wgpu.shadow_frame_bgl");
-    shadow_frame_bgl_ = wgpuDeviceCreateBindGroupLayout(device_, &bgl);
+    const auto vf = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
+    shadow_frame_bgl_ = gpu::groupLayout(device_, {
+        gpu::bufferSlot(0, vf, WGPUBufferBindingType_Uniform, sizeof(FrameUniforms)),
+        // object_state, as the main frame layout numbers it
+        gpu::bufferSlot(5, vf, WGPUBufferBindingType_ReadOnlyStorage),
+    }, "ifcviewer-wgpu.shadow_frame_bgl");
+    shadow_pipeline_layout_ = gpu::pipelineLayout(device_, { shadow_frame_bgl_, model_bgl_ },
+                                                  "ifcviewer-wgpu.shadow_pipeline_layout");
 
-    WGPUBindGroupLayout layouts[2] = { shadow_frame_bgl_, model_bgl_ };
-    WGPUPipelineLayoutDescriptor pl = {};
-    pl.bindGroupLayoutCount = 2;
-    pl.bindGroupLayouts     = layouts;
-    pl.label                = shadowLabel("ifcviewer-wgpu.shadow_pipeline_layout");
-    shadow_pipeline_layout_ = wgpuDeviceCreatePipelineLayout(device_, &pl);
-
-    WGPUFragmentState frag = {};
-    frag.module      = main_shader_module_;
-    frag.entryPoint  = shadowLabel("fs_shadow");
-    frag.targetCount = 0;
-
-    WGPUDepthStencilState depth = {};
-    depth.format              = WGPUTextureFormat_Depth32Float;
-    depth.depthWriteEnabled   = WGPUOptionalBool_True;
-    depth.depthCompare        = WGPUCompareFunction_Less;
-    depth.stencilFront.compare = WGPUCompareFunction_Always;
-    depth.stencilBack.compare  = WGPUCompareFunction_Always;
-    // Grazing faces need more offset than face-on ones.
-    depth.depthBiasSlopeScale = 1.5f;
-
-    WGPURenderPipelineDescriptor rp = {};
-    rp.layout             = shadow_pipeline_layout_;
-    rp.label              = shadowLabel("ifcviewer-wgpu.shadow_pipeline");
-    rp.vertex.module      = main_shader_module_;
-    rp.vertex.entryPoint  = shadowLabel("vs_shadow");
-    rp.fragment           = &frag;
-    rp.depthStencil       = &depth;
-    rp.primitive.topology = WGPUPrimitiveTopology_TriangleList;
-    // IFC meshes are often single-sided; both faces must cast.
-    rp.primitive.cullMode = WGPUCullMode_None;
-    rp.multisample.count  = 1;
-    rp.multisample.mask   = 0xFFFFFFFFu;
-    shadow_pipeline_ = wgpuDeviceCreateRenderPipeline(device_, &rp);
+    // IFC meshes are often single-sided; both faces must cast (no culling).
+    gpu::Pipeline p;
+    p.layout           = shadow_pipeline_layout_;
+    p.module           = main_shader_module_;
+    p.vs               = "vs_shadow";
+    p.fs               = "fs_shadow";
+    p.depth_format     = WGPUTextureFormat_Depth32Float;
+    p.depth_write      = true;
+    p.depth_compare    = WGPUCompareFunction_Less;
+    p.depth_bias_slope = 1.5f;   // grazing faces need more offset than face-on ones
+    shadow_pipeline_ = p.build(device_, "ifcviewer-wgpu.shadow_pipeline");
     if (!shadow_pipeline_) return false;
 
     // Shadow-catching ground: the main pass's targets, blended over, depth
     // tested but not written so the edge pass ignores it.
-    WGPUPipelineLayoutDescriptor gpl = {};
-    gpl.bindGroupLayoutCount = 1;
-    gpl.bindGroupLayouts     = &frame_bgl_;
-    gpl.label                = shadowLabel("ifcviewer-wgpu.ground_pipeline_layout");
-    ground_pipeline_layout_ = wgpuDeviceCreatePipelineLayout(device_, &gpl);
-
-    WGPUBlendState blend = {};
-    blend.color.srcFactor = WGPUBlendFactor_SrcAlpha;
-    blend.color.dstFactor = WGPUBlendFactor_OneMinusSrcAlpha;
-    blend.color.operation = WGPUBlendOperation_Add;
-    blend.alpha.srcFactor = WGPUBlendFactor_One;
-    blend.alpha.dstFactor = WGPUBlendFactor_OneMinusSrcAlpha;
-    blend.alpha.operation = WGPUBlendOperation_Add;
-    WGPUColorTargetState target = {};
-    target.format    = surface_view_format_;
-    target.blend     = &blend;
-    target.writeMask = WGPUColorWriteMask_All;
-    WGPUFragmentState gfrag = {};
-    gfrag.module      = main_shader_module_;
-    gfrag.entryPoint  = shadowLabel("fs_ground");
-    gfrag.targetCount = 1;
-    gfrag.targets     = &target;
-    WGPUDepthStencilState gdepth = {};
-    gdepth.format              = WGPUTextureFormat_Depth32Float;
-    gdepth.depthWriteEnabled   = WGPUOptionalBool_False;
-    gdepth.depthCompare        = ifcviewer::depth::kNearer;
-    gdepth.stencilFront.compare = WGPUCompareFunction_Always;
-    gdepth.stencilBack.compare  = WGPUCompareFunction_Always;
-    WGPURenderPipelineDescriptor grp = {};
-    grp.layout             = ground_pipeline_layout_;
-    grp.label              = shadowLabel("ifcviewer-wgpu.ground_pipeline");
-    grp.vertex.module      = main_shader_module_;
-    grp.vertex.entryPoint  = shadowLabel("vs_ground");
-    grp.fragment           = &gfrag;
-    grp.depthStencil       = &gdepth;
-    grp.primitive.topology = WGPUPrimitiveTopology_TriangleList;
-    grp.primitive.cullMode = WGPUCullMode_None;
-    grp.multisample.count  = kViewportSampleCount;
-    grp.multisample.mask   = 0xFFFFFFFFu;
-    ground_pipeline_ = wgpuDeviceCreateRenderPipeline(device_, &grp);
+    ground_pipeline_layout_ = gpu::pipelineLayout(device_, { frame_bgl_ }, "ifcviewer-wgpu.ground_pipeline_layout");
+    const WGPUBlendState over = gpu::blend(WGPUBlendFactor_SrcAlpha, WGPUBlendFactor_OneMinusSrcAlpha,
+                                           WGPUBlendFactor_One, WGPUBlendFactor_OneMinusSrcAlpha);
+    gpu::Pipeline g;
+    g.layout        = ground_pipeline_layout_;
+    g.module        = main_shader_module_;
+    g.vs            = "vs_ground";
+    g.fs            = "fs_ground";
+    g.targets       = { { surface_view_format_, &over } };
+    g.depth_format  = WGPUTextureFormat_Depth32Float;
+    g.depth_compare = ifcviewer::depth::kNearer;
+    g.samples       = kViewportSampleCount;
+    ground_pipeline_ = g.build(device_, "ifcviewer-wgpu.ground_pipeline");
     return true;
 }
 
 void ViewportCore::releaseShadowResources() {
     for (auto& [id, m] : models_gpu_) {
         for (auto& c : m.chunks) {
-            if (c.shadow_bind_group) { wgpuBindGroupRelease(c.shadow_bind_group); c.shadow_bind_group = nullptr; }
+            gpu::drop(c.shadow_bind_group);
         }
     }
-    if (ground_pipeline_)         { wgpuRenderPipelineRelease(ground_pipeline_);        ground_pipeline_ = nullptr; }
-    if (ground_pipeline_layout_)  { wgpuPipelineLayoutRelease(ground_pipeline_layout_); ground_pipeline_layout_ = nullptr; }
-    if (shadow_pipeline_)         { wgpuRenderPipelineRelease(shadow_pipeline_);        shadow_pipeline_ = nullptr; }
-    if (shadow_frame_bind_group_) { wgpuBindGroupRelease(shadow_frame_bind_group_);     shadow_frame_bind_group_ = nullptr; }
-    if (shadow_pipeline_layout_)  { wgpuPipelineLayoutRelease(shadow_pipeline_layout_); shadow_pipeline_layout_ = nullptr; }
-    if (shadow_frame_bgl_)        { wgpuBindGroupLayoutRelease(shadow_frame_bgl_);      shadow_frame_bgl_ = nullptr; }
-    if (shadow_sampler_)          { wgpuSamplerRelease(shadow_sampler_);                shadow_sampler_ = nullptr; }
-    if (shadow_view_)             { wgpuTextureViewRelease(shadow_view_);               shadow_view_ = nullptr; }
-    if (shadow_texture_)          { wgpuTextureRelease(shadow_texture_);                shadow_texture_ = nullptr; }
+    gpu::drop(ground_pipeline_, ground_pipeline_layout_, shadow_pipeline_, shadow_frame_bind_group_,
+              shadow_pipeline_layout_, shadow_frame_bgl_, shadow_sampler_, shadow_view_, shadow_texture_);
     shadow_size_  = 0;
     shadow_dirty_ = true;
     shadow_key_.clear();
@@ -215,19 +129,10 @@ void ViewportCore::releaseShadowResources() {
 
 void ViewportCore::ensureShadowTexture(int size) {
     if (size == shadow_size_ && shadow_texture_) return;
-    if (shadow_view_)    { wgpuTextureViewRelease(shadow_view_); shadow_view_ = nullptr; }
-    if (shadow_texture_) { wgpuTextureRelease(shadow_texture_);  shadow_texture_ = nullptr; }
-
-    WGPUTextureDescriptor td = {};
-    td.size          = { std::uint32_t(size), std::uint32_t(size), 1 };
-    td.mipLevelCount = 1;
-    td.sampleCount   = 1;
-    td.dimension     = WGPUTextureDimension_2D;
-    td.format        = WGPUTextureFormat_Depth32Float;
-    td.usage         = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding;
-    td.label         = shadowLabel("ifcviewer-wgpu.shadow_map");
-    shadow_texture_ = wgpuDeviceCreateTexture(device_, &td);
-    shadow_view_    = wgpuTextureCreateView(shadow_texture_, nullptr);
+    gpu::drop(shadow_view_, shadow_texture_);
+    gpu::makeTexture(device_, std::uint32_t(size), std::uint32_t(size), WGPUTextureFormat_Depth32Float,
+                     WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding, 1,
+                     "ifcviewer-wgpu.shadow_map", shadow_texture_, shadow_view_);
     shadow_size_    = size;
     shadow_dirty_   = true;
     shadow_key_.clear();
@@ -391,7 +296,7 @@ void ViewportCore::encodeShadowPassIfDirty(WGPUCommandEncoder enc) {
         for (std::size_t chunk_idx = 0; chunk_idx < m.chunks.size(); ++chunk_idx) {
             auto& c = m.chunks[chunk_idx];
             c.shadow_vertex_count = 0;
-            if (c.shadow_bind_group) { wgpuBindGroupRelease(c.shadow_bind_group); c.shadow_bind_group = nullptr; }
+            gpu::drop(c.shadow_bind_group);
             if (!m.drawable() || !c.is_resident || !c.vertex_slice.valid() || !c.index_slice.valid()
                 || !m.mesh_storage || !m.instance_storage
                 || m.cull_instances.size() != m.instances.size()) {
@@ -423,19 +328,19 @@ void ViewportCore::encodeShadowPassIfDirty(WGPUCommandEncoder enc) {
             if (draws.empty()) continue;
 
             if (c.shadow_draws_capacity < draws.size()) {
-                if (c.shadow_draws_buffer)  wgpuBufferRelease(c.shadow_draws_buffer);
-                if (c.shadow_prefix_buffer) wgpuBufferRelease(c.shadow_prefix_buffer);
+                gpu::drop(c.shadow_draws_buffer, c.shadow_prefix_buffer);
                 c.shadow_draws_capacity = draws.size();
                 const auto usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst;
-                c.shadow_draws_buffer = makeBuffer(device_,
+                // At least 16 bytes each.
+                c.shadow_draws_buffer = gpu::buffer(device_,
                     c.shadow_draws_capacity * sizeof(ModelGpuData::VisibleDrawGpu), usage,
                     "model.chunk.shadow_draws");
-                c.shadow_prefix_buffer = makeBuffer(device_,
-                    (c.shadow_draws_capacity + 1) * sizeof(std::uint32_t), usage,
+                c.shadow_prefix_buffer = gpu::buffer(device_,
+                    std::max<std::uint64_t>((c.shadow_draws_capacity + 1) * sizeof(std::uint32_t), 16), usage,
                     "model.chunk.shadow_prefix");
             }
             if (!c.shadow_uniform) {
-                c.shadow_uniform = makeBuffer(device_, 16,
+                c.shadow_uniform = gpu::buffer(device_, 16,
                     WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst, "model.chunk.shadow_uniform");
             }
             wgpuQueueWriteBuffer(queue_, c.shadow_draws_buffer, 0, draws.data(),
@@ -447,36 +352,15 @@ void ViewportCore::encodeShadowPassIfDirty(WGPUCommandEncoder enc) {
             wgpuQueueWriteBuffer(queue_, c.shadow_uniform, 0, um, sizeof(um));
             c.shadow_vertex_count = prefix.back();
 
-            WGPUBindGroupEntry entries[7] = {};
-            entries[0].binding = 0;
-            entries[0].buffer  = c.vertex_slice.buffer;
-            entries[0].offset  = c.vertex_slice.offset;
-            entries[0].size    = c.vertex_slice.size;
-            entries[1].binding = 1;
-            entries[1].buffer  = m.mesh_storage;
-            entries[1].size    = WGPU_WHOLE_SIZE;
-            entries[2].binding = 2;
-            entries[2].buffer  = m.instance_storage;
-            entries[2].size    = WGPU_WHOLE_SIZE;
-            entries[3].binding = 3;
-            entries[3].buffer  = c.index_slice.buffer;
-            entries[3].offset  = c.index_slice.offset;
-            entries[3].size    = c.index_slice.size;
-            entries[4].binding = 4;
-            entries[4].buffer  = c.shadow_draws_buffer;
-            entries[4].size    = WGPU_WHOLE_SIZE;
-            entries[5].binding = 5;
-            entries[5].buffer  = c.shadow_prefix_buffer;
-            entries[5].size    = WGPU_WHOLE_SIZE;
-            entries[6].binding = 6;
-            entries[6].buffer  = c.shadow_uniform;
-            entries[6].size    = 16;
-            WGPUBindGroupDescriptor desc = {};
-            desc.layout     = model_bgl_;
-            desc.entryCount = 7;
-            desc.entries    = entries;
-            desc.label      = shadowLabel("ifcviewer-wgpu.chunk_shadow_bind_group");
-            c.shadow_bind_group = wgpuDeviceCreateBindGroup(device_, &desc);
+            c.shadow_bind_group = gpu::group(device_, model_bgl_, {
+                gpu::bufferAt(0, c.vertex_slice.buffer, c.vertex_slice.size, c.vertex_slice.offset),
+                gpu::bufferAt(1, m.mesh_storage),
+                gpu::bufferAt(2, m.instance_storage),
+                gpu::bufferAt(3, c.index_slice.buffer, c.index_slice.size, c.index_slice.offset),
+                gpu::bufferAt(4, c.shadow_draws_buffer),
+                gpu::bufferAt(5, c.shadow_prefix_buffer),
+                gpu::bufferAt(6, c.shadow_uniform, 16),
+            }, "ifcviewer-wgpu.chunk_shadow_bind_group");
         }
     }
 
@@ -490,7 +374,7 @@ void ViewportCore::encodeShadowPassIfDirty(WGPUCommandEncoder enc) {
     depth.stencilReadOnly = true;
     WGPURenderPassDescriptor pd = {};
     pd.depthStencilAttachment = &depth;
-    pd.label = shadowLabel("ifcviewer-wgpu.shadow_pass");
+    pd.label = gpu::label("ifcviewer-wgpu.shadow_pass");
     WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &pd);
     wgpuRenderPassEncoderSetPipeline(pass, shadow_pipeline_);
     wgpuRenderPassEncoderSetBindGroup(pass, 0, shadow_frame_bind_group_, 0, nullptr);

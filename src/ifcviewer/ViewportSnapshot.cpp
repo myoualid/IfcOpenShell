@@ -25,6 +25,7 @@
 
 #include "ViewportCore.h"
 
+#include "GpuKit.h"
 #include "Log.h"
 
 #include <algorithm>
@@ -51,9 +52,7 @@ constexpr std::int64_t kTileBudgetMs = 40;
 // move: the view wants more than the geometry budget holds.
 constexpr std::int64_t kStreamingStallMs = 1500;
 
-WGPUStringView snapshotLabel(const char* s) {
-    return WGPUStringView{ s, std::strlen(s) };
-}
+namespace gpu = ifcviewer::gpu;
 
 inline float srgbToLinear(float c) {
     return (c <= 0.04045f) ? (c * (1.0f / 12.92f))
@@ -128,72 +127,30 @@ float halton(int i, int b) {
 
 bool ViewportCore::buildSnapshotAccumPipelines() {
     if (snapshot_accum_pipeline_) return true;
-    WGPUShaderSourceWGSL src = {};
-    src.chain.sType = WGPUSType_ShaderSourceWGSL;
-    src.code        = snapshotLabel(SNAPSHOT_ACCUM_WGSL);
-    WGPUShaderModuleDescriptor smd = {};
-    smd.nextInChain = &src.chain;
-    smd.label       = snapshotLabel("ifcviewer-wgpu.snapshot_accum_wgsl");
-    snapshot_accum_module_ = wgpuDeviceCreateShaderModule(device_, &smd);
-
-    WGPUBindGroupLayoutEntry e = {};
-    e.binding = 0;
-    e.visibility = WGPUShaderStage_Fragment;
-    e.texture.sampleType    = WGPUTextureSampleType_UnfilterableFloat;
-    e.texture.viewDimension = WGPUTextureViewDimension_2D;
-    WGPUBindGroupLayoutDescriptor bgl = {};
-    bgl.entryCount = 1;
-    bgl.entries    = &e;
-    bgl.label      = snapshotLabel("ifcviewer-wgpu.snapshot_accum_bgl");
-    snapshot_accum_bgl_ = wgpuDeviceCreateBindGroupLayout(device_, &bgl);
-    WGPUPipelineLayoutDescriptor pl = {};
-    pl.bindGroupLayoutCount = 1;
-    pl.bindGroupLayouts     = &snapshot_accum_bgl_;
-    snapshot_accum_layout_ = wgpuDeviceCreatePipelineLayout(device_, &pl);
+    snapshot_accum_module_ = gpu::wgslModule(device_, SNAPSHOT_ACCUM_WGSL, "ifcviewer-wgpu.snapshot_accum_wgsl");
+    snapshot_accum_bgl_ = gpu::textureLayout(device_, 1, WGPUTextureSampleType_UnfilterableFloat,
+                                             "ifcviewer-wgpu.snapshot_accum_bgl");
+    snapshot_accum_layout_ = gpu::pipelineLayout(device_, { snapshot_accum_bgl_ }, nullptr);
 
     // Accumulate: dst += src * constant (the blend constant is 1 / N).
-    WGPUBlendState add = {};
-    add.color = { WGPUBlendOperation_Add, WGPUBlendFactor_Constant, WGPUBlendFactor_One };
-    add.alpha = { WGPUBlendOperation_Add, WGPUBlendFactor_Constant, WGPUBlendFactor_One };
-    WGPUColorTargetState at = {};
-    at.format    = WGPUTextureFormat_RGBA16Float;
-    at.blend     = &add;
-    at.writeMask = WGPUColorWriteMask_All;
-    WGPUFragmentState af = {};
-    af.module      = snapshot_accum_module_;
-    af.entryPoint  = snapshotLabel("fs_copy");
-    af.targetCount = 1;
-    af.targets     = &at;
-    WGPURenderPipelineDescriptor rp = {};
-    rp.layout             = snapshot_accum_layout_;
-    rp.label              = snapshotLabel("ifcviewer-wgpu.snapshot_accumulate");
-    rp.vertex.module      = snapshot_accum_module_;
-    rp.vertex.entryPoint  = snapshotLabel("vs_main");
-    rp.fragment           = &af;
-    rp.primitive.topology = WGPUPrimitiveTopology_TriangleList;
-    rp.multisample.count  = 1;
-    rp.multisample.mask   = 0xFFFFFFFFu;
-    snapshot_accum_pipeline_ = wgpuDeviceCreateRenderPipeline(device_, &rp);
+    const WGPUBlendState add = gpu::blend(WGPUBlendFactor_Constant, WGPUBlendFactor_One);
+    gpu::Pipeline p;
+    p.layout  = snapshot_accum_layout_;
+    p.module  = snapshot_accum_module_;
+    p.fs      = "fs_copy";
+    p.cull    = WGPUCullMode_Undefined;
+    p.targets = { { WGPUTextureFormat_RGBA16Float, &add } };
+    snapshot_accum_pipeline_ = p.build(device_, "ifcviewer-wgpu.snapshot_accumulate");
 
     // Resolve: the sum straight over the tile.
-    WGPUColorTargetState rt = {};
-    rt.format    = surface_view_format_;
-    rt.writeMask = WGPUColorWriteMask_All;
-    WGPUFragmentState rf = af;
-    rf.targets = &rt;
-    WGPURenderPipelineDescriptor rrp = rp;
-    rrp.label    = snapshotLabel("ifcviewer-wgpu.snapshot_resolve");
-    rrp.fragment = &rf;
-    snapshot_resolve_pipeline_ = wgpuDeviceCreateRenderPipeline(device_, &rrp);
+    p.targets = { { surface_view_format_ } };
+    snapshot_resolve_pipeline_ = p.build(device_, "ifcviewer-wgpu.snapshot_resolve");
     return snapshot_accum_pipeline_ && snapshot_resolve_pipeline_;
 }
 
 void ViewportCore::releaseSnapshotAccumPipelines() {
-    if (snapshot_resolve_pipeline_) { wgpuRenderPipelineRelease(snapshot_resolve_pipeline_); snapshot_resolve_pipeline_ = nullptr; }
-    if (snapshot_accum_pipeline_)   { wgpuRenderPipelineRelease(snapshot_accum_pipeline_);   snapshot_accum_pipeline_ = nullptr; }
-    if (snapshot_accum_layout_)     { wgpuPipelineLayoutRelease(snapshot_accum_layout_);     snapshot_accum_layout_ = nullptr; }
-    if (snapshot_accum_bgl_)        { wgpuBindGroupLayoutRelease(snapshot_accum_bgl_);       snapshot_accum_bgl_ = nullptr; }
-    if (snapshot_accum_module_)     { wgpuShaderModuleRelease(snapshot_accum_module_);       snapshot_accum_module_ = nullptr; }
+    gpu::drop(snapshot_resolve_pipeline_, snapshot_accum_pipeline_, snapshot_accum_layout_, snapshot_accum_bgl_,
+              snapshot_accum_module_);
 }
 
 void ViewportCore::requestSnapshot(const SnapshotRequest& request) {
@@ -378,44 +335,22 @@ bool ViewportCore::layoutSnapshotTiles(SnapshotJob& job) {
     job.next_tile = 0;
     job.band_bpr  = (std::uint32_t(W) * 4u + 255u) / 256u * 256u;
 
-    WGPUTextureDescriptor desc = {};
-    desc.usage         = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_CopySrc
-                       | WGPUTextureUsage_TextureBinding;
-    desc.dimension     = WGPUTextureDimension_2D;
-    desc.size.width    = std::uint32_t(job.tile_w);
-    desc.size.height   = std::uint32_t(job.tile_h);
-    desc.size.depthOrArrayLayers = 1;
     // Same format as the surface's sRGB view: it is the MSAA resolve target
     // and the edge / outline passes' colour target.
-    desc.format        = surface_view_format_;
-    desc.mipLevelCount = 1;
-    desc.sampleCount   = 1;
-    desc.label         = snapshotLabel("ifcviewer-wgpu.snapshot_color");
-    job.color_texture = wgpuDeviceCreateTexture(device_, &desc);
+    const std::uint32_t tw = std::uint32_t(job.tile_w), th = std::uint32_t(job.tile_h);
+    gpu::makeTexture(device_, tw, th, surface_view_format_,
+                     WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_CopySrc | WGPUTextureUsage_TextureBinding,
+                     1, "ifcviewer-wgpu.snapshot_color", job.color_texture, job.color_view);
     if (!job.color_texture) return false;
-    job.color_view = wgpuTextureCreateView(job.color_texture, nullptr);
 
     if (job.request.samples > 1) {
         if (!buildSnapshotAccumPipelines()) return false;
-        WGPUTextureDescriptor ad = desc;
-        ad.usage  = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding;
-        ad.format = WGPUTextureFormat_RGBA16Float;
-        ad.label  = snapshotLabel("ifcviewer-wgpu.snapshot_accum");
-        job.accum_texture = wgpuDeviceCreateTexture(device_, &ad);
+        gpu::makeTexture(device_, tw, th, WGPUTextureFormat_RGBA16Float,
+                         WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding, 1,
+                         "ifcviewer-wgpu.snapshot_accum", job.accum_texture, job.accum_view);
         if (!job.accum_texture) return false;
-        job.accum_view = wgpuTextureCreateView(job.accum_texture, nullptr);
-        auto group = [&](WGPUTextureView view) {
-            WGPUBindGroupEntry be = {};
-            be.binding     = 0;
-            be.textureView = view;
-            WGPUBindGroupDescriptor bd = {};
-            bd.layout     = snapshot_accum_bgl_;
-            bd.entryCount = 1;
-            bd.entries    = &be;
-            return wgpuDeviceCreateBindGroup(device_, &bd);
-        };
-        job.color_group = group(job.color_view);
-        job.accum_group = group(job.accum_view);
+        job.color_group = gpu::viewGroup(device_, snapshot_accum_bgl_, { job.color_view }, nullptr);
+        job.accum_group = gpu::viewGroup(device_, snapshot_accum_bgl_, { job.accum_view }, nullptr);
     }
 
     job.bands.assign(std::size_t(job.rows), SnapshotBand{});
@@ -436,15 +371,10 @@ void ViewportCore::releaseSnapshotTiles(SnapshotJob& job) {
             else delete b.map;
             b.map = nullptr;
         }
-        if (b.buffer) { wgpuBufferRelease(b.buffer); b.buffer = nullptr; }
+        gpu::drop(b.buffer);
     }
     job.bands.clear();
-    if (job.color_group)   { wgpuBindGroupRelease(job.color_group);  job.color_group = nullptr; }
-    if (job.accum_group)   { wgpuBindGroupRelease(job.accum_group);  job.accum_group = nullptr; }
-    if (job.accum_view)    { wgpuTextureViewRelease(job.accum_view); job.accum_view = nullptr; }
-    if (job.accum_texture) { wgpuTextureRelease(job.accum_texture);  job.accum_texture = nullptr; }
-    if (job.color_view)    { wgpuTextureViewRelease(job.color_view); job.color_view = nullptr; }
-    if (job.color_texture) { wgpuTextureRelease(job.color_texture);  job.color_texture = nullptr; }
+    gpu::drop(job.color_group, job.accum_group, job.accum_view, job.accum_texture, job.color_view, job.color_texture);
     job.tile_w = job.tile_h = 0;
 }
 
@@ -463,7 +393,7 @@ void ViewportCore::renderSnapshotTile(SnapshotJob& job) {
         WGPUBufferDescriptor bdesc = {};
         bdesc.size  = std::uint64_t(job.band_bpr) * std::uint64_t(ch);
         bdesc.usage = WGPUBufferUsage_CopyDst | WGPUBufferUsage_MapRead;
-        bdesc.label = snapshotLabel("ifcviewer-wgpu.snapshot_band");
+        bdesc.label = gpu::label("ifcviewer-wgpu.snapshot_band");
         band.buffer = createRequiredBuffer(bdesc, "snapshot band");
         if (!band.buffer) { job.failed = true; return; }
     }
@@ -511,24 +441,12 @@ void ViewportCore::renderSnapshotTile(SnapshotJob& job) {
         leaveSnapshotCamera();
         if (samples == 1) break;
 
-        WGPURenderPassColorAttachment ca = {};
-        ca.view       = job.accum_view;
-        ca.loadOp     = s == 0 ? WGPULoadOp_Clear : WGPULoadOp_Load;
-        ca.storeOp    = WGPUStoreOp_Store;
-        ca.clearValue = { 0.0, 0.0, 0.0, 0.0 };
-        ca.depthSlice = WGPU_DEPTH_SLICE_UNDEFINED;
-        WGPURenderPassDescriptor pd = {};
-        pd.colorAttachmentCount = 1;
-        pd.colorAttachments     = &ca;
-        WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &pd);
+        WGPURenderPassEncoder pass = gpu::colorPass(enc, job.accum_view, s == 0 ? WGPULoadOp_Clear : WGPULoadOp_Load,
+                                                    { 0.0, 0.0, 0.0, 0.0 }, nullptr);
         const double k = 1.0 / double(samples);
         const WGPUColor blend_k = { k, k, k, k };
         wgpuRenderPassEncoderSetBlendConstant(pass, &blend_k);
-        wgpuRenderPassEncoderSetPipeline(pass, snapshot_accum_pipeline_);
-        wgpuRenderPassEncoderSetBindGroup(pass, 0, job.color_group, 0, nullptr);
-        wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
-        wgpuRenderPassEncoderEnd(pass);
-        wgpuRenderPassEncoderRelease(pass);
+        gpu::drawFullscreen(pass, snapshot_accum_pipeline_, job.color_group);
 
         if (s + 1 < samples) {
             WGPUCommandBuffer c = wgpuCommandEncoderFinish(enc, nullptr);
@@ -541,20 +459,8 @@ void ViewportCore::renderSnapshotTile(SnapshotJob& job) {
     snapshot_line_samples_ = 0;
     if (samples > 1) {
         // The average back over the tile, for the copy below.
-        WGPURenderPassColorAttachment ca = {};
-        ca.view       = job.color_view;
-        ca.loadOp     = WGPULoadOp_Clear;
-        ca.storeOp    = WGPUStoreOp_Store;
-        ca.depthSlice = WGPU_DEPTH_SLICE_UNDEFINED;
-        WGPURenderPassDescriptor pd = {};
-        pd.colorAttachmentCount = 1;
-        pd.colorAttachments     = &ca;
-        WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &pd);
-        wgpuRenderPassEncoderSetPipeline(pass, snapshot_resolve_pipeline_);
-        wgpuRenderPassEncoderSetBindGroup(pass, 0, job.accum_group, 0, nullptr);
-        wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
-        wgpuRenderPassEncoderEnd(pass);
-        wgpuRenderPassEncoderRelease(pass);
+        gpu::drawFullscreen(gpu::colorPass(enc, job.color_view, WGPULoadOp_Clear, { 0.0, 0.0, 0.0, 0.0 }, nullptr),
+                            snapshot_resolve_pipeline_, job.accum_group);
     }
 
     WGPUTexelCopyTextureInfo src = {};
