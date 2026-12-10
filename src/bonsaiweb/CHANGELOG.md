@@ -6,6 +6,18 @@ Each release of `@aeco-dev/bonsaiweb`, newest first. While the version is `0.x`,
 
 ## Unreleased
 
+### One GUI package, with functions
+
+`@aeco-dev/gui` 0.3 replaces `@aeco-dev/gui` 0.2 and `@aeco-dev/layout`. Its widgets are functions that return DOM elements.
+
+- Remove `@aeco-dev/layout` from the import map of your page, and map `@aeco-dev/gui` to `dist/gui.js` of its package.
+- A panel that uses the gui changes its widgets: `button( 'Save', onClick )` in place of `new Button( 'Save' )`, `column( a, b )` in place of `new StackPanel( … ).add( a, b )`, and `text.textContent = …` in place of `text.setValue( … )`. A panel of plain DOM code does not change.
+- `createShell( container, { ribbon, layout, logo } )`: the `ui` option, with `WorldComponent`, is gone, and so are the types `UiConfig` and `WorldNode`. The page has no widget tree. `layout` is `{ left, right, bottom, compactPanel }`, and `logo` is the URL of an image for the footer.
+- `shell.workspace` is the page. It replaces `shell.world`, `shell.layout` and `shell.footer` (`shell.workspace.footer`). `shell.workMode` is gone: read `shell.workspace.ribbon.selected`.
+- `PanelSpec` has no `group`. A ribbon control has no `workMode` (its group has one) and no type `'Dropdown'`.
+- The fonts load in their own `<style>`, so the styles of the widgets do not wait for the font host.
+- The status bar hides after its last message. A click on a model row of the Federation panel changes its checkbox. A number field is a native field.
+
 ### Context, not project
 
 IFC uses the word project (`IfcProject`). The record of the library is now a context. The sections below use the old names: read them with this table.
@@ -32,17 +44,17 @@ The page shows "Federation": the ribbon tab, the panel (id `federation`), the de
 
 ### Dependencies by name
 
-- `dist/` imports `ifcopenshell`, `@aeco-dev/gui` and `@aeco-dev/layout` by their names, not by jsDelivr URLs. Install `ifcopenshell` beside the package: it is a peer dependency, so the app, Bonsai Web and each plugin use one copy. The package runs in Node.
+- `dist/` imports `ifcopenshell` and `@aeco-dev/gui` by their names, not by jsDelivr URLs. Install `ifcopenshell` beside the package: it is a peer dependency, so the app, Bonsai Web and each plugin use one copy. The package runs in Node.
 - A page with no build tool needs an import map for the dependencies ([distribution.md](docs/distribution.md#a-page-with-no-build-tool)).
 - The files that only this package has are in `dist/assets/`: the viewer, the convert worker with its own ifcopenshell code, and the wasm that the worker loads. `createEngine( container, { assets } )` gives their URL; the default is beside `index.js`. An app that bundles the package copies `dist/assets/` to its server.
-- The shell adds the gui and layout styles as text, as it adds its own: the page loads no stylesheet of the GUI packages.
+- The shell adds the gui styles as text, as it adds its own: the page loads no stylesheet of the GUI package.
 - `npm run build:local`, `npm run test:cdn` and `tests/browser/cdn/` are gone. `npm run serve` serves this package; `npm run test:ui` also opens `docs/examples/viewer.html`.
 
 ### One entry
 
 - The package has one entry: import everything from `@aeco-dev/bonsaiweb`. The sub-paths `/undo`, `/storage`, `/operations`, `/ifc`, `/shell`, `/testing` and `/bonsai.css` are gone: change `from '@aeco-dev/bonsaiweb/undo'` to `from '@aeco-dev/bonsaiweb'`.
 - The shell adds its own styles to the page. Remove the `<link>` to `bonsai.css`.
-- `createShell` resolves a promise: write `await createShell( … )`. It loads the shell, the gui and the layout on first use.
+- `createShell` resolves a promise: write `await createShell( … )`. It loads the shell and the gui on first use.
 - `BUILT_IN_PANELS` and the `panels` option of `showProject` are loaders, `() => import( … )`, as a plugin's panels are.
 - The IFC helpers (`describeElement`, `psetValues`, `editPset`, `spatialTree`, …) are async: `await` them. They load ifcopenshell on first use.
 

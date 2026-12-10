@@ -4,6 +4,7 @@
 
 /* Controls tab: action on the left, its keys on the right. */
 .SettingsShortcut {
+	flex-wrap: nowrap;
 	justify-content: space-between;
 	min-height: 1.6rem;
 }

@@ -36,8 +36,7 @@
     "docs": "typedoc"
   },
   "dependencies": {
-    "@aeco-dev/gui": "^0.2.4",
-    "@aeco-dev/layout": "^0.2.4"
+    "@aeco-dev/gui": "^0.3.0"
   },
   "peerDependencies": {
     "ifcopenshell": "^0.1.0"

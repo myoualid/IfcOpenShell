@@ -100,7 +100,7 @@ jobs:
         run: |
           mkdir -p _site/node_modules/@aeco-dev _site/node_modules/ifcopenshell/node_modules/@ifcopenshell
           cp -r docs dist app src README.md CHANGELOG.md _site/
-          cp -rL node_modules/@aeco-dev/gui node_modules/@aeco-dev/layout _site/node_modules/@aeco-dev/
+          cp -rL node_modules/@aeco-dev/gui _site/node_modules/@aeco-dev/
           cp -rL node_modules/ifcopenshell/package.json node_modules/ifcopenshell/dist _site/node_modules/ifcopenshell/
           cp -rL node_modules/ifcopenshell/node_modules/@ifcopenshell/wasm _site/node_modules/ifcopenshell/node_modules/@ifcopenshell/
           printf '%s\n' '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=docs/"><a href="docs/">Bonsai Web docs</a>' > _site/index.html

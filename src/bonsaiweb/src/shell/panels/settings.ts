@@ -4,13 +4,11 @@
 // with its controls. It follows render.background, snapshot and navPreset
 // of the context, and changes them with operations.
 
+import { caption, checkbox, colorInput, column, dropdown, field, kbd, labeled, row, section, tabs, text } from '@aeco-dev/gui';
 import { setPreferences } from '../../view/preferences.js';
 import { setBackground } from '../../view/scene.js';
 import type { NavPreset } from '../../view/preferences.js';
 import { definePanel } from '../plugins.js';
-import { hint, labeled, row } from './form.js';
-import { Caption, Checkbox, CollapsiblePanel, InputColor, InputDropdown, Kbd, StackPanel, TabView, Text } from '../gui.js';
-import type { Control } from '../gui.js';
 
 const DEFAULT_BACKGROUND = '#202329';
 
@@ -56,7 +54,7 @@ export function mouseShortcuts( preset: string ): Shortcut[] {
 
 // One action and its key combos: combos are alternatives, the keys of a
 // combo are held together. "drag" is a gesture, not a key.
-function shortcut( [ label, ...combos ]: Shortcut ): Control {
+function shortcut( [ label, ...combos ]: Shortcut ): HTMLElement {
 
 	const keys = document.createElement( 'span' );
 	keys.className = 'SettingsShortcut-keys';
@@ -66,26 +64,22 @@ function shortcut( [ label, ...combos ]: Shortcut ): Control {
 		combo.forEach( ( token, j ) => {
 
 			if ( j > 0 ) keys.append( token === 'drag' ? ' ' : '+' );
-			keys.append( token === 'drag' ? token : new Kbd( token ).dom );
+			keys.append( token === 'drag' ? token : kbd( token ) );
 
 		} );
 
 	} );
-	const line = row( new Text( label ) ).addClass( 'SettingsShortcut' ).setStyle( 'flexWrap', [ 'nowrap' ] );
-	line.dom.append( keys );
+	const line = row( text( label ), keys );
+	line.classList.add( 'SettingsShortcut' );
 	return line;
 
 }
 
-const column = ( ...children: Control[] ): Control => new StackPanel( { isVertical: true } ).gap( '0.625rem' ).padding( '0.75rem 0.15rem 0.15rem' ).add( ...children );
+function page( ...children: HTMLElement[] ): HTMLElement {
 
-function dropdown( options: Record<string, string>, tip: string, value: string ): InputDropdown {
-
-	const input = hint( new InputDropdown(), tip );
-	input.setOptions( options );
-	input.setStyle( 'width', [ '100%' ] );
-	input.setValue( value );
-	return input;
+	const root = column( ...children );
+	Object.assign( root.style, { gap: '0.625rem', padding: '0.75rem 0.15rem 0.15rem' } );
+	return root;
 
 }
 
@@ -95,67 +89,57 @@ export default definePanel( {
 	mount( { context, run, watch } ) {
 
 		const state = { background: DEFAULT_BACKGROUND };
-		const color = hint( new InputColor(), 'Viewport clear colour.' );
-		color.setValue( DEFAULT_BACKGROUND );
-		color.setStyle( 'width', [ '100%' ] );
-		const onBackground = (): void => {
+		const color = colorInput( DEFAULT_BACKGROUND, ( value ) => {
 
-			const value = color.getValue();
-			if ( ! value || value === state.background ) return;
+			if ( value === state.background ) return;
 			state.background = value;
 			if ( context.engine?.viewer ) void run( setBackground, { background: value } );
 
-		};
+		} );
+		color.title = 'Viewport clear colour.';
+		color.style.width = '100%';
 
-		color.dom.addEventListener( 'input', onBackground );
-		color.onChange( onBackground );
+		const setSnapshot = (): void => void run( setPreferences, { snapshot: { size: size.value, transparent: transparent.checked } } );
+		const size = dropdown( SNAPSHOT_SIZES, context.snapshot.size, setSnapshot );
+		const transparent = checkbox( context.snapshot.transparent, setSnapshot );
 
-		const size = dropdown( SNAPSHOT_SIZES, 'Image size the Snapshot button renders at.', context.snapshot.size );
-		const transparent = new Checkbox( context.snapshot.transparent );
-		transparent.dom.setAttribute( 'aria-label', 'Transparent background' );
-		const setSnapshot = (): void => void run( setPreferences, { snapshot: { size: size.getValue(), transparent: transparent.getValue() } } );
-		size.onChange( setSnapshot );
-		transparent.onChange( setSnapshot );
+		const preset = dropdown( NAV_PRESETS, 'blender', ( value ) => void run( setPreferences, { navPreset: value as NavPreset } ) );
+		const mouse = column();
+		mouse.style.gap = '0.2rem';
+		const note = caption( 'The Snapshot button in the ribbon renders the current view with these options and downloads it.' );
+		note.style.whiteSpace = 'pre-wrap';
 
-		const preset = dropdown( NAV_PRESETS, 'Which mouse buttons orbit, pan and select.', 'blender' );
-		preset.onChange( () => void run( setPreferences, { navPreset: preset.getValue() as NavPreset } ) );
-		const mouse = new StackPanel( { isVertical: true } ).gap( '0.2rem' );
-
-		const tabs = new TabView();
-		tabs.addTab( 'settings-view', 'View', [ column(
-			labeled( 'Background', color ),
-			labeled( 'Snapshot size', size ),
-			row( transparent, new Text( 'Transparent background' ) ),
-			new Caption( 'The Snapshot button in the ribbon renders the current view with these options and downloads it.' ).setStyle( 'whiteSpace', [ 'pre-wrap' ] ),
-		) ] );
-		tabs.addTab( 'settings-controls', 'Controls', [ column(
-			labeled( 'Preset', preset ),
-			new CollapsiblePanel( { title: 'Mouse', collapsed: false, className: 'SettingsSection' } ).add( mouse ),
-		) ] );
-		tabs.select( 'settings-view' );
+		const root = tabs( [
+			{ id: 'settings-view', label: 'View', content: page(
+				field( 'Background', color ),
+				field( 'Snapshot size', size, 'Image size the Snapshot button renders at.' ),
+				labeled( transparent, 'Transparent background' ),
+				note,
+			) },
+			{ id: 'settings-controls', label: 'Controls', content: page( field( 'Preset', preset, 'Which mouse buttons orbit, pan and select.' ), section( { title: 'Mouse' }, mouse ) ) },
+		] );
 
 		watch( ( p ) => p.render.background, ( value ) => {
 
 			const hex = typeof value === 'string' ? value.slice( 0, 7 ) : '';
-			if ( color.dom.matches( ':focus' ) || ! /^#[0-9a-fA-F]{6}$/.test( hex ) ) return;
+			if ( color.matches( ':focus' ) || ! /^#[0-9a-fA-F]{6}$/.test( hex ) ) return;
 			state.background = hex;
-			color.setValue( hex );
+			color.value = hex;
 
 		}, { immediate: true } );
 		watch( ( p ) => p.navPreset ?? 'blender', ( value ) => {
 
-			if ( preset.getValue() !== value ) preset.setValue( value );
-			mouse.clear();
-			mouse.add( ...mouseShortcuts( value ).map( shortcut ) );
+			preset.value = value;
+			mouse.replaceChildren( ...mouseShortcuts( value ).map( shortcut ) );
 
 		}, { immediate: true } );
 		watch( ( p ) => p.snapshot, ( snapshot ) => {
 
-			size.setValue( snapshot.size );
-			transparent.setValue( snapshot.transparent );
+			size.value = snapshot.size;
+			transparent.checked = snapshot.transparent;
 
 		} );
-		return { root: tabs.dom };
+		return { root };
 
 	},
 } );

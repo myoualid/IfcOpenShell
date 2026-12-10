@@ -18,8 +18,7 @@ Files under `app/` load in the browser as they are, so an edit there needs no re
 | --- | --- |
 | `index.html` | Links `css/main.css`, maps the dependencies by name, and calls `bootBonsai( document.body )` |
 | `boot-bonsai.js` | Makes the shell, the engine and the context, and what a library leaves to its page (below) |
-| `configuration/config.js` | Gives the shell `{ title, ui, ribbon }` |
-| `configuration/config.ui.js` | The widget tree of the page and the sizes of its regions |
+| `configuration/config.js` | Gives the shell `{ title, logo, layout, ribbon }` |
 | `configuration/config.ribbon.js` | The work modes and the buttons of the ribbon; each button holds an operation from `dist/index.js` |
 | `remote.js` | Fetches a shared file for `?src=` |
 | `files/ifc/` | Sample models, which the tests use too |

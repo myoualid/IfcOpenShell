@@ -10,9 +10,9 @@
 //     wasm/           the wasm that the worker loads: the core, the schemas, the mappings, the kernels
 //
 // index.js and the chunks import each dependency by its bare name
-// (ifcopenshell, @aeco-dev/gui, @aeco-dev/layout). The bundler of the app,
-// Node, or an import map in the page gives one copy to the app, to Bonsai
-// Web and to each plugin. The styles (src/shell/css, gui.css, layout.css)
+// (ifcopenshell, @aeco-dev/gui). The bundler of the app, Node, or an import
+// map in the page gives one copy to the app, to Bonsai Web and to each
+// plugin. The styles (src/shell/css, and gui.css and fonts.css of the gui)
 // go into the shell's chunk as text, which createShell() puts in a <style>.
 //
 // It also writes the declarations into types/ (tsconfig.build.json).

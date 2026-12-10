@@ -1,7 +1,7 @@
 /* This file was generated with the assistance of an AI coding tool. */
 
-/* The shell: the element the viewer draws in, the body of a docked panel,
-   the drop outline, and the height of a dialog with tabs. */
+/* The shell: the element the viewer draws in, and the body of a docked
+   panel. */
 
 .bonsai-viewport {
 	position: relative;
@@ -23,19 +23,4 @@
 	flex: 1 1 auto;
 	flex-direction: column;
 	overflow: auto;
-}
-
-.bonsai-viewport.is-file-drop {
-	outline: 2px dashed var(--dui-color-accent);
-	outline-offset: -3px;
-}
-
-/* A dialog with tabs takes the height of its content. @aeco-dev/gui gives
-   `.Panel > .PanelContent > .TabView` flex 1 1 0 after its rule for a
-   FloatingDialog, with the same weight, and the dialog shrinks to its title.
-   This is its dialog rule again, after it: remove it when the gui orders its
-   rules. */
-.FloatingDialog > .PanelContent > .TabView,
-.FloatingDialog > .PanelContent > .TabView .TabView-content {
-	flex: 1 1 auto;
 }

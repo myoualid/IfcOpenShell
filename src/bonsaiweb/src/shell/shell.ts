@@ -1,78 +1,68 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// The shell: the GUI around a context. The layout, the ribbon, the panels,
-// the progress bar, drops, keyboard shortcuts and the unsaved-changes
-// prompt. The package loads this module, and the gui with it, in the first
+// The shell: the GUI around a context. The page of the gui (its ribbon,
+// docks and footer), the panels, the progress bar, drops, keyboard
+// shortcuts and the unsaved-changes prompt. The package loads this module, and the gui with it, in the first
 // createShell() (load.ts).
 //
 // createShell() draws the page before the viewer loads, so the page shows
 // at once; showContext() wires it to the context.
 
+import { el, shortcuts, statusBar, workspace } from '@aeco-dev/gui';
+import fontsCss from '@aeco-dev/gui/fonts.css?inline';
 import guiCss from '@aeco-dev/gui/gui.css?inline';
-import layoutCss from '@aeco-dev/layout/layout.css?inline';
 import shellCss from './css/bonsai.css?inline';
 import { isDirty, subscribe } from '../context/context.js';
 import { on } from '../context/signals.js';
 import type { Context } from '../context/types.js';
-import { bindKeyboard, createActions } from './actions.js';
+import { createActions, runAction } from './actions.js';
 import { enableDrop } from './drop.js';
-import { Layout, World } from './gui.js';
-import { mountPanel, panelsDialog } from './panels/host.js';
+import { mountPanel } from './panels/host.js';
 import { BUILT_IN_PANELS } from './panels/index.js';
-import { createProgress, followProgress } from './progress.js';
-import { addRibbonGroups, bindRibbon } from './ribbon.js';
+import { followProgress } from './progress.js';
+import { addRibbonGroups, followRibbon } from './ribbon.js';
 import { withPluginRibbons } from './ribbon-config.js';
 import { requestPanel } from './state.js';
 import type { PluginDefinition, Shell, ShellOptions, ShowOptions } from './types.js';
 
-// The styles of the gui, the layout and the shell, first in <head> so the
-// page overrides them: gui, layout, then the shell's own. One <style> for
-// each: the @import of the gui's fonts must start its sheet.
+// The action of each keyboard shortcut. Ctrl is also ⌘.
+const SHORTCUTS: Record<string, string> = {
+	'ctrl+z': 'undo',
+	'ctrl+shift+z': 'redo',
+	'ctrl+y': 'redo',
+	'ctrl+s': 'save',
+	'ctrl+shift+s': 'saveAs',
+	'ctrl+o': 'open',
+};
+
+// The styles of the gui and the shell, first in <head> so the page
+// overrides them: the fonts, the gui, then the shell's own. The fonts have
+// their own <style>: the other styles do not wait for the font host.
 function addStylesheets(): void {
 
 	if ( document.querySelector( 'style[data-bonsai]' ) ) return;
-	for ( const css of [ shellCss, layoutCss, guiCss ] ) {
-
-		const style = document.createElement( 'style' );
-		style.dataset.bonsai = '';
-		style.textContent = css;
-		document.head.prepend( style );
-
-	}
+	for ( const css of [ shellCss, guiCss, fontsCss ] ) document.head.prepend( el( 'style', { data: { bonsai: '' } }, css ) );
 
 }
 
-function regionOf( world: World, id: string ): HTMLElement {
-
-	const element = world.dom?.querySelector<HTMLElement>( `#${ id }` );
-	if ( ! element ) throw new Error( `createShell: the World has no #${ id } region` );
-	return element;
-
-}
-
-/** Draws the layout in `container`. The viewer goes in shell.canvas. */
+/** Draws the page in `container`. The viewer goes in shell.canvas. */
 export function createShell( container: HTMLElement, options: ShellOptions ): Shell {
 
 	addStylesheets();
-	const world = new World( options.ui.WorldComponent );
-	world.root.addClass( 'World' );
-	world.mount( container );
-	const layout = new Layout( options.ui.layout ).init( world );
-	const canvas = document.createElement( 'div' );
-	canvas.className = 'bonsai-viewport';
-	regionOf( world, 'Viewport' ).appendChild( canvas );
-	const footer = regionOf( world, 'Footer' );
-	const progress = createProgress( footer );
-	progress.show( 'Loading viewer…', null );
+	const page = workspace( options.layout );
+	const canvas = el( 'div', { class: 'bonsai-viewport' } );
+	const progress = statusBar();
+	page.viewport.append( canvas );
+	page.footer.append( options.logo ? el( 'div', { class: 'Logo' }, el( 'img', { class: 'Image', src: options.logo, alt: '' } ) ) : '', progress );
+	container.append( page );
+	progress.show( 'Loading viewer…' );
 	const shell: Shell = {
 		options,
-		world,
-		layout,
+		workspace: page,
 		canvas,
-		footer,
 		progress,
 		ribbon: options.ribbon,
-		workMode: options.ribbon.defaultWorkMode,
+		controls: new Map(),
 		panels: new Map(),
 		actions: new Map(),
 		context: null,
@@ -81,6 +71,9 @@ export function createShell( container: HTMLElement, options: ShellOptions ): Sh
 		cleanups: [],
 	};
 	shell.actions = createActions( shell );
+	for ( const mode of options.ribbon.workModes ) page.ribbon.addTab( mode.id, mode.name );
+	addRibbonGroups( shell, options.ribbon.buttons );
+	page.ribbon.select( options.ribbon.defaultWorkMode );
 	return shell;
 
 }
@@ -131,19 +124,20 @@ export async function showContext( shell: Shell, context: Context, { plugins = [
 	shell.context = context;
 	shell.storage = storage;
 	shell.plugins = plugins;
-	const merged = withPluginRibbons( shell.options.ui, shell.options.ribbon, plugins );
-	addRibbonGroups( shell, merged.ribbon.buttons.slice( shell.options.ribbon.buttons.length ) );
-	shell.ribbon = merged.ribbon;
-	shell.actions.set( 'panels', panelsDialog( shell ) );
+	// the work modes and groups of the plugins, after those of the page
+	const page = shell.options.ribbon;
+	shell.ribbon = withPluginRibbons( page, plugins );
+	for ( const mode of shell.ribbon.workModes.slice( page.workModes.length ) ) shell.workspace.ribbon.addTab( mode.id, mode.name );
+	addRibbonGroups( shell, shell.ribbon.buttons.slice( page.buttons.length ) );
 	shell.cleanups.push(
-		...bindRibbon( shell, context ),
+		...followRibbon( shell, context ),
 		followProgress( context, shell.progress ),
 		enableDrop( context, shell.canvas, plugins ),
 		trackTitle( context, shell.options.title ?? document.title ),
 		// a function that wants a panel shown asks for it
 		on( context, 'panelRequested', ( { panel, ...data } ) => void requestPanel( shell, panel, data ) ),
 	);
-	if ( shell.options.keyboard !== false ) shell.cleanups.push( bindKeyboard( shell ) );
+	if ( shell.options.keyboard !== false ) shell.cleanups.push( shortcuts( Object.fromEntries( Object.entries( SHORTCUTS ).map( ( [ keys, action ] ) => [ keys, () => void runAction( shell, action ) ] ) ) ) );
 	if ( shell.options.confirmUnload !== false ) shell.cleanups.push( confirmUnload( context ) );
 	for ( const panel of await Promise.all( panels.map( async ( load ) => ( await load() ).default ) ) ) mountPanel( shell, context, panel );
 	for ( const plugin of plugins ) {

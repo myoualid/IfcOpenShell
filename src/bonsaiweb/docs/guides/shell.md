@@ -2,7 +2,7 @@
 
 # Build an app with the shell
 
-The shell is a complete BIM application around a context: a ribbon, docked panels, a progress bar, drops, keyboard shortcuts and an unsaved-changes prompt. It is optional: it calls the same functions and operations as a script does. Its code, the gui and the layout load the first time a page calls `createShell`, and each panel loads when it mounts.
+The shell is a complete BIM application around a context: a ribbon, docked panels, a progress bar, drops, keyboard shortcuts and an unsaved-changes prompt. It is optional: it calls the same functions and operations as a script does. Its code and the gui (`@aeco-dev/gui`) load the first time a page calls `createShell`, and each panel loads when it mounts.
 
 ```ts
 import { attachUndo, createEngine, createContext, createShell, fileSystemStorage, showContext } from '@aeco-dev/bonsaiweb';
@@ -14,34 +14,29 @@ attachUndo( app );
 await showContext( shell, app, { storage: fileSystemStorage() } );
 ```
 
-`createShell` draws the page before the viewer loads, so the page shows at once, and adds the styles of the gui, the layout and the shell to the page. The engine draws in `shell.canvas`. `showContext` connects the ribbon, the panels, drops, the keyboard and the prompt to the context.
+`createShell` draws the page before the viewer loads, so the page shows at once, and adds the styles of the gui and the shell to the page. The engine draws in `shell.canvas`. `showContext` connects the ribbon, the panels, drops, the keyboard and the prompt to the context.
 
 ## The configuration
 
-`createShell` takes `{ ui, ribbon, title, keyboard, confirmUnload }`. `app/configuration/` is a complete one to copy:
+`createShell` takes `{ ribbon, layout, logo, title, keyboard, confirmUnload }`. Only `ribbon` is necessary. `app/configuration/` is a complete configuration to copy:
 
 | File | Export | What it gives |
 | --- | --- | --- |
-| `config.ui.js` | `WorldComponent`, `layoutConfig` | The widget tree of the page and the sizes of its regions |
+| `config.js` | `BonsaiWebConfiguration` | The title, the logo of the footer, and the panel that a small screen shows first |
 | `config.ribbon.js` | `workModes`, `ribbonButtons`, `defaultWorkMode` | The tabs of the header and the buttons of the ribbon |
 
-`WorldComponent` is a widget tree. Its ids are the contract with the layout:
+The page is the workspace of the gui. It has no widget tree to configure:
 
 ```text
-World
-  RibbonMenu
-    HeaderBar
-      Logo
-      WorkModeBar          the work-mode tabs go here
-      HeaderMenu
-        LayoutToggleBar
-    RibbonBar              one node for each ribbon group
-  WorkspaceBottom
-  WorkspaceLeft            context, spatial tree
-  WorkspaceRight           properties
-  Viewport                 shell.canvas goes here
-  Footer                   progress and status
+ribbon                     the work-mode tabs, and the groups of the selected one
+left dock                  federation, spatial tree
+viewport                   shell.canvas is here
+right dock                 properties
+bottom dock                closed until a panel shows there
+footer                     the logo, progress and status
 ```
+
+`layout` is `{ left, right, bottom, compactPanel }`: the sizes of the docks in pixels, and the id of the panel that a phone or a tablet shows first. The user moves a panel to another dock by its header, and undocks it into a dialog. `shell.workspace` is the page: `shell.workspace.footer` is where a page adds its own status.
 
 ## The ribbon
 

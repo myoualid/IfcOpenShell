@@ -72,10 +72,10 @@ The plugin gives the first value of its data and a version: `data: { version, in
 
 ## 4. The panel, the plugin, and the page
 
-A panel is `definePanel( { id, spec, mount } )`. `mount` gets `{ context, shell, run, watch, onCleanup }` and returns `{ root }`, an `HTMLElement` that the shell docks or puts in a dialog. Any DOM code makes it; the sample uses the gui widgets of the shell. A plugin lists its panels as loaders, so their code loads only when the shell mounts them:
+A panel is `definePanel( { id, spec, mount } )`. `mount` gets `{ context, shell, run, watch, onCleanup }` and returns `{ root }`, an `HTMLElement` that the shell docks or puts in a dialog. Any DOM code makes it; the sample uses the widgets of `@aeco-dev/gui`, which are functions that return DOM elements. A plugin lists its panels as loaders, so their code loads only when the shell mounts them:
 
 ```ts
-import { Button, StackPanel, Text } from '@aeco-dev/gui';
+import { button, column, text } from '@aeco-dev/gui';
 import { defineOperation, definePanel, definePlugin, pluginData, setPluginData } from '@aeco-dev/bonsaiweb';
 import type { Context } from '@aeco-dev/bonsaiweb';
 
@@ -100,11 +100,9 @@ const firePanel = definePanel( {
 	spec: { position: 'right', label: 'Fire', icon: 'local_fire_department' },
 	mount( { run, watch } ) {
 
-		const text = new Text( 'REI60' );
-		const ei30 = new Button( 'Use EI30' );
-		ei30.dom.addEventListener( 'click', () => void run( setFireDefault, 'EI30' ) );
-		watch( ( p ) => pluginData( p, fire ).rating, ( rating ) => void text.setValue( `Default: ${ rating }` ), { immediate: true } );
-		return { root: new StackPanel( { isVertical: true } ).gap( '0.5rem' ).add( text, ei30 ).dom };
+		const rating = text( 'REI60' );
+		watch( ( p ) => pluginData( p, fire ).rating, ( value ) => void ( rating.textContent = `Default: ${ value }` ), { immediate: true } );
+		return { root: column( rating, button( 'Use EI30', () => void run( setFireDefault, 'EI30' ) ) ) };
 
 	},
 } );

@@ -1,10 +1,12 @@
 // This file was generated with the assistance of an AI coding tool.
 //
 // The Spatial panel: the decomposition of each model as a tree or as a
-// drill-down list. A row click selects that entity and shows its
+// drill-down list. A item click selects that entity and shows its
 // properties, as a pick in the viewer does; Shift adds, Ctrl removes.
-// Hide, show and isolate act on every object under the row.
+// Hide, show and isolate act on every object under the item.
 
+import { column, drillList, iconButton, row, text, tree } from '@aeco-dev/gui';
+import type { HierarchyOptions } from '@aeco-dev/gui';
 import { isolate, setHidden, showAll } from '../../object/visibility.js';
 import { listObjects, select, setActive } from '../../object/selection.js';
 import { loadIfcLayer } from '../../engine/access.js';
@@ -12,38 +14,14 @@ import { liveFile } from '../../engine/live.js';
 import { whenSettled } from '../../engine/engine.js';
 import type { LoadedModel, Pick } from '../../context/types.js';
 import { definePanel } from '../plugins.js';
-import { NavigationList, Operator, StackPanel, Text, TreeView } from '../gui.js';
-import type { Control, Hierarchy, HierarchyOptions } from '../gui.js';
 import { assignDrawn, findRow, hiddenCount, modelRow, navigationRoot, pathToRow, pendingRow, spatialRow } from './spatial-tree.js';
 import type { SpatialRow } from './spatial-tree.js';
 
 type IfcLayer = Awaited<ReturnType<typeof loadIfcLayer>>;
 
-function actionsRow( ...children: Control[] ): Control {
-
-	return new StackPanel( { isVertical: false } ).addClass( 'SpatialTree-actions' ).gap( '0.15rem' ).setStyle( 'alignItems', [ 'center' ] ).setStyle( 'marginLeft', [ 'auto' ] ).add( ...children );
-
-}
-
-function actionButton( icon: string, tooltip: string, onClick: () => void ): Operator {
-
-	const button = new Operator( icon );
-	button.dom.title = tooltip;
-	button.dom.setAttribute( 'aria-label', tooltip );
-	button.onClick( ( event ) => {
-
-		event?.preventDefault();
-		event?.stopPropagation();
-		onClick();
-
-	} );
-	return button;
-
-}
-
 export default definePanel( {
 	id: 'spatial',
-	spec: { position: 'left', group: 'spatial-structure', label: 'Spatial', icon: 'account_tree', title: 'Navigator' },
+	spec: { position: 'left', label: 'Spatial', icon: 'account_tree', title: 'Navigator' },
 	mount( { context, run, watch } ) {
 
 		const state = {
@@ -59,74 +37,73 @@ export default definePanel( {
 		};
 
 		// A container reads its elements from the live file when it opens.
-		const expand = ( row: SpatialRow, recursive: boolean ): void => {
+		const expand = ( item: SpatialRow, recursive: boolean ): void => {
 
-			const file = row.modelId ? liveFile( context, row.modelId ) : null;
-			if ( row.lazy && file && state.ifc && row.ifcId != null && row.modelId ) {
+			const file = item.modelId ? liveFile( context, item.modelId ) : null;
+			if ( item.lazy && file && state.ifc && item.ifcId != null && item.modelId ) {
 
-				row.lazy = false;
-				row.children = [ ...row.children, ...state.ifc.spatialElements( file, row.ifcId ).map( ( node ) => spatialRow( node, row.modelId! ) ) ];
-				assignDrawn( row, state.drawn );
+				item.lazy = false;
+				item.children = [ ...item.children, ...state.ifc.spatialElements( file, item.ifcId ).map( ( node ) => spatialRow( node, item.modelId! ) ) ];
+				assignDrawn( item, state.drawn );
 
 			}
 
-			if ( recursive ) for ( const child of row.children ) expand( child, true );
+			if ( recursive ) for ( const child of item.children ) expand( child, true );
 
 		};
 
-		const childrenOf = ( row: SpatialRow ): SpatialRow[] => {
+		const childrenOf = ( item: SpatialRow ): SpatialRow[] => {
 
-			if ( row.lazy ) {
+			if ( item.lazy ) {
 
-				const open = tree.expandedIds.has( row.nodeId ) || ( state.viewMode === 'list' && navigation.currentData === row );
-				if ( open ) expand( row, false );
-				else if ( ! row.children.length ) return [ pendingRow( row ) ];
+				const open = spatial.expanded.has( item.nodeId ) || ( state.viewMode === 'list' && navigation.current === item );
+				if ( open ) expand( item, false );
+				else if ( ! item.children.length ) return [ pendingRow( item ) ];
 
 			}
 
-			return row.children;
+			return item.children;
 
 		};
 
 		const selectRow = ( nodeId: string | null ): void => {
 
-			tree.setSelected( nodeId ? findRow( state.roots, ( row ) => row.nodeId === nodeId ) : null );
+			spatial.select( nodeId );
+			navigation.select( nodeId );
 			if ( state.viewMode === 'list' ) showSelectionInList();
 
 		};
 
-		// Opens the parent of the selected row, so that row is on screen.
+		// Opens the parent of the selected item, so that item is on screen.
 		const showSelectionInList = (): void => {
 
-			const root = navigation.rootData as SpatialRow | null;
-			if ( ! root ) return;
-			const parents = pathToRow( root, state.selectedNodeId )?.slice( 0, - 1 ) ?? [];
-			navigation.emptyMessage = ( parents.at( - 1 ) ?? root ).subtitle || '';
-			navigation.showPath( parents );
+			const top = state.roots.length ? navigationRoot( state.roots ) : null;
+			const parents = pathToRow( top, state.selectedNodeId )?.slice( 0, - 1 ) ?? [];
+			navigation.open( parents.length || ! top ? parents : [ top ] );
 
 		};
 
-		const activate = ( row: SpatialRow, guid = row.guid ): Promise<unknown> => ( guid ? run( setActive, {
+		const activate = ( item: SpatialRow, guid = item.guid ): Promise<unknown> => ( guid ? run( setActive, {
 			guid,
-			modelId: row.modelId,
-			...( guid === row.guid ? { type: row.ifcType, name: row.label } : {} ),
+			modelId: item.modelId,
+			...( guid === item.guid ? { type: item.ifcType, name: item.label } : {} ),
 		} ) : Promise.resolve() );
 
-		const selectFromPanel = async ( row: SpatialRow, mode: 'set' | 'add' | 'remove' ): Promise<void> => {
+		const selectFromPanel = async ( item: SpatialRow, mode: 'set' | 'add' | 'remove' ): Promise<void> => {
 
 			state.fromPanel = true;
-			state.selectedNodeId = row.nodeId;
-			selectRow( row.nodeId );
-			// the row is one entity; the objects under it stay with hide, show and isolate
-			if ( row.drawn ) await run( select, [ row.guid! ], mode );
-			await activate( row );
+			state.selectedNodeId = item.nodeId;
+			selectRow( item.nodeId );
+			// the item is one entity; the objects under it stay with hide, show and isolate
+			if ( item.drawn ) await run( select, [ item.guid! ], mode );
+			await activate( item );
 
 		};
 
-		const act = async ( row: SpatialRow, action: 'hide' | 'show' | 'isolate' ): Promise<void> => {
+		const act = async ( item: SpatialRow, action: 'hide' | 'show' | 'isolate' ): Promise<void> => {
 
-			expand( row, true );
-			const ids = row.guids ?? [];
+			expand( item, true );
+			const ids = item.guids ?? [];
 			if ( ! ids.length ) return;
 			if ( action !== 'isolate' ) {
 
@@ -136,91 +113,74 @@ export default definePanel( {
 			}
 
 			state.fromPanel = true;
-			state.selectedNodeId = row.nodeId;
-			selectRow( row.nodeId );
+			state.selectedNodeId = item.nodeId;
+			selectRow( item.nodeId );
 			await run( isolate, ids );
-			await activate( row, ids[ 0 ] );
+			await activate( item, ids[ 0 ] );
 
 		};
 
-		const renderItem = ( row: SpatialRow, view: Hierarchy<SpatialRow>, depth?: number ): Control => {
+		// Hide or show, and isolate, for a item with drawn objects under it. The
+		// eye stays on screen while the item hides some of them.
+		const actions = ( item: SpatialRow ): HTMLElement[] => {
 
-			const item = view.defaultRenderItem( row, view, depth );
-			if ( row.nodeId === state.selectedNodeId ) item.addClass( 'is-selected' );
-			if ( row.kind === 'spatial' ) {
-
-				item.dom.title = 'Click to select (Shift add, Ctrl remove)';
-				const label = item.dom.querySelector( '.TreeView-label, .NavigationList-label' );
-				if ( label && row.subtitle ) {
-
-					const caption = document.createElement( 'span' );
-					caption.className = 'Caption SpatialTree-type';
-					caption.textContent = row.subtitle;
-					label.insertAdjacentElement( 'afterend', caption );
-
-				}
-
-			}
-
-			const ids = row.guids ?? [];
-			if ( ! ids.length ) return item;
+			const ids = item.guids ?? [];
+			if ( ! ids.length ) return [];
 			const hidden = hiddenCount( ids, state.hidden );
-			const eye = hidden === 0 ? actionButton( 'visibility', 'Hide', () => void act( row, 'hide' ) )
-				: hidden === ids.length ? actionButton( 'visibility_off', 'Show', () => void act( row, 'show' ) )
-					: actionButton( 'visibility', `Show all (${ hidden } of ${ ids.length } hidden)`, () => void act( row, 'show' ) );
-			if ( hidden === ids.length ) item.addClass( 'is-hidden' );
-			else if ( hidden ) item.addClass( 'is-partially-hidden' );
-			eye.addClass( 'SpatialTree-eye' );
-			const actions = actionsRow( actionButton( 'filter_center_focus', 'Isolate', () => void act( row, 'isolate' ) ), eye );
-			const chevron = item.dom.querySelector( '.NavigationList-chevron' );
-			if ( chevron ) item.dom.insertBefore( actions.dom, chevron );
-			else item.add( actions );
-			return item;
+			const eye = hidden === 0 ? iconButton( 'visibility', 'Hide', () => void act( item, 'hide' ) )
+				: iconButton( hidden === ids.length ? 'visibility_off' : 'visibility', hidden === ids.length ? 'Show' : `Show all (${ hidden } of ${ ids.length } hidden)`, () => void act( item, 'show' ) );
+			eye.classList.toggle( 'is-active', hidden > 0 );
+			return [ iconButton( 'filter_center_focus', 'Isolate', () => void act( item, 'isolate' ) ), eye ];
+
+		};
+
+		const hiddenClass = ( item: SpatialRow ): string => {
+
+			const ids = item.guids ?? [];
+			const hidden = hiddenCount( ids, state.hidden );
+			return ! hidden ? '' : hidden === ids.length ? 'is-hidden' : 'is-partially-hidden';
 
 		};
 
 		const options: HierarchyOptions<SpatialRow> = {
-			getLabel: ( row ) => row.label,
-			getChildren: ( row ) => ( row ? childrenOf( row ) : [] ),
-			emptyMessage: '',
-			onItemClick: ( row, _view, event ) => {
+			id: ( item ) => item.nodeId,
+			label: ( item ) => item.label,
+			children: childrenOf,
+			subtitle: ( item ) => ( item.kind === 'spatial' ? item.subtitle ?? '' : '' ),
+			actions,
+			rowClass: hiddenClass,
+			emptyText: ( parent ) => parent?.subtitle ?? '',
+			onClick: ( item, event ) => {
 
-				if ( row.kind !== 'spatial' ) return;
-				void selectFromPanel( row, event?.shiftKey ? 'add' : event?.ctrlKey || event?.metaKey ? 'remove' : 'set' );
+				if ( item.kind !== 'spatial' ) return;
+				void selectFromPanel( item, event.shiftKey ? 'add' : event.ctrlKey || event.metaKey ? 'remove' : 'set' );
 
 			},
 		};
 
-		const tree = new TreeView<SpatialRow>( { ...options, getId: ( row ) => row.nodeId, expandRoot: true, renderItem } );
-		tree.panel.addClass( 'SpatialTree' );
-		const navigation = new NavigationList<SpatialRow>( {
-			...options,
-			getTitle: ( row ) => row.label || 'Spatial',
-			autoNavigate: false,
-			onNavigate: ( row ) => void ( navigation.emptyMessage = row?.subtitle || '' ),
-			renderItem,
-		} );
-		navigation.panel.addClass( 'SpatialNav' );
+		const spatial = tree( options );
+		spatial.classList.add( 'SpatialTree' );
+		const navigation = drillList( { ...options, title: ( item ) => item.label || 'Spatial' } );
 
-		const treeMode = actionButton( 'account_tree', 'Tree view', () => setViewMode( 'tree' ) );
-		const listMode = actionButton( 'view_list', 'Navigation list', () => setViewMode( 'list' ) );
-		const viewBar = new StackPanel( { isVertical: false } ).addClass( 'SpatialNavigator-viewbar' ).gap( '0.15rem' ).setStyle( 'alignItems', [ 'center' ] ).add( treeMode, listMode );
-		viewBar.dom.setAttribute( 'role', 'group' );
-		viewBar.dom.setAttribute( 'aria-label', 'Spatial view' );
-		const hiddenCaption = new Text( '' );
-		const summary = new StackPanel( { isVertical: false } ).addClass( 'SpatialTree-summary' ).gap( '0.25rem' ).setStyle( 'alignItems', [ 'center' ] )
-			.add( hiddenCaption, actionsRow( actionButton( 'visibility', 'Show all', () => void run( showAll ) ) ) );
-		summary.dom.hidden = true;
+		const treeMode = iconButton( 'account_tree', 'Tree view', () => setViewMode( 'tree' ) );
+		const listMode = iconButton( 'view_list', 'Navigation list', () => setViewMode( 'list' ) );
+		const viewBar = row( treeMode, listMode );
+		viewBar.classList.add( 'SpatialNavigator-viewbar' );
+		Object.assign( viewBar, { role: 'group', ariaLabel: 'Spatial view' } );
+		const hiddenCaption = text( '' );
+		const summary = row( hiddenCaption, iconButton( 'visibility', 'Show all', () => void run( showAll ) ) );
+		summary.classList.add( 'SpatialTree-summary' );
+		summary.hidden = true;
 
 		const paintChrome = (): void => {
 
 			const listed = state.viewMode === 'list';
-			treeMode.toggleClass( 'is-active', ! listed );
-			listMode.toggleClass( 'is-active', listed );
-			treeMode.dom.setAttribute( 'aria-pressed', String( ! listed ) );
-			listMode.dom.setAttribute( 'aria-pressed', String( listed ) );
-			tree.panel.dom.hidden = listed;
-			navigation.panel.dom.hidden = ! listed;
+			treeMode.classList.toggle( 'is-active', ! listed );
+			listMode.classList.toggle( 'is-active', listed );
+			treeMode.ariaPressed = String( ! listed );
+			listMode.ariaPressed = String( listed );
+			spatial.hidden = listed;
+			navigation.hidden = ! listed;
 
 		};
 
@@ -235,17 +195,17 @@ export default definePanel( {
 		const paintSummary = (): void => {
 
 			const count = state.hidden.size;
-			summary.dom.hidden = count === 0;
-			hiddenCaption.setValue( `${ count } object${ count === 1 ? '' : 's' } hidden` );
+			summary.hidden = count === 0;
+			hiddenCaption.textContent = `${ count } object${ count === 1 ? '' : 's' } hidden`;
 
 		};
 
 		const readGuids = async (): Promise<void> => {
 
 			if ( ! context.engine?.viewer ) return;
-			state.drawn = new Set( ( await listObjects( context ) ).map( ( row ) => row.guid ) );
+			state.drawn = new Set( ( await listObjects( context ) ).map( ( item ) => item.guid ) );
 			for ( const root of state.roots ) assignDrawn( root, state.drawn );
-			tree.refresh();
+			spatial.refresh();
 			navigation.refresh();
 
 		};
@@ -253,26 +213,16 @@ export default definePanel( {
 		const readHidden = async (): Promise<void> => {
 
 			if ( ! context.engine?.viewer ) return;
-			state.hidden = new Set( ( await listObjects( context, { hidden: true } ) ).map( ( row ) => row.guid ) );
+			state.hidden = new Set( ( await listObjects( context, { hidden: true } ) ).map( ( item ) => item.guid ) );
 			paintSummary();
 
 		};
 
 		const paint = (): void => {
 
-			if ( ! state.roots.length ) {
-
-				tree.setData( null );
-				navigation.setData( null );
-				return;
-
-			}
-
-			tree.setData( state.roots );
-			const root = navigationRoot( state.roots );
-			navigation.emptyMessage = root.subtitle || '';
-			navigation.setData( root );
-			selectRow( state.selectedNodeId );
+			spatial.setData( state.roots );
+			navigation.setData( state.roots.length ? navigationRoot( state.roots ) : null );
+			if ( state.roots.length ) selectRow( state.selectedNodeId );
 
 		};
 
@@ -347,10 +297,10 @@ export default definePanel( {
 
 			}
 
-			const row = findRow( state.roots, ( item ) => item.guid === pick.guid );
-			if ( ! row ) return;
-			state.selectedNodeId = row.nodeId;
-			selectRow( row.nodeId );
+			const found = findRow( state.roots, ( item ) => item.guid === pick.guid );
+			if ( ! found ) return;
+			state.selectedNodeId = found.nodeId;
+			selectRow( found.nodeId );
 
 		};
 
@@ -361,15 +311,17 @@ export default definePanel( {
 		watch( ( p ) => p.objects, () => void ( context.engine ? whenSettled( context.engine ) : Promise.resolve() ).then( async () => {
 
 			await readHidden();
-			tree.refresh();
+			spatial.refresh();
 			navigation.refresh();
 
 		} ) );
 		void rebuild( null );
 
-		const views = new StackPanel( { isVertical: true } ).addClass( 'SpatialNavigator-views' ).add( tree.panel, navigation.panel );
-		const root = new StackPanel( { isVertical: true } ).addClass( 'SpatialNavigator' ).gap( '0.5rem' ).add( viewBar, summary, views );
-		return { root: root.dom };
+		const views = column( spatial, navigation );
+		views.classList.add( 'SpatialNavigator-views' );
+		const root = column( viewBar, summary, views );
+		root.classList.add( 'SpatialNavigator' );
+		return { root };
 
 	},
 } );

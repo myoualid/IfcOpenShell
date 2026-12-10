@@ -8,7 +8,7 @@ With a bundler (Vite, webpack) or in Node:
 npm install @aeco-dev/bonsaiweb ifcopenshell
 ```
 
-`ifcopenshell` is a peer dependency: the app installs it, so the app, Bonsai Web and each plugin use one copy. `@aeco-dev/gui` and `@aeco-dev/layout` install with the package.
+`ifcopenshell` is a peer dependency: the app installs it, so the app, Bonsai Web and each plugin use one copy. `@aeco-dev/gui` installs with the package.
 
 With no build tool, an import map gives each dependency by its name: see [A page with no build tool](#a-page-with-no-build-tool).
 
@@ -24,7 +24,7 @@ The package has one entry, `@aeco-dev/bonsaiweb`. `npm run build` writes `dist/`
 | `assets/ifc-worker.js` | The worker that makes the geometry of an `.ifc`. It holds its own copy of the ifcopenshell code, because a worker does not see the import map of its page |
 | `assets/wasm/` | The wasm that the worker loads: the core, each schema and its mapping, and the kernels of `KERNEL_PLUGINS` |
 
-`index.js` and the chunks import `ifcopenshell`, `@aeco-dev/gui` and `@aeco-dev/layout` by their names. The package carries only its own code and the files of `assets/`, which only it has. The declarations are in `types/`; `types/index.d.ts` is the entry. The styles of the shell, the gui and the layout are in the shell's chunk as text, and `createShell` adds them to the page: there is no stylesheet to link.
+`index.js` and the chunks import `ifcopenshell` and `@aeco-dev/gui` by their names. The package carries only its own code and the files of `assets/`, which only it has. The declarations are in `types/`; `types/index.d.ts` is the entry. The styles of the shell and the gui are in the shell's chunk as text, and `createShell` adds them to the page: there is no stylesheet to link.
 
 ## The assets folder
 
@@ -44,7 +44,7 @@ A page that reads only `.ifcview` files never loads the worker or its wasm.
 | --- | --- |
 | `index.js` and its static chunks | With the page. They hold no ifcopenshell and no GUI |
 | `ifcopenshell` and its wasm | The first time the page opens an IFC file as a live file. The `@ifcopenshell/wasm` of the app finds its own wasm files: the bundler copies them, Node reads them from disk, an import map points to them |
-| `@aeco-dev/gui`, `@aeco-dev/layout` | With the shell |
+| `@aeco-dev/gui` | With the shell |
 | `assets/viewer/` | With an engine that has a container |
 | `assets/ifc-worker.js`, `assets/wasm/` | The first time an `.ifc` streams to the viewer |
 
@@ -59,8 +59,7 @@ The import map gives each name that the code imports. Each path points to the fi
 {
 	"imports": {
 		"@aeco-dev/bonsaiweb": "https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.1.0/dist/index.js",
-		"@aeco-dev/gui": "https://cdn.jsdelivr.net/npm/@aeco-dev/gui@0.2.4/gui.js",
-		"@aeco-dev/layout": "https://cdn.jsdelivr.net/npm/@aeco-dev/layout@0.2.4/layout.js",
+		"@aeco-dev/gui": "https://cdn.jsdelivr.net/npm/@aeco-dev/gui@0.3.0/dist/gui.js",
 		"ifcopenshell": "https://cdn.jsdelivr.net/npm/ifcopenshell@0.1.0/dist/index.js",
 		"ifcopenshell/geom": "https://cdn.jsdelivr.net/npm/ifcopenshell@0.1.0/dist/geom/index.js",
 		"ifcopenshell/api/pset": "https://cdn.jsdelivr.net/npm/ifcopenshell@0.1.0/dist/python/api/pset/index.js",

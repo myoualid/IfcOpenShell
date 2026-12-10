@@ -5,6 +5,7 @@
 // under the pointer). A click adds a measure point; Backspace removes the
 // last; Esc goes back to select. The ribbon shows which tool is on.
 
+import { isTyping } from '@aeco-dev/gui';
 import { addMeasurePoint, undoMeasurePoint } from '../../view/measure.js';
 import { setPointer } from '../../view/pointer.js';
 import { measureReadout } from '../../engine/measurement.js';
@@ -25,13 +26,6 @@ const svg = <K extends keyof SVGElementTagNameMap>( name: K, attributes: Record<
 	const element = document.createElementNS( 'http://www.w3.org/2000/svg', name );
 	for ( const [ key, value ] of Object.entries( attributes ) ) element.setAttribute( key, String( value ) );
 	return element;
-
-};
-
-const typing = (): boolean => {
-
-	const focused = document.activeElement as HTMLElement | null;
-	return focused?.tagName === 'INPUT' || focused?.tagName === 'TEXTAREA' || Boolean( focused?.isContentEditable );
 
 };
 
@@ -201,7 +195,7 @@ export default definePanel( {
 
 		const onKey = ( event: KeyboardEvent ): void => {
 
-			if ( ! state.readout.mode || typing() ) return;
+			if ( ! state.readout.mode || isTyping() ) return;
 			if ( event.key === 'Escape' ) {
 
 				event.preventDefault();

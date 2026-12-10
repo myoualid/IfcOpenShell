@@ -5,6 +5,7 @@
 // failure is reported, the actions and what a drop carries. The gui itself is tested in the browser
 // (tests/browser/ui).
 
+import { readDrop } from '@aeco-dev/gui';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { attachUndo } from '../../src/undo/index.js';
 import { bonsaiError, createContext, isDirty, on, update } from '../../src/context/index.js';
@@ -12,10 +13,10 @@ import { markSaved } from '../../src/context/context.js';
 import { contextFiles } from '../../src/storage/save.js';
 import { createActions, runAction } from '../../src/shell/actions.js';
 import { definePlugin, pluginData, setPluginData } from '../../src/shell/plugins.js';
-import { collectDrop } from '../../src/shell/drop.js';
+import { dropPayload } from '../../src/shell/drop.js';
 import { withPluginRibbons } from '../../src/shell/ribbon-config.js';
 import { reportFailure, runFromUi } from '../../src/shell/report.js';
-import type { RibbonConfig, Shell, UiConfig } from '../../src/shell/types.js';
+import type { DropType, RibbonConfig, Shell } from '../../src/shell/types.js';
 import { fitAll } from '../../src/view/camera.js';
 import { undoMeasurePoint } from '../../src/view/measure.js';
 import { scene } from '../helpers/scene.js';
@@ -48,16 +49,15 @@ describe( 'the data of a plugin', () => {
 
 describe( 'the ribbon of a plugin', () => {
 
-	const ui: UiConfig = { WorldComponent: { id: 'World', children: [ { id: 'Bar', type: 'RibbonBar', children: [] } ] }, layout: {} };
 	const ribbon: RibbonConfig = { workModes: [ { id: 'Federation', name: 'Federation' } ], defaultWorkMode: 'Federation', buttons: [] };
 
-	it( 'adds its groups to the ribbon bar and its work modes once', () => {
+	it( 'adds its groups to the ribbon and its work modes once', () => {
 
 		const counts = definePlugin( { id: 'counts', name: 'Counts', ribbon: { tab: 'Review', tabName: 'Reviews', group: 'Counts', buttons: [ { operation: fitAll, icon: 'tag' }, { panel: 'counts' } ] } } );
 		const more = definePlugin( { id: 'more', ribbon: { tab: 'Review', groups: [ { name: 'A', buttons: [ { action: 'save' } ] }, { name: 'B', tab: 'Federation', buttons: [] } ] } } );
-		const merged = withPluginRibbons( ui, ribbon, [ counts, more ] );
-		expect( merged.ribbon.workModes ).toEqual( [ { id: 'Federation', name: 'Federation' }, { id: 'Review', name: 'Reviews' } ] );
-		const groups = merged.ribbon.buttons;
+		const merged = withPluginRibbons( ribbon, [ counts, more ] );
+		expect( merged.workModes ).toEqual( [ { id: 'Federation', name: 'Federation' }, { id: 'Review', name: 'Reviews' } ] );
+		const groups = merged.buttons;
 		expect( groups.map( ( group ) => [ group.id, group.name, group.workMode ] ) ).toEqual( [
 			[ 'RG_plugin_counts_0', 'Counts', 'Review' ],
 			[ 'RG_plugin_more_0', 'A', 'Review' ],
@@ -68,9 +68,8 @@ describe( 'the ribbon of a plugin', () => {
 			[ 'RB_plugin_counts_0_0', 'Fit All', 'tag' ],
 			[ 'RB_plugin_counts_0_1', 'counts', 'extension' ],
 		] );
-		expect( merged.ui.WorldComponent.children![ 0 ]!.children ).toEqual( groups );
 		// no plugin ribbon: the same configuration
-		expect( withPluginRibbons( ui, ribbon, [ definePlugin( { id: 'quiet' } ) ] ) ).toEqual( { ui, ribbon } );
+		expect( withPluginRibbons( ribbon, [ definePlugin( { id: 'quiet' } ) ] ) ).toEqual( ribbon );
 
 	} );
 
@@ -217,6 +216,9 @@ describe( 'a drop', () => {
 		...extra,
 	} ) as unknown as DataTransfer;
 
+	// What the shell makes of a drop that the gui read.
+	const collectDrop = async ( dropped: DataTransfer, types: DropType[] = [] ) => dropPayload( await readDrop( dropped, types.map( ( [ type ] ) => type ) ), types );
+
 	it( 'of one file is a model; of several, the models among them', async () => {
 
 		expect( ( await collectDrop( transfer( [ entry( 'a.ifc' ) ] ) ) )?.file?.name ).toBe( 'a.ifc' );
@@ -235,10 +237,10 @@ describe( 'a drop', () => {
 
 	it( 'of a plugin drag type is what the plugin reads from it', async () => {
 
-		const types: Array<[ string, ( text: string ) => { row: string } | null ]> = [[ 'application/x-row', ( text ) => ( { row: text } ) ]];
+		const types: DropType[] = [[ 'application/x-row', ( text ) => ( { row: text } ) ]];
 		const payload = await collectDrop( transfer( [], { getData: ( type: string ) => ( type === 'application/x-row' ? 'r1' : '' ) } ), types );
 		expect( payload ).toEqual( { row: 'r1' } );
-		expect( await collectDrop( null ) ).toBe( null );
+		expect( await collectDrop( transfer( [] ) ) ).toBe( null );
 
 	} );
 

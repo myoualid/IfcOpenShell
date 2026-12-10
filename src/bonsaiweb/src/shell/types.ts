@@ -3,7 +3,7 @@
 // The data of the shell: the GUI around a context. A shell is a record, as
 // a context is; the functions of this folder take it.
 
-import type { Layout, LayoutOptions, LayoutPosition, World } from '@aeco-dev/layout';
+import type { Dock, Workspace, WorkspaceOptions } from '@aeco-dev/gui';
 import type { FileEntry } from '../context/files/ifcfed.js';
 import type { Operation, OperationInfo } from '../context/operation.js';
 import type { Context } from '../context/types.js';
@@ -19,17 +19,16 @@ import type { Storage } from '../storage/storages.js';
  * - `action: 'save'` runs a shell action
  * - `panel: 'settings'` shows or hides a panel
  *
- * A Checkbox, Dropdown or Search gives its value to `value`, which returns
- * the arguments of the operation. A control with `pressed` shows what it
+ * A Checkbox or Search gives its value to `value`, which returns the
+ * arguments of the operation. A control with `pressed` shows what it
  * returns, and a button gives `value` its opposite. A failure goes to the
  * footer.
  */
 export interface RibbonControl {
 	id: string;
-	type: 'Button' | 'Checkbox' | 'Search' | 'Dropdown';
+	type: 'Button' | 'Checkbox' | 'Search';
 	name?: string;
 	icon?: string;
-	workMode?: string;
 	operation?: Operation;
 	/** the arguments of the operation (a list), or of the action */
 	args?: unknown;
@@ -43,7 +42,10 @@ export interface RibbonControl {
 	title?: string;
 }
 
-/** A category of the ribbon; `name` is the label under it. */
+/**
+ * A category of the ribbon; `name` is the label under it. It shows in the
+ * work mode `workMode`, or in each work mode with none.
+ */
 export interface RibbonGroup {
 	id: string;
 	type: 'RibbonGroup';
@@ -65,31 +67,16 @@ export interface RibbonConfig {
 	buttons: RibbonGroup[];
 }
 
-/** A node of the layout's World: the regions, the ribbon bar, the footer. */
-export interface WorldNode {
-	id: string;
-	type?: string;
-	name?: string;
-	children?: Array<WorldNode | RibbonGroup>;
-	[ key: string ]: unknown;
-}
-
 /**
- * The page layout: the World of regions and the layout options of
- * @aeco-dev/layout.
- */
-export interface UiConfig {
-	WorldComponent: WorldNode;
-	layout: LayoutOptions;
-}
-
-/**
- * What createShell() takes: the layout, the ribbon, and the behaviour of the
- * page.
+ * What createShell() takes: the ribbon, the sizes of the docks, and the
+ * behaviour of the page.
  */
 export interface ShellOptions {
-	ui: UiConfig;
 	ribbon: RibbonConfig;
+	/** the sizes of the docks, and the panel a small screen shows first (workspace() of @aeco-dev/gui) */
+	layout?: WorkspaceOptions;
+	/** the URL of an image for the footer */
+	logo?: string;
 	/** the page title; a • marks unsaved changes */
 	title?: string;
 	/** Ctrl+Z / Y / S / O; on by default */
@@ -102,11 +89,10 @@ export interface ShellOptions {
 
 /** Where a docked panel goes. */
 export interface PanelSpec {
-	position: LayoutPosition;
+	position: Dock;
 	label: string;
 	icon: string;
 	title?: string;
-	group?: string;
 	/** false: mounted hidden, shown from the Panels dialog */
 	autoShow?: boolean;
 }
@@ -289,15 +275,15 @@ export interface Progress {
  */
 export interface Shell {
 	options: ShellOptions;
-	world: World;
-	layout: Layout;
+	/** the page: its ribbon, docks, viewport and footer (workspace() of @aeco-dev/gui) */
+	workspace: Workspace;
 	/** where the viewer draws: createEngine( shell.canvas ) */
 	canvas: HTMLElement;
-	footer: HTMLElement;
 	progress: Progress;
 	/** the ribbon with the plugins' groups */
 	ribbon: RibbonConfig;
-	workMode: string;
+	/** @internal the element of each ribbon control, by its id */
+	controls: Map<string, HTMLElement>;
 	/** @internal by panel id */
 	panels: Map<string, PanelEntry>;
 	/** @internal by action name: open, save, saveAs, new, snapshot, exportModel, undo, redo, panels */

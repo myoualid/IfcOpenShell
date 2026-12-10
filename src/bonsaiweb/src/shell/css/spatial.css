@@ -11,6 +11,7 @@
 
 .SpatialNavigator-viewbar {
 	flex-shrink: 0;
+	gap: 0.15rem;
 	padding: 0 var(--dui-space-3);
 }
 
@@ -39,10 +40,6 @@
 	min-height: 0;
 }
 
-.SpatialNavigator-views > [hidden] {
-	display: none;
-}
-
 .SpatialNavigator .TreeView,
 .SpatialNavigator .NavigationList {
 	min-height: 0;
@@ -55,78 +52,23 @@
 	overflow: auto;
 }
 
-/* Spatial rows: actions appear on hover, focus or selection. A row that
-   hides anything keeps its eye on screen, so hidden state reads at a glance. */
-.TreeView-item .SpatialTree-actions,
-.NavigationList-item .SpatialTree-actions {
-	visibility: hidden;
-}
-
-.TreeView-item:hover .SpatialTree-actions,
-.TreeView-item:focus-within .SpatialTree-actions,
-.TreeView-item.is-selected .SpatialTree-actions,
-.TreeView-item.is-hidden .SpatialTree-eye,
-.TreeView-item.is-partially-hidden .SpatialTree-eye,
-.NavigationList-item:hover .SpatialTree-actions,
-.NavigationList-item:focus-within .SpatialTree-actions,
-.NavigationList-item.is-selected .SpatialTree-actions,
-.NavigationList-item.is-hidden .SpatialTree-eye,
-.NavigationList-item.is-partially-hidden .SpatialTree-eye {
-	visibility: visible;
-}
-
-.SpatialTree-actions .Operator {
-	cursor: pointer;
-	color: var(--dui-color-text-muted);
-}
-
-.SpatialTree-actions .Operator:hover {
-	color: var(--dui-color-accent);
-}
-
-/* The class caption gives way before the name; the actions never shrink. */
-.SpatialTree .TreeView-label,
-.SpatialNav .NavigationList-label {
-	flex: 0 1 auto;
-	white-space: nowrap;
-}
-
-.SpatialNav .NavigationList-chevron {
-	cursor: pointer;
-}
-
-.SpatialTree-type {
-	flex: 0 1000 auto;
-	margin-left: 0.35rem;
-	min-width: 0;
-	opacity: 0.7;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.SpatialTree-actions {
-	flex-shrink: 0;
-}
-
+/* A row that hides its objects is dim; a row that hides some of them has a
+   dim eye. The gui shows the row actions and keeps the eye on screen. */
 .TreeView-item.is-hidden > .TreeView-label,
-.TreeView-item.is-hidden > .SpatialTree-type,
+.TreeView-item.is-hidden > .TreeView-subtitle,
 .NavigationList-item.is-hidden > .NavigationList-label,
-.NavigationList-item.is-hidden > .SpatialTree-type {
+.NavigationList-item.is-hidden > .NavigationList-subtitle {
 	opacity: 0.4;
 }
 
-.TreeView-item.is-partially-hidden .SpatialTree-eye,
-.NavigationList-item.is-partially-hidden .SpatialTree-eye {
+.TreeView-item.is-partially-hidden .Operator.is-active,
+.NavigationList-item.is-partially-hidden .Operator.is-active {
 	opacity: 0.55;
 }
 
 .SpatialTree-summary {
 	color: var(--dui-color-text-muted);
 	font-size: var(--dui-font-size-sm);
+	justify-content: space-between;
 	padding: 0 var(--dui-space-3);
-}
-
-.SpatialTree-summary[hidden] {
-	display: none;
 }
