@@ -326,7 +326,8 @@ export async function streamShapes( file: File, { only = null, part = null, numT
 					// iterator gives an element twice when the others of its mapped
 					// shape are not in the stream: the second time is not drawn
 					if ( ! remaining.delete( id ) ) continue;
-					// @ifcopenshell/wasm 0.9 gives no representation id: every shape
+					// the representation id: a geometry that was sent comes again with no
+					// arrays. @ifcopenshell/wasm 0.9 on npm has no id: there every shape
 					// carries its arrays and the viewer's MeshDedup folds the copies
 					const geometryId = ( geometry as { id?: () => string } ).id?.() ?? '';
 					const known = geometryId !== '' && sent.has( geometryId );

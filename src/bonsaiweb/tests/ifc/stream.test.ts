@@ -102,11 +102,23 @@ describe( 'streamShapes', () => {
 			expect( result.shapeCount ).toBe( shapes.length );
 			expect( shapes.length ).toBeGreaterThan( 0 );
 			expect( new Set( shapes.map( ( shape ) => shape.id ) ).size ).toBe( shapes.length );
+			// a geometry that came before comes again with no arrays
+			const sent = new Set<string>();
 			for ( const shape of shapes ) {
 
 				expect( shape.placement.length ).toBe( 16 );
-				expect( shape.verts.length > 0 && shape.verts.length % 3 === 0 ).toBe( true );
-				expect( shape.faces.length > 0 && shape.faces.length % 3 === 0 ).toBe( true );
+				if ( sent.has( shape.geometryId ) ) {
+
+					expect( shape.verts.length + shape.faces.length ).toBe( 0 );
+
+				} else {
+
+					expect( shape.verts.length > 0 && shape.verts.length % 3 === 0 ).toBe( true );
+					expect( shape.faces.length > 0 && shape.faces.length % 3 === 0 ).toBe( true );
+					if ( shape.geometryId ) sent.add( shape.geometryId );
+
+				}
+
 				expect( shape.materials.length % 4 ).toBe( 0 );
 				expect( shape.guid ).toHaveLength( 22 );
 
