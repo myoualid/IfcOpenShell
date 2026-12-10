@@ -63,6 +63,21 @@ The build copies only the default kernels to `assets/wasm/`. For another kernel,
 
 A bundler keeps only what a page imports, since no module has a side effect. `npm run size` checks the entry: what a page downloads at once, gzipped, stays within one budget and holds no dependency, no IFC layer, no shell and no panel.
 
+## Which file for which use
+
+An app copies to its server only the files of its use. The JavaScript of the package (`index.js`, `gui.js`, `chunk-*.js`, about 240 kB, 31 kB gzip at once) is always there; a bundler keeps only what the app imports. The sizes are those of the current build.
+
+| Use | Files of `dist/assets/` | Files of `ifcopenshell` |
+| --- | --- | --- |
+| Headless in Node: open, read and edit IFC files | None | The core wasm, and the schema plugin of each file. Node reads them from `node_modules` |
+| View `.ifcview` and `.ifcfed` files (Zero) | `viewer/` (1.4 MB) | None: the page loads none of its files |
+| Draw an `.ifc` (Zero, Rabbit) | `viewer/`, `ifc-worker.js` (6.5 MB), and in `wasm/`: `ifcopenshell_wasm.wasm` (5.4 MB), the schema plugin of the file (2.4 to 3.2 MB), its mapping plugin (0.7 to 1.1 MB), and each kernel: manifold (0.5 MB), OpenCASCADE (29 MB) | None |
+| Open the live file of a model: properties, the spatial tree, edits (Rabbit) | As above | `dist/` of the package, the core wasm and the schema plugin of the file, from `@ifcopenshell/wasm` |
+| Edit with `ifcopenshell/api` | As above | Also the modules of each `ifcopenshell/api/*` that the app imports |
+| An app in a CDE (Exchange) | As Zero; `ifc-worker.js` and `wasm/` only for an `.ifc` that has no `.ifcview` in the CDE | None |
+
+To leave out a schema, do not copy its plugins: a file of that schema then fails to open. To leave out OpenCASCADE, give `kernels: [ 'manifold' ]` ([The kernels](#the-kernels)) and do not copy its plugin: an element that manifold cannot convert then has no geometry.
+
 ## A page with no build tool
 
 The import map gives each name that the code imports. Each path points to the files of that package, on a CDN or on your server. Give the CDN address of each package at the same version as your `package.json`:

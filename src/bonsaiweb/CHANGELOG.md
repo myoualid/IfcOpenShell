@@ -12,6 +12,7 @@ Each release of `@aeco-dev/bonsaiweb`, newest first. While the version is `0.x`,
 - `apps/` replaces `app/`: Zero (a viewer), Rabbit (the user opens the live files to work on) and Exchange (Zero inside a CDE). They are TypeScript, and import the package by its name. One browser test checks the rule of each app. The configuration files of `app/configuration/` are gone: the default ribbon is in the package.
 - The convert worker starts with the first `.ifc`, not when the page is idle: a page that shows only `.ifcview` files loads no worker and no wasm.
 - The Spatial panel loads the IFC layer only when a model has a live file.
+- `docs/distribution.md` has a table of the files that each use needs.
 
 ### The kernels as an option
 
