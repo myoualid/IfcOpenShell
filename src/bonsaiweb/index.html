@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<!-- This file was generated with the assistance of an AI coding tool. -->
+<!-- The entry page of the Bonsai Web site: it links the three apps and the docs.
+     npm run serve shows it at /; the publish workflow puts it at the root of the site. -->
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0">
+		<title>Bonsai Web</title>
+		<link rel="icon" href="apps/files/favicon.ico">
+		<style>
+			body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #e8e8e8; background: #1d1f22; }
+			main { max-width: 960px; margin: 0 auto; padding: 48px 24px; }
+			h1 { margin: 0 0 4px; font-size: 32px; }
+			.apps { display: grid; grid-template-columns: repeat( auto-fit, minmax( 260px, 1fr ) ); gap: 16px; margin: 32px 0; }
+			.app { padding: 20px; border: 1px solid #3a3d42; border-radius: 8px; background: #26292d; }
+			.app h2 { margin: 0 0 8px; font-size: 20px; }
+			.app p { margin: 0 0 16px; color: #b8bcc2; }
+			a { color: #7fb8ff; }
+			.open { display: inline-block; margin-right: 12px; padding: 6px 14px; border-radius: 6px; background: #3b6fd1; color: #fff; text-decoration: none; }
+			.note { font-size: 14px; color: #9aa0a6; }
+		</style>
+	</head>
+	<body>
+		<main>
+			<h1>Bonsai Web</h1>
+			<p>BIM apps in the browser. Each app opens IFC files on your computer: the files stay in your browser. The apps need WebGPU: use Edge or Chrome.</p>
+
+			<div class="apps">
+				<section class="app">
+					<h2>Zero</h2>
+					<p>A viewer. It opens <code>.ifc</code>, <code>.ifcview</code> and <code>.ifcfed</code> files, and does not edit them.</p>
+					<a class="open" href="apps/zero/">Open</a>
+					<a href="apps/zero/?src=../files/ifc/window_wall.ifc">With a sample model</a>
+				</section>
+				<section class="app">
+					<h2>Rabbit</h2>
+					<p>An editor. Each model shows first with no IFC data. Open the IFC data of a model to read and edit its properties.</p>
+					<a class="open" href="apps/rabbit/">Open</a>
+					<a href="apps/rabbit/?src=../files/ifc/window_wall.ifc">With a sample model</a>
+				</section>
+				<section class="app">
+					<h2>Exchange</h2>
+					<p>Zero in a CDE. The person who uploads a model also sends its geometry. The other users open it with no wait.</p>
+					<a class="open" href="apps/exchange/">Open</a>
+					<p class="note">It needs a CDE server that accepts PUT. Give its address with <code>?cde=</code>. With no server, an upload fails.</p>
+				</section>
+			</div>
+
+			<p><a href="docs/">Docs</a>: install the package, build your own app, and the reference of each function.</p>
+		</main>
+	</body>
+</html>

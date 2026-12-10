@@ -14,7 +14,7 @@ Three apps use the package as any app does. A browser test checks each one (`tes
 
 1. Build the local `@aeco-dev/ifcopenshell` package ([Contributing](../docs/contributing.md#local-dependencies)).
 2. In `src/bonsaiweb`, run `npm run build`, then `npm run serve`.
-3. Open `/apps/zero/`, `/apps/rabbit/` or `/apps/exchange/` on that server.
+3. Open `/` on that server: the entry page links the three apps and the docs. The publish workflow puts the same page on GitHub Pages, at `bonsaiweb/`.
 
 `npm run dev` builds again after each change.
 

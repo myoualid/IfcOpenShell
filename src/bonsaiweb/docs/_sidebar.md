@@ -2,7 +2,7 @@
 
 - [Welcome](/README.md)
 - [Getting started](/getting-started.md)
-- [Lessons](learn/index.html ':ignore')
+- <a href="learn/index.html" data-nosearch>Lessons</a>
 - [Concepts](/concepts.md)
 
 - Guides

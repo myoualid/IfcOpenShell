@@ -244,9 +244,9 @@ jobs:
         working-directory: IfcOpenShell/src/bonsaiweb
         run: |
           mkdir -p _site/node_modules/@aeco-dev/ifcopenshell
-          cp -r docs dist apps src README.md CHANGELOG.md _site/
+          # index.html links the three apps (apps/<name>/) and the docs (docs/)
+          cp -r index.html docs dist apps src README.md CHANGELOG.md _site/
           cp -rL node_modules/@aeco-dev/ifcopenshell/package.json node_modules/@aeco-dev/ifcopenshell/dist node_modules/@aeco-dev/ifcopenshell/wasm _site/node_modules/@aeco-dev/ifcopenshell/
-          printf '%s\n' '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=docs/"><a href="docs/">Bonsai Web docs</a>' > _site/index.html
 
       - name: Upload the Bonsai Web site
         if: inputs.docs
