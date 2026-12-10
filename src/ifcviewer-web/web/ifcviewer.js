@@ -1091,6 +1091,58 @@
       return sid;
     }
 
+    // A settings group the wasm keeps as floats (ifcv_get_<name>_c and
+    // ifcv_set_<name>_c). Field kinds: 'b' bool, 'n' number, 'z' number or
+    // null (NaN), 'c' colour (3 floats), 'v' [x, y, z], or a list of names.
+    function floatGroup(name, fields) {
+      const width = function (k) { return k === 'c' || k === 'v' ? 3 : 1; };
+      const size = fields.reduce(function (n, f) { return n + width(f[1]); }, 0);
+      const read = function () { return readFloats(Module['_ifcv_get_' + name + '_c'], size); };
+      return {
+        get: function () {
+          const v = read(), o = {};
+          let i = 0;
+          fields.forEach(function (f) {
+            const k = f[1];
+            o[f[0]] = Array.isArray(k) ? (k[v[i]] || k[0]) : k === 'b' ? v[i] !== 0
+              : k === 'z' ? (isNaN(v[i]) ? null : v[i]) : k === 'c' ? rgbHex(v.slice(i, i + 3))
+              : k === 'v' ? v.slice(i, i + 3) : v[i];
+            i += width(k);
+          });
+          return o;
+        },
+        set: function (o) {
+          if (typeof o === 'boolean') o = { enabled: o };
+          o = o || {};
+          const v = read();
+          let i = 0;
+          fields.forEach(function (f) {
+            const k = f[1], x = o[f[0]];
+            if (x !== undefined && (k !== 'v' || x)) {
+              if (Array.isArray(k)) v[i] = enumIndex(k, x, f[0]);
+              else if (k === 'b') v[i] = x ? 1 : 0;
+              else if (k === 'z') v[i] = x === null ? NaN : +x;
+              else if (k === 'c') setRgb(v, i, x, f[0]);
+              else if (k === 'v') { v[i] = +x[0]; v[i + 1] = +x[1]; v[i + 2] = +x[2]; }
+              else v[i] = +x;
+            }
+            i += width(k);
+          });
+          writeFloats(Module['_ifcv_set_' + name + '_c'], v);
+        },
+      };
+    }
+    const shadingGroup = floatGroup('shading', [['surface', SURFACES], ['baseColor', 'c'], ['linear', 'b'],
+      ['exposure', 'n'], ['toneMap', TONE_MAPS], ['keyDir', 'v'], ['fillDir', 'v'], ['key', 'n'], ['fill', 'n'],
+      ['ambient', 'n'], ['sky', 'c'], ['ground', 'c'], ['smoothNormals', 'b']]);
+    const edgesGroup = floatGroup('edges', [['enabled', 'b'], ['mode', EDGE_MODES], ['color', 'c'],
+      ['opacity', 'n'], ['width', 'n'], ['creaseAngle', 'n'], ['antialias', 'b']]);
+    const aoGroup = floatGroup('ao', [['enabled', 'b'], ['radius', 'n'], ['intensity', 'n'], ['bias', 'n']]);
+    const skyGroup = floatGroup('sky', [['enabled', 'b'], ['zenith', 'c'], ['horizon', 'c'], ['ground', 'c']]);
+    const groundGroup = floatGroup('ground', [['enabled', 'b'], ['height', 'z'], ['extent', 'n'], ['opacity', 'n']]);
+    const shadowsGroup = floatGroup('shadows', [['enabled', 'b'], ['resolution', 'n'], ['strength', 'n'],
+      ['softness', 'n'], ['normalBias', 'n'], ['viewExtent', 'n'], ['viewMin', 'n'], ['viewDepth', 'n']]);
+
     api = {
       module: Module,
       ready: ready,
@@ -1251,111 +1303,32 @@
         return RENDER_MODES[Module._ifcv_get_render_mode_c()] || 'shaded';
       },
 
-      // How surfaces are lit. Any subset; omitted fields keep their value.
-      //   surface       'color' (model colours) | 'technical' | 'clay'.
-      //                 A setColor override always shows through.
-      //   baseColor     technical / clay surface colour, as setBackground takes
-      //   linear        true: light in linear space, then exposure + tone map
-      //   exposure      linear only (default 1)
-      //   toneMap       'none' | 'aces' | 'agx' (linear only)
-      //   keyDir, fillDir  [x, y, z] toward each light, world space (+Z up)
-      //   key, fill, ambient  intensities
-      //   sky, ground   hemisphere ambient colours
-      //   smoothNormals true: light with the baked vertex normals, so curved
-      //                 surfaces read smooth (lines and AO keep true faces)
-      getShading: function () {
-        const v = readFloats(Module._ifcv_get_shading_c, 23);
-        return {
-          surface: SURFACES[v[0]] || 'color',
-          baseColor: rgbHex(v.slice(1, 4)),
-          linear: v[4] !== 0,
-          exposure: v[5],
-          toneMap: TONE_MAPS[v[6]] || 'none',
-          keyDir: v.slice(7, 10),
-          fillDir: v.slice(10, 13),
-          key: v[13], fill: v[14], ambient: v[15],
-          sky: rgbHex(v.slice(16, 19)),
-          ground: rgbHex(v.slice(19, 22)),
-          smoothNormals: v[22] !== 0,
-        };
-      },
-      setShading: function (o) {
-        o = o || {};
-        const v = readFloats(Module._ifcv_get_shading_c, 23);
-        if (o.surface !== undefined) v[0] = enumIndex(SURFACES, o.surface, 'surface');
-        if (o.baseColor !== undefined) setRgb(v, 1, o.baseColor, 'baseColor');
-        if (o.linear !== undefined) v[4] = o.linear ? 1 : 0;
-        if (o.exposure !== undefined) v[5] = +o.exposure;
-        if (o.toneMap !== undefined) v[6] = enumIndex(TONE_MAPS, o.toneMap, 'toneMap');
-        if (o.keyDir) { v[7] = +o.keyDir[0]; v[8] = +o.keyDir[1]; v[9] = +o.keyDir[2]; }
-        if (o.fillDir) { v[10] = +o.fillDir[0]; v[11] = +o.fillDir[1]; v[12] = +o.fillDir[2]; }
-        if (o.key !== undefined) v[13] = +o.key;
-        if (o.fill !== undefined) v[14] = +o.fill;
-        if (o.ambient !== undefined) v[15] = +o.ambient;
-        if (o.sky !== undefined) setRgb(v, 16, o.sky, 'sky');
-        if (o.ground !== undefined) setRgb(v, 19, o.ground, 'ground');
-        if (o.smoothNormals !== undefined) v[22] = o.smoothNormals ? 1 : 0;
-        writeFloats(Module._ifcv_set_shading_c, v);
-      },
+      // Settings groups. Each get returns an object; each set takes any subset
+      // (omitted fields keep their value), and `true` / `false` for enabled.
+      //   shading  surface ('color' | 'technical' | 'clay'), baseColor, linear,
+      //            exposure, toneMap ('none' | 'aces' | 'agx'), keyDir, fillDir
+      //            ([x, y, z] toward the light, +Z up), key, fill, ambient, sky,
+      //            ground (hemisphere colours), smoothNormals
+      //   edges    enabled, mode ('depth' | 'feature'); feature only: color,
+      //            opacity, width (CSS px), creaseAngle (degrees), antialias
+      //   ambient occlusion  enabled, radius (m; 0 follows the view), intensity, bias
+      //   sky      enabled, zenith, horizon, ground (colours)
+      //   ground   enabled, height (m; null = scene bottom), extent, opacity;
+      //            shows only the shadows on it
+      //   shadows  enabled, resolution (512..8192), strength (0..1), softness
+      //            (texels), normalBias (m; 0 = auto), viewExtent (> 0 fits the
+      //            map to a square of viewExtent x the camera distance, at least
+      //            viewMin m), viewDepth (m along the light; 0 = auto)
+      getShading: shadingGroup.get, setShading: shadingGroup.set,
+      getEdges: edgesGroup.get, setEdges: edgesGroup.set,
+      getAmbientOcclusion: aoGroup.get, setAmbientOcclusion: aoGroup.set,
+      getSky: skyGroup.get, setSky: skyGroup.set,
+      getGround: groundGroup.get, setGround: groundGroup.set,
+      getShadows: shadowsGroup.get, setShadows: shadowsGroup.set,
 
-      // Edges. Any subset:
-      //   enabled   false hides them
-      //   mode      'depth' (soft depth darkening) | 'feature' (crisp lines)
-      //   color, opacity, width (CSS px), creaseAngle (degrees)  — feature only
-      //   antialias  smooth the lines (default true) — feature only
-      getEdges: function () {
-        const v = readFloats(Module._ifcv_get_edges_c, 9);
-        return {
-          enabled: v[0] !== 0,
-          mode: EDGE_MODES[v[1]] || 'depth',
-          color: rgbHex(v.slice(2, 5)),
-          opacity: v[5], width: v[6], creaseAngle: v[7],
-          antialias: v[8] !== 0,
-        };
-      },
-      setEdges: function (o) {
-        o = o || {};
-        const v = readFloats(Module._ifcv_get_edges_c, 9);
-        if (o.enabled !== undefined) v[0] = o.enabled ? 1 : 0;
-        if (o.mode !== undefined) v[1] = enumIndex(EDGE_MODES, o.mode, 'mode');
-        if (o.color !== undefined) setRgb(v, 2, o.color, 'color');
-        if (o.opacity !== undefined) v[5] = +o.opacity;
-        if (o.width !== undefined) v[6] = +o.width;
-        if (o.creaseAngle !== undefined) v[7] = +o.creaseAngle;
-        if (o.antialias !== undefined) v[8] = o.antialias ? 1 : 0;
-        writeFloats(Module._ifcv_set_edges_c, v);
-      },
-
-      // Screen-space ambient occlusion. `true` / `false`, or any subset of
-      //   enabled, radius (metres; 0 follows the view distance),
-      //   intensity, bias (fraction of the radius).
-      getAmbientOcclusion: function () {
-        const v = readFloats(Module._ifcv_get_ao_c, 4);
-        return { enabled: v[0] !== 0, radius: v[1], intensity: v[2], bias: v[3] };
-      },
-      setAmbientOcclusion: function (o) {
-        if (typeof o === 'boolean') o = { enabled: o };
-        o = o || {};
-        const v = readFloats(Module._ifcv_get_ao_c, 4);
-        if (o.enabled !== undefined) v[0] = o.enabled ? 1 : 0;
-        if (o.radius !== undefined) v[1] = +o.radius;
-        if (o.intensity !== undefined) v[2] = +o.intensity;
-        if (o.bias !== undefined) v[3] = +o.bias;
-        writeFloats(Module._ifcv_set_ao_c, v);
-      },
-
-      // Sun shadows from the key light (setShading keyDir). `true` / `false`,
-      // or any subset of
-      //   enabled, resolution (shadow-map texels per side, 512..8192),
-      //   strength (0 none .. 1 the key light fully blocked),
-      //   softness (filter radius in texels), normalBias (metres; 0 = auto).
-      // The map covers every loaded model and is redrawn only when the scene
-      // or the light changes, so navigation costs nothing extra.
-      // Aim the key light (and so the shadows) at the real sun for a site and
-      // a moment: { latitude, longitude, date, trueNorth }. trueNorth is the
-      // model's true north as an [x, y] direction (IFC TrueNorth), default
-      // [0, 1]: model +Y. Returns { azimuth, elevation, direction }; the light
-      // follows the sun below the horizon too, so check elevation for night.
+      // Aim the key light at the real sun for { latitude, longitude, date,
+      // trueNorth } (trueNorth: model [x, y] of IFC TrueNorth, default [0, 1]).
+      // Returns { azimuth, elevation, direction }.
       setSun: function (o) {
         o = o || {};
         if (o.latitude === undefined || o.longitude === undefined) {
@@ -1365,85 +1338,17 @@
                                 +o.latitude, +o.longitude);
         const tn = o.trueNorth || [0, 1];
         const tl = Math.hypot(tn[0], tn[1]) || 1;
-        const nx = tn[0] / tl, ny = tn[1] / tl;   // true north in the model
-        const ex = ny, ey = -nx;                  // east, a quarter turn clockwise
-        const r = Math.PI / 180;
-        const ce = Math.cos(sun.elevation * r);
+        const nx = tn[0] / tl, ny = tn[1] / tl;   // true north in the model; east is (ny, -nx)
+        const r = Math.PI / 180, ce = Math.cos(sun.elevation * r);
         const east = Math.sin(sun.azimuth * r) * ce, north = Math.cos(sun.azimuth * r) * ce;
-        const direction = [east * ex + north * nx, east * ey + north * ny, Math.sin(sun.elevation * r)];
+        const direction = [east * ny + north * nx, -east * nx + north * ny, Math.sin(sun.elevation * r)];
         api.setShading({ keyDir: direction });
         return { azimuth: sun.azimuth, elevation: sun.elevation, direction: direction };
       },
 
-      // Order-independent transparency: overlapping translucent layers
-      // (ghosted elements, X-ray, glass behind glass) blend the same whatever
-      // order they are drawn in. Off by default.
+      // Order-independent transparency for overlapping translucent layers. Off by default.
       setOrderIndependentTransparency: function (on) { Module._ifcv_set_oit_c(on ? 1 : 0); },
       orderIndependentTransparency: function () { return Module._ifcv_get_oit_c() !== 0; },
-
-      // A gradient sky behind the model instead of the flat background.
-      // `true` / `false`, or any subset of { enabled, zenith, horizon, ground }
-      // (colours as setBackground takes; `ground` is below the horizon).
-      // Snapshots with `transparent: true` leave it out.
-      getSky: function () {
-        const v = readFloats(Module._ifcv_get_sky_c, 10);
-        return { enabled: v[0] !== 0, zenith: rgbHex(v.slice(1, 4)),
-                 horizon: rgbHex(v.slice(4, 7)), ground: rgbHex(v.slice(7, 10)) };
-      },
-      setSky: function (o) {
-        if (typeof o === 'boolean') o = { enabled: o };
-        o = o || {};
-        const v = readFloats(Module._ifcv_get_sky_c, 10);
-        if (o.enabled !== undefined) v[0] = o.enabled ? 1 : 0;
-        if (o.zenith !== undefined) setRgb(v, 1, o.zenith, 'zenith');
-        if (o.horizon !== undefined) setRgb(v, 4, o.horizon, 'horizon');
-        if (o.ground !== undefined) setRgb(v, 7, o.ground, 'ground');
-        writeFloats(Module._ifcv_set_sky_c, v);
-      },
-
-      // A ground that shows only the shadows on it (shadows must be on).
-      // `true` / `false`, or any subset of
-      //   enabled, height (z in metres; null = the bottom of the scene),
-      //   extent (radius in multiples of the scene's radius), opacity.
-      getGround: function () {
-        const v = readFloats(Module._ifcv_get_ground_c, 4);
-        return { enabled: v[0] !== 0, height: isNaN(v[1]) ? null : v[1], extent: v[2], opacity: v[3] };
-      },
-      setGround: function (o) {
-        if (typeof o === 'boolean') o = { enabled: o };
-        o = o || {};
-        const v = readFloats(Module._ifcv_get_ground_c, 4);
-        if (o.enabled !== undefined) v[0] = o.enabled ? 1 : 0;
-        if (o.height !== undefined) v[1] = o.height === null ? NaN : +o.height;
-        if (o.extent !== undefined) v[2] = +o.extent;
-        if (o.opacity !== undefined) v[3] = +o.opacity;
-        writeFloats(Module._ifcv_set_ground_c, v);
-      },
-
-      getShadows: function () {
-        const v = readFloats(Module._ifcv_get_shadows_c, 8);
-        return { enabled: v[0] !== 0, resolution: v[1], strength: v[2], softness: v[3],
-                 normalBias: v[4], viewExtent: v[5], viewMin: v[6], viewDepth: v[7] };
-      },
-      setShadows: function (o) {
-        if (typeof o === 'boolean') o = { enabled: o };
-        o = o || {};
-        // viewExtent > 0 fits the map to the view (a square of viewExtent ×
-        // the camera distance around the target, at least viewMin metres)
-        // instead of the whole scene: use it for a globe or any scene much
-        // larger than the part in view. viewDepth: how far along the light
-        // casters count (0: automatic). The globe camera sets these itself.
-        const v = readFloats(Module._ifcv_get_shadows_c, 8);
-        if (o.enabled !== undefined) v[0] = o.enabled ? 1 : 0;
-        if (o.viewExtent !== undefined) v[5] = Math.max(0, +o.viewExtent);
-        if (o.viewMin !== undefined) v[6] = +o.viewMin;
-        if (o.viewDepth !== undefined) v[7] = +o.viewDepth;
-        if (o.resolution !== undefined) v[1] = +o.resolution;
-        if (o.strength !== undefined) v[2] = +o.strength;
-        if (o.softness !== undefined) v[3] = +o.softness;
-        if (o.normalBias !== undefined) v[4] = +o.normalBias;
-        writeFloats(Module._ifcv_set_shadows_c, v);
-      },
 
       // ---- Snapshots -------------------------------------------------------
 
