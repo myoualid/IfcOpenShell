@@ -18,6 +18,7 @@
  ********************************************************************************/
 
 #include "OverlayRenderer.h"
+#include "DepthConvention.h"
 #include "WgpuDynamicOffsets.h"
 
 #include <QFont>
@@ -726,7 +727,7 @@ bool OverlayRenderer::buildOverlayLines() {
     WGPUDepthStencilState depth = {};
     depth.format               = WGPUTextureFormat_Depth32Float;
     depth.depthWriteEnabled    = WGPUOptionalBool_False;
-    depth.depthCompare         = WGPUCompareFunction_LessEqual;
+    depth.depthCompare         = ifcviewer::depth::kNearerOrEqual;
     depth.stencilFront.compare = WGPUCompareFunction_Always;
     depth.stencilBack.compare  = WGPUCompareFunction_Always;
 
@@ -989,7 +990,7 @@ bool OverlayRenderer::buildOverlayPoints() {
     WGPUDepthStencilState depth = {};
     depth.format               = WGPUTextureFormat_Depth32Float;
     depth.depthWriteEnabled    = WGPUOptionalBool_False;
-    depth.depthCompare         = WGPUCompareFunction_LessEqual;
+    depth.depthCompare         = ifcviewer::depth::kNearerOrEqual;
     depth.stencilFront.compare = WGPUCompareFunction_Always;
     depth.stencilBack.compare  = WGPUCompareFunction_Always;
 
@@ -1200,7 +1201,7 @@ bool OverlayRenderer::buildHighlightTriangles() {
     WGPUDepthStencilState depth = {};
     depth.format               = WGPUTextureFormat_Depth32Float;
     depth.depthWriteEnabled    = WGPUOptionalBool_False;
-    depth.depthCompare         = WGPUCompareFunction_LessEqual;
+    depth.depthCompare         = ifcviewer::depth::kNearerOrEqual;
     depth.stencilFront.compare = WGPUCompareFunction_Always;
     depth.stencilBack.compare  = WGPUCompareFunction_Always;
 

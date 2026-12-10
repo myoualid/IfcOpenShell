@@ -10,7 +10,7 @@ import {
 	showAll,
 } from '../../src/object/index.js';
 import { createContext, isBonsaiError } from '../../src/context/index.js';
-import { liveScene, scene } from '../helpers/scene.js';
+import { scene } from '../helpers/scene.js';
 
 const code = async ( promise: Promise<unknown> ): Promise<string> => promise.then( () => 'resolved', ( error ) => ( isBonsaiError( error ) ? error.code : String( error ) ) );
 
@@ -88,12 +88,13 @@ describe( 'selection', () => {
 
 	} );
 
-	it( 'selects every element of a class of the live files', async () => {
+	it( 'selects every element of a class and of its subclasses, with no live file', async () => {
 
-		const { context } = await liveScene();
+		const { context, viewer } = await scene();
+		viewer.objects[ 1 ]!.type = 'IfcWallStandardCase';
+		viewer.objects[ 2 ]!.type = 'IfcWindow';
 		expect( await selectByClass( context, 'wall' ) ).toEqual( { class: 'IfcWall', matched: 2, selected: 2 } );
-		expect( context.selection ).toHaveLength( 2 );
-		expect( context.selection.every( ( guid ) => guid.startsWith( '0WALL' ) ) ).toBe( true );
+		expect( context.selection ).toEqual( [ 'a', 'b' ] );
 		expect( await code( selectByClass( context, ' ' ) ) ).toBe( 'INVALID_ARGUMENT' );
 
 	} );

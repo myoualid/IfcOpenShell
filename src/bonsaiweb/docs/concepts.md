@@ -13,7 +13,7 @@ The words of the library, in the order a user meets them.
 | **Model** | One IFC file of the federation. Its id is `modelId` | `ModelEntry`, `LoadedModel` |
 | **Element** | An IFC product of a model, named by its GlobalId. A click picks one; the selection is a list of them | `Pick`, `context.selection` |
 | **Active element** | The element the properties panel shows: the last one clicked | `context.active` |
-| **Live file** | The ifcopenshell file of a model that came from an `.ifc`. An edit goes inside a step | `liveFile()`, `findEntity()` |
+| **Live file** | The ifcopenshell file of a model that came from an `.ifc`. With a viewer, it opens on request. An edit goes inside a step | `openLiveFile()`, `closeLiveFile()`, `liveFile()`, `findEntity()` |
 | **.ifcview** | The geometry of an IFC file as the viewer draws it. Made once, cached, and saved with the context | `ViewCache`, `loadView()` |
 | **Engine** | What draws a context and opens its files: the viewer, the live files, the convert worker. A page has one; a headless engine has no viewer | `createEngine()`, `Engine` |
 | **Domain** | A group of functions over the context: `model`, `object` and `view` | the reference pages of the same names |

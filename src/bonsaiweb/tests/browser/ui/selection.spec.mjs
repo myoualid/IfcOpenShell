@@ -53,12 +53,6 @@ test( 'a click on the model is one undo step', async ( { page } ) => {
 
 test( 'a saved selection comes back in the viewer when the context opens again', async ( { page } ) => {
 
-	// A defect of the viewer (@aeco-dev/viewer): for a model from an .ifcview,
-	// onModelLoaded fires and getObjects() resolves empty before the element
-	// metadata arrives. The engine then selects GlobalIds that the viewer does
-	// not know yet, and logs "unknown GlobalId". Remove this line when the
-	// viewer is corrected: Playwright reports the test when it passes.
-	test.fail();
 	const app = await openApp( page );
 	await loadSample( page );
 	const saved = await page.evaluate( async () => {

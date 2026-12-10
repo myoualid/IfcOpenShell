@@ -125,13 +125,11 @@ std::vector<std::uint8_t> compressIfcViewFrame(const std::uint8_t* src, std::siz
     return out;
 }
 
-bool writeIfcView(const std::string& ifc_path, const IfcViewData& data) {
-    std::string path = ifcViewPathFor(ifc_path);
-    FILE* f = fopen(path.c_str(), "wb");
-    if (!f) return false;
-
-    auto write_bytes = [&](const void* data, std::size_t byte_count) {
-        return fwrite(data, 1, byte_count, f) == byte_count;
+std::vector<std::uint8_t> serializeIfcView(const IfcViewData& data) {
+    std::vector<std::uint8_t> out;
+    auto write_bytes = [&](const void* bytes, std::size_t byte_count) {
+        appendBytes(out, bytes, byte_count);
+        return true;
     };
     auto wrU64 = [&](std::uint64_t v) { return write_bytes(&v, sizeof(v)); };
     auto wrBlock = [&](const std::vector<std::uint8_t>& raw) -> bool {
@@ -141,14 +139,14 @@ bool writeIfcView(const std::string& ifc_path, const IfcViewData& data) {
     };
 
     IfcViewHeader hdr = { IFCVIEW_MAGIC, IFCVIEW_VERSION, IFCVIEW_ENDIAN };
-    if (!write_bytes(&hdr, sizeof(hdr))) { fclose(f); return false; }
+    write_bytes(&hdr, sizeof(hdr));
 
     // --- Geometry section: per-chunk zstd(vertex) + zstd(index) frames -------
     // Offsets in the chunk TOC are relative to the geometry section start, so
     // the loader range-fetches exactly one chunk without reading anything else.
-    const long geom_len_pos = ftell(f);
-    if (!wrU64(0)) { fclose(f); return false; }  // geom_bytes placeholder
-    const long geom_start = ftell(f);
+    const std::size_t geom_len_pos = out.size();
+    wrU64(0);  // geom_bytes placeholder
+    const std::size_t geom_start = out.size();
 
     std::vector<IfcViewChunk> chunks = data.chunks;  // fill blob offsets below
 
@@ -161,7 +159,12 @@ bool writeIfcView(const std::string& ifc_path, const IfcViewData& data) {
     std::vector<ChunkBlob> blobs(chunks.size());
     std::atomic<bool> compress_ok{true};
     {
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+        // A wasm build without pthreads cannot start a thread.
+        const unsigned hw = 1;
+#else
         const unsigned hw = std::max(1u, std::thread::hardware_concurrency());
+#endif
         const std::size_t worker_count =
             std::min<std::size_t>(hw, std::max<std::size_t>(std::size_t(1), chunks.size()));
         std::atomic<std::size_t> next{0};
@@ -186,25 +189,23 @@ bool writeIfcView(const std::string& ifc_path, const IfcViewData& data) {
         worker();  // the calling thread participates too
         for (auto& th : pool) th.join();
     }
-    if (!compress_ok.load()) { fclose(f); return false; }
+    if (!compress_ok.load()) return {};
 
     for (std::size_t idx = 0; idx < chunks.size(); ++idx) {
         auto& ifcview_chunk = chunks[idx];
-        const ChunkBlob& blob = blobs[idx];
-        ifcview_chunk.v_comp_off  = std::uint64_t(ftell(f) - geom_start);
+        ChunkBlob& blob = blobs[idx];
+        ifcview_chunk.v_comp_off  = std::uint64_t(out.size() - geom_start);
         ifcview_chunk.v_comp_size = blob.vz.size();
         ifcview_chunk.v_raw_size  = blob.v_raw;
-        if (!blob.vz.empty() && !write_bytes(blob.vz.data(), blob.vz.size())) { fclose(f); return false; }
-        ifcview_chunk.i_comp_off  = std::uint64_t(ftell(f) - geom_start);
+        write_bytes(blob.vz.data(), blob.vz.size());
+        ifcview_chunk.i_comp_off  = std::uint64_t(out.size() - geom_start);
         ifcview_chunk.i_comp_size = blob.iz.size();
         ifcview_chunk.i_raw_size  = blob.i_raw;
-        if (!blob.iz.empty() && !write_bytes(blob.iz.data(), blob.iz.size())) { fclose(f); return false; }
+        write_bytes(blob.iz.data(), blob.iz.size());
+        blob = ChunkBlob{};  // the frames are in `out` now
     }
-    const long geom_end = ftell(f);
-    if (geom_start < 0 || geom_end < 0) { fclose(f); return false; }
-    if (fseek(f, geom_len_pos, SEEK_SET) != 0) { fclose(f); return false; }
-    if (!wrU64(std::uint64_t(geom_end - geom_start))) { fclose(f); return false; }
-    if (fseek(f, geom_end, SEEK_SET) != 0) { fclose(f); return false; }
+    const std::uint64_t geom_bytes = std::uint64_t(out.size() - geom_start);
+    std::memcpy(out.data() + geom_len_pos, &geom_bytes, sizeof(geom_bytes));
 
     // --- Geometry metadata block (zstd): meshes, instances, georef, chunk TOC
     std::vector<std::uint8_t> geometry_metadata;
@@ -215,7 +216,7 @@ bool writeIfcView(const std::string& ifc_path, const IfcViewData& data) {
     appendBytes(geometry_metadata, &data.project_length_to_meters, sizeof(double));
     appendBytes(geometry_metadata, &data.map_unit_to_meters, sizeof(double));
     appendVec(geometry_metadata, chunks);
-    if (!wrBlock(geometry_metadata)) { fclose(f); return false; }
+    if (!wrBlock(geometry_metadata)) return {};
 
     // --- Element metadata block (zstd): elements + string table --------------
     std::vector<std::uint8_t> element_metadata;
@@ -223,8 +224,16 @@ bool writeIfcView(const std::string& ifc_path, const IfcViewData& data) {
     std::uint32_t stbl_len = static_cast<std::uint32_t>(data.string_table.size());
     appendBytes(element_metadata, &stbl_len, 4);
     appendBytes(element_metadata, data.string_table.data(), stbl_len);
-    if (!wrBlock(element_metadata)) { fclose(f); return false; }
+    if (!wrBlock(element_metadata)) return {};
 
-    fclose(f);
-    return true;
+    return out;
+}
+
+bool writeIfcView(const std::string& ifc_path, const IfcViewData& data) {
+    const std::vector<std::uint8_t> bytes = serializeIfcView(data);
+    if (bytes.empty()) return false;
+    FILE* f = fopen(ifcViewPathFor(ifc_path).c_str(), "wb");
+    if (!f) return false;
+    const bool ok = fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
+    return fclose(f) == 0 && ok;
 }

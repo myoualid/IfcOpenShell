@@ -2,11 +2,13 @@
 //
 // The Context panel: the models of the federation. A checkbox shows or
 // hides a model, Position places it, Reset puts it back where its file puts
-// it, Download offers its files.
+// it, Download offers its files. The live file button opens or closes the
+// IFC data of a model: properties, the spatial tree and edits need it.
 
 import { badge, column, dialog, field, iconButton, list, listItem, row, text } from '@aeco-dev/gui';
 import { modelBytes } from '../../engine/access.js';
 import { listModels, setModelHidden, setModelTransform } from '../../model/models.js';
+import { closeLiveFile, openLiveFile } from '../../model/load.js';
 import type { Context } from '../../context/types.js';
 import { runAction } from '../actions.js';
 import { definePanel } from '../plugins.js';
@@ -181,12 +183,17 @@ export default definePanel( {
 			models.replaceChildren( ...loaded.map( ( model ) => {
 
 				const label = model.name || `Model ${ model.modelId }`;
+				const live = model.live
+					? iconButton( 'data_object', 'Close live file', () => void run( closeLiveFile, model.modelId ) )
+					: iconButton( 'data_object', 'Open live file', () => void run( openLiveFile, model.modelId ) );
+				live.classList.toggle( 'Active', model.live );
 				return listItem( {
 					label,
 					icon: 'folder_open',
 					checked: model.visible,
 					onToggle: ( shown ) => void run( setModelHidden, model.modelId, ! shown ),
 					actions: [
+						...( model.ifc ? [ live ] : [] ),
 						iconButton( 'sync', 'Reset placement', () => position.reset( model.modelId ) ),
 						iconButton( 'open_with', 'Position', () => position.toggle( model.modelId, label ) ),
 						iconButton( 'download', 'Download', () => download.toggle( model.modelId ) ),

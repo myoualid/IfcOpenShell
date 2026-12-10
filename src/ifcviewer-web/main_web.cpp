@@ -31,7 +31,11 @@
 #include "ViewportCore.h"
 #include "WebViewportHost.h"
 #include "WebFederation.h"
+#include "IfcViewAssembler.h"
+#include "IfcViewWriter.h"
+#include "StreamedRecords.h"
 #include "Log.h"
+#include "MeasureReadout.h"
 
 #include <emscripten/emscripten.h>
 #include <emscripten/html5.h>
@@ -46,18 +50,33 @@
 #include <cstring>
 #include <deque>
 #include <functional>
+#include <memory>
+#include <optional>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
 namespace {
 
-// CSS selector for the host <canvas>; must match the host page (web/ifcviewer.js) + the
-// WebViewportHost selector below.
-constexpr const char* kCanvasSelector = "#viewer-canvas";
+// The host <canvas>, for the WebGPU surface and the input handlers. "!canvas"
+// is an Emscripten special target that main() points at Module.canvas, the
+// canvas the page passed to this module instance: each instance looks up its
+// own canvas, so a page can hold several viewers.
+constexpr const char* kCanvasSelector = "!canvas";
 
 // What a mouse drag drives, decided against the active nav preset's bindings.
 enum class NavKind { None, Orbit, Pan, Select };
+
+// One model being streamed in (see ifcv_stream_begin_c): what GeometryStreamer
+// and SceneLoader hold for a load on the desktop.
+struct WebStream {
+    int                      source_id = -1;
+    MeshRegistry             registry;
+    IfcViewAssembler         assembler;
+    std::vector<ElementInfo> elements;
+    std::uint32_t            next_object_id = 1;  // model-local, as the streamer's
+};
 
 struct AppState {
     WebViewportHost host{ kCanvasSelector };
@@ -65,6 +84,8 @@ struct AppState {
     // Federation concepts (unit, false origin, per-model transforms) that the
     // host page drives via the ifcv_federation_* exports below.
     WebFederation   federation{ core };
+    // Streams in progress, by session model id.
+    std::unordered_map<std::uint32_t, std::unique_ptr<WebStream>> streams;
     int             last_w = 0;
     int             last_h = 0;
     // Set true by the init callback once the device + pipelines are up.
@@ -115,21 +136,12 @@ struct AppState {
     bool   key_shift_pressed = false;
     double fly_last_ms = 0.0;
 
-    // ---- Picks + hover (assembly-aware selection) ----
+    // ---- Picks ----
     // The async picks share one staging slot, and one issued while another
-    // maps is dropped as a miss. So every pick goes through one queue: user
-    // picks (click, marquee, section) first, then the latest hover position.
+    // maps is dropped as a miss. So every pick (click, marquee, section) goes
+    // through one queue.
     bool  pick_busy     = false;
     std::deque<std::function<void()>> user_picks;
-    bool  hover_enabled = true;
-    bool  hover_pending = false;
-    int   hover_px = 0, hover_py = 0;     // device px
-    // Shift taps cycle the hovered level. A press at the top level goes one
-    // down at once (so Shift+click reaches a part); later taps step on
-    // release, and a click while Shift is held is not a tap.
-    bool  shift_down     = false;
-    bool  shift_clicked  = false;
-    bool  shift_deepened = false;
 };
 
 // Click vs drag threshold (CSS px). Below this total travel a left release is
@@ -142,8 +154,6 @@ AppState* g_app = nullptr;
 
 // Defined below (with the fly helpers); onMouseDown needs it to exit fly on click.
 void setFlyMode(AppState* app, bool on);
-// Defined with the hover handlers; a navigation press ends the hover.
-void endHover(AppState* app);
 
 // Logical (CSS-pixel) height of the canvas. Mouse movementX/Y deltas are
 // in CSS pixels, so pan's world-units-per-pixel must use CSS-pixel height
@@ -160,7 +170,7 @@ int canvasCssHeight() {
 // (which the web lib doesn't have anyway).
 void showMarquee(int x, int y, int w, int h) {
     EM_ASM({
-        var m = document.getElementById('marquee');
+        var m = Module['marquee'];
         if (m) {
             m.style.display = 'block';
             m.style.left = $0 + 'px'; m.style.top    = $1 + 'px';
@@ -169,18 +179,18 @@ void showMarquee(int x, int y, int w, int h) {
     }, x, y, w, h);
 }
 void hideMarquee() {
-    EM_ASM({ var m = document.getElementById('marquee'); if (m) m.style.display = 'none'; });
+    EM_ASM({ var m = Module['marquee']; if (m) m.style.display = 'none'; });
 }
 
 // The canvas's top-left in window (client) coords. Window-targeted mouse events
 // are window-relative; subtract this to convert them to canvas-relative.
 void canvasClientOrigin(double& left, double& top) {
     left = EM_ASM_DOUBLE({
-        var c = document.getElementById('viewer-canvas');
+        var c = Module['canvas'];
         return c ? c.getBoundingClientRect().left : 0;
     });
     top = EM_ASM_DOUBLE({
-        var c = document.getElementById('viewer-canvas');
+        var c = Module['canvas'];
         return c ? c.getBoundingClientRect().top : 0;
     });
 }
@@ -192,25 +202,6 @@ void canvasClientOrigin(double& left, double& top) {
 // mutations, so listeners see one event stream regardless of the source.
 void notifySelectionChanged() {
     EM_ASM({ if (Module.__ifcvOnSelectionChange) Module.__ifcvOnSelectionChange(); });
-}
-
-// Tell the page the hover pre-selection changed (object, level, level count);
-// it reads the ids back through ifcv_get_hover_ids_c.
-void notifyHoverChanged(const ViewportCore& core) {
-    const SelectionCycle& h = core.hover();
-    EM_ASM({ if (Module.__ifcvOnHoverChange) Module.__ifcvOnHoverChange($0 >>> 0, $1, $2); },
-           h.object(), h.index(), h.count());
-}
-
-// Run `change`, then notify the page if the hovered object or level moved.
-template <typename F>
-void withHoverNotify(AppState* app, F&& change) {
-    const SelectionCycle& h = app->core.hover();
-    const std::uint32_t object = h.object();
-    const int index = h.index(), count = h.count();
-    change();
-    if (h.object() != object || h.index() != index || h.count() != count)
-        notifyHoverChanged(app->core);
 }
 
 void pumpPicks(AppState* app);
@@ -228,52 +219,13 @@ void pumpPicks(AppState* app) {
         app->user_picks.pop_front();
         app->pick_busy = true;
         job();
-        return;
     }
-    if (!app->hover_pending) return;
-    app->hover_pending = false;
-    app->pick_busy = true;
-    app->core.pickObjectAtAsync(app->hover_px, app->hover_py, [app](std::uint32_t id) {
-        // A press started meanwhile: the hover would only flicker.
-        if (!app->nav_active && app->hover_enabled) {
-            withHoverNotify(app, [&] { app->core.hoverObject(id, app->shift_down); });
-            // The element level needs the model's element table; fetch it once
-            // and redo the levels if the pointer is still there.
-            if (id != 0) {
-                app->core.ensureElementTableFor(id, [app, id] {
-                    if (app->core.hover().object() == id)
-                        withHoverNotify(app, [&] { app->core.refreshHover(); });
-                });
-            }
-        }
-        pickDone(app);
-    });
 }
 
 // Queue a user pick. `job` must end in pickDone(app).
 void queueUserPick(AppState* app, std::function<void()> job) {
     app->user_picks.push_back(std::move(job));
     pumpPicks(app);
-}
-
-// Shift by its physical code, or by its key when a virtual or remote keyboard
-// leaves the code empty.
-bool isShiftKey(const EmscriptenKeyboardEvent* e) {
-    return !std::strcmp(e->code, "ShiftLeft") || !std::strcmp(e->code, "ShiftRight") ||
-           !std::strcmp(e->key, "Shift");
-}
-
-void setShiftDown(AppState* app, bool down) {
-    if (down == app->shift_down) return;
-    app->shift_down = down;
-    if (down) {
-        app->shift_clicked = false;
-        withHoverNotify(app, [&] {
-            const int before = app->core.hover().index();
-            app->core.deepenHover();
-            app->shift_deepened = app->core.hover().index() != before;
-        });
-    }
 }
 
 // The (pointer, count) id array the JS side marshals into the wasm heap. A null
@@ -332,7 +284,7 @@ NavKind classifyPress(const ViewportCore::NavBindings& b, int em_button,
     const M  mod = shift ? M::Shift : ctrl ? M::Ctrl : alt ? M::Alt : M::Plain;
     if (btn == b.orbit && mod == b.orbit_mod) return NavKind::Orbit;
     if (btn == b.pan   && mod == b.pan_mod)   return NavKind::Pan;
-    if (btn == b.select)                      return NavKind::Select;  // Shift/Ctrl = add/remove
+    if (btn == b.select)                      return NavKind::Select;  // Shift = level down, Ctrl = toggle, Alt = remove
     return NavKind::None;
 }
 
@@ -362,11 +314,9 @@ EM_BOOL onMouseDown(int, const EmscriptenMouseEvent* e, void* user) {
         app->down_y      = e->targetY;
         // Show the pivot triad for the duration of an orbit / pan drag, so
         // it's visible what the camera turns around (matches the desktop).
-        if (kind == NavKind::Orbit || kind == NavKind::Pan) {
+        const auto& nb = app->core.navBindings();
+        if ((kind == NavKind::Orbit && nb.select != nb.orbit) || kind == NavKind::Pan) {
             app->core.setPivotIndicatorVisible(true);
-            // The view is about to move under the pointer; the next mouse
-            // move after the drag hovers again.
-            endHover(app);
         }
     }
     return EM_TRUE;
@@ -391,6 +341,14 @@ EM_BOOL onMouseMove(int, const EmscriptenMouseEvent* e, void* user) {
     const float dx = float(e->movementX);
     const float dy = float(e->movementY);
     app->nav_drag_px += std::abs(dx) + std::abs(dy);
+    // A preset that also selects with the orbit button ("map"): no orbit
+    // until the press has moved past the click threshold, so a click does
+    // not turn the view before it picks.
+    const auto& nb = app->core.navBindings();
+    if (app->nav_kind == NavKind::Orbit && nb.select == nb.orbit
+        && app->nav_drag_px <= kClickDragThresholdPx) {
+        return EM_TRUE;
+    }
     if (app->nav_kind == NavKind::Orbit)     app->core.orbitBy(dx, dy);
     else if (app->nav_kind == NavKind::Pan)  app->core.panBy(dx, dy, canvasCssHeight());
     else if (app->nav_kind == NavKind::Select && app->nav_drag_px > kClickDragThresholdPx) {
@@ -406,40 +364,10 @@ EM_BOOL onMouseMove(int, const EmscriptenMouseEvent* e, void* user) {
     return EM_TRUE;
 }
 
-// Hover pre-selection. Bound to the canvas, so targetX/Y are already
-// canvas-relative and the pointer leaving the canvas (or moving onto UI drawn
-// over it) ends the hover. At most one hover pick is in flight; moves while it
-// maps only update the position the next one reads.
-EM_BOOL onCanvasHover(int, const EmscriptenMouseEvent* e, void* user) {
-    auto* app = static_cast<AppState*>(user);
-    if (!app->ready || !app->hover_enabled || app->nav_active || app->fly_mode ||
-        app->core.tileWorld().enabled())
-        return EM_FALSE;
-    // Shift can change while the window has no focus; trust the event.
-    if (!e->shiftKey && app->shift_down) app->shift_down = false;
-    const double dpr = emscripten_get_device_pixel_ratio();
-    app->hover_px = int(e->targetX * dpr);
-    app->hover_py = int(e->targetY * dpr);
-    app->hover_pending = true;
-    pumpPicks(app);
-    return EM_FALSE;
-}
-
-void endHover(AppState* app) {
-    app->hover_pending = false;
-    withHoverNotify(app, [&] { app->core.clearHover(); });
-}
-
-EM_BOOL onCanvasLeave(int, const EmscriptenMouseEvent*, void* user) {
-    auto* app = static_cast<AppState*>(user);
-    if (app->ready) endHover(app);
-    return EM_FALSE;
-}
-
 EM_BOOL onMouseUp(int, const EmscriptenMouseEvent* e, void* user) {
     auto* app = static_cast<AppState*>(user);
     const bool    was_active = app->nav_active;
-    const NavKind kind       = app->nav_kind;
+    NavKind       kind       = app->nav_kind;
     app->nav_active = false;
     app->nav_kind   = NavKind::None;
     // Drag is over — hide the pivot indicator without afterglow. Only for the
@@ -474,13 +402,19 @@ EM_BOOL onMouseUp(int, const EmscriptenMouseEvent* e, void* user) {
         return EM_TRUE;
     }
 
+    // A preset that orbits and selects with the same button ("map"): a
+    // press that did not move is a click, so it selects.
+    {
+        const auto& b = app->core.navBindings();
+        if (kind == NavKind::Orbit && no_drag && b.select == b.orbit) kind = NavKind::Select;
+    }
+
     if (kind == NavKind::Select) {
-        // Plain click: the whole assembly. Shift: the hovered (cycled) level.
+        // Plain click: the whole assembly. Shift: the level below it.
         // Ctrl toggles it in or out of the selection; Alt removes it.
         // Marquee: Ctrl adds, Alt removes, Shift keeps single parts instead of
         // growing each hit to its whole assembly.
         const bool deep = e->shiftKey, ctrl = e->ctrlKey, alt = e->altKey;
-        if (deep) app->shift_clicked = true;
         if (!no_drag) {
             // Marquee drag → box-pick the rect (device px) and apply to selection.
             hideMarquee();
@@ -509,7 +443,7 @@ EM_BOOL onMouseUp(int, const EmscriptenMouseEvent* e, void* user) {
                 app->core.pickObjectAtAsync(px, py, [app, deep, mode](std::uint32_t id) {
                     pickDone(app);
                     auto apply = [app, id, deep, mode] {
-                        withHoverNotify(app, [&] { app->core.selectLevelAt(id, deep, mode); });
+                        app->core.selectLevelAt(id, deep, mode);
                         notifySelectionChanged();
                         // Surface the pick to JS: resolve + emit the GUID for a real
                         // hit; emit an empty selection when a plain click deselects.
@@ -544,7 +478,6 @@ EM_BOOL onWheel(int, const EmscriptenWheelEvent* e, void* user) {
     else if (e->deltaMode == DOM_DELTA_PAGE) dy *= 800.0;
     // In fly mode the wheel tunes move speed (Blender convention), not zoom.
     if (app->fly_mode) { app->core.flyAdjustSpeed(-float(dy) / 100.0f); return EM_TRUE; }
-    endHover(app);   // the highlight would no longer match what is under the pointer
     app->core.dollyBy(-float(dy) / 100.0f);
     // Pivot afterglow on wheel — visible for 600 ms so the user can see what
     // they're zooming around without holding a drag.
@@ -612,9 +545,17 @@ bool tileWorldKey(AppState* app, const char* code, bool down) {
 // Viewport hotkeys, matching the desktop bindings (ViewportWindow):
 //   Home view all · F zoom to selected · P ortho/persp · X/Y/Z (+Shift) views
 //   Shift+F enter fly · Esc exit fly · while flying: W/A/S/D/Q/E held + Shift.
+// Keys are window events, and a key handled here is prevented, so the viewer
+// must only act on keys meant for it. The host page (web/ifcviewer.js) decides:
+// the viewer owns the keyboard while the pointer is over its canvas or the
+// canvas holds the pointer lock, and not while a text field has the focus.
+bool ownsKeys() {
+    return EM_ASM_INT({ return Module.__ifcvOwnsKeys ? (Module.__ifcvOwnsKeys() ? 1 : 0) : 1; }) != 0;
+}
+
 EM_BOOL onKeyDown(int, const EmscriptenKeyboardEvent* e, void* user) {
     auto* app = static_cast<AppState*>(user);
-    if (!app->ready) return EM_FALSE;
+    if (!app->ready || !ownsKeys()) return EM_FALSE;
     const char* code = e->code;
     if (app->core.tileWorld().enabled()) return tileWorldKey(app, code, true) ? EM_TRUE : EM_FALSE;
     const bool  shift = e->shiftKey;
@@ -624,11 +565,6 @@ EM_BOOL onKeyDown(int, const EmscriptenKeyboardEvent* e, void* user) {
     // While flying, WASDQE/Shift are held-movement keys, not hotkeys.
     if (app->fly_mode) { if (setFlyKey(app, code, true)) return EM_TRUE; return EM_FALSE; }
     if (e->repeat) return EM_FALSE;
-    // Shift is the assembly/part cycle key; let it through to the page.
-    if (isShiftKey(e)) {
-        setShiftDown(app, true);
-        return EM_FALSE;
-    }
     const bool alt = e->altKey;
     // Visibility + X-ray, matching desktop: H hide selected · Shift+H isolate ·
     // Alt+H show all · Alt+X x-ray.
@@ -670,20 +606,13 @@ EM_BOOL onKeyDown(int, const EmscriptenKeyboardEvent* e, void* user) {
     return EM_TRUE;
 }
 
+// A release always updates the held-key state (the press may have been owned
+// even if the pointer has left since), but is only claimed while owned.
 EM_BOOL onKeyUp(int, const EmscriptenKeyboardEvent* e, void* user) {
     auto* app = static_cast<AppState*>(user);
-    if (app->core.tileWorld().enabled()) return tileWorldKey(app, e->code, false) ? EM_TRUE : EM_FALSE;
-    if (!app->fly_mode && app->ready &&
-        isShiftKey(e)) {
-        // A tap (no click while held, not the press that went one level
-        // down) steps to the next level.
-        if (app->shift_down && !app->shift_clicked && !app->shift_deepened)
-            withHoverNotify(app, [&] { app->core.cycleHover(); });
-        app->shift_down = false;
-        app->shift_deepened = false;
-        return EM_FALSE;
-    }
-    return setFlyKey(app, e->code, false) ? EM_TRUE : EM_FALSE;
+    const bool owned = ownsKeys();
+    if (app->core.tileWorld().enabled()) return tileWorldKey(app, e->code, false) && owned ? EM_TRUE : EM_FALSE;
+    return setFlyKey(app, e->code, false) && owned ? EM_TRUE : EM_FALSE;
 }
 
 // Pointer-lock is the fly-look mechanism. When it's LOST (the browser eats the
@@ -708,18 +637,18 @@ EM_BOOL onPointerLockChange(int, const EmscriptenPointerlockChangeEvent* e, void
 void installInputHandlers(AppState* app) {
     emscripten_set_mousedown_callback(kCanvasSelector, app, EM_FALSE, onMouseDown);
     emscripten_set_mousemove_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, app, EM_FALSE, onMouseMove);
-    emscripten_set_mousemove_callback(kCanvasSelector, app, EM_FALSE, onCanvasHover);
-    emscripten_set_mouseleave_callback(kCanvasSelector, app, EM_FALSE, onCanvasLeave);
     emscripten_set_mouseup_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, app, EM_FALSE, onMouseUp);
     emscripten_set_wheel_callback(kCanvasSelector, app, EM_FALSE, onWheel);
     emscripten_set_keydown_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, app, EM_FALSE, onKeyDown);
     emscripten_set_keyup_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, app, EM_FALSE, onKeyUp);
     emscripten_set_pointerlockchange_callback(EMSCRIPTEN_EVENT_TARGET_DOCUMENT, app, EM_FALSE,
                                               onPointerLockChange);
+    // Kept on Module so ifcv_destroy_c can take it off the canvas again.
     EM_ASM({
-        var c = document.querySelector(UTF8ToString($0));
-        if (c) c.addEventListener('contextmenu', function(ev) { ev.preventDefault(); });
-    }, kCanvasSelector);
+        var c = Module['canvas'];
+        Module.__ifcvNoContextMenu = function(ev) { ev.preventDefault(); };
+        if (c) c.addEventListener('contextmenu', Module.__ifcvNoContextMenu);
+    });
 }
 
 } // namespace
@@ -760,11 +689,180 @@ extern "C" EMSCRIPTEN_KEEPALIVE void raf_tick_c(void* user) {
     }
 }
 
+// End this viewer. The input handlers come off the canvas, the window and the
+// document, and ViewportCore::shutdown releases every GPU resource; dropping
+// the last reference to the device destroys it. The page (destroy() in
+// web/ifcviewer.js) stops its RAF loop first and drops the module after, which
+// frees the wasm heap. AppState stays in that heap: a readback that was in
+// flight still gets its callback and must find the object. Every other entry
+// point is a no-op once g_app is null.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_destroy_c() {
+    AppState* app = g_app;
+    if (!app) return;
+    if (app->fly_mode) setFlyMode(app, false);
+    g_app = nullptr;
+    app->ready = false;
+    emscripten_html5_remove_all_event_listeners();
+    app->core.shutdown();
+    EM_ASM({
+        var c = Module['canvas'];
+        if (c && Module.__ifcvNoContextMenu) c.removeEventListener('contextmenu', Module.__ifcvNoContextMenu);
+        Module._app_ptr = 0;
+        delete specialHTMLTargets["!canvas"];
+    });
+}
+
 // Draw on the next raf_tick_c although nothing in the scene changed. For
 // host-side events the wasm cannot observe: the browser discarding the canvas
 // bitmap on a window move, tab or occlusion change, or DOM re-parenting.
 extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_request_redraw_c() {
     if (g_app) g_app->host.requestFrame();
+}
+
+// ---- Streamed load ----------------------------------------------------------
+//
+// The first open of an .ifc, as the desktop SceneLoader does it. The geometry
+// iterator lives in the ifcopenshell wasm, so the page runs it in a worker and
+// hands each shape to ifcv_stream_shape_c. This side then does what
+// GeometryStreamer and SceneLoader do on the desktop: MeshRegistry gives one
+// mesh per distinct representation and one instance per placement, the
+// viewport stages both, and an IfcViewAssembler keeps a copy. ifcv_stream_end_c
+// finalizes the model and, when asked, serializes the copy as the .ifcview the
+// page stores for the next open.
+//
+// A stream adds one session model to `source_id`; a source can hold several
+// (the products an edit redrew are streamed in as one more).
+extern "C" EMSCRIPTEN_KEEPALIVE std::uint32_t ifcv_stream_begin_c(int source_id) {
+    if (!g_app || !g_app->ready) return 0;
+    const std::uint32_t session_model_id = g_app->core.allocateSessionModelId();
+    auto stream = std::make_unique<WebStream>();
+    stream->source_id = source_id;
+    g_app->streams.emplace(session_model_id, std::move(stream));
+    return session_model_id;
+}
+
+// One shape of the iterator. `verts` may be empty (vert_count 0) for a shape
+// whose geometry id this stream has seen: its mesh is known, so the page sends
+// only the placement. `placement` is the element's 4x4, column-major.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_stream_shape_c(
+        std::uint32_t session_model_id, const char* geometry_id,
+        const double* verts, int vert_count,
+        const int* faces, int triangle_count,
+        const int* material_ids, int material_id_count,
+        const float* material_rgba, int material_count,
+        const double* placement, int ifc_id,
+        const char* guid, const char* name, const char* type) {
+    if (!g_app) return;
+    auto it = g_app->streams.find(session_model_id);
+    if (it == g_app->streams.end()) return;
+    WebStream& stream = *it->second;
+    const std::string geom_id = geometry_id ? geometry_id : "";
+    if ((vert_count <= 0 || triangle_count <= 0) && !stream.registry.find(geom_id)) return;
+
+    const std::uint32_t object_id = stream.next_object_id++;
+    ElementInfo info;
+    info.object_id        = object_id;
+    info.session_model_id = session_model_id;
+    info.ifc_id           = ifc_id;
+    info.guid             = guid ? guid : "";
+    info.name             = name ? name : "";
+    info.type             = type ? type : "";
+    stream.elements.push_back(std::move(info));
+
+    TriangulationArrays triangulation;
+    triangulation.verts             = verts;
+    triangulation.vert_count        = std::size_t(std::max(vert_count, 0));
+    triangulation.faces             = faces;
+    triangulation.triangle_count    = std::size_t(std::max(triangle_count, 0));
+    triangulation.material_ids      = material_ids;
+    triangulation.material_id_count = std::size_t(std::max(material_id_count, 0));
+    triangulation.material_rgba     = material_rgba;
+    triangulation.material_count    = std::size_t(std::max(material_count, 0));
+
+    std::optional<StreamedMesh> new_mesh;
+    const UniqueMesh unique_mesh = stream.registry.resolve(
+        session_model_id, geom_id, triangulation,
+        rebaseOffsetFor(verts, triangulation.vert_count), new_mesh);
+    if (new_mesh) {
+        g_app->core.uploadStreamedMesh(*new_mesh);
+        stream.assembler.onMeshReady(*new_mesh);
+    }
+    const StreamedInstance instance = makeStreamedInstance(
+        session_model_id, object_id, Eigen::Map<const Eigen::Matrix4d>(placement),
+        unique_mesh, stream.registry.aabb(unique_mesh.mesh_id));
+    stream.assembler.onInstanceReady(instance);
+    g_app->core.uploadStreamedInstance(instance);
+}
+
+namespace {
+
+struct PendingSidecar {
+    std::uint32_t session_model_id;
+    IfcViewData   data;
+};
+
+// Compress and hand the .ifcview to the page on a later tick, so the model is
+// drawn first. The desktop does this on a background thread for the same
+// reason; this wasm has no threads.
+void deliverSidecar(void* arg) {
+    std::unique_ptr<PendingSidecar> pending(static_cast<PendingSidecar*>(arg));
+    const std::vector<std::uint8_t> bytes = serializeIfcView(pending->data);
+    pending->data = IfcViewData{};
+    EM_ASM({
+        if (Module.__ifcvOnSidecar) Module.__ifcvOnSidecar($0, $1, $2);
+    }, int(pending->session_model_id), bytes.data(), int(bytes.size()));
+}
+
+} // namespace
+
+// The stream has ended. `georef` is [has_coordinate_operation, the 4x4 in
+// metres (16, column-major), project length unit, map unit]. The model is
+// drawn and onModelLoaded fires; with `want_sidecar`, the .ifcview follows
+// through Module.__ifcvOnSidecar(session_model_id, ptr, length) — length 0
+// when the stream had no geometry or the serialization failed.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_stream_end_c(std::uint32_t session_model_id,
+                                                       const double* georef_in,
+                                                       int want_sidecar) {
+    if (!g_app) return;
+    auto node = g_app->streams.extract(session_model_id);
+    if (node.empty()) return;
+    std::unique_ptr<WebStream> stream = std::move(node.mapped());
+
+    ModelGeoref georef;
+    if (georef_in) {
+        georef.has_coordinate_operation = georef_in[0] != 0.0;
+        georef.coordinate_operation_meters = Eigen::Map<const Eigen::Matrix4d>(georef_in + 1);
+        georef.units.project_length_to_meters = georef_in[17];
+        georef.units.map_unit_to_meters       = georef_in[18];
+    }
+
+    // What SceneLoader::onStreamerFinished does, in one order that lets the
+    // core take the element table: the assembler packs the elements, the core
+    // installs the model with them, and the assembled data becomes the cache.
+    auto pending = std::make_unique<PendingSidecar>();
+    pending->session_model_id = session_model_id;
+    pending->data = stream->assembler.finalize(georef, stream->elements);
+    const bool has_geometry = !pending->data.instances.empty();
+    if (has_geometry) {
+        g_app->core.stageModelMetadata(session_model_id, georef,
+                                       pending->data.elements, pending->data.string_table);
+        g_app->core.finalizeModel(session_model_id);
+        g_app->federation.onModelLoaded(stream->source_id, session_model_id);
+    }
+    EM_ASM({
+        if (Module.__ifcvOnModelLoaded) Module.__ifcvOnModelLoaded($0, $1);
+    }, stream->source_id, int(has_geometry ? session_model_id : 0));
+    g_app->host.requestFrame();
+
+    if (!want_sidecar) return;
+    if (!has_geometry) pending->data = IfcViewData{};
+    emscripten_async_call(deliverSidecar, pending.release(), 0);
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_stream_cancel_c(std::uint32_t session_model_id) {
+    if (!g_app) return;
+    g_app->streams.erase(session_model_id);
+    g_app->core.removeModel(session_model_id);
 }
 
 // Stream a .ifcview from a registered JS byte-source and APPEND it to the scene
@@ -774,30 +872,6 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_request_redraw_c() {
 // is read via ranges and chunks stream per-chunk, so a 500 MB .ifcview stays in
 // the File / on the server. Asynchronous; the model frames itself from the JS
 // completion callback. Call clear_scene_c first to replace instead of append.
-extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_begin_stream_c(int source_id) {
-    if (!g_app || !g_app->ready) return;
-    g_app->federation.beginStream(source_id);
-}
-
-extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_append_part_c(int source_id, int part_source_id) {
-    if (!g_app || !g_app->ready) return;
-    std::string label = g_app->federation.modelName(source_id);
-    if (label.empty()) label = "source " + std::to_string(source_id);
-    g_app->core.loadIfcViewMetadataWeb(part_source_id, std::move(label),
-        [source_id](std::uint32_t session_model_id) {
-            if (!g_app) return;
-            g_app->federation.bindPart(source_id, session_model_id);
-        });
-}
-
-extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_end_stream_c(int source_id) {
-    if (!g_app) return;
-    const std::uint32_t first = g_app->federation.sessionModelId(source_id);
-    EM_ASM({
-        if (Module.__ifcvOnModelLoaded) Module.__ifcvOnModelLoaded($0, $1);
-    }, source_id, int(first));
-}
-
 extern "C" EMSCRIPTEN_KEEPALIVE void load_ifcview_from_source_c(int source_id) {
     if (!g_app || !g_app->ready) return;
     // Label the model with whatever name the host page set for this source, so
@@ -823,6 +897,8 @@ extern "C" EMSCRIPTEN_KEEPALIVE void load_ifcview_from_source_c(int source_id) {
 // a prior federation before loading a fresh set).
 extern "C" EMSCRIPTEN_KEEPALIVE void clear_scene_c() {
     if (!g_app || !g_app->ready) return;
+    // A stream still running loses its model; its later calls find nothing.
+    g_app->streams.clear();
     g_app->core.resetScene();
     // Source ids are re-minted from zero by the host page's next registration
     // pass, so stale per-source transforms would land on the wrong models.
@@ -1022,6 +1098,49 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_get_camera_c(float* out) {
     out[3] = s.distance;   out[4] = s.yaw;        out[5] = s.pitch;
     out[6] = eye.x();      out[7] = eye.y();      out[8] = eye.z();
 }
+// ---- Measure -------------------------------------------------------------
+// The surface under a canvas point (CSS px), for the page's measure tool:
+// the same async pick as the section tool (exact point and normal from the
+// pick MRTs). The answer comes back through
+// Module.__ifcvOnSurfacePick(token, found, objectId, x, y, z, nx, ny, nz).
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_pick_surface_c(int token, float css_x, float css_y) {
+    auto answer = [token](const ViewportCore::SurfaceHit& hit) {
+        EM_ASM({ if (Module.__ifcvOnSurfacePick) Module.__ifcvOnSurfacePick($0, $1, $2 >>> 0, $3, $4, $5, $6, $7, $8); },
+               token, hit.found ? 1 : 0, hit.object_id,
+               hit.world_pos.x(), hit.world_pos.y(), hit.world_pos.z(),
+               hit.world_normal.x(), hit.world_normal.y(), hit.world_normal.z());
+    };
+    if (!g_app || !g_app->ready) { answer(ViewportCore::SurfaceHit{}); return; }
+    const double dpr = emscripten_get_device_pixel_ratio();
+    const int px = int(css_x * dpr), py = int(css_y * dpr);
+    queueUserPick(g_app, [px, py, answer] {
+        g_app->core.pickSurfaceAtAsync(px, py, [answer](ViewportCore::SurfaceHit hit) {
+            answer(hit);
+            pickDone(g_app);
+        });
+    });
+}
+// The length tool's readout of n points (xyz each) and, when `normals` is not
+// null, their surface normals: measure::lengthReadout as JSON. The string
+// stays valid until the next call.
+extern "C" EMSCRIPTEN_KEEPALIVE const char* ifcv_measure_c(const float* points,
+                                                           const float* normals, int n) {
+    static std::string json;
+    std::vector<measure::Vec3> pts, nrm;
+    for (int i = 0; i < n; ++i) {
+        pts.push_back({points[3 * i], points[3 * i + 1], points[3 * i + 2]});
+        if (normals) nrm.push_back({normals[3 * i], normals[3 * i + 1], normals[3 * i + 2]});
+    }
+    json = measure::toJson(measure::lengthReadout(pts, nrm));
+    return json.c_str();
+}
+// Total volume in m³ of the objects' meshes (the mesh-local volume times the
+// placement's scale), as the desktop volume tool reports it.
+extern "C" EMSCRIPTEN_KEEPALIVE double ifcv_volume_c(const std::uint32_t* ids, int n) {
+    if (!g_app || !g_app->ready || n <= 0) return 0.0;
+    return g_app->core.volumeOfObjects(std::vector<std::uint32_t>(ids, ids + n));
+}
+
 // CSS pixels of a world point on the canvas, y down. Returns 0 when the point
 // is behind the camera. World (0,0,0) is the axes intersection. The survey
 // point is the false origin in metres, so a host pins its readout there.
@@ -1155,8 +1274,8 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_ao_c(const float* v) {
 extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_get_shadows_c(float* out) {
     if (!g_app || !g_app->ready) return;
     const ViewportCore::ShadowSettings& sh = g_app->core.shadows();
-    const float v[5] = { sh.enabled ? 1.0f : 0.0f, float(sh.resolution), sh.strength,
-                         sh.softness, sh.normal_bias };
+    const float v[8] = { sh.enabled ? 1.0f : 0.0f, float(sh.resolution), sh.strength,
+                         sh.softness, sh.normal_bias, sh.view_extent, sh.view_min, sh.view_depth };
     std::memcpy(out, v, sizeof(v));
 }
 extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_oit_c(int on) {
@@ -1208,6 +1327,9 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_shadows_c(const float* v) {
     sh.strength    = v[2];
     sh.softness    = v[3];
     sh.normal_bias = v[4];
+    sh.view_extent = v[5];
+    sh.view_min    = v[6];
+    sh.view_depth  = v[7];
     g_app->core.setShadows(sh);
 }
 
@@ -1259,7 +1381,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE std::uint32_t ifcv_get_active_object_c() {
     return (g_app && g_app->ready) ? g_app->core.selection().activeId() : 0u;
 }
 
-// Assemblies for the click / Shift-cycle selection, per key (a source id).
+// Assemblies for the click / Shift+click selection, per key (a source id).
 // Group i has parent parents[i] (-1 = root) and counts[i] object ids, taken
 // in order from `ids`. n_groups == 0 clears the key.
 extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_selection_groups_c(int key, int n_groups,
@@ -1277,43 +1399,18 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_selection_groups_c(int key, int n_
         for (std::size_t k = 0; k < n && at < total; ++k)
             groups[i].objects.push_back(ids[at++]);
     }
-    withHoverNotify(g_app, [&] { g_app->core.setSelectionGroups(key, std::move(groups)); });
+    g_app->core.setSelectionGroups(key, std::move(groups));
 }
 extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_clear_selection_groups_c(int key) {
     if (!g_app || !g_app->ready) return;
-    withHoverNotify(g_app, [&] { g_app->core.clearSelectionGroups(key); });
+    g_app->core.clearSelectionGroups(key);
 }
 extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_assembly_selection_c(int on) {
     if (!g_app || !g_app->ready) return;
-    withHoverNotify(g_app, [&] { g_app->core.setAssemblySelection(on != 0); });
+    g_app->core.setAssemblySelection(on != 0);
 }
 extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_get_assembly_selection_c() {
     return (g_app && g_app->ready && g_app->core.assemblySelection()) ? 1 : 0;
-}
-// The hover pre-highlight (and the picks behind it) on or off.
-extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_hover_highlight_c(int on) {
-    if (!g_app) return;
-    g_app->hover_enabled = on != 0;
-    if (!g_app->hover_enabled && g_app->ready) {
-        g_app->hover_pending = false;
-        withHoverNotify(g_app, [] { g_app->core.clearHover(); });
-    }
-}
-extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_get_hover_highlight_c() {
-    return (g_app && g_app->hover_enabled) ? 1 : 0;
-}
-// The ids a click would select now (the hovered level), ascending.
-extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_get_hover_ids_c(std::uint32_t* out, int max) {
-    if (!g_app || !g_app->ready) return 0;
-    const auto ids = g_app->core.hover().current();
-    const int n = std::min(int(ids.size()), std::max(0, max));
-    if (out && n > 0) std::copy_n(ids.begin(), n, out);
-    return int(ids.size());
-}
-// Step the hovered level, as a Shift tap does.
-extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_cycle_hover_c() {
-    if (!g_app || !g_app->ready) return;
-    withHoverNotify(g_app, [] { g_app->core.cycleHover(); });
 }
 // The levels under `object_id`, outermost first, flattened as
 // [n, ids..., n, ids..., ...]. Returns the total u32 count (ask twice).
@@ -1342,6 +1439,14 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_visible_c(const std::uint32_t* ids
                                                         int n, int visible) {
     if (!g_app || !g_app->ready) return;
     g_app->core.setObjectsVisible(idsFrom(ids, n), visible != 0);
+}
+// Take objects out of the scene for good (see ViewportCore::removeObjects).
+// Returns how many models that left empty were dropped with their GPU memory.
+extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_remove_objects_c(const std::uint32_t* ids, int n) {
+    if (!g_app || !g_app->ready) return 0;
+    const std::vector<std::uint32_t> emptied = g_app->core.removeObjects(idsFrom(ids, n));
+    for (std::uint32_t session_model_id : emptied) g_app->federation.forgetModel(session_model_id);
+    return int(emptied.size());
 }
 extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_get_hidden_c(std::uint32_t* out, int max) {
     if (!g_app || !g_app->ready) return 0;
@@ -1460,6 +1565,18 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_get_false_origin_c(double* out) {
     out[0] = o.xyz.x(); out[1] = o.xyz.y(); out[2] = o.xyz.z();
     out[3] = o.rz_deg;
     out[4] = g_app->federation.falseOriginIsExplicit() ? 1.0 : 0.0;
+}
+
+// Back to the automatic origin; see WebFederation::clearFalseOrigin.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_clear_false_origin_c() {
+    if (g_app) g_app->federation.clearFalseOrigin();
+}
+
+// Where world 0, 0, 0 is drawn, in viewer metres: [x, y, z].
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_world_origin_c(double* out) {
+    if (!g_app || !out) return;
+    const Eigen::Vector3d p = g_app->federation.worldOriginInViewer();
+    out[0] = p.x(); out[1] = p.y(); out[2] = p.z();
 }
 
 // "Rotate about pivot, then translate so point a lands on point b."
@@ -1734,6 +1851,72 @@ extern "C" EMSCRIPTEN_KEEPALIVE double ifcv_model_vram_bytes_c(int source_id) {
     return bytes;
 }
 
+// Show or hide every session model of a source (it stays loaded).
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_model_hidden_c(int source_id, int hidden) {
+    if (!g_app) return;
+    for (std::uint32_t session_model_id : g_app->federation.sessionModelIds(source_id)) {
+        if (hidden) g_app->core.hideModel(session_model_id);
+        else        g_app->core.showModel(session_model_id);
+    }
+}
+// While hidden, stream all of a source's chunks (see ViewportCore::setModelPrefetch).
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_model_prefetch_c(int source_id, int on) {
+    if (!g_app) return;
+    for (std::uint32_t session_model_id : g_app->federation.sessionModelIds(source_id))
+        g_app->core.setModelPrefetch(session_model_id, on != 0);
+}
+// Chunks of a source on the GPU: out = [resident, total]. total 0: not loaded.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_source_chunks_c(int source_id, int* out) {
+    if (!out) return;
+    out[0] = out[1] = 0;
+    if (!g_app) return;
+    for (std::uint32_t session_model_id : g_app->federation.sessionModelIds(source_id)) {
+        int r = 0, t = 0;
+        g_app->core.modelChunkProgress(session_model_id, r, t);
+        out[0] += r; out[1] += t;
+    }
+}
+// Take a source's models out of the scene and free their memory. Returns the
+// number of session models removed; 0 while the source is still loading.
+extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_remove_model_c(int source_id) {
+    if (!g_app) return 0;
+    const auto ids = g_app->federation.sessionModelIds(source_id);
+    for (std::uint32_t session_model_id : ids) {
+        g_app->streams.erase(session_model_id);
+        g_app->core.removeModel(session_model_id);
+        g_app->federation.forgetModel(session_model_id);
+    }
+    return int(ids.size());
+}
+// Column-major 4x4 matrices (16 doubles, metres), see WebFederation.
+// A null model matrix clears it.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_model_matrix_c(int source_id, const double* m) {
+    if (!g_app) return;
+    if (!m) { g_app->federation.clearModelTransformation(source_id); return; }
+    g_app->federation.setModelMatrix(source_id, Eigen::Map<const Eigen::Matrix4d>(m));
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_false_origin_matrix_c(const double* m) {
+    if (!g_app || !m) return;
+    g_app->federation.setFalseOriginMatrix(Eigen::Map<const Eigen::Matrix4d>(m));
+}
+// Draw a share (0..1) of a source's pixels in a dither pattern; other_half
+// takes the other pixels. share < 0: drawn in full (ViewportCore::setModelFade).
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_model_fade_c(int source_id, float share, int other_half) {
+    if (!g_app) return;
+    for (std::uint32_t session_model_id : g_app->federation.sessionModelIds(source_id))
+        g_app->core.setModelFade(session_model_id, share, other_half != 0);
+}
+// Planet rim glow and haze: v = [cx, cy, cz, radius, thickness, strength,
+// r, g, b] (centre in viewer coordinates, metres; colour sRGB 0..1).
+// radius 0 turns it off.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_atmosphere_c(const float* v) {
+    if (!g_app || !v) return;
+    ViewportCore::AtmosphereSettings a;
+    for (int i = 0; i < 3; ++i) { a.center[i] = v[i]; a.color[i] = v[6 + i]; }
+    a.radius = v[3]; a.thickness = v[4]; a.strength = v[5];
+    g_app->core.setAtmosphere(a);
+}
+
 // ---- Tile world -------------------------------------------------------------
 // A 2D grid-locked adventure layer drawn instead of the 3D scene while enabled.
 // See src/ifcviewer/TileWorld.h for the model; web/tileworld.js wraps these.
@@ -1863,12 +2046,22 @@ extern "C" EMSCRIPTEN_KEEPALIVE void tw_get_state_c(int* out) {
 
 int main(int /*argc*/, char** /*argv*/) {
     Log::info() << "ifcviewer-web: starting";
+    // Point the "!canvas" target (kCanvasSelector) at this instance's canvas
+    // before anything looks it up.
+    EM_ASM({ specialHTMLTargets["!canvas"] = Module['canvas']; });
     g_app = new AppState();
     // Default to the web mouse scheme: LMB orbit, MMB pan, RMB select/marquee.
     // Host pages override it with ifcv_set_nav_preset_c (IfcViewer.create's
     // `navPreset` option) — e.g. "blender" for MMB-orbit.
     g_app->core.setNavPreset("web");
-    g_app->core.initWgpuAsyncWeb([](bool ok) {
+    AppState* const app = g_app;
+    g_app->core.initWgpuAsyncWeb([app](bool ok) {
+        // ifcv_destroy_c ran while the device was being requested: release
+        // what arrived since.
+        if (g_app != app) {
+            app->core.shutdown();
+            return;
+        }
         if (!ok) {
             Log::warn() << "ifcviewer-web: wgpu init failed";
             return;

@@ -58,6 +58,7 @@
 #include "ModelGpuData.h"
 #include "SectionGizmoRenderer.h"
 #include "SectionPlane.h"
+#include "DepthConvention.h"
 #include "SelectionGroups.h"
 #include "SelectionState.h"
 #include "Stopwatch.h"
@@ -106,6 +107,9 @@ struct FrameUniforms {
     float sky_horizon[4];      // rgb = linear horizon colour
     float sky_nadir[4];        // rgb = linear colour below the horizon
     float schedule[4];         // x = time, y = on (0/1), z = ghost alpha, w = drop height
+    float atmosphere[4];       // xyz = planet centre (world), w = radius; 0 = off
+    float atmosphere_color[4]; // rgb = linear haze colour, w = thickness (m)
+    float atmosphere_bg[4];    // rgb = linear background colour, w = strength
 };
 static_assert(sizeof(FrameUniforms)
                   == 16 * sizeof(float)
@@ -117,7 +121,8 @@ static_assert(sizeof(FrameUniforms)
                    + 16 * sizeof(float)
                    + 4 * 4 * sizeof(float)
                    + 16 * sizeof(float)
-                   + 4 * 4 * sizeof(float),
+                   + 4 * 4 * sizeof(float)
+                   + 3 * 4 * sizeof(float),
               "FrameUniforms must match WGSL layout");
 
 class ViewportCore {
@@ -225,6 +230,12 @@ public:
     // VP into 2D pixels — the streaming loader's priority signal.
     void buildViewProj(Eigen::Matrix4f& view_out,
                        Eigen::Matrix4f& proj_out) const;
+    // Near and far planes of the perspective projection for the camera and
+    // the scene as they are now: camera_near_ / camera_far_ at least, pushed
+    // out to the visible models' bounds (fitClipRange in CameraMath.h) so
+    // depth precision holds at site and city scale. buildViewProj and the
+    // depth-edge pass both read it, so they cannot disagree.
+    void cameraClipRange(float& near_out, float& far_out) const;
     // Project a world-space point to CSS pixels of the canvas (y down).
     // World (0,0,0) is where the false origin is drawn (the survey marker).
     // The floor axes cross at world 0,0,0, which is elsewhere once a false
@@ -294,12 +305,16 @@ public:
         MouseBtn pan;    NavMod pan_mod;
         MouseBtn select; NavMod select_mod;
     };
-    // name: "blender" (default) | "rhino" | "revit" | "web". Unknown → blender.
+    // name: "blender" (default) | "rhino" | "revit" | "web" | "map". Unknown → blender.
     //   blender  orbit MMB,        pan Shift+MMB,  select LMB
     //   rhino    orbit RMB,        pan Shift+RMB,  select LMB
     //   revit    orbit Shift+MMB,  pan MMB,        select LMB
     //   web      orbit LMB,        pan MMB,        select RMB (LMB stays free to
     //            orbit-drag; RMB click-selects / drag-marquees, no ambiguity)
+    //   map      orbit LMB drag,   pan RMB,        select LMB click (a press
+    //            that moves less than the click threshold selects instead of
+    //            orbiting; Ctrl / Alt + LMB toggle / remove, Shift + LMB drag
+    //            draws a marquee)
     void setNavPreset(const char* name);
     const NavBindings& navBindings() const { return nav_bindings_; }
 
@@ -444,14 +459,25 @@ public:
     // the bounds of every loaded model. Every visible opaque instance casts,
     // whether the camera sees it or not; transparent ones (glass, ghosted
     // elements) do not. The map depends only on the scene and the light, so
-    // it is drawn again only when one of them changes, never because the
-    // camera moved. Section planes cut the casters too.
+    // it is drawn again only when one of them changes, not because the
+    // camera moved (except with view_extent, below). Section planes cut the
+    // casters too.
     struct ShadowSettings {
         bool  enabled    = false;
         int   resolution = 4096;   // texels per side, clamped to [512, 8192]
         float strength   = 0.85f;  // 0 no shadow .. 1 the key light is fully blocked
         float softness   = 1.5f;   // filter radius, in shadow-map texels
         float normal_bias = 0.0f;  // world units; <= 0 picks two texels' width
+        // > 0: fit the map to the view instead of the scene, for a scene much
+        // larger than the part in view (a globe with a city on it). The map
+        // covers a square around the camera target, view_extent times the
+        // camera distance in half-width (at least view_min metres), and is
+        // drawn again when the camera moves by more than about a texel. Only
+        // casters within view_depth (<= 0: 4 × the half-width, at least
+        // 1000) of the target along the light cast.
+        float view_extent = 0.0f;
+        float view_min    = 30.0f;
+        float view_depth  = 0.0f;
     };
     void setShadows(const ShadowSettings& s);
     const ShadowSettings& shadows() const { return shadow_settings_; }
@@ -482,6 +508,20 @@ public:
     };
     void setSky(const SkySettings& s);
     const SkySettings& sky() const { return sky_settings_; }
+
+    // A planet seen from far: a glow around its rim (drawn behind the scene,
+    // with or without the sky) and haze over its surface toward the limb.
+    // For a globe in a local frame (a viewer frame that follows the camera),
+    // the host moves `center` with the frame. radius 0 = off.
+    struct AtmosphereSettings {
+        float center[3]  = { 0.0f, 0.0f, 0.0f };   // world (viewer frame)
+        float radius     = 0.0f;                    // m; 0 = off
+        float thickness  = 60000.0f;                // m, 1/e height of the glow
+        float strength   = 1.0f;                    // 0..1
+        float color[3]   = { 0.45f, 0.65f, 1.0f };  // sRGB
+    };
+    void setAtmosphere(const AtmosphereSettings& a);
+    const AtmosphereSettings& atmosphere() const { return atmosphere_settings_; }
 
     // Order-independent transparency (weighted blended, McGuire & Bavoil
     // 2013). Off: translucent surfaces blend in draw order, so overlapping
@@ -812,6 +852,18 @@ public:
     int  streamingModelCount() const;
     void streamingModelProgress(int idx, int& resident_chunks,
                                 int& total_chunks) const;
+    // The same by session model id. total 0: unknown model or unloaded.
+    void modelChunkProgress(std::uint32_t session_model_id, int& resident_chunks,
+                            int& total_chunks) const;
+    // While hidden, stream all of the model's chunks anyway (no view or size
+    // test), so it can be shown complete. No effect on a shown model.
+    void setModelPrefetch(std::uint32_t session_model_id, bool on);
+    // Draw only a share of the model's pixels (0..1), in a screen dither
+    // pattern; `other_half` takes the pixels the normal pattern leaves. Two
+    // models at shares s (normal) and 1 - s (other half) cover each pixel
+    // exactly once: a cross-fade without blending or a depth sort.
+    // share < 0 draws the model in full again.
+    void setModelFade(std::uint32_t session_model_id, float share, bool other_half);
 
     // A model's slot in that load order, i.e. the `idx` streamingModelProgress
     // wants, for a session_model_id. -1 when the model is gone. The one place
@@ -873,7 +925,17 @@ public:
     // ViewportCore so both halves can share it.
     void uploadStreamedMesh(const StreamedMesh& mesh);
     void uploadStreamedInstance(const StreamedInstance& instance_record);
+    // The georef and element table of a staged model, for an embedder that
+    // keeps them in the core (the web viewer). finalizeModel hands them to
+    // applyCachedModel, which seeds them exactly as for a cached open.
+    // `elements` carry model-local object ids, like the instances.
+    void stageModelMetadata(std::uint32_t session_model_id,
+                            const ModelGeoref& georef,
+                            std::vector<ElementTableRecord> elements,
+                            std::string string_table);
     void finalizeModel(std::uint32_t session_model_id);
+    // A fresh session model id, for an embedder that streams a model in.
+    std::uint32_t allocateSessionModelId() { return next_session_model_id_++; }
 
     // ---- Cross-chunk + screenshot capture (#84-v) -------------------------
     //
@@ -1192,10 +1254,9 @@ public:
 
     // ---- Assembly-aware selection (SelectionGroups.h) ----------------------
     //
-    // A click selects the whole outermost assembly under the pointer; Shift
-    // cycles down through nested assemblies, the element (all meshes of one
-    // product) and the single mesh, like Revit's Tab. The hovered level is
-    // pre-highlighted so the user sees what a click will take.
+    // A click selects the whole outermost assembly under the pointer;
+    // Shift+click selects the level below it (a nested assembly, the element:
+    // all meshes of one product, or the single mesh).
     //
     // Assemblies are host-supplied per key (a source id). The element level
     // needs no host data: object_ids that share an element (same IFC id, or
@@ -1208,19 +1269,9 @@ public:
     // Levels under `object_id`, outermost first, with what is resident now.
     std::vector<SelectionGroups::Level> selectionLevels(std::uint32_t object_id) const;
 
-    // Pointer moved onto `object_id` (0 = nothing). `deep` = Shift is held.
-    void hoverObject(std::uint32_t object_id, bool deep);
-    void clearHover();
-    // Shift tapped: next level. deepenHover: Shift went down at the top level.
-    void cycleHover();
-    void deepenHover();
-    const SelectionCycle& hover() const { return hover_; }
-    // Recompute the hovered levels (an element table or the groups changed).
-    void refreshHover();
-
     enum class SelectMode { Replace, Toggle, Add, Remove };
     // Click on `object_id`. Without `deep` (Shift) it takes the outermost
-    // level; with it, the hovered (cycled) level, at least one below the top.
+    // level; with it, the level below the top.
     // 0 with Replace clears.
     // `object_id` becomes the active object.
     void selectLevelAt(std::uint32_t object_id, bool deep, SelectMode mode);
@@ -1244,6 +1295,14 @@ public:
     // Explicit per-object visibility, for host UIs driving a model tree /
     // filter rather than the current selection.
     void setObjectsVisible(const std::vector<std::uint32_t>& object_ids, bool visible);
+    // Take objects out of the scene: no draw, pick, bounds, element row or
+    // selection, and show all does not bring them back. Object ids are never
+    // reused, so a model loaded later cannot be affected. A model left with no
+    // object is removed with its GPU memory; its session ids are returned.
+    // The geometry of a removed object in a model that keeps other objects
+    // stays on the GPU until that model goes.
+    std::vector<std::uint32_t> removeObjects(const std::vector<std::uint32_t>& object_ids);
+    bool isObjectRemoved(std::uint32_t object_id) const { return visibility_.isRemoved(object_id); }
     bool isObjectHidden(std::uint32_t object_id) const { return visibility_.isHidden(object_id); }
     const std::unordered_set<std::uint32_t>& hiddenIds() const { return visibility_.hiddenIds(); }
     size_t hiddenCount() const { return visibility_.hiddenCount(); }
@@ -1394,10 +1453,10 @@ public:
                        float* aabb_radius_out = nullptr);
 
 #if defined(__EMSCRIPTEN__)
-    // Async surface pick for web (drives the section tool). Reuses the async
-    // object pick (no new GPU readback), then runs the same CPU ray-AABB cast as
-    // pickSurfaceAt. On web the normal is the AABB-face normal (the precise MRT
-    // normal would need a second async map — a later refinement).
+    // Async surface pick for web (the section tool and the page's measure
+    // tool). Maps the object-id, normal and position texels of the pick MRTs
+    // in turn: the hit is the true surface point with its MRT normal, and
+    // falls back to the CPU ray-AABB cast of pickSurfaceAt without them.
     struct SurfaceHit {
         bool            found        = false;
         std::uint32_t   object_id    = 0;
@@ -1720,6 +1779,7 @@ private:
     WGPUPipelineLayout  edge_pipeline_layout_ = nullptr;
     WGPURenderPipeline  edge_pipeline_        = nullptr;
     WGPUBindGroup       edge_bind_group_      = nullptr;
+    WGPUBuffer          edge_uniform_buffer_  = nullptr;   // near, far (see EDGE_WGSL)
     bool                edges_enabled_        = true;
 
     // Render-mode state and the post-processing pipelines (ViewportPost.cpp).
@@ -1781,6 +1841,7 @@ private:
     float               shadow_scene_max_[3]     = {};
     GroundSettings      ground_settings_;
     SkySettings         sky_settings_;
+    AtmosphereSettings  atmosphere_settings_;
 
     // Order-independent transparency (ViewportOit.cpp).
     bool                oit_enabled_             = false;
@@ -1835,6 +1896,9 @@ private:
     // dirty when the scene, the light or the settings changed since the last
     // map. Called from updateFrameUniforms.
     void updateShadowState();
+    void updateViewShadowState(const Eigen::Vector3f& light_dir, std::vector<float> key);
+    bool aabbInShadowBox(const float* mn, const float* mx) const;
+    bool shadow_view_fit_ = false;   // the current map is fitted to the view
     // Draw the map when the scene or the light changed since the last one.
     void encodeShadowPassIfDirty(WGPUCommandEncoder enc);
     void ensureAoTextures(int w, int h);
@@ -2024,7 +2088,6 @@ private:
     // as no concurrent writes.
     SelectionState  selection_;
     SelectionGroups selection_groups_;
-    SelectionCycle  hover_;
     bool            assembly_selection_ = true;
     // Per model: object_id -> the object_ids of its element, for elements
     // drawn as more than one object. Rebuilt when the element table changes.
@@ -2036,6 +2099,8 @@ private:
     mutable std::unordered_map<std::uint32_t, ElementGroups> element_groups_;
     std::vector<std::uint32_t> elementObjects(std::uint32_t object_id) const;
     VisibilityState visibility_;
+    // Instances of removed objects still in a model; frame stats leave them out.
+    std::uint32_t removed_instance_count_ = 0;
 
     // ---- Scene state ---------------------------------------------------------
     //
@@ -2321,6 +2386,8 @@ private:
     float camera_yaw_deg_    = 45.0f;
     float camera_pitch_deg_  = 30.0f;
     float camera_fov_y_deg_  = 45.0f;
+    // The least near and far distances. The planes in use are fitted to the
+    // scene on top of these: see cameraClipRange.
     float camera_near_       = 0.1f;
     float camera_far_        = 10000.0f;
     // Fly-camera move speed (m/s), wheel-adjustable via flyAdjustSpeed. Shared

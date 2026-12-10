@@ -44,8 +44,10 @@ export interface ModelListRow {
 	name: string;
 	/** the context setting */
 	visible: boolean;
-	/** its IFC file is open */
+	/** its live file is open */
 	live: boolean;
+	/** it has an .ifc: openLiveFile() can open its live file */
+	ifc: boolean;
 	/** its IFC file was edited */
 	edited: boolean;
 }
@@ -56,7 +58,7 @@ export function listModels( context: Context ): ModelListRow[] {
 	return context.models.map( ( model ) => {
 
 		const entry = findModel( context, model.id );
-		return { modelId: model.id, name: entry?.displayName ?? model.name, visible: entry?.visible !== false, live: model.live, edited: model.revision > 0 };
+		return { modelId: model.id, name: entry?.displayName ?? model.name, visible: entry?.visible !== false, live: model.live, ifc: !! context.engine?.models.get( model.id )?.ifc, edited: model.revision > 0 };
 
 	} );
 

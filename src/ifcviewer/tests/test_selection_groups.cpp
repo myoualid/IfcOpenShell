@@ -1,7 +1,7 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// SelectionGroups / SelectionCycle: the levels a click can take (assembly,
-// nested assembly, element, single mesh) and the Shift cycle through them.
+// SelectionGroups: the levels a click can take (assembly, nested assembly,
+// element, single mesh).
 
 #include "SelectionGroups.h"
 
@@ -72,40 +72,17 @@ TEST_CASE("bad parents become roots and clear() drops a key", "[selection-groups
     REQUIRE(g.empty());
 }
 
-TEST_CASE("Shift cycles down and wraps; holding Shift starts one down", "[selection-cycle]") {
+TEST_CASE("a click takes the outermost level, Shift+click the next", "[selection-groups]") {
     const SelectionGroups g = crane();
     std::vector<Level> levels;
     g.levelsFor(6, { 5, 6, 7 }, levels);
+    REQUIRE(*SelectionGroups::clickLevel(levels, false) == Ids{ 1, 2, 5, 6, 7, 8 });
+    REQUIRE(*SelectionGroups::clickLevel(levels, true) == Ids{ 5, 6, 7, 8 });
 
-    SelectionCycle c;
-    c.hover(6, levels, false);
-    REQUIRE(c.index() == 0);
-    REQUIRE(c.deepen());
-    REQUIRE(c.index() == 1);
-    REQUIRE_FALSE(c.deepen());
-    c.cycle(); c.cycle(); c.cycle();
-    REQUIRE(c.index() == 0);
-
-    SelectionCycle held;
-    held.hover(6, levels, true);
-    REQUIRE(held.current() == Ids{ 5, 6, 7, 8 });
-}
-
-TEST_CASE("moving within the same assembly keeps the depth", "[selection-cycle]") {
-    const SelectionGroups g = crane();
-    std::vector<Level> a, b, other;
-    g.levelsFor(6, { 5, 6, 7 }, a);
-    g.levelsFor(7, { 5, 6, 7 }, b);
-    g.levelsFor(99, {}, other);
-
-    SelectionCycle c;
-    c.hover(6, a, false);
-    c.cycle(); c.cycle();
-    REQUIRE(c.current() == Ids{ 5, 6, 7 });
-    c.hover(7, b, false);
-    REQUIRE(c.index() == 2);
-    c.hover(99, other, false);
-    REQUIRE(c.index() == 0);
+    std::vector<Level> single;
+    g.levelsFor(99, {}, single);
+    REQUIRE(*SelectionGroups::clickLevel(single, true) == Ids{ 99 });
+    REQUIRE(SelectionGroups::clickLevel({}, true) == nullptr);
 }
 
 TEST_CASE("objects of one assembly share its level", "[selection-groups]") {
@@ -114,20 +91,4 @@ TEST_CASE("objects of one assembly share its level", "[selection-groups]") {
     g.levelsFor(1, {}, a);
     g.levelsFor(8, {}, b);
     REQUIRE(a.front() == b.front());   // the same list, not a copy
-
-    SelectionCycle c;
-    c.hover(1, a, false);
-    REQUIRE_FALSE(c.hover(8, b, false));   // same highlighted level: no redraw
-}
-
-TEST_CASE("a plain click goes back to the top level", "[selection-cycle]") {
-    const SelectionGroups g = crane();
-    std::vector<Level> levels;
-    g.levelsFor(6, { 5, 6, 7 }, levels);
-    SelectionCycle c;
-    c.hover(6, levels, false);
-    c.cycle(); c.cycle();
-    REQUIRE(c.top());
-    REQUIRE(c.current() == Ids{ 1, 2, 5, 6, 7, 8 });
-    REQUIRE_FALSE(c.top());
 }

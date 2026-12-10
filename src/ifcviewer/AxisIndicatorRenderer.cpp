@@ -18,6 +18,7 @@
  ********************************************************************************/
 
 #include "AxisIndicatorRenderer.h"
+#include "DepthConvention.h"
 #include "WgpuDynamicOffsets.h"
 
 #include <algorithm>
@@ -280,9 +281,9 @@ bool AxisIndicatorRenderer::init(WGPUDevice device, WGPUQueue queue,
         rp.multisample.mask    = 0xFFFFFFFFu;
         out = wgpuDeviceCreateRenderPipeline(device_, &rp);
     };
-    build_pivot(WGPUCompareFunction_LessEqual,
+    build_pivot(ifcviewer::depth::kNearerOrEqual,
                 "ifcviewer-wgpu.axis_pivot_pipeline", pivot_pipeline_);
-    build_pivot(WGPUCompareFunction_GreaterEqual,
+    build_pivot(ifcviewer::depth::kFartherOrEqual,
                 "ifcviewer-wgpu.axis_pivot_xray_pipeline", pivot_xray_pipeline_);
 
     // Corner: resolved surface, no depth, sampleCount=1.
@@ -452,9 +453,9 @@ fn fs_line(in: VsOut) -> @location(0) vec4<f32> {
         rp.multisample.mask    = 0xFFFFFFFFu;
         out = wgpuDeviceCreateRenderPipeline(device_, &rp);
     };
-    build_origin_line(WGPUCompareFunction_LessEqual,
+    build_origin_line(ifcviewer::depth::kNearerOrEqual,
                       "ifcviewer-wgpu.origin_axis_pipeline", origin_line_pipeline_);
-    build_origin_line(WGPUCompareFunction_GreaterEqual,
+    build_origin_line(ifcviewer::depth::kFartherOrEqual,
                       "ifcviewer-wgpu.origin_axis_xray_pipeline", origin_line_xray_pipeline_);
 
     // Survey marker: a screen-facing triangle with a centre cross, the usual
@@ -600,9 +601,9 @@ fn fs_survey(in: VsOut) -> @location(0) vec4<f32> {
         rp.multisample.mask    = 0xFFFFFFFFu;
         out = wgpuDeviceCreateRenderPipeline(device_, &rp);
     };
-    build_survey(WGPUCompareFunction_LessEqual,
+    build_survey(ifcviewer::depth::kNearerOrEqual,
                  "ifcviewer-wgpu.survey_marker_pipeline", survey_pipeline_);
-    build_survey(WGPUCompareFunction_GreaterEqual,
+    build_survey(ifcviewer::depth::kFartherOrEqual,
                  "ifcviewer-wgpu.survey_marker_xray_pipeline", survey_xray_pipeline_);
 
     return pivot_pipeline_ && pivot_xray_pipeline_ && corner_pipeline_

@@ -66,8 +66,8 @@
 </header>
 
 <div class="layout">
-  <!-- The viewer. The canvas MUST be id="viewer-canvas" (the wasm hard-codes
-       that selector). #marquee is the box-select rubber-band the wasm draws. -->
+  <!-- The viewer. The ids are this page's own: the canvas and the marquee (the
+       box-select rubber-band the wasm draws) are passed to IfcViewer.create. -->
   <div>
     <div id="viewer-box">
       <canvas id="viewer-canvas" width="1280" height="920"></canvas>
@@ -200,6 +200,7 @@
 
   IfcViewer.create({
     canvas: canvas,
+    marquee: document.getElementById('marquee'),
     sidecarFormatVersion: SIDECAR_FORMAT_VERSION,
     // Per-frame: refresh each model's streaming progress in the list.
     onFrame: function (viewer) {

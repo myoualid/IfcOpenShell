@@ -2,8 +2,8 @@
 //
 // The page of docs/examples/viewer.html, with no build tool: its import map
 // gives the dependencies, and the engine finds the assets beside the
-// package. It starts, loads the sample, paints the walls and undoes it, and
-// every file it asks for is there.
+// package. It starts, draws the sample with no live file, paints the walls
+// and undoes it, and every file it asks for is there.
 
 import { expect, test } from '@playwright/test';
 
@@ -42,6 +42,6 @@ test( 'the viewer example runs with an import map and no build tool', async ( { 
 		return { models: context.models.length, live: context.models[ 0 ]?.live, before, undone, after: painted() };
 
 	} );
-	expect( result ).toEqual( { models: 1, live: true, before: true, undone: 'change', after: false } );
+	expect( result ).toEqual( { models: 1, live: false, before: true, undone: 'change', after: false } );
 
 } );

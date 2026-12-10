@@ -20,10 +20,8 @@
 
 #include "StreamedRecords.h"
 
-#include "../ifcgeom/element.h"
-#include "../ifcgeom/taxonomy.h"
-
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <limits>
 #include <unordered_map>
@@ -31,21 +29,6 @@
 struct MaterialInfo {
     float r = 0.75f, g = 0.75f, b = 0.78f, a = 1.0f;
 };
-
-static MaterialInfo materialFromStyle(const ifcopenshell::geom::taxonomy::style::ptr& style) {
-    MaterialInfo material;
-    if (!style) return material;
-    const auto& color = style->get_color();
-    if (color) {
-        material.r = static_cast<float>(color.r());
-        material.g = static_cast<float>(color.g());
-        material.b = static_cast<float>(color.b());
-    }
-    if (!std::isnan(style->transparency)) {
-        material.a = 1.0f - static_cast<float>(style->transparency);
-    }
-    return material;
-}
 
 static inline uint32_t packRGBA8(const MaterialInfo& material) {
     auto to_byte = [](float channel_value) -> uint32_t {
@@ -60,8 +43,20 @@ static inline uint32_t packRGBA8(const MaterialInfo& material) {
     return r | (g << 8) | (b << 16) | (a << 24);
 }
 
+Eigen::Vector3d rebaseOffsetFor(const double* verts, std::size_t vert_count) {
+    constexpr double kFarAwayThresholdMeters = 1000.0;
+    if (vert_count == 0) return Eigen::Vector3d::Zero();
+    const Eigen::Vector3d first(verts[0], verts[1], verts[2]);
+    if (std::abs(first.x()) > kFarAwayThresholdMeters ||
+        std::abs(first.y()) > kFarAwayThresholdMeters ||
+        std::abs(first.z()) > kFarAwayThresholdMeters) {
+        return first;
+    }
+    return Eigen::Vector3d::Zero();
+}
+
 // Build a streamed mesh record (local coords, 28-byte interleaved vertices) from a
-// TriangulationElement. Per-vertex color is baked from material_ids so that
+// triangulation. Per-vertex color is baked from material_ids so that
 // triangulations with per-face materials still render correctly.
 // Vertex rebasing: when `rebase_offset` is non-zero, every vertex position is
 // subtracted by it so the emitted mesh-local coordinates stay near the origin
@@ -71,23 +66,21 @@ static inline uint32_t packRGBA8(const MaterialInfo& material) {
 // the magnitude off the float-precision-sensitive vertex column.
 StreamedMesh buildStreamedMesh(uint32_t session_model_id,
                                uint32_t mesh_id,
-                               const ifcopenshell::geom::triangulation_element* elem,
+                               const TriangulationArrays& triangulation,
                                const Eigen::Vector3d& rebase_offset) {
     StreamedMesh mesh;
     mesh.session_model_id = session_model_id;
     mesh.mesh_id = mesh_id;
 
-    const auto& geom = elem->geometry();
-    const auto& verts = geom.verts();
-    const auto& faces = geom.faces();
-    const auto& materials = geom.materials();
-    const auto& material_ids = geom.material_ids();
+    const double* verts = triangulation.verts;
+    const int* faces = triangulation.faces;
+    const int* material_ids = triangulation.material_ids;
 
-    if (verts.empty() || faces.empty()) return mesh;
+    const size_t num_verts_src = triangulation.vert_count;
+    const size_t num_tris = triangulation.triangle_count;
+    if (num_verts_src == 0 || num_tris == 0) return mesh;
 
-    const size_t num_verts_src = verts.size() / 3;
-    const size_t num_tris = faces.size() / 3;
-    const bool have_per_tri_material = (material_ids.size() == num_tris);
+    const bool have_per_tri_material = (triangulation.material_id_count == num_tris);
 
     // Split a source vertex used by triangles of different materials.
     auto make_key = [](uint32_t orig_idx, int mat_id) -> uint64_t {
@@ -98,7 +91,7 @@ StreamedMesh buildStreamedMesh(uint32_t session_model_id,
     remap.reserve(num_verts_src);
 
     mesh.vertices.reserve(num_verts_src * INSTANCED_VERTEX_STRIDE_FLOATS);
-    mesh.indices.reserve(faces.size());
+    mesh.indices.reserve(num_tris * 3);
 
     // Track local AABB as we emit vertices.
     float local_aabb_min[3] = { std::numeric_limits<float>::max(),
@@ -132,8 +125,12 @@ StreamedMesh buildStreamedMesh(uint32_t session_model_id,
         for (int a = 0; a < 3; ++a) mesh.vertices.push_back(0.0f);  // unused normal slot
 
         MaterialInfo m;
-        if (mat_id >= 0 && mat_id < static_cast<int>(materials.size())) {
-            m = materialFromStyle(materials[mat_id]);
+        if (mat_id >= 0 && static_cast<size_t>(mat_id) < triangulation.material_count) {
+            const float* rgba = triangulation.material_rgba + static_cast<size_t>(mat_id) * 4;
+            m.r = rgba[0];
+            m.g = rgba[1];
+            m.b = rgba[2];
+            m.a = rgba[3];
         }
         uint32_t packed = packRGBA8(m);
         float packed_as_float;
@@ -185,7 +182,7 @@ static void worldAabbFromLocal(const float local_min[3],
 
 StreamedInstance makeStreamedInstance(uint32_t session_model_id,
                                       uint32_t object_id,
-                                      const ifcopenshell::geom::triangulation_element& elem,
+                                      const Eigen::Matrix4d& placement,
                                       const UniqueMesh& unique_mesh,
                                       const MeshAabb& mesh_aabb) {
     // Vertex rebasing cont.: post-multiply the per-instance
@@ -194,7 +191,7 @@ StreamedInstance makeStreamedInstance(uint32_t session_model_id,
     // local coordinates onto this geometry's.  Keep the emitted placement in
     // double so later CoordinateOperation / false-origin composition can
     // cancel large translations before the final GPU float upload.
-    Eigen::Matrix4d mat_d = elem.transformation().data()->ccomponents();
+    Eigen::Matrix4d mat_d = placement;
     mat_d.block<3, 1>(0, 3) += mat_d.block<3, 3>(0, 0) * unique_mesh.rebase_offset;
     mat_d = mat_d * unique_mesh.canonical_to_instance_matrix;
 
@@ -216,20 +213,23 @@ StreamedInstance makeStreamedInstance(uint32_t session_model_id,
     return inst;
 }
 
+const UniqueMesh* MeshRegistry::find(const std::string& geom_id) const {
+    if (geom_id.empty()) return nullptr;
+    auto it = geom_id_to_unique_mesh_.find(geom_id);
+    return it == geom_id_to_unique_mesh_.end() ? nullptr : &it->second;
+}
+
 UniqueMesh MeshRegistry::resolve(uint32_t session_model_id,
-                                 const ifcopenshell::geom::triangulation_element& elem,
+                                 const std::string& geom_id,
+                                 const TriangulationArrays& triangulation,
                                  const Eigen::Vector3d& rebase_offset,
                                  std::optional<StreamedMesh>& new_mesh) {
     new_mesh.reset();
-    const std::string& geom_id = elem.geometry().id();
-    if (!geom_id.empty()) {
-        auto it = geom_id_to_unique_mesh_.find(geom_id);
-        if (it != geom_id_to_unique_mesh_.end()) return it->second;
-    }
+    if (const UniqueMesh* known = find(geom_id)) return *known;
 
     UniqueMesh unique_mesh;
     unique_mesh.rebase_offset = rebase_offset;
-    StreamedMesh mesh = buildStreamedMesh(session_model_id, meshCount(), &elem, rebase_offset);
+    StreamedMesh mesh = buildStreamedMesh(session_model_id, meshCount(), triangulation, rebase_offset);
     if (auto match = mesh_dedup_.findCongruentMesh(mesh)) {
         unique_mesh.mesh_id = match->mesh_id;
         unique_mesh.canonical_to_instance_matrix = match->canonical_to_instance_matrix;

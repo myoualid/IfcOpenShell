@@ -501,6 +501,14 @@ struct ModelGpuData {
     // from hidden (a viewing state; the geometry may stay resident) and
     // from removal (the model leaves the scene).
     bool unloaded = false;
+    // Stream every chunk while hidden (ViewportCore::setModelPrefetch): a tile
+    // that is to replace another loads behind it and is shown when complete.
+    bool prefetch = false;
+    // Cross-fade between levels of detail (ViewportCore::setModelFade), as the
+    // shader reads it: bits 0-15 = share of the pixels drawn (0..65535),
+    // bit 16 = the other half of the dither pattern, bit 17 = fading.
+    // 0 = drawn in full.
+    std::uint32_t fade_bits = 0;
     // Whether cull / draw / pick / streaming should consider this model.
     bool drawable() const { return !hidden && !unloaded; }
 

@@ -31,6 +31,7 @@
 
 #include <Eigen/Dense>
 
+#include <algorithm>
 #include <cmath>
 
 // pi as float. A plain constant rather than boost::math::constants so this
@@ -64,6 +65,23 @@ inline Eigen::Matrix4f perspectiveYFovGL(float fovy_deg, float aspect,
     return m;
 }
 
+// Perspective straight to WebGPU clip space with reversed depth: z/w is 1 at
+// the near plane and 0 at the far plane (DepthConvention.h). Written out
+// rather than as a remap of perspectiveYFovGL, because the remap
+// (0.5 - 0.5 * z) cancels the small values that carry the precision.
+inline Eigen::Matrix4f perspectiveYFovReversedZ(float fovy_deg, float aspect,
+                                                float near_plane, float far_plane) {
+    const float fovy_rad = fovy_deg * kPiF / 180.0f;
+    const float t = std::tan(fovy_rad * 0.5f);
+    Eigen::Matrix4f m = Eigen::Matrix4f::Zero();
+    m(0, 0) = 1.0f / (aspect * t);
+    m(1, 1) = 1.0f / t;
+    m(2, 2) = near_plane / (far_plane - near_plane);
+    m(2, 3) = far_plane * near_plane / (far_plane - near_plane);
+    m(3, 2) = -1.0f;
+    return m;
+}
+
 inline Eigen::Matrix4f orthoGL(float left, float right,
                                float bottom, float top,
                                float near_plane, float far_plane) {
@@ -90,9 +108,10 @@ inline bool tryInvert4f(const Eigen::Matrix4f& M, Eigen::Matrix4f& out) {
 // Frustum-plane extraction from a column-major view-projection matrix
 // (Qt convention: element [c*4 + r] is column c, row r). Plane format
 // is (a, b, c, d) with `a*x + b*y + c*z + d >= 0` meaning the point is
-// inside. The clip-space convention is WebGPU's z ∈ [0, 1] (near is
-// `r2`, not `r3 + r2`); matches the projection matrices produced by
-// the GL-clip → WebGPU z-remap further down the pipeline.
+// inside. The clip-space convention is WebGPU's z ∈ [0, 1] (`r2`, not
+// `r3 + r2`). The scene projection is reversed (z = 1 at the near plane,
+// DepthConvention.h); planes 4 and 5 then are the far and near planes, and
+// the volume they bound is the same, so culling does not depend on it.
 inline void extractFrustumPlanes(const float vp[16], float planes[6][4]) {
     auto rowVec = [&](int row, float out[4]) {
         out[0] = vp[0 * 4 + row];
@@ -109,7 +128,7 @@ inline void extractFrustumPlanes(const float vp[16], float planes[6][4]) {
     };
     float r0[4], r1[4], r2[4], r3[4];
     rowVec(0, r0); rowVec(1, r1); rowVec(2, r2); rowVec(3, r3);
-    // left, right, bottom, top, near (z >= 0), far
+    // left, right, bottom, top, z >= 0, z <= w
     for (int i = 0; i < 4; ++i) {
         planes[0][i] = r3[i] + r0[i];
         planes[1][i] = r3[i] - r0[i];
@@ -136,6 +155,51 @@ inline bool aabbInFrustum(const float mn[3], const float mx[3],
         if (a * px + b * py + c * pz + d < 0.0f) return false;
     }
     return true;
+}
+
+// Near and far clip distances of the perspective camera, fitted to the scene
+// box [mn, mx] (world, +Z up) as seen from `eye`.
+//
+// A 32-bit depth buffer resolves about 6e-8 * d * d / near metres at distance
+// d. With the base near plane (0.1 m) that is 5 mm at 100 m, but 50 m at
+// 9 km: an aerial view of a site or a city z-fights, and the depth edges draw
+// the noise. So the near plane follows the camera out:
+//   * to a quarter of the clear height above (or below) the scene. Nothing is
+//     drawn in that gap, so this cannot clip the model, the floor grid or the
+//     ground plane;
+//   * to 0.2 % of the distance to the box when the eye is beside it. That is
+//     below the height of the eye over the floor in any practical view, so
+//     the floor grid at the feet stays;
+//   * never past half the orbit distance, so the pivot stays in view.
+// The plane cuts by view depth, which at the corner of the image is the
+// distance times `cos_half_diagonal` (the cosine of the half angle of the
+// frustum across its diagonal). The clear height is scaled by half of it, so
+// a roof in the corner of a very wide view stays in front of the plane.
+// Inside the box, and in every view of a small model from near by, the result
+// is the base near plane. The far plane covers the whole box, with the base
+// far plane as its minimum, so a large scene is not cut and a small one does
+// not change.
+inline void fitClipRange(const Eigen::Vector3f& eye, float pivot_distance,
+                         const float mn[3], const float mx[3],
+                         float base_near, float base_far,
+                         float& near_out, float& far_out,
+                         float cos_half_diagonal = 1.0f) {
+    near_out = base_near;
+    far_out  = base_far;
+    float box2 = 0.0f, far2 = 0.0f;
+    for (int a = 0; a < 3; ++a) {
+        if (!(mn[a] <= mx[a]) || !std::isfinite(mn[a]) || !std::isfinite(mx[a])) return;
+        const float outside = std::max(std::max(mn[a] - eye[a], eye[a] - mx[a]), 0.0f);
+        const float reach   = std::max(std::abs(eye[a] - mn[a]), std::abs(eye[a] - mx[a]));
+        box2 += outside * outside;
+        far2 += reach * reach;
+    }
+    const float clear_z = std::max(std::max(mn[2] - eye[2], eye[2] - mx[2]), 0.0f);
+    const float clear_fraction = std::min(0.25f, 0.5f * std::max(cos_half_diagonal, 0.0f));
+    float fitted = std::max(clear_fraction * clear_z, 0.002f * std::sqrt(box2));
+    fitted   = std::min(fitted, 0.5f * pivot_distance);
+    near_out = std::max(base_near, fitted);
+    far_out  = std::max(std::max(base_far, 1.05f * std::sqrt(far2)), 2.0f * pivot_distance);
 }
 
 #endif  // CAMERAMATH_H

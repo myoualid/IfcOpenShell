@@ -8,10 +8,9 @@ import type { File, IfcOpenShell, PluginKind } from 'ifcopenshell';
 
 /**
  * One kernel, the fast one: each element goes to the first kernel that
- * converts it. cgal-simple takes most faceted geometry, manifold and
- * OpenCASCADE the rest, and passthrough gives tessellated items as they are.
+ * converts it. manifold takes most geometry, and OpenCASCADE the rest.
  */
-export const KERNEL_PLUGINS = /* @__PURE__ */ Object.freeze( [ 'cgal-simple', 'manifold', 'opencascade', 'passthrough' ] );
+export const KERNEL_PLUGINS = /* @__PURE__ */ Object.freeze( [ 'manifold', 'opencascade' ] );
 export const KERNEL = `hybrid-${ /* @__PURE__ */ KERNEL_PLUGINS.join( '-' ) }`;
 
 /** ifcopenshell.init() starts the wasm once and gives the same runtime after. */

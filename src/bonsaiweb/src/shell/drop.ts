@@ -11,7 +11,7 @@
 import { fileDrop } from '@aeco-dev/gui';
 import type { Drop } from '@aeco-dev/gui';
 import { loadModel } from '../model/load.js';
-import { openContext } from '../model/context.js';
+import { openContext } from '../model/open.js';
 import { runOperation } from '../undo/history.js';
 import { basename, isContextPath } from '../context/paths.js';
 import type { Context } from '../context/types.js';

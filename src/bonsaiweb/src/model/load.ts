@@ -1,18 +1,18 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// Loading a model: the engine draws it and opens its IFC file, then the
-// context takes it.
+// Loading a model: the engine draws it, then the context takes it. The live
+// file of a drawn model opens on request: openLiveFile(), closeLiveFile().
 //
 //   .ifc       the worker streams its geometry into the viewer, which writes
-//              an .ifcview of it; the live file opens alongside. With no
-//              viewer, the live file only.
+//              an .ifcview of it. With no viewer, the live file opens: it is
+//              all there is of the model.
 //   .ifcview   the viewer draws it.
-//   .zip       a context: an .ifcfed and the files it names (./context.ts);
+//   .zip       a context: an .ifcfed and the files it names (./open.ts);
 //              with no .ifcfed, one model: an .ifc and its .ifcview.
 //   .ifcfed    a context with no model bytes.
 
 import { engineModel, reportFailure, setModelAssemblies, trackModel } from '../engine/engine.js';
-import { loadIfcLayer } from '../engine/access.js';
+import { loadIfcLayer, modelBytes } from '../engine/access.js';
 import { streamGeometry } from '../engine/geometry.js';
 import type { Engine, NamedBytes } from '../engine/types.js';
 import type { File as IfcFile } from 'ifcopenshell';
@@ -114,11 +114,11 @@ function progress( engine: Engine, ratio: number ): void {
 
 // Opens the live file. A file ifcopenshell cannot open stays drawn with no
 // live file: the error signal says why.
-async function openLive( engine: Engine, task: Promise<IfcFile>, name: string ): Promise<IfcFile | null> {
+async function openLive( engine: Engine, bytes: Uint8Array, name: string ): Promise<IfcFile | null> {
 
 	try {
 
-		return await task;
+		return await ( await loadIfcLayer() ).openIfc( bytes, name, { lazy: true } );
 
 	} catch ( error ) {
 
@@ -140,27 +140,23 @@ export async function fetchFile( url: string, name?: string ): Promise<File> {
 }
 
 /**
- * Draws an .ifc and opens its live file. The viewer draws the .ifcview given,
- * or streams the geometry from the worker. With no viewer, the live file only.
+ * Draws an .ifc: the viewer draws the .ifcview given, or streams the geometry
+ * from the worker. With no viewer, opens the live file.
  */
 export async function loadIfc( engine: Engine, source: Blob & { name: string }, { view: given = null, onProgress }: LoadIfcOptions = {} ): Promise<LoadedFiles> {
 
 	const name = source.name;
 	const bytes = await bytesOf( source );
 	const ifc = { name, data: bytes };
-	const { openIfc } = await loadIfcLayer();
-	// the parse blocks the main thread; it overlaps the stream
-	const live = openIfc( bytes, name, { lazy: true } );
-	live.catch( () => {} );
 	const api = engine.viewer;
-	if ( ! api ) return { name, sourceId: null, file: await openLive( engine, live, name ), ifc, view: given, pendingView: null };
+	if ( ! api ) return { name, sourceId: null, file: await openLive( engine, bytes, name ), ifc, view: given, pendingView: null };
 
 	const cache = engine.viewCache;
 	const view = given ?? await cache?.get( bytes ).catch( () => null ) ?? null;
 	if ( view ) {
 
 		const sourceId = await api.addFile( new File( [ view.data as BlobPart ], view.name ), { replace: firstModel( engine ) } );
-		return { name, sourceId, file: await openLive( engine, live, name ), ifc, view, pendingView: null };
+		return { name, sourceId, file: null, ifc, view, pendingView: null };
 
 	}
 
@@ -199,7 +195,7 @@ export async function loadIfc( engine: Engine, source: Blob & { name: string }, 
 			return null;
 
 		} );
-	return { name, sourceId, file: await openLive( engine, live, name ), ifc, view: null, pendingView };
+	return { name, sourceId, file: null, ifc, view: null, pendingView };
 
 }
 
@@ -243,16 +239,81 @@ export function addModel( context: Context, loaded: LoadedFiles, { modelId = nul
 		if ( view && context.engine?.models.get( id ) === held ) held.view = view;
 
 	} );
-	if ( loaded.file ) {
-
-		emit( context, 'liveIfcReady', { modelId: id, name } );
-		useAssemblies( context, id ).catch( ( error ) => context.engine && reportFailure( context.engine, 'assemblies', error ) );
-
-	}
-
+	if ( loaded.file ) liveReady( context, id, name );
 	return id;
 
 }
+
+function liveReady( context: Context, modelId: string, name: string ): void {
+
+	emit( context, 'liveIfcReady', { modelId, name } );
+	useAssemblies( context, modelId ).catch( ( error ) => context.engine && reportFailure( context.engine, 'assemblies', error ) );
+
+}
+
+function setLive( context: Context, modelId: string, live: boolean ): void {
+
+	update( context, ( draft ) => {
+
+		const model = draft.models.find( ( item ) => item.id === modelId );
+		if ( model ) model.live = live;
+
+	} );
+
+}
+
+/**
+ * Opens the live file of a model from its .ifc: property sets, the spatial
+ * tree, element assemblies and edits need it. Returns false when
+ * ifcopenshell cannot open the file; the error signal says why.
+ */
+export const openLiveFile = /* @__PURE__ */ defineOperation( {
+	id: 'openLiveFile',
+	label: 'Open Live File',
+	available: needsEngine,
+	run: async ( context: Context, modelId: string ): Promise<boolean> => {
+
+		const engine = context.engine!;
+		const held = engineModel( engine, modelId );
+		if ( ! held?.ifc ) throw bonsaiError( 'NOT_FOUND', `model "${ modelId }" has no .ifc` );
+		if ( held.file ) return true;
+		const file = await openLive( engine, held.ifc.data, held.ifc.name );
+		// the model can go, or open, while the file parses
+		if ( engine.models.get( modelId ) !== held || held.file ) {
+
+			file?.dispose();
+			return held.file !== null;
+
+		}
+
+		if ( ! file ) return false;
+		held.file = file;
+		setLive( context, modelId, true );
+		liveReady( context, modelId, held.ifc.name );
+		return true;
+
+	},
+} );
+
+/**
+ * Closes the live file of a model; the model stays drawn. Its edits stay:
+ * the .ifc the model keeps becomes the file as it is now.
+ */
+export const closeLiveFile = /* @__PURE__ */ defineOperation( {
+	id: 'closeLiveFile',
+	label: 'Close Live File',
+	available: needsEngine,
+	run: ( context: Context, modelId: string ): void => {
+
+		const held = context.engine!.models.get( modelId );
+		if ( ! held?.file ) return;
+		held.ifc = modelBytes( context, modelId ).ifc;
+		held.file.dispose();
+		held.file = null;
+		setLive( context, modelId, false );
+
+	},
+} );
 
 /**
  * Loads a model or a context from a File or a URL: .ifc, .ifcview, .ifcfed
@@ -272,8 +333,8 @@ export const loadModel = /* @__PURE__ */ defineOperation( {
 		const model = ( modelId: string ): Opened => ( { name: file.name, modelIds: [ modelId ], warnings: [] } );
 		if ( lower.endsWith( '.ifcview' ) ) return model( addModel( context, await loadView( engine, file ) ) );
 		if ( lower.endsWith( '.ifc' ) ) return model( addModel( context, await loadIfc( engine, file ) ) );
-		if ( lower.endsWith( '.zip' ) ) return ( await import( './context.js' ) ).openZip( context, file );
-		if ( isContextPath( lower ) ) return ( await import( './context.js' ) ).openContext( context, file );
+		if ( lower.endsWith( '.zip' ) ) return ( await import( './open.js' ) ).openZip( context, file );
+		if ( isContextPath( lower ) ) return ( await import( './open.js' ) ).openContext( context, file );
 
 		throw bonsaiError( 'INVALID_ARGUMENT', `${ file.name }: not a model or a federation (.ifc, .ifcview, .ifcfed, .zip)` );
 

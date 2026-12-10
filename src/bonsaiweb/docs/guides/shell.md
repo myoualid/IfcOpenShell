@@ -63,7 +63,7 @@ A checkbox gives its value to the operation. `pressed( context )` keeps a checkb
 
 | Panel | Where | What it does |
 | --- | --- | --- |
-| Context | Left | One row for each model: visibility, placement, export of its `.ifc`, `.ifcview` or both |
+| Context | Left | One row for each model: visibility, the live file (open or close), placement, export of its `.ifc`, `.ifcview` or both |
 | Spatial | Left | The spatial tree of the live IFC files. A row selects its elements; a selection in the viewport opens its row |
 | Properties | Right | The active element: class, attributes, type, container, property sets and quantity sets |
 | Federation | Dialog | The survey point and the false origin of the context |

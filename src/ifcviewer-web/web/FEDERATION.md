@@ -12,7 +12,7 @@ Nothing that follows moves a model, the axes or the grid.
 
 The false origin is a point in that world. An amber survey marker shows it: a small triangle with a cross in the middle, always facing you and always the same size on screen. It is deliberately not an RGB triad, so it cannot be confused with the orbit pivot. It shows no numbers. Click it to see its world coordinates in the federation unit, grid north, and whether the point was guessed or set by you. Click it again, or anywhere else, to hide them.
 
-The first model loaded picks one for you: the centre of its first mesh. On the sample that is about `0, -2.35, 1.7` m, so the marker sits inside the wall and shows through it. Typing your own turns the guess off and the marker moves to your point. Nothing else on screen moves.
+The first model loaded picks one for you: the centre of its first mesh. On the sample that is about `0, -2.35, 1.7` m, so the marker sits inside the wall and shows through it. Typing your own turns the guess off and the marker moves to your point. Nothing else on screen moves. `viewer.clearFalseOrigin()` goes back to the guess.
 
 ### Why there is one at all
 

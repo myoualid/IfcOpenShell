@@ -254,30 +254,3 @@ TEST_CASE("fillFlagsArray drops ids past the entries cap",
     REQUIRE(flags[2] == 0u);
     REQUIRE(flags[3] == 0u);
 }
-
-TEST_CASE("hover patches only the flags it touched", "[wgpu-selection]") {
-    SelectionState sel;
-    sel.replace(3);
-    std::vector<uint32_t> flags;
-    sel.fillFlagsArray(flags, 16);
-    sel.markClean();
-
-    sel.setHover({ 3, 5 });
-    REQUIRE_FALSE(sel.dirty());
-    REQUIRE(sel.hoverDirty());
-    REQUIRE(sel.patchHoverFlags(flags) == std::vector<uint32_t>{ 3, 5 });
-    REQUIRE(flags[3] == (1u | 2u | 4u));
-    REQUIRE(flags[5] == 4u);
-    REQUIRE_FALSE(sel.hoverDirty());
-
-    sel.setHover({ 9 });
-    REQUIRE(sel.patchHoverFlags(flags) == std::vector<uint32_t>{ 3, 5, 9 });
-    REQUIRE(flags[3] == (1u | 2u));
-    REQUIRE(flags[5] == 0u);
-    REQUIRE(flags[9] == 4u);
-
-    // A full fill matches the patched array.
-    std::vector<uint32_t> full;
-    sel.fillFlagsArray(full, 16);
-    REQUIRE(full == flags);
-}

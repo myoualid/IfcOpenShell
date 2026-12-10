@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include "CameraMath.h"
 #include "ViewportCore.h"
 #include "ViewportHost.h"
 
@@ -235,5 +236,75 @@ TEST_CASE("applyMarqueeToSelection: replace / add / remove", "[camera][selection
         core.applyMarqueeToSelection({0, 9, 0}, false, false);
         core.hideSelected();
         REQUIRE(core.hiddenCount() == 1);
+    }
+}
+
+// ---- fitClipRange: near and far planes fitted to the scene -----------------
+
+namespace {
+
+// Metres one step of a 32-bit depth buffer is worth at distance d.
+float depthStep(float d, float near_plane) { return 6e-8f * d * d / near_plane; }
+
+} // namespace
+
+TEST_CASE("fitClipRange: a small model seen from near keeps the base planes", "[camera][clip]") {
+    const float mn[3] = { -10, -10, 0 }, mx[3] = { 10, 10, 12 };
+    float n = 0, f = 0;
+    SECTION("eye inside the box") {
+        fitClipRange(Eigen::Vector3f(0, 0, 1.7f), 5, mn, mx, 0.1f, 10000, n, f);
+        REQUIRE(n == 0.1f);
+        REQUIRE(f == 10000.0f);
+    }
+    SECTION("eye beside the box at eye height: the floor at the feet is not clipped") {
+        fitClipRange(Eigen::Vector3f(40, 0, 1.7f), 40, mn, mx, 0.1f, 10000, n, f);
+        REQUIRE(n == 0.1f);
+        REQUIRE(f == 10000.0f);
+    }
+    SECTION("no scene: an empty or inverted box") {
+        const float e0[3] = { 1, 1, 1 }, e1[3] = { -1, -1, -1 };
+        fitClipRange(Eigen::Vector3f(0, 0, 500), 500, e0, e1, 0.1f, 10000, n, f);
+        REQUIRE(n == 0.1f);
+        REQUIRE(f == 10000.0f);
+    }
+}
+
+TEST_CASE("fitClipRange: the near plane stays in the gap above the scene", "[camera][clip]") {
+    const float mn[3] = { -10, -10, 0 }, mx[3] = { 10, 10, 12 };
+    float n = 0, f = 0;
+    fitClipRange(Eigen::Vector3f(30, 30, 112), 150, mn, mx, 0.1f, 10000, n, f);
+    REQUIRE_THAT(n, WithinAbs(25.0f, 1e-3f));   // a quarter of the 100 m clear height
+    // The pivot holds the plane back when it is nearer than the scene.
+    fitClipRange(Eigen::Vector3f(30, 30, 112), 8, mn, mx, 0.1f, 10000, n, f);
+    REQUIRE_THAT(n, WithinAbs(4.0f, 1e-4f));
+    // A very wide view: the plane comes in, so a roof in the corner of the
+    // image (view depth = distance * cos of the half diagonal) is in front.
+    fitClipRange(Eigen::Vector3f(30, 30, 112), 150, mn, mx, 0.1f, 10000, n, f, 0.2f);
+    REQUIRE_THAT(n, WithinAbs(10.0f, 1e-3f));
+    REQUIRE(n < 100.0f * 0.2f);
+}
+
+TEST_CASE("fitClipRange: a 22 km scene from 3, 9 and 25 km", "[camera][clip]") {
+    const float mn[3] = { 0, 0, -5 }, mx[3] = { 22000, 21000, 150 };
+    const float d2r = 3.14159265358979323846f / 180.0f;
+    for (float dist : { 3000.0f, 9000.0f, 25000.0f }) {
+        const Eigen::Vector3f target(11000, 10500, 20);
+        const Eigen::Vector3f eye = target + dist * Eigen::Vector3f(
+            std::cos(50 * d2r) * std::cos(20 * d2r), std::cos(50 * d2r) * std::sin(20 * d2r),
+            std::sin(50 * d2r));
+        float n = 0, f = 0;
+        fitClipRange(eye, dist, mn, mx, 0.1f, 10000, n, f);
+        // Every corner of the scene is inside the far plane ...
+        float reach = 0;
+        for (int i = 0; i < 8; ++i) {
+            const Eigen::Vector3f c(i & 1 ? mx[0] : mn[0], i & 2 ? mx[1] : mn[1], i & 4 ? mx[2] : mn[2]);
+            reach = std::max(reach, (c - eye).norm());
+        }
+        REQUIRE(f > reach);
+        // ... the near plane is under the camera's clear height ...
+        REQUIRE(n < eye.z() - mx[2]);
+        // ... and layers 0.25 m apart resolve all the way to the far corner
+        // (the base near plane gives 50 m steps at 9 km).
+        REQUIRE(depthStep(reach, n) < 0.05f);
     }
 }

@@ -44,7 +44,7 @@ For an `.ifc`:
 1. `modelLoadStarted` fires with the file name. The footer follows the progress.
 2. On the first open of these bytes, the geometry is made in a worker. The viewer gets one mesh for each distinct representation and one instance for each placement. When it ends, `modelLoaded` fires, and the `.ifcview` goes into the cache.
 3. On a later open of the same bytes, the viewer reads that `.ifcview` instead.
-4. The main thread opens the same bytes with ifcopenshell. `liveIfcReady` fires, and the spatial tree and the properties panel fill in.
+4. The model is drawn, with no live file. The live file button of its row in the Federation panel opens the same bytes with ifcopenshell (`openLiveFile`). `liveIfcReady` fires, and the spatial tree and the properties panel fill in. The same button closes it (`closeLiveFile`).
 
 A second file is added; it does not replace the first. New starts an empty context, and asks first when the context has unsaved changes. An `.ifcview` alone has geometry and the basic fields of each element, with no property sets.
 

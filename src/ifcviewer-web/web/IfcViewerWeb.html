@@ -194,6 +194,7 @@
 
   IfcViewer.create({
     canvas: viewerCanvas,
+    marquee: document.getElementById('marquee'),
     sidecarFormatVersion: SIDECAR_FORMAT_VERSION,
     exposeAsModuleGlobal: true,          // window.Module — used by the smoke tests
     print: function (t) { console.log(t); },

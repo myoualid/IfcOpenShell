@@ -18,6 +18,7 @@
  ********************************************************************************/
 
 #include "GridHelperRenderer.h"
+#include "DepthConvention.h"
 #include "ViewportFogWgsl.h"
 
 #include <algorithm>
@@ -282,7 +283,7 @@ bool GridHelperRenderer::init(WGPUDevice device, WGPUQueue queue,
     WGPUDepthStencilState depth = {};
     depth.format               = WGPUTextureFormat_Depth32Float;
     depth.depthWriteEnabled    = WGPUOptionalBool_False;
-    depth.depthCompare         = WGPUCompareFunction_LessEqual;
+    depth.depthCompare         = ifcviewer::depth::kNearerOrEqual;
     depth.stencilFront.compare = WGPUCompareFunction_Always;
     depth.stencilBack.compare  = WGPUCompareFunction_Always;
 
