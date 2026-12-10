@@ -356,7 +356,7 @@ def _collect_module_members(metadata: BindingABI) -> dict[str, list[str]]:
         returns = _ts_type(parse_open.returns, metadata)
         module_members.setdefault("parse", []).append(
             "    openBytes(bytes: Uint8Array | ArrayBuffer | ArrayBufferView, "
-            f"filename?: string, readonly?: boolean, lazy?: boolean): {returns};"
+            f"filename?: string, readonly?: boolean, options?: {{ lazy?: boolean }}): {returns};"
         )
     return module_members
 

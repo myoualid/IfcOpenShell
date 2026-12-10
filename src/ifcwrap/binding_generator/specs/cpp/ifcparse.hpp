@@ -77,6 +77,8 @@ IFCAPI_DISCOVER_METHOD(file, initialize, initialize, const std::string&, ifcopen
 IFCAPI_DISCOVER_METHOD(file, instance_by_guid, by_guid, const std::string&)
 IFCAPI_DISCOVER_METHOD(file, instance_by_id, by_id, int)
 IFCAPI_DISCOVER_METHOD(file, instances_by_reference, instances_by_reference, int)
+IFCAPI_DISCOVER_METHOD(file, lazy_loading, lazy_loading)
+IFCAPI_DISCOVER_METHOD(file, lazy_loading, set_lazy_loading, bool)
 IFCAPI_DISCOVER_METHOD(file, process_deletion_inverse, process_deletion_inverse, const express::base&)
 IFCAPI_DISCOVER_METHOD(file, recalculate_id_counter, recalculate_id_counter)
 IFCAPI_DISCOVER_METHOD(file, remove_entity, remove, const express::base&)
@@ -342,15 +344,8 @@ inline std::unique_ptr<ifcopenshell::file> open(const std::string& path, bool re
     return file;
 }
 
-// Opens with ifcopenshell::file::lazy_loading: one index pass, then each
-// instance's attributes are parsed on first access.
-inline std::unique_ptr<ifcopenshell::file> open_lazy(const std::string& path, bool readonly) {
-    auto file = std::make_unique<ifcopenshell::file>(ifcopenshell::uninitialized_tag{});
-    file->lazy_loading(true);
-    if (!file->initialize(path, ifcopenshell::FT_AUTODETECT, readonly)) {
-        throw std::runtime_error(std::string("Failed to open IFC file: ") + path);
-    }
-    return file;
+inline std::unique_ptr<ifcopenshell::file> create_uninitialized() {
+    return std::make_unique<ifcopenshell::file>(ifcopenshell::uninitialized_tag{});
 }
 
 inline std::unique_ptr<ifcopenshell::file> open_bypass(
@@ -537,11 +532,6 @@ inline express::base add_entity(
         throw std::runtime_error("Failed to add entity");
     }
     return added;
-}
-
-// False after open_lazy when the index pass fell back to the full parse.
-inline bool lazy_loading(ifcopenshell::file& self) {
-    return self.lazy_loading();
 }
 
 inline std::string schema_name(ifcopenshell::file& self) {

@@ -204,7 +204,7 @@ export class File extends IfcOpenshellFile {
     if (options.signal?.aborted) {
       throw abortError('Opening IFC file was aborted', options.signal.reason);
     }
-    const handle = nativeModule().parse.openBytes(bytes, filename, options.readonly ?? false, options.lazy ?? false);
+    const handle = nativeModule().parse.openBytes(bytes, filename, options.readonly ?? false, { lazy: options.lazy ?? false });
     if (options.signal?.aborted) {
       handle?.destroy();
       throw abortError('Opening IFC file was aborted', options.signal.reason);
