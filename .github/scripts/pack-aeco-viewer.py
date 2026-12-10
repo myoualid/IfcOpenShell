@@ -33,10 +33,7 @@ def sidecar_version(header: Path) -> int:
 
 
 def main() -> None:
-    root = Path(os.environ.get("GITHUB_WORKSPACE", Path.cwd()))
-    version = os.environ.get("RELEASE_VERSION", "").strip()
-    if not re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?", version):
-        fail("RELEASE_VERSION must be a semver such as 0.1.0")
+    root = Path(__file__).resolve().parents[2]
 
     build_dir = root / os.environ.get("WEB_BUILD_DIR", "build-web")
     package_dir = root / "src" / "ifcviewer-web" / "npm"
@@ -59,6 +56,7 @@ def main() -> None:
     shutil.copy2(root / "COPYING", package_dir / "COPYING")
     shutil.copy2(root / "COPYING.LESSER", package_dir / "COPYING.LESSER")
 
+    version = json.loads((package_dir / "package.json").read_text(encoding="utf-8"))["version"]
     manifest = {
         "package": "@aeco-dev/viewer",
         "version": version,
@@ -69,10 +67,6 @@ def main() -> None:
     }
     (dist / "build.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
-    package_json = package_dir / "package.json"
-    package = json.loads(package_json.read_text(encoding="utf-8"))
-    package["version"] = version
-    package_json.write_text(json.dumps(package, indent=2) + "\n", encoding="utf-8")
 
     wasm_bytes = (dist / "IfcViewerWeb.wasm").stat().st_size
     print(f"packed @aeco-dev/viewer@{version}")

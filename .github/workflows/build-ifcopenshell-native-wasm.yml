@@ -4,6 +4,11 @@ permissions: {}
 
 on:
   workflow_dispatch:
+  # Publish @aeco-dev packages builds the wasm of @aeco-dev/ifcopenshell with this workflow.
+  workflow_call:
+    secrets:
+      BUILD_REPO_TOKEN:
+        required: false
 
 jobs:
   build:
@@ -96,6 +101,7 @@ jobs:
           npm run stage
           cd ../ifcopenshell-js
           npm ci
+          uv run --no-project --with-requirements ../../transpiler/requirements.txt python ../../transpiler/generate.py
           npm run build
           npm test -- tests/io.test.ts
 

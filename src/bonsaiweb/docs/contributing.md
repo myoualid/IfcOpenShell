@@ -24,7 +24,7 @@ The rules of the code, the scripts that check them, and how to build with local 
 | `npm run typecheck` | TypeScript, strict, on the library and the tests |
 | `npm run lint`, `npm run lint:fix` | The code style |
 | `npm run size` | Builds the package and checks what the entry downloads at once: one budget (`BUDGET` in `scripts/size.mjs`), and no dependency, IFC layer or shell at once |
-| `npm run docs` | Writes `docs/reference/` with TypeDoc. It fails on an export with no comment. The reference is not in git: the docs workflow writes it |
+| `npm run docs` | Writes `docs/reference/` with TypeDoc. It fails on an export with no comment. The reference is not in git: the publish workflow writes it |
 | `npm run test:ui` | The three apps, the plugin page, the lessons of `docs/learn/` and `docs/examples/viewer.html` in Microsoft Edge (Playwright). It builds the package first |
 | `npm run check` | All of the above |
 
@@ -41,6 +41,14 @@ Three dependencies are local folders (`file:` in `package.json`), so `npm instal
 | `@aeco-dev/gui` | `../../../drawUI-functions`, a checkout of the drawUI repository beside this one | `npm run build` |
 
 `@aeco-dev/ifcopenshell` holds its wasm in `wasm/`: the import maps of the pages point into `node_modules/@aeco-dev/ifcopenshell/`. `npm run build` puts the gui into `dist/gui.js` and copies the viewer files into `dist/assets/viewer/`: an app installs neither of them.
+
+## Release
+
+The workflow `Publish @aeco-dev packages` (`.github/workflows/publish-aeco-dev-bonsaiweb.yml`) builds the four packages, tests Bonsai Web with them, and publishes them in this order: `@aeco-dev/ifcopenshell`, `@aeco-dev/viewer`, `@aeco-dev/gui`, `@aeco-dev/bonsaiweb`.
+
+1. Set a new version in the `package.json` of each package that changed. Bonsai Web bundles the three others: a change in one of them also needs a new version of Bonsai Web, then `npm install` here.
+2. Run the workflow on the branch with `publish` off. It builds only the packages whose version is not on npm, and takes the others from npm. It stops when a package changed and has no new version.
+3. Merge into `aeco`, then run the workflow there with `publish` on. `docs` on also pushes this site to GitHub Pages.
 
 ## Commits
 
