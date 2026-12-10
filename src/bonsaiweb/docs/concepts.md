@@ -2,26 +2,104 @@
 
 # Concepts
 
-The words of the library, in the order a user meets them.
+## The words
 
-| Word | What it is | In the code |
+| Word | Meaning | In the code |
 | --- | --- | --- |
-| **Context** | One record of plain data. A save writes it all, so an open gives the same session again: the federation, the views, the object states, the render settings, the selection, the active element, the viewer flags, the preferences, the measurement, the plugin data. Every function takes it first | `Context`, `createContext()` |
-| **Page fact** | A key of the context that this page computes: the loaded models, the undo depth, the last save. A save does not write it; an open starts it again | `PageFact`, `context.models` |
-| **Revision** | A count of the changes of the context but the page facts. A save remembers it, so `isDirty()` knows when there are unsaved changes | `context.revision` |
-| **Federation** | The models of a context, with their groups, placement, unit, false origin and home view. The desktop BonsaiViewer reads and writes the same data | `context.federation` (`Federation`), [ifcfed.md](ifcfed.md) |
-| **Model** | One IFC file of the federation. Its id is `modelId` | `ModelEntry`, `LoadedModel` |
-| **Element** | An IFC product of a model, named by its GlobalId. A click picks one; the selection is a list of them | `Pick`, `context.selection` |
-| **Active element** | The element the properties panel shows: the last one clicked | `context.active` |
-| **Live file** | The ifcopenshell file of a model that came from an `.ifc`. With a viewer, it opens on request. An edit goes inside a step | `openLiveFile()`, `closeLiveFile()`, `liveFile()`, `findEntity()` |
-| **.ifcview** | The geometry of an IFC file as the viewer draws it. Made once, cached, and saved with the context | `ViewCache`, `loadView()` |
-| **Engine** | What draws a context and opens its files: the viewer, the live files, the convert worker. A page has one; a headless engine has no viewer | `createEngine()`, `Engine` |
-| **Domain** | A group of functions over the context: `model`, `object` and `view` | the reference pages of the same names |
-| **Step** | The way to edit live files: it marks them edited. With undo attached, a group of changes that undo reverts at once | `step()`, `attachUndo()` |
-| **Operation** | A function that a user does, with an id, a label, a test of when it can run, and one undo step on it. `setColor` is a function and an operation | `Operation`, `defineOperation()`, `runOperation()` |
-| **Signal** | A message that something happened, with its data: a model drawn, a save written, a failure with no caller | `on()`, `Signals` |
-| **Storage** | Where Save writes and Open reads: a file on disk, the browser's private storage, or a download | `Storage`, `fileSystemStorage()` |
-| **Shell** | The GUI around a context: layout, ribbon, panels, drops, keyboard | `createShell()`, `showContext()` |
-| **Panel** | A part of the shell that shows the context and changes it with operations | `definePanel()`, `BUILT_IN_PANELS` |
-| **Plugin** | A record that adds operations, panels, a ribbon group, drops and data to the shell | `definePlugin()`, [Write a plugin](guides/plugins.md) |
-| **BonsaiError** | The one error type of the library: an `Error` with a `code` and the operation that failed | `BonsaiError`, `ERROR_CODES` |
+| Context | The data of a page: the models, the selection, the colours, the views, the settings. Each function takes it first. A save writes it | `createContext()`, `Context` |
+| Engine | The viewer and the IFC files of a context. A page has one engine. A headless engine has no viewer | `createEngine()` |
+| Model | One IFC file in the context. Its id is the `modelId` | `context.models` |
+| Element | An IFC product of a model. Its id is its GlobalId | `context.selection`, `context.active` |
+| Federation | The list of models, with their groups and placement. It is the `.ifcfed` file | `context.federation` |
+| `.ifcview` | The geometry of an IFC file, as the viewer draws it. The worker makes it from the `.ifc` one time | `loadView()` |
+| Live file | The IfcOpenShell file of a model. It is closed until you open it | `openLiveFile()`, `liveFile()` |
+| Step | A group of changes that undo reverts as one. An edit of IFC data goes in a step | `step()` |
+| Operation | A function that a user can start from a button. It has a label and a test: can it run now? | `defineOperation()`, `runOperation()` |
+| Signal | A message that something occurred: a model loaded, a save done | `on()` |
+| Shell | The optional GUI: a ribbon and panels | `createShell()` |
+| Plugin | Operations, panels and ribbon buttons that you add to the shell | `definePlugin()` |
+| Error | Each function throws a `BonsaiError`. Its `code` tells the cause, such as `NOT_FOUND` | `isBonsaiError()` |
+
+## Data and signals
+
+Read a value from the context. Watch it with `subscribe`:
+
+```ts
+import { createContext, subscribe } from '@aeco-dev/bonsaiweb';
+
+const context = createContext();
+const stop = subscribe( context, ( data ) => data.selection, ( guids ) => console.log( guids.length, 'selected' ) );
+stop();   // stop watching
+```
+
+A signal is only for an occurrence. Use `on` for it:
+
+```ts
+import { createContext, on } from '@aeco-dev/bonsaiweb';
+
+const context = createContext();
+on( context, 'modelLoaded', ( { modelId } ) => console.log( 'drawn:', modelId ) );
+```
+
+## The functions for each task
+
+The [reference](reference/README.md) gives the arguments of each function.
+
+### Models
+
+| Task | Functions |
+| --- | --- |
+| Open an `.ifc`, `.ifcview`, `.ifcfed` or `.zip` | `loadModel` |
+| Add an empty model | `newModel` |
+| Rename, remove, hide a model | `renameModel`, `removeModel`, `setModelHidden` |
+| Move and turn a model | `setModelTransform` |
+| Groups of models | `addGroup`, `removeGroup`, `setModelGroup`, `setGroupHidden` |
+| Export a model as `.ifc` or `.ifcview` | `exportModel` |
+| Set the length unit and the false origin | `setUnits`, `setGeoreference` |
+| List the models | `listModels`, `describeContext` |
+| Remove all models | `clearContext` |
+
+### Elements
+
+| Task | Functions |
+| --- | --- |
+| Select | `select`, `selectAll`, `selectByClass` |
+| Set the active element | `setActive`, `reveal` |
+| Hide and show | `setHidden`, `showAll`, `hideAll`, `isolate` |
+| Colour | `setColor`, `clearStyle` |
+| List the elements | `listObjects` |
+
+### IFC data
+
+| Task | Functions |
+| --- | --- |
+| Open and close the live file | `openLiveFile`, `closeLiveFile` |
+| Get a file or an entity | `liveFile`, `findEntity` |
+| Read attributes and property sets | `describeElement`, `summarizeElement`, `attributesOf`, `psetsOf`, `psetValues` |
+| Edit a property set | `step` with `editPset` |
+| The spatial tree | `spatialTree`, `spatialElements`, `storeyOf`, `isSpatial` |
+| Georeference and units | `georefOf`, `projectLengthToMeters` |
+| Open IFC bytes with no context | `openIfc`, `blankIfc`, `summarizeFile`, `className` |
+
+### The view
+
+| Task | Functions |
+| --- | --- |
+| The camera | `fitAll`, `fitSelection`, `lookFrom`, `getCamera`, `setCamera` |
+| Saved views | `saveViewpoint`, `restoreViewpoint`, `removeViewpoint`, `setHomeViewpoint` |
+| Section planes | `setClipping` |
+| Shading, edges, background, grid | `setShading`, `setBackground`, `setOverlay` |
+| An image of the view | `snapshot` |
+| Measure | `setPointer`, `addMeasurePoint`, `undoMeasurePoint`, `clearMeasure`, `measureReadout` |
+| Mouse and snapshot settings | `setPreferences` |
+
+### Undo, save, plugins
+
+| Task | Functions |
+| --- | --- |
+| Undo and redo | `attachUndo`, `step`, `undo`, `redo` |
+| Save and open | `writeContext`, `saveContextZip`, `openContext`, `fileSystemStorage`, `downloadStorage`, `opfsStorage` |
+| Autosave | `autosave` |
+| Keep the geometry for the next open | `opfsViewCache` |
+| Data of a plugin | `pluginData`, `setPluginData` |
+| The GUI | `createShell`, `showContext` |

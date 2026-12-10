@@ -387,8 +387,8 @@ export function setModelAssemblies( context: Context, modelId: string, assemblie
  */
 export async function createEngine( container: HTMLElement | null, options: EngineOptions = {} ): Promise<Engine> {
 
-	// the build keeps index.js and its chunks flat in dist/, beside assets/
-	const assets = options.assets ?? new URL( './assets/', import.meta.url );
+	// the build keeps index.js and its chunks flat in dist/, beside assets/; a path is from the page
+	const assets = options.assets === undefined ? new URL( './assets/', import.meta.url ) : new URL( options.assets, location.href );
 	const engine: Engine = {
 		alive: true,
 		container,

@@ -2,63 +2,90 @@
 
 # Save and open
 
-A context is files: the `.ifcfed` (the federation, which the desktop BonsaiViewer reads too), `<name>.bonsaiweb.json` (views, object states, render settings, sections, plugin data) and the models, each an `.ifc` with its `.ifcview`. [ifcfed.md](../ifcfed.md) describes them.
+A save writes the context as files: the `.ifcfed`, a `.bonsaiweb.json` with the settings of the page, and the models. [File formats](../formats.md) describes them. An open gives the same models, colours, selection and views again.
 
-## Open
+## Save to a file on the disk
 
-```ts
-import { loadModel, openContext } from '@aeco-dev/bonsaiweb';
-
-await loadModel( context, file );                  // picks the opener: .ifc, .ifcview, .ifcfed or .zip
-await loadModel( context, 'https://example.com/house.ifc' );
-await openContext( context, [ { path: 'site.ifcfed', bytes: new Uint8Array() } ] );   // the files of a folder
-```
-
-`openContext` takes `{ path, bytes }` entries (a dropped folder, the files of a zip, or files from your own server) or one File. Opening a context replaces its data and every model, and forgets the undo steps. The selection, the views, the preferences and the plugin data come back as they were saved.
-
-## Save
+The first save asks for a file. The next saves write to the same file. A save must start from a click.
 
 ```ts
-import { downloadStorage, fileSystemStorage, isDirty, saveContextZip, writeContext } from '@aeco-dev/bonsaiweb';
+import { createContext, createEngine, fileSystemStorage, loadModel, writeContext } from '@aeco-dev/bonsaiweb';
 
-const { file: zip, warnings } = await saveContextZip( context );   // one zip File; marks the context saved
-await writeContext( context, fileSystemStorage() );                 // to a file the user picks, then back to it
-await writeContext( context, downloadStorage() );                   // a download each time
-console.log( isDirty( context ), warnings );
+const context = createContext( await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } ) );
+await loadModel( context, '/model.ifc' );
+
+const storage = fileSystemStorage();
+document.getElementById( 'save' )!.addEventListener( 'click', () => void writeContext( context, storage ) );
 ```
+
+## The storages
 
 | Storage | Save | Open |
 | --- | --- | --- |
-| `fileSystemStorage()` | The first save asks for a file; the next ones write back to it. Where the browser has no File System Access API, it downloads | A file picker |
-| `downloadStorage()` | A download | A file picker |
-| `opfsStorage( name )` | The browser's private storage: no dialog, kept after a reload | The zip it keeps |
+| `fileSystemStorage()` | The first save asks for a file. The next saves write to it. With no file system access in the browser, it downloads | A file dialog |
+| `downloadStorage()` | A download each time | A file dialog |
+| `opfsStorage( name )` | The private storage of the browser. There is no dialog. The data stays after a reload | The zip it keeps |
 
-A storage is an object with `name`, `write( { filename, blob } )` and `read()`: a page can give its own, for a server or a cloud drive.
+A storage is an object with `name`, `write( { filename, blob } )` and `read()`. Write your own for a server.
 
-`isDirty( context )` compares with the last save or open. A save gives warnings for what it could not write, such as a model with no file.
+## Open
+
+`loadModel` opens a file or a URL. A `.zip` or an `.ifcfed` replaces the context. An `.ifc` or an `.ifcview` is added to it.
+
+```ts
+import { createContext, createEngine, loadModel } from '@aeco-dev/bonsaiweb';
+
+const context = createContext( await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } ) );
+
+const input = document.createElement( 'input' );
+input.type = 'file';
+input.accept = '.ifc,.ifcview,.ifcfed,.zip';
+input.onchange = () => {
+
+	if ( input.files?.[ 0 ] ) void loadModel( context, input.files[ 0 ] );
+
+};
+document.body.append( input );
+```
+
+The open of a context clears the undo history.
+
+## Unsaved changes
+
+```ts
+import { createContext, isDirty, saveContextZip } from '@aeco-dev/bonsaiweb';
+
+const context = createContext();
+console.log( isDirty( context ) );                       // true when there are changes after the last save
+
+const { file, warnings } = await saveContextZip( context );   // the zip as a File, with no dialog
+console.log( file.name, warnings );                      // a warning tells what the save could not write
+```
 
 ## Autosave and recovery
 
-`autosave` copies the context a few seconds after each change, while it has unsaved changes. On the next visit, the page offers the copy:
+`autosave` copies the context to the private storage of the browser some seconds after each change. On the next visit, the page can open the copy:
 
 ```ts
-import { autosave, loadModel, on, opfsStorage } from '@aeco-dev/bonsaiweb';
+import { autosave, createContext, createEngine, loadModel, on, opfsStorage } from '@aeco-dev/bonsaiweb';
 
+const context = createContext( await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } ) );
 const recovery = opfsStorage();
+
 const copy = await recovery.read();
-if ( copy && confirm( 'Open the unsaved context?' ) ) await loadModel( context, copy );
-const stop = autosave( context, recovery );
-on( context, 'contextSaved', () => void recovery.clear() );
+if ( copy && confirm( 'Open the unsaved work?' ) ) await loadModel( context, copy );
+
+autosave( context, recovery );
+on( context, 'contextSaved', () => void recovery.clear() );   // a real save removes the copy
 ```
 
-## The geometry cache
+## Keep the geometry
 
-The first open of an `.ifc` makes its geometry in a worker; the result is an `.ifcview`. Give the engine a cache, and the next open of the same bytes draws at once:
+The first open of an `.ifc` makes its geometry in a worker. With a view cache, the next open of the same file draws at once:
 
 ```ts
-import { createEngine, opfsViewCache } from '@aeco-dev/bonsaiweb';
+import { createContext, createEngine, loadModel, opfsViewCache } from '@aeco-dev/bonsaiweb';
 
-const cached = await createEngine( container, { viewCache: opfsViewCache() } );
+const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/', viewCache: opfsViewCache() } );
+await loadModel( createContext( engine ), '/model.ifc' );
 ```
-
-The cache names each `.ifcview` by the SHA-256 of the IFC bytes. A context save writes the `.ifcview` of each model beside its `.ifc` too.

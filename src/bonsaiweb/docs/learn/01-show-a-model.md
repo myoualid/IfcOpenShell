@@ -2,11 +2,11 @@
 
 # Show a model
 
-The page made an engine with a viewer, and a context: `engine` and `context` are global names. A context is the record of what you see: the models, the selection, the colours, the camera. Each function of the library takes it first.
+The page made an engine with a viewer, and a context. `engine` and `context` are global names in each cell. The context is the data of the page: the models, the selection, the colours, the camera. Each function takes it first.
 
 ## Load a model
 
-`loadModel` takes a URL, a `File` or bytes. It draws an `.ifc` and opens no live file: the viewer only needs the geometry.
+`loadModel` takes a URL or a `File`. It draws an `.ifc` and opens no live file: the viewer needs only the geometry.
 
 ```ts
 import { loadModel } from '@aeco-dev/bonsaiweb';

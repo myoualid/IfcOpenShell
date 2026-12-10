@@ -2,16 +2,15 @@
 
 - [Welcome](/README.md)
 - [Getting started](/getting-started.md)
-- [Lessons: run the code in the browser](learn/index.html ':ignore')
+- [Lessons](learn/index.html ':ignore')
 - [Concepts](/concepts.md)
-- [Features](/features.md)
-- [Philosophy](/philosophy.md)
 
 - Guides
+  - [Install](/guides/install.md)
+  - [Build an app with the shell](/guides/shell.md)
   - [Write a plugin](/guides/plugins.md)
   - [Save and open](/guides/save-and-open.md)
-  - [IFC data with no viewer](/guides/headless.md)
-  - [Build an app with the shell](/guides/shell.md)
+  - [Scripts with no viewer](/guides/headless.md)
 
 - Reference
   - [Index](/reference/README.md)
@@ -24,12 +23,9 @@
   - [storage](/reference/storage.md)
   - [ifc](/reference/ifc.md)
   - [shell](/reference/shell.md)
+  - [File formats](/formats.md)
 
-- For contributors
+- Contributors
   - [Architecture](/architecture.md)
+  - [Philosophy](/philosophy.md)
   - [Contributing](/contributing.md)
-
-- Formats and distribution
-  - [Distribution](/distribution.md)
-  - [.ifcfed projects](/ifcfed.md)
-  - [Shared zip links](/shared-zip.md)

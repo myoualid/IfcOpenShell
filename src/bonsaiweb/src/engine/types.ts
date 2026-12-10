@@ -64,7 +64,7 @@ export interface EngineOptions {
 	 * The URL of the assets folder of the package (`dist/assets/`): the viewer
 	 * scripts and the convert worker. The default is beside the package. An
 	 * app that bundles the package copies the folder to its server and gives
-	 * its URL here.
+	 * its URL here, or its path from the page, such as `/bonsai/`.
 	 */
 	assets?: string | URL;
 	/** @internal an object with the IfcViewer methods, used in place of it (the tests) */

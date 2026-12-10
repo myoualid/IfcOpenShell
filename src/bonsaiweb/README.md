@@ -1,43 +1,39 @@
 # @aeco-dev/bonsaiweb
 
-A browser library for BIM: open IFC models, draw them in a WebGPU viewer, and change them with IfcOpenShell. A context is plain data, and plain functions change it. A context saves as an `.ifcfed` federation that the desktop BonsaiViewer also opens. A GUI shell is optional.
+A browser library for BIM. It shows IFC models in a WebGPU viewer and changes them with IfcOpenShell.
 
 ```sh
-npm install @aeco-dev/bonsaiweb ifcopenshell
+npm install @aeco-dev/bonsaiweb @aeco-dev/ifcopenshell
 ```
 
 ```ts
-import { attachUndo, createEngine, createContext, loadModel, selectByClass, setColor, undo } from '@aeco-dev/bonsaiweb';
+import { createContext, createEngine, loadModel, selectByClass, setColor } from '@aeco-dev/bonsaiweb';
 
-const engine = await createEngine( container );    // the viewer fills this element
+const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
 const context = createContext( engine );
-attachUndo( context );
 
-await loadModel( context, './house.ifc' );
+await loadModel( context, '/model.ifc' );
 await selectByClass( context, 'IfcWall' );
-await setColor( context, '#d04040' );              // no ids: the selection
-undo( context );
+await setColor( context, '#d04040' );
 ```
 
-The package has one entry and no side effects: a bundler keeps only what a page imports. ifcopenshell (a peer dependency) loads the first time a page reads IFC data, and the GUI the first time it makes a shell. With no build tool, an import map in the page gives each dependency by its name ([distribution.md](docs/distribution.md#a-page-with-no-build-tool)).
+[Getting started](docs/getting-started.md) shows the complete setup, step by step.
 
 ## Docs
 
-| Doc | For |
+| Page | Contents |
 | --- | --- |
-| [Welcome](docs/README.md) | What Bonsai Web is, and where to read next |
-| [Getting started](docs/getting-started.md) | The four ideas, then a page that shows, changes, saves and undoes |
-| [Philosophy](docs/philosophy.md) | The principles, in order, and the test that keeps each one |
-| [Guides](docs/guides/plugins.md) | Write a plugin; save and open; read IFC data with no viewer; build an app with the shell |
-| [Reference](docs/reference/README.md) | Every export, written from the code by TypeDoc |
-| [Architecture](docs/architecture.md) | How the parts fit, for a contributor |
+| [Getting started](docs/getting-started.md) | Make a page that shows a model, changes it and saves it |
+| [Concepts](docs/concepts.md) | The words of the library, and the functions for each task |
+| [Guides](docs/README.md#guides) | Install, the shell, plugins, save and open, scripts with no viewer |
+| [Reference](docs/reference/README.md) | Each export, from the code |
 
 ## Development
 
 ```sh
-npm run build:local    # dist/ and types/, dependencies from node_modules and linked checkouts
-npm run serve          # serve the folder that holds every checkout a local build points to
-npm run check          # unit tests, types, lint, sizes, docs, browser tests
+npm run build    # write dist/
+npm run serve    # serve the docs and the apps
+npm run check    # all tests and checks
 ```
 
-[docs/contributing.md](docs/contributing.md) has the rules of the code, the scripts, and how to link local dependencies.
+[Contributing](docs/contributing.md) gives the rules and the local dependencies.

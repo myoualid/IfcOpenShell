@@ -1,13 +1,12 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// The code samples of the guides compile. Each ```ts block of README.md,
-// apps/README.md and docs/ (not docs/reference, which TypeDoc writes) is a
-// module that imports from @aeco-dev/bonsaiweb, type-checked strict against
-// the source. A sample may use the names of CONTEXT without declaring them:
-// a context, an engine, a shell… as the text around it has made them.
+// The code samples of the docs compile. Each ```ts block of README.md,
+// apps/README.md and docs/ is a complete module: it imports or declares each
+// name it uses. docs/reference (TypeDoc writes it) and docs/learn (its cells
+// share the names of the lesson page; learn.spec.mjs runs them) are not here.
 //
 // A block the line before marks <!-- docs-check:skip --> is not compiled:
-// a fragment, or code for another package.
+// code that imports a file of the sample app.
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -17,25 +16,10 @@ import { expect, it } from 'vitest';
 
 const ROOT = resolve( dirname( fileURLToPath( import.meta.url ) ), '../..' );
 
-const CONTEXT = `
-type Lib = typeof import( '@aeco-dev/bonsaiweb' );
-declare const container: HTMLElement;
-declare const engine: import( '@aeco-dev/bonsaiweb' ).Engine;
-declare const context: import( '@aeco-dev/bonsaiweb' ).Context;
-declare const shell: import( '@aeco-dev/bonsaiweb' ).Shell;
-declare const file: File;
-declare const guid: string;
-declare const modelId: string;
-declare const ifcFile: import( '@aeco-dev/ifcopenshell' ).File;
-declare const entity: import( '@aeco-dev/ifcopenshell' ).EntityInstance;
-declare const lib: Lib;
-declare const configuration: import( '@aeco-dev/bonsaiweb' ).ShellOptions;
-`;
-
 const markdown = ( dir: string ): string[] => readdirSync( `${ ROOT }/${ dir }` ).flatMap( ( name ) => {
 
 	const path = `${ dir }/${ name }`;
-	if ( statSync( `${ ROOT }/${ path }` ).isDirectory() ) return path === 'docs/reference' ? [] : markdown( path );
+	if ( statSync( `${ ROOT }/${ path }` ).isDirectory() ) return path === 'docs/reference' || path === 'docs/learn' ? [] : markdown( path );
 	return name.endsWith( '.md' ) ? [ path ] : [];
 
 } );
@@ -71,7 +55,6 @@ const samples = guides.flatMap( samplesOf );
 // TypeScript names files with forward slashes
 const base = ROOT.replaceAll( '\\', '/' );
 const virtual = new Map<string, string>( [
-	[ `${ base }/.docs-samples/context.d.ts`, CONTEXT ],
 	...samples.map( ( sample, index ): [ string, string ] => [ `${ base }/.docs-samples/sample-${ index }.ts`, `${ sample.code }\nexport {};\n` ] ),
 ] );
 
@@ -85,7 +68,7 @@ it( 'the code samples of the guides compile', () => {
 		module: ts.ModuleKind.ESNext,
 		moduleResolution: ts.ModuleResolutionKind.Bundler,
 		lib: [ 'lib.es2022.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts' ],
-		types: [],
+		types: [ 'node' ],
 		baseUrl: ROOT,
 		paths: { '@aeco-dev/bonsaiweb': [ 'src/index.ts' ], '@aeco-dev/bonsaiweb/gui': [ 'src/shell/gui.ts' ] },
 	};

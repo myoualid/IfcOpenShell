@@ -2,95 +2,48 @@
 
 # Write a plugin
 
-A plugin adds operations, panels, a ribbon group and data to the shell, from outside the library. It imports `@aeco-dev/bonsaiweb` as any page does. This guide builds one that writes the fire rating of a wall: the operation, its test, its data, its panel, and the page that loads it.
+A plugin adds operations, panels and ribbon buttons to the shell. This guide makes a plugin that writes the fire rating of a wall. It has two files: `src/fire.ts` (the plugin) and `src/main.ts` (the app).
 
-Three rules matter here ([philosophy.md](../philosophy.md) has all of them):
+## The rules
 
-- A plugin is data. `definePlugin` checks a record and returns it; the shell reads it.
-- The UI follows the data. An operation changes the context; a panel watches the context.
-- A function takes the context first and keeps nothing at the top of its module: two projects on one page would share it, and no panel could watch it.
+- An **operation** changes the context or the IFC data. A button or a script runs it.
+- A **panel** shows the context, and runs operations. It does not change its own text after a click. It watches the context, so it is correct after undo and after an open too.
+- The **data of the plugin** is in the context. A save writes it, and undo covers it.
 
-## 1. The operation
+## 1. The plugin: `src/fire.ts`
 
 ```ts
-import { bonsaiError, defineOperation, editPset, findEntity } from '@aeco-dev/bonsaiweb';
+import { bonsaiError, defineOperation, definePanel, definePlugin, editPset, findEntity, pluginData, setPluginData } from '@aeco-dev/bonsaiweb';
 import type { Context } from '@aeco-dev/bonsaiweb';
 
-const activeWall = ( context: Context ) => {
+// the active element, when it is a wall in an open live file
+function activeWall( context: Context ) {
 
 	const guid = context.active?.guid;
 	const found = guid ? findEntity( context, guid ) : null;
-	return found?.entity.isA( 'IfcWall' ) ? found : null;
+	return found?.entity.isA( 'IfcWall' ) ? found.entity : null;
 
-};
+}
 
+// writes the rating of the plugin data into the property set of the wall
 export const setFireRating = defineOperation( {
 	id: 'setFireRating',
-	label: 'Set Fire Rating',
-	undoable: true,
+	label: 'Set Fire Rating',                                   // the button text, and the name of the undo step
+	undoable: true,                                             // one undo step, with the IFC edit in it
 	available: ( context ) => ( activeWall( context ) ? true : 'select a wall' ),
-	run: async ( context: Context, rating: string ) => {
+	run: async ( context: Context ) => {
 
 		const wall = activeWall( context );
 		if ( ! wall ) throw bonsaiError( 'NOT_ALLOWED', 'select a wall' );
-		await editPset( wall.entity, 'Pset_WallCommon', { FireRating: rating } );
-		return rating;
+		await editPset( wall, 'Pset_WallCommon', { FireRating: pluginData( context, fire ).rating } );
 
 	},
 } );
-```
 
-- An operation is the function `run`, with the other fields on it. A script calls it, `await setFireRating( context, 'REI60' )`, or runs it, `await runOperation( context, setFireRating, 'REI60' )`. A ribbon button and a panel take the operation itself. TypeScript checks the arguments of each call.
-- `id` is the name of the export. An error names the operation that failed. `label` is the text of its button and the name of its undo step.
-- `available` says if the operation can run now: `true`, or the reason. `runOperation` asks it. When it cannot run, the run rejects with a `BonsaiError` whose code is `NOT_ALLOWED`, and a ribbon button shows the reason in the footer.
-- `undoable: true` makes each run one step. The step marks the IFC file edited: a save writes it again, and the panels read it again. With undo attached, the step is an ifcopenshell transaction, so the change has undo with no more code.
-
-## 2. Test it
-
-An operation runs on a context in Node, with no engine and no browser:
-
-<!-- docs-check:skip: imports the operation of step 1 from its own file -->
-```ts
-import { expect, it } from 'vitest';
-import { createContext, runOperation } from '@aeco-dev/bonsaiweb';
-import { setFireRating } from './fire.js';
-
-it( 'refuses when no wall is active', async () => {
-
-	await expect( runOperation( createContext(), setFireRating, 'REI60' ) ).rejects.toMatchObject( { code: 'NOT_ALLOWED' } );
-
-} );
-```
-
-A test that calls `attachUndo` sees each undoable run as one step.
-
-## 3. Plugin data
-
-A plugin keeps its data in the context: `pluginData( context, plugin )` reads it, `setPluginData( context, plugin, data )` changes it. A save writes it in the `.bonsaiweb.json` at `plugins[ id ]`, an open puts it back, and each change is one undo step, as each change of the context is.
-
-The plugin gives the first value of its data and a version: `data: { version, initial }`. A context written by another version gives `initial` back, so a plugin never reads data in a shape it does not know.
-
-## 4. The panel, the plugin, and the page
-
-A panel is `definePanel( { id, spec, mount } )`. `mount` gets `{ context, shell, run, watch, onCleanup }` and returns `{ root }`, an `HTMLElement` that the shell docks or puts in a dialog. Any DOM code makes it; the sample uses the widgets of `@aeco-dev/gui`, which are functions that return DOM elements. A plugin lists its panels as loaders, so their code loads only when the shell mounts them:
-
-```ts
-import { button, column, text } from '@aeco-dev/bonsaiweb/gui';
-import { defineOperation, definePanel, definePlugin, pluginData, setPluginData } from '@aeco-dev/bonsaiweb';
-import type { Context } from '@aeco-dev/bonsaiweb';
-
-export const fire = definePlugin( {
-	id: 'fire',
-	name: 'Fire',
-	data: { version: 1, initial: { rating: 'REI60' } },
-	panels: [ async () => ( { default: firePanel } ) ],
-	ribbon: { tab: 'Review', group: 'Fire', buttons: [ { panel: 'fire', icon: 'local_fire_department' } ] },
-} );
-
-// the rating the next Set uses: saved in the context, one undo step
-export const setFireDefault = defineOperation( {
-	id: 'setFireDefault',
-	label: 'Set Default Rating',
+// changes the plugin data
+export const setRating = defineOperation( {
+	id: 'setRating',
+	label: 'Set Rating',
 	undoable: true,
 	run: ( context: Context, rating: string ) => setPluginData( context, fire, { rating } ),
 } );
@@ -100,31 +53,83 @@ const firePanel = definePanel( {
 	spec: { position: 'right', label: 'Fire', icon: 'local_fire_department' },
 	mount( { run, watch } ) {
 
-		const rating = text( 'REI60' );
-		watch( ( p ) => pluginData( p, fire ).rating, ( value ) => void ( rating.textContent = `Default: ${ value }` ), { immediate: true } );
-		return { root: column( rating, button( 'Use EI30', () => void run( setFireDefault, 'EI30' ) ) ) };
+		const label = document.createElement( 'p' );
+		const write = document.createElement( 'button' );
+		write.textContent = 'Write to the wall';
+		write.onclick = () => void run( setFireRating );
+		const change = document.createElement( 'button' );
+		change.textContent = 'Use EI30';
+		change.onclick = () => void run( setRating, 'EI30' );
+
+		// the text follows the context
+		watch( ( context ) => pluginData( context, fire ).rating, ( rating ) => {
+
+			label.textContent = `Rating: ${ rating }`;
+
+		}, { immediate: true } );
+
+		const root = document.createElement( 'div' );
+		root.append( label, write, change );
+		return { root };
 
 	},
 } );
+
+export const fire = definePlugin( {
+	id: 'fire',
+	name: 'Fire',
+	data: { version: 1, initial: { rating: 'REI60' } },
+	panels: [ async () => ( { default: firePanel } ) ],
+	ribbon: { tab: 'Review', group: 'Fire', buttons: [ { panel: 'fire', icon: 'local_fire_department', label: 'Fire' } ] },
+} );
 ```
 
-- `run` runs an operation from the UI: a failure goes to the user as a message, and the call resolves `undefined`.
-- `watch( selector, fn, { immediate } )` is `subscribe` that stops when the panel goes. `onCleanup( fn )` adds what else to undo.
-- The panel does not set its text after the click. The operation changes the context, and the panel shows the context: so the text is also right after undo, after an open, and when a script runs the operation.
-- A ribbon button takes an `operation` (its label comes from the operation), a `panel` to show and hide, or an `action` of the shell (`open`, `save`, `undo`…).
+| Field | Meaning |
+| --- | --- |
+| `available` | Can the operation run now? `true`, or the reason. When it is a reason, the run throws `NOT_ALLOWED`, and the button shows the reason |
+| `undoable` | Each run is one undo step. An IFC edit in the run is in the step too |
+| `run` (panel tool) | Runs an operation from the panel. A failure goes to the user as a message |
+| `watch` (panel tool) | Like `subscribe`. It stops when the panel closes |
+| `data` | The first value of the plugin data, and its version. Data of another version gives `initial` |
+| `panels` | Functions that load each panel. The panel code loads when the shell shows it |
 
-The page gives the plugin to `showContext`:
+## 2. The app: `src/main.ts`
 
-<!-- docs-check:skip: imports the plugin from its own file -->
+<!-- docs-check:skip: imports the plugin of step 1 from its file -->
 ```ts
-import { fileSystemStorage, showContext } from '@aeco-dev/bonsaiweb';
+import { attachUndo, createContext, createEngine, createShell, showContext } from '@aeco-dev/bonsaiweb';
 import { fire } from './fire.js';
 
-await showContext( shell, context, { plugins: [ fire ], storage: fileSystemStorage() } );
+const shell = await createShell( document.body );
+const context = createContext( await createEngine( shell.canvas, { assets: '/bonsai/' } ) );
+attachUndo( context );
+await showContext( shell, context, { plugins: [ fire ] } );
 ```
 
-## More keys
+Open an IFC file. Open its live file (the button of its row in the Context panel). Click a wall. On the **Review** tab, click **Fire**, then **Write to the wall**. The Properties panel shows `FireRating`. Ctrl+Z removes it.
 
-- `drop: { types, handle }` takes drops the shell does not open itself: a drag type and its parser, and `handle( payload, context )`, which returns true when the plugin took the drop.
-- `setup( { context, shell } )` runs once the plugin's panels are up, and returns what undoes it.
-- `tests/browser/ui/pages/counts.js` is a complete small plugin, which a browser test loads into an app.
+## 3. Test the operation
+
+An operation runs with no browser and no viewer. This test uses Vitest:
+
+<!-- docs-check:skip: imports the plugin of step 1 from its file -->
+```ts
+import { expect, it } from 'vitest';
+import { createContext, runOperation } from '@aeco-dev/bonsaiweb';
+import { setFireRating } from './fire.js';
+
+it( 'refuses when no wall is active', async () => {
+
+	await expect( runOperation( createContext(), setFireRating ) ).rejects.toMatchObject( { code: 'NOT_ALLOWED' } );
+
+} );
+```
+
+## Other fields of a plugin
+
+| Field | Meaning |
+| --- | --- |
+| `drop: { types, handle }` | Takes a drop that the shell does not open. `handle( payload, context )` returns `true` when it took the drop |
+| `setup( { context, shell } )` | Runs once, after the panels show. It returns a function that undoes it |
+
+`tests/browser/ui/pages/counts.js` is a complete small plugin.

@@ -6,6 +6,12 @@ Each release of `@aeco-dev/bonsaiweb`, newest first. While the version is `0.x`,
 
 ## Unreleased
 
+### Shorter docs
+
+- The docs are shorter. Each code sample is a complete module, and a test compiles each one. [Getting started](docs/getting-started.md) makes a Vite app step by step.
+- [Install](docs/guides/install.md) replaces `distribution.md`. [File formats](docs/formats.md) replaces `ifcfed.md` and `shared-zip.md`. [Concepts](docs/concepts.md) has the functions of `features.md`.
+- `createEngine( container, { assets: '/bonsai/' } )` takes a path from the page. Before, only a full URL worked.
+
 ### IfcOpenShell from @aeco-dev/ifcopenshell
 
 The peer dependency is `@aeco-dev/ifcopenshell`, not `ifcopenshell`. It is one package with the IfcOpenShell JS and its wasm, and it has the lazy open, the split schema and the triangulation id that the upstream `ifcopenshell` 0.9 does not have.
@@ -20,7 +26,7 @@ The peer dependency is `@aeco-dev/ifcopenshell`, not `ifcopenshell`. It is one p
 - `apps/` replaces `app/`: Zero (a viewer), Rabbit (the user opens the live files to work on) and Exchange (Zero inside a CDE). They are TypeScript, and import the package by its name. One browser test checks the rule of each app. The configuration files of `app/configuration/` are gone: the default ribbon is in the package.
 - The convert worker starts with the first `.ifc`, not when the page is idle: a page that shows only `.ifcview` files loads no worker and no wasm.
 - The Spatial panel loads the IFC layer only when a model has a live file.
-- `docs/distribution.md` has a table of the files that each use needs.
+- The docs have a table of the files that each use needs.
 - `docs/learn/` holds lessons that run in the browser, cell by cell: show a model, select and colour, read the properties. A browser test runs each cell.
 
 ### A plain viewer at start
@@ -72,7 +78,7 @@ The page shows "Federation": the ribbon tab, the panel (id `federation`), the de
 ### Dependencies by name
 
 - `dist/` imports `ifcopenshell` and `@aeco-dev/gui` by their names, not by jsDelivr URLs. Install `ifcopenshell` beside the package: it is a peer dependency, so the app, Bonsai Web and each plugin use one copy. The package runs in Node.
-- A page with no build tool needs an import map for the dependencies ([distribution.md](docs/distribution.md#a-page-with-no-build-tool)).
+- A page with no build tool needs an import map for the dependencies ([Install](docs/guides/install.md#with-no-build-tool)).
 - The files that only this package has are in `dist/assets/`: the viewer, the convert worker with its own ifcopenshell code, and the wasm that the worker loads. `createEngine( container, { assets } )` gives their URL; the default is beside `index.js`. An app that bundles the package copies `dist/assets/` to its server.
 - The shell adds the gui styles as text, as it adds its own: the page loads no stylesheet of the GUI package.
 - `npm run build:local`, `npm run test:cdn` and `tests/browser/cdn/` are gone. `npm run serve` serves this package; `npm run test:ui` also opens `docs/examples/viewer.html`.

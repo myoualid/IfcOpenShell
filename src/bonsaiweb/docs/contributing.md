@@ -2,7 +2,7 @@
 
 # Contributing
 
-The rules of the code, the scripts that check them, and how to build with local dependencies. [architecture.md](architecture.md) has the structure; [philosophy.md](philosophy.md) the principles.
+This page gives the rules of the code, the scripts that check them, the local dependencies and the release. [Architecture](architecture.md) gives the structure.
 
 ## The rules of the code
 
@@ -36,7 +36,7 @@ Three dependencies are local folders (`file:` in `package.json`), so `npm instal
 
 | Package | Folder | Build it there with |
 | --- | --- | --- |
-| `@aeco-dev/ifcopenshell` | `../ts/aeco-ifcopenshell/package` | `npm run build` in `../ts/ifcopenshell-js`, `npm run stage` in `../ts/ifcopenshell-wasm`, then `npm run assemble` in `../ts/aeco-ifcopenshell` |
+| `@aeco-dev/ifcopenshell` | `../ts/aeco-ifcopenshell/package` | `npm run stage` in `../ts/ifcopenshell-wasm`, `npm run generate` and `npm run build` in `../ts/ifcopenshell-js`, then `npm run assemble` in `../ts/aeco-ifcopenshell` |
 | `@aeco-dev/viewer` | `../ifcviewer-web/npm` | `ninja -C build-web` from the repository root ([README](../../ifcviewer-web/README.md)) |
 | `@aeco-dev/gui` | `../../../drawUI-functions`, a checkout of the drawUI repository beside this one | `npm run build` |
 
