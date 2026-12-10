@@ -32,13 +32,15 @@ A change is ready when `npm run check` passes.
 
 ## Local dependencies
 
-The build, the tests and the pages use whatever `node_modules` holds: the npm copies, or local checkouts you link in. `ifcopenshell` is linked to `../ts/ifcopenshell-js`; build it there with `npm run build`. It has its own `@ifcopenshell/wasm`, so the import maps of the pages point into `node_modules/ifcopenshell/node_modules/`. To also use a local viewer and gui, build them, then link all of them in one command (a second `npm link` drops the first one's links, and `npm install` drops them all):
+Three dependencies are local folders (`file:` in `package.json`), so `npm install` links them and keeps them:
 
-```sh
-npm link ../ifcviewer-web/npm <drawUI>/packages/gui <drawUI>/packages/layout
-```
+| Package | Folder | Build it there with |
+| --- | --- | --- |
+| `ifcopenshell` | `../ts/ifcopenshell-js` | `npm run build` |
+| `@aeco-dev/viewer` | `../ifcviewer-web/npm` | `ninja -C build-web` from the repository root ([README](../../ifcviewer-web/README.md)) |
+| `@aeco-dev/gui` | `../../../drawUI-functions`, a checkout of the drawUI repository beside this one | `npm run build` |
 
-`npm run build` takes each version from `package-lock.json`, so links never leak into a release build. It warns for a linked package with no locked npm version: its URL then names the version in that checkout's `package.json`, which must be on npm.
+`ifcopenshell` has its own `@ifcopenshell/wasm`, so the import maps of the pages point into `node_modules/ifcopenshell/node_modules/`. `npm run build` puts the gui into `dist/gui.js` and copies the viewer files into `dist/assets/viewer/`: an app installs neither of them.
 
 ## Commits
 
