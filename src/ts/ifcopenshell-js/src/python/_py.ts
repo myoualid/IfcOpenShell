@@ -154,6 +154,34 @@ export function round(value: number, digits?: number | null): number {
   return digits === undefined || digits === null ? rounded : rounded / scale;
 }
 
+/** Python `abs(value)`: a number, or an object with `__abs__` (a timedelta). */
+export function abs<T>(value: T): T {
+  return typeof value === 'number' ? Math.abs(value) as T : (value as any).__abs__();
+}
+
+const stripSet = (chars: string) => new RegExp(`[${chars.replace(/[\\\]^-]/g, '\\$&')}]`);
+
+/** Python `str.lstrip(chars)`. */
+export function lstrip(text: string, chars: string): string {
+  const set = stripSet(chars);
+  let start = 0;
+  while (start < text.length && set.test(text[start])) start++;
+  return text.slice(start);
+}
+
+/** Python `str.rstrip(chars)`. */
+export function rstrip(text: string, chars: string): string {
+  const set = stripSet(chars);
+  let end = text.length;
+  while (end > 0 && set.test(text[end - 1])) end--;
+  return text.slice(0, end);
+}
+
+/** Python `str.strip(chars)`. */
+export function strip(text: string, chars: string): string {
+  return lstrip(rstrip(text, chars), chars);
+}
+
 /** Python `str.partition(separator)`. */
 export function partition(text: string, separator: string): [string, string, string] {
   const index = text.indexOf(separator);

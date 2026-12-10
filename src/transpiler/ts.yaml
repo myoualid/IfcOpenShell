@@ -111,7 +111,6 @@ methods:
   discard: delete
   to_string: toString
 calls:
-  abs: Math.abs
   str: String
   tuple: Array.from<any>
   list: Array.from<any>
@@ -1146,6 +1145,16 @@ rules:
       args: $args
       keywords: []
     output: '{{ "util._py" | use("py") }}.round({{ args | map("emit") | join(", ") }})'
+  # abs(x) calls x.__abs__ for a timedelta.
+  - input:
+      node: Call
+      func:
+        node: Name
+        id: abs
+      args:
+        - $value
+      keywords: []
+    output: '{{ "util._py" | use("py") }}.abs({{ value | emit }})'
   - input:
       node: Call
       func:
@@ -1187,6 +1196,18 @@ rules:
       keywords: []
     when: method in ["partition", "rpartition"]
     output: '{{ "util._py" | use("py") }}.{{ method }}({{ value | emit }}, {{ separator | emit }})'
+  # str.strip(chars): JS trim takes no characters.
+  - input:
+      node: Call
+      func:
+        node: Attribute
+        value: $value
+        attr: $method
+      args:
+        - $chars
+      keywords: []
+    when: method in ["strip", "lstrip", "rstrip"]
+    output: '{{ "util._py" | use("py") }}.{{ method }}({{ value | emit }}, {{ chars | emit }})'
   # by_type(cls, include_subtypes=...): the bindings have a separate method without subtypes.
   - input:
       node: Call

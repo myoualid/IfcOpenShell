@@ -131,6 +131,10 @@ class TimeDelta {
     return other instanceof TimeDelta ? TimeDelta.fromMicroseconds(this.total - other.total) : NOT_IMPLEMENTED;
   }
 
+  __abs__(): TimeDelta {
+    return this.total < 0 ? this.__neg__() : this;
+  }
+
   __neg__(): TimeDelta {
     return TimeDelta.fromMicroseconds(-this.total);
   }
