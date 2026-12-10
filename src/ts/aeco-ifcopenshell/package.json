@@ -1,0 +1,17 @@
+{
+  "name": "@aeco-dev/ifcopenshell",
+  "version": "0.1.0",
+  "description": "IfcOpenShell for JavaScript and the browser, with experimental features that upstream does not have yet",
+  "license": "LGPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/myoualid/IfcOpenShell.git",
+    "directory": "src/ts/aeco-ifcopenshell"
+  },
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "assemble": "node scripts/assemble.mjs",
+    "pack:check": "node scripts/assemble.mjs && cd package && npm pack --dry-run"
+  }
+}
