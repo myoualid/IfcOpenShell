@@ -22,19 +22,17 @@ target_sources(ifcopenshell_capi PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/binding_ge
 function(ifcopenshell_configure_wasm_main TARGET ENVIRONMENT OUTPUT_NAME)
     ifcopenshell_wasm_main_module_link(${TARGET})
     add_dependencies(${TARGET} ifcopenshell_capi ifcopenshell_bindings_codegen)
-    # Keep IfcParse symbols in the main module for SIDE_MODULE plugins that import from it.
-    target_link_libraries(
-        ${TARGET}
-        PRIVATE
-            "-Wl,--whole-archive"
-            ifcopenshell_capi
-            IfcParse
-            "-Wl,--no-whole-archive"
-            plugin
-    )
+    # MAIN_MODULE=1 links every archive whole, system libraries included, so
+    # plugins find all their symbols. Emscripten opens --whole-archive before
+    # the inputs and closes it after the system libraries; the flags do not
+    # nest, so a -Wl,--no-whole-archive here would end it before libc.
+    # Each archive must appear once: linked whole twice, its symbols are
+    # duplicates. plugin comes last because IfcGeom depends on it.
+    set(main_libraries ifcopenshell_capi IfcParse)
     if(TARGET IfcGeom)
-        target_link_libraries(${TARGET} PRIVATE IfcGeom)
+        list(APPEND main_libraries IfcGeom)
     endif()
+    target_link_libraries(${TARGET} PRIVATE ${main_libraries} plugin)
 
     target_compile_options(${TARGET} PRIVATE -fwasm-exceptions)
     set_property(TARGET ${TARGET} APPEND PROPERTY LINK_DEPENDS "${IFCOPENSHELL_WASM_MATH_IMPORTS_JS}")
@@ -66,7 +64,6 @@ function(ifcopenshell_configure_wasm_main TARGET ENVIRONMENT OUTPUT_NAME)
             "SHELL:-Wl,--export=__c_longjmp"
             "SHELL:-Wl,--export=__wasm_longjmp"
             "SHELL:-Wl,--export=__wasm_setjmp"
-            "SHELL:-Wl,--export=isspace"
             "SHELL:-sSUPPORT_LONGJMP=wasm"
             "${IFCOPENSHELL_WASM_LINK_OPTIMIZATION}"
     )

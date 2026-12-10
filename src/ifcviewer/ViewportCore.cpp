@@ -154,10 +154,21 @@ std::vector<InstanceGpu> instanceGpuRecords(const std::vector<InstanceInfo>& ins
 
 void ViewportCore::removeModel(uint32_t session_model_id) {
     markCullInputsChanged();
+    pending_direct_loads_.erase(session_model_id);
+    pending_direct_chunks_.erase(
+        std::remove_if(pending_direct_chunks_.begin(), pending_direct_chunks_.end(),
+                       [&](const PendingDirectChunk& p) { return p.session_model_id == session_model_id; }),
+        pending_direct_chunks_.end());
     auto it = models_gpu_.find(session_model_id);
     if (it == models_gpu_.end()) return;
+    for (const InstanceInfo& inst : it->second.instances) {
+        if (!visibility_.isRemoved(inst.object_id)) continue;
+        visibility_.forget(inst.object_id);
+        --removed_instance_count_;
+    }
     releaseWgpuModelGpuData(it->second, pool_);
     models_gpu_.erase(it);
+    element_groups_.erase(session_model_id);
     host_->requestFrame();
 }
 
@@ -165,6 +176,11 @@ void ViewportCore::resetScene() {
     markCullInputsChanged();
     for (auto& [session_model_id, m] : models_gpu_) releaseWgpuModelGpuData(m, pool_);
     models_gpu_.clear();
+    pending_direct_loads_.clear();
+    pending_direct_chunks_.clear();
+    element_groups_.clear();
+    visibility_.clearRemoved();
+    removed_instance_count_ = 0;
     // A fresh scene should auto-frame its first model. Without this the flag
     // stays set from the previous scene (on web, the embedded sample sets it at
     // startup), so the next load — e.g. a ?model= federation after clear_scene_c
@@ -278,6 +294,46 @@ void ViewportCore::setModelTransformation(uint32_t session_model_id,
 
 // ---- Camera math ----------------------------------------------------------
 
+void ViewportCore::cameraClipRange(float& near_out, float& far_out) const {
+    near_out = camera_near_;
+    far_out  = camera_far_;
+    // The visible models' bounds from the chunk boxes: a few per model, where
+    // the instances are one per placed product and this runs several times a
+    // frame. A model with no chunk plan falls back to its instances.
+    float mn[3], mx[3];
+    for (int a = 0; a < 3; ++a) {
+        mn[a] =  std::numeric_limits<float>::infinity();
+        mx[a] = -std::numeric_limits<float>::infinity();
+    }
+    auto fold = [&](const float lo[3], const float hi[3]) {
+        if (!(lo[0] <= hi[0])) return;   // an empty chunk keeps its inverted box
+        for (int a = 0; a < 3; ++a) {
+            mn[a] = std::min(mn[a], lo[a]);
+            mx[a] = std::max(mx[a], hi[a]);
+        }
+    };
+    for (const auto& [session_model_id, m] : models_gpu_) {
+        if (m.hidden) continue;
+        if (!m.chunks.empty()) {
+            for (const auto& c : m.chunks) fold(c.aabb_min, c.aabb_max);
+        } else {
+            for (const auto& inst : m.instances) fold(inst.world_aabb_min, inst.world_aabb_max);
+        }
+    }
+    if (!(mn[0] <= mx[0])) return;
+    const Eigen::Vector3f eye = orbitEye(camera_target_, camera_distance_,
+                                         camera_yaw_deg_, camera_pitch_deg_);
+    const float aspect = (aspect_override_ > 0.0f) ? aspect_override_
+                       : (configured_h_ > 0)
+                            ? float(configured_w_) / float(configured_h_)
+                            : 1.0f;
+    const float tan_half = std::tan(camera_fov_y_deg_ * 0.5f * kPiF / 180.0f);
+    const float cos_half_diagonal =
+        1.0f / std::sqrt(1.0f + tan_half * tan_half * (1.0f + aspect * aspect));
+    fitClipRange(eye, camera_distance_, mn, mx, camera_near_, camera_far_, near_out, far_out,
+                 cos_half_diagonal);
+}
+
 void ViewportCore::buildViewProj(Eigen::Matrix4f& view_out,
                                  Eigen::Matrix4f& proj_out) const {
     const Eigen::Vector3f target(camera_target_[0], camera_target_[1], camera_target_[2]);
@@ -301,14 +357,17 @@ void ViewportCore::buildViewProj(Eigen::Matrix4f& view_out,
             * std::tan(camera_fov_y_deg_ * 0.5f * kDeg2Rad);
         const float half_w = half_h * aspect;
         const float depth  = camera_distance_ * 10.0f;
-        p = orthoGL(-half_w, half_w, -half_h, half_h, -depth, depth);
+        // GL depth [-1, 1] to reversed WebGPU depth [1, 0].
+        Eigen::Matrix4f z_remap = Eigen::Matrix4f::Identity();
+        z_remap(2, 2) = -0.5f;
+        z_remap(2, 3) =  0.5f;
+        p = z_remap * orthoGL(-half_w, half_w, -half_h, half_h, -depth, depth);
     } else {
-        p = perspectiveYFovGL(camera_fov_y_deg_, aspect, camera_near_, camera_far_);
+        float near_plane, far_plane;
+        cameraClipRange(near_plane, far_plane);
+        p = perspectiveYFovReversedZ(camera_fov_y_deg_, aspect, near_plane, far_plane);
     }
-    Eigen::Matrix4f z_remap = Eigen::Matrix4f::Identity();
-    z_remap(2, 2) = 0.5f;
-    z_remap(2, 3) = 0.5f;
-    proj_out = ndc_crop_ * z_remap * p;
+    proj_out = ndc_crop_ * p;
 }
 
 bool ViewportCore::projectWorldToCss(float x, float y, float z,
@@ -646,6 +705,8 @@ void ViewportCore::setNavPreset(const char* name) {
         nav_bindings_ = { B::Middle, M::Shift, B::Middle, M::Plain,  B::Left,  M::Plain };
     else if (name && std::strcmp(name, "web") == 0)
         nav_bindings_ = { B::Left,   M::Plain,  B::Middle, M::Plain,  B::Right, M::Plain };
+    else if (name && std::strcmp(name, "map") == 0)
+        nav_bindings_ = { B::Left,   M::Plain,  B::Right,  M::Plain,  B::Left,  M::Plain };
     else  // blender (default)
         nav_bindings_ = { B::Middle, M::Plain,  B::Middle, M::Shift, B::Left,  M::Plain };
 }
@@ -653,6 +714,17 @@ void ViewportCore::setNavPreset(const char* name) {
 void ViewportCore::setBackfaceCulling(bool enabled) {
     if (backface_culling_ == enabled) return;
     backface_culling_ = enabled;
+    host_->requestFrame();
+}
+
+void ViewportCore::setSectionCapsEnabled(bool enabled) {
+    if (section_caps_enabled_ == enabled) return;
+    section_caps_enabled_ = enabled;
+    host_->requestFrame();
+}
+
+void ViewportCore::setSectionCapStyle(const SectionCapStyle& style) {
+    section_cap_style_ = style;
     host_->requestFrame();
 }
 
@@ -886,7 +958,7 @@ bool ViewportCore::computeObjectAabb(uint32_t object_id,
     }
     for (const auto& [session_model_id, m] : models_gpu_) {
         for (const auto& inst : m.instances) {
-            if (inst.object_id != object_id) continue;
+            if (inst.object_id != object_id || visibility_.isRemoved(object_id)) continue;
             for (int i = 0; i < 3; ++i) {
                 mn[i] = std::min(mn[i], inst.world_aabb_min[i]);
                 mx[i] = std::max(mx[i], inst.world_aabb_max[i]);
@@ -1042,6 +1114,12 @@ struct FrameUniforms {
     sky_nadir:     vec4<f32>,
     // 4D schedule: x = time, y = on, z = ghost alpha, w = drop height.
     schedule:      vec4<f32>,
+    // Planet rim glow and surface haze (setAtmosphere): xyz = centre,
+    // w = radius (0 = off); colour rgb linear, w = thickness (m);
+    // background rgb linear (when the sky is off), w = strength.
+    atmosphere:       vec4<f32>,
+    atmosphere_color: vec4<f32>,
+    atmosphere_bg:    vec4<f32>,
 };
 
 // Returns true if `world` lies on the positive (clipped-away) side of any
@@ -1069,7 +1147,8 @@ struct PerModel {
     draw_count:           u32,
     total_vertex_count:   u32,
     _pad0:                u32,
-    _pad1:                u32,
+    // Cross-fade (ModelGpuData::fade_bits); 0 = drawn in full.
+    fade:                 u32,
 };
 
 @group(0) @binding(0) var<uniform> u_frame: FrameUniforms;
@@ -1089,6 +1168,10 @@ struct PerModel {
 // Per-object animation state, indexed by object id (setObjectsOffset).
 struct ObjectState {
     offset: vec4<f32>,
+    // Rotation (setObjectsRotation): xyz = a point on the axis, w = the
+    // angle in radians; then xyz = the unit axis.
+    pivot:  vec4<f32>,
+    axis:   vec4<f32>,
     // 4D schedule: x = start, y = finish, z/w = the object's bounds in z.
     times:  vec4<f32>,
     // x = kind (bits 0-3: 0 none, 1 construct, 2 demolish, 3 temporary)
@@ -1121,12 +1204,30 @@ fn scheduleProgress(s: ObjectState) -> f32 {
     return clamp((u_frame.schedule.x - s.times.x) / max(s.times.y - s.times.x, 1e-6), 0.0, 1.0);
 }
 
-// World position after the object's animation offset and, for an active
-// Drop task, its descent (ease-out from schedule.w above its place).
+// `v` turned by `angle` about the unit axis `k` (Rodrigues).
+fn rotateAbout(v: vec3<f32>, k: vec3<f32>, angle: f32) -> vec3<f32> {
+    let c = cos(angle);
+    return v * c + cross(k, v) * sin(angle) + k * (dot(k, v) * (1.0 - c));
+}
+
+// A world normal after the object's rotation.
+fn animatedNormal(object_id: u32, n: vec3<f32>) -> vec3<f32> {
+    if (object_id >= arrayLength(&object_state)) { return n; }
+    let s = object_state[object_id];
+    if (s.pivot.w == 0.0) { return n; }
+    return rotateAbout(n, s.axis.xyz, s.pivot.w);
+}
+
+// World position after the object's rotation, its animation offset and, for
+// an active Drop task, its descent (ease-out from schedule.w above its place).
 fn animatedWorld(object_id: u32, world: vec3<f32>) -> vec3<f32> {
     if (object_id >= arrayLength(&object_state)) { return world; }
     let s = object_state[object_id];
-    var p = world + s.offset.xyz;
+    var p = world;
+    if (s.pivot.w != 0.0) {
+        p = rotateAbout(world - s.pivot.xyz, s.axis.xyz, s.pivot.w) + s.pivot.xyz;
+    }
+    p = p + s.offset.xyz;
     if (((s.info.x >> 4u) & 0xFu) == 2u && schedulePhase(object_id) == 3u) {
         let r = 1.0 - scheduleProgress(s);
         p.z = p.z + u_frame.schedule.w * r * r;
@@ -1195,7 +1296,40 @@ struct VsOut {
     // Baked vertex normal in world space (not normalised).
     @location(5) normal: vec3<f32>,
     @location(6) @interpolate(flat) material: u32,
+    @location(7) @interpolate(flat) fade: u32,
 };
+
+// Cross-fade between levels of detail: true where this model leaves the
+// pixel to the model it replaces (or that replaces it). `frag` is the
+// fragment's window position. The threshold is interleaved gradient noise,
+// so the fade has no visible grid; the other half takes 1 - t, and two
+// models at shares s and 1 - s split every pixel between them.
+fn fadeHidden(fade: u32, frag: vec2<f32>) -> bool {
+    if ((fade & 0x20000u) == 0u) { return false; }
+    var t = fract(52.9829189 * fract(dot(floor(frag), vec2<f32>(0.06711056, 0.00583715))));
+    // Low 16 bits: a threshold on t. The normal half draws where t is below
+    // it, the other half where t is at or above it, so a model at share s
+    // (normal) and one at share 1 - s (other) draw every pixel exactly once.
+    let below = t < f32(fade & 0xFFFFu) / 65535.0;
+    return select(!below, below, (fade & 0x10000u) != 0u);
+}
+
+// Haze over a planet's surface (setAtmosphere), thicker toward the limb and
+// with distance. 0 when the atmosphere is off.
+fn atmosphereHaze(world: vec3<f32>) -> f32 {
+    let R = u_frame.atmosphere.w;
+    if (R <= 0.0) { return 0.0; }
+    let thick = max(u_frame.atmosphere_color.w, 1.0);
+    let eye = u_frame.eye.xyz;
+    let up = normalize(world - u_frame.atmosphere.xyz);
+    let v = world - eye;
+    let dist = length(v);
+    let graze = 1.0 - abs(dot(up, v / max(dist, 1e-3)));
+    let altitude = max(length(eye - u_frame.atmosphere.xyz) - R, 0.0);
+    let far_out = smoothstep(2.0 * thick, 20.0 * thick, altitude);
+    let deep = 1.0 - exp(-dist / (30.0 * thick));
+    return clamp(u_frame.atmosphere_bg.w * (0.07 * deep + 0.93 * pow(graze, 3.0)) * far_out * deep, 0.0, 0.85);
+}
 
 // Normal of the fragment's triangle, facing the viewer.
 fn flatNormal(world_pos: vec3<f32>, front_facing: bool) -> vec3<f32> {
@@ -1238,19 +1372,8 @@ fn find_draw(vid: u32) -> u32 {
     return lo;
 }
 
-@vertex
-fn vs_main(@builtin(vertex_index) vid: u32) -> VsOut {
-    // Saturate past the end (shouldn't happen given draw() count, but safe).
-    if (vid >= u_model.total_vertex_count) {
-        var degen: VsOut;
-        degen.clip_pos = vec4<f32>(0.0, 0.0, 0.0, 0.0);
-        return degen;
-    }
-
-    let draw_idx = find_draw(vid);
-    let local_v  = vid - prefix_sums[draw_idx];
-    let item     = visible_draws[draw_idx];
-
+// Vertex `local_v` of a visible draw.
+fn pullVertex(item: VisibleDraw, local_v: u32) -> VsOut {
     // Fetch the mesh-local index then the global vertex index.
     let mesh_local_index = indices[item.ebo_first_u32 + local_v];
     let v_global         = item.base_vertex + mesh_local_index;
@@ -1287,13 +1410,80 @@ fn vs_main(@builtin(vertex_index) vid: u32) -> VsOut {
     let n_local = octDecode(vec2<f32>(f32(extractI8(w1, 2u)), f32(extractI8(w1, 3u))) / 127.0);
 
     var out: VsOut;
+    out.fade = u_model.fade;
     out.has_override = has_override;
-    out.normal    = (inst.transform * vec4<f32>(n_local, 0.0)).xyz;
+    out.normal    = animatedNormal(inst.object_id, (inst.transform * vec4<f32>(n_local, 0.0)).xyz);
     out.material  = inst.material;
     out.clip_pos  = u_frame.view_proj * world4;
     out.color     = color;
     out.world_pos = world4.xyz;
     out.object_id = inst.object_id;
+    return out;
+}
+
+@vertex
+fn vs_main(@builtin(vertex_index) vid: u32) -> VsOut {
+    // Saturate past the end (shouldn't happen given draw() count, but safe).
+    if (vid >= u_model.total_vertex_count) {
+        var degen: VsOut;
+        degen.clip_pos = vec4<f32>(0.0, 0.0, 0.0, 0.0);
+        return degen;
+    }
+
+    let draw_idx = find_draw(vid);
+    return pullVertex(visible_draws[draw_idx], vid - prefix_sums[draw_idx]);
+}
+)" R"(
+
+// Whether a draw's instance can have a section cap, and which way its faces
+// wind. 0 when its bounding box crosses no section plane: nothing is cut, and
+// whatever parity an open or badly wound mesh leaves must not be mistaken for
+// a cap. Otherwise +1, or -1 for a mirrored instance, whose triangles wind the
+// other way round on screen.
+fn capFacing(item: VisibleDraw) -> f32 {
+    let t  = instances[item.instance_idx].transform;
+    let mq = meshes[item.mesh_id];
+    let center = (t * vec4<f32>((mq.aabb_min.xyz + mq.aabb_max.xyz) * 0.5, 1.0)).xyz;
+    let half   = (mq.aabb_max.xyz - mq.aabb_min.xyz) * 0.5;
+    var crossed = false;
+    for (var i = 0; i < u_frame.clip_count; i = i + 1) {
+        let p = u_frame.clip_planes[i];
+        // The box's reach along the plane normal.
+        let reach = abs(dot(p.xyz, t[0].xyz)) * half.x
+                  + abs(dot(p.xyz, t[1].xyz)) * half.y
+                  + abs(dot(p.xyz, t[2].xyz)) * half.z;
+        if (abs(dot(p.xyz, center) + p.w) < reach) { crossed = true; }
+    }
+    if (!crossed) { return 0.0; }
+    let det = determinant(mat3x3<f32>(t[0].xyz, t[1].xyz, t[2].xyz));
+    return select(1.0, -1.0, det < 0.0);
+}
+
+struct VsOutCap {
+    @builtin(position) clip_pos: vec4<f32>,
+    @location(1) color:     vec4<f32>,
+    @location(2) world_pos: vec3<f32>,
+    @location(3) @interpolate(flat) object_id: u32,
+    @location(4) @interpolate(flat) facing: f32,
+};
+
+// vs_main for the section cap parity pass: instances that cannot be cut are
+// collapsed so they draw nothing.
+@vertex
+fn vs_cap_accum(@builtin(vertex_index) vid: u32) -> VsOutCap {
+    var out: VsOutCap;
+    if (vid >= u_model.total_vertex_count) { return out; }
+    let draw_idx = find_draw(vid);
+    let item     = visible_draws[draw_idx];
+    let facing   = capFacing(item);
+    if (facing == 0.0) { return out; }
+
+    let v = pullVertex(item, vid - prefix_sums[draw_idx]);
+    out.clip_pos  = v.clip_pos;
+    out.color     = v.color;
+    out.world_pos = v.world_pos;
+    out.object_id = v.object_id;
+    out.facing    = facing;
     return out;
 }
 
@@ -1342,11 +1532,24 @@ fn toneMap(x: vec3<f32>, op: u32) -> vec3<f32> {
     return clamp(x, vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
+// Selection tint. bit 0 = in selection (cool blue mix), bit 1 = active
+// (slightly stronger blue mix). Matches the GL main shader.
+fn selectionTint(base: vec3<f32>, object_id: u32) -> vec3<f32> {
+    var color = base;
+    if (object_id < arrayLength(&sel_flags)) {
+        let flags = sel_flags[object_id];
+        if ((flags & 1u) != 0u) { color = mix(color, vec3<f32>(0.2, 0.6, 1.0), 0.45); }
+        if ((flags & 2u) != 0u) { color = mix(color, vec3<f32>(0.4, 0.8, 1.0), 0.40); }
+    }
+    return color;
+}
+
 // The lit surface colour (as written to the sRGB target) and its alpha.
 // fs_main returns it; fs_oit accumulates it.
 fn shadeSurface(in: VsOut, front_facing: bool) -> vec4<f32> {
     if (is_section_clipped(in.world_pos)) { discard; }
     if (scheduleClipped(in.object_id, in.world_pos)) { discard; }
+    if (fadeHidden(in.fade, in.clip_pos.xy)) { discard; }
 
     var n = flatNormal(in.world_pos, front_facing);
     // Smooth normals: the interpolated vertex normal, turned to the viewer's
@@ -1443,6 +1646,12 @@ fn shadeSurface(in: VsOut, front_facing: bool) -> vec4<f32> {
     // state.
     // A reflective surface reflects more at grazing angles: glass seen edge-on
     // reads more opaque, as it does in life.
+    // Planet haze, in the space of `color` (the sky colours are linear).
+    let haze = atmosphereHaze(in.world_pos);
+    if (haze > 0.0) {
+        let hc = u_frame.atmosphere_color.xyz;
+        color = mix(color, select(pow(hc, vec3<f32>(1.0 / 2.2)), hc, encoded_out), haze);
+    }
     var alpha_out = min(in.color.a + (1.0 - in.color.a) * fres, u_frame.xray_alpha_cap);
     // Construction not yet started, shown as a ghost.
     if (phase == 2u) { alpha_out = min(alpha_out, u_frame.schedule.z); }
@@ -1479,6 +1688,7 @@ fn fs_oit(in: VsOut, @builtin(front_facing) front_facing: bool) -> OitOut {
 fn fs_depth_only(in: VsOut) -> @location(0) vec4<f32> {
     if (is_section_clipped(in.world_pos)) { discard; }
     if (scheduleClipped(in.object_id, in.world_pos)) { discard; }
+    if (fadeHidden(in.fade, in.clip_pos.xy)) { discard; }
     return vec4<f32>(0.0);
 }
 
@@ -1491,9 +1701,22 @@ fn fs_depth_only(in: VsOut) -> @location(0) vec4<f32> {
 fn fs_mask(in: VsOut) -> @location(0) f32 {
     if (is_section_clipped(in.world_pos)) { discard; }
     if (scheduleClipped(in.object_id, in.world_pos)) { discard; }
+    if (fadeHidden(in.fade, in.clip_pos.xy)) { discard; }
     if (in.object_id >= arrayLength(&sel_flags)) { discard; }
     if ((sel_flags[in.object_id] & 1u) == 0u) { discard; }
     return 1.0;
+}
+
+// Section cap parity (see SectionCapRenderer). Blended additively with no
+// depth test: a face seen from inside its solid adds the object's colour and
+// opacity, one seen from outside takes them away again. The colour is weighted
+// by the opacity so that what is left over divides back out to the colour.
+@fragment
+fn fs_cap_accum(in: VsOutCap, @builtin(front_facing) front_facing: bool) -> @location(0) vec4<f32> {
+    if (is_section_clipped(in.world_pos)) { discard; }
+    if (scheduleClipped(in.object_id, in.world_pos)) { discard; }
+    let color = selectionTint(in.color.xyz, in.object_id);
+    return vec4<f32>(color * in.color.a, in.color.a) * select(1.0, -1.0, front_facing) * in.facing;
 }
 
 // --------------------------- Pick pipeline ---------------------------------
@@ -1505,6 +1728,7 @@ struct VsOutPick {
     @builtin(position) clip_pos: vec4<f32>,
     @location(0) @interpolate(flat) object_id: u32,
     @location(1) world_pos: vec3<f32>,
+    @location(2) @interpolate(flat) fade: u32,
 };
 
 // Section tool needs the actual per-fragment normal (the AABB face was
@@ -1518,19 +1742,9 @@ struct FsOutPick {
     @location(2) world_pos: vec4<f32>,
 };
 
-@vertex
-fn vs_pick(@builtin(vertex_index) vid: u32) -> VsOutPick {
+// Vertex `local_v` of a visible draw, for the pick passes.
+fn pullPickVertex(item: VisibleDraw, local_v: u32) -> VsOutPick {
     var out: VsOutPick;
-    if (vid >= u_model.total_vertex_count) {
-        out.clip_pos  = vec4<f32>(0.0, 0.0, 0.0, 0.0);
-        out.object_id = 0u;
-        out.world_pos = vec3<f32>(0.0, 0.0, 0.0);
-        return out;
-    }
-
-    let draw_idx = find_draw(vid);
-    let local_v  = vid - prefix_sums[draw_idx];
-    let item     = visible_draws[draw_idx];
     let mesh_local_index = indices[item.ebo_first_u32 + local_v];
     let v_global = item.base_vertex + mesh_local_index;
     let inst = instances[item.instance_idx];
@@ -1549,13 +1763,36 @@ fn vs_pick(@builtin(vertex_index) vid: u32) -> VsOutPick {
     out.clip_pos  = u_frame.view_proj * world4;
     out.object_id = inst.object_id;
     out.world_pos = world4.xyz;
+    out.fade      = u_model.fade;
     return out;
+}
+
+@vertex
+fn vs_pick(@builtin(vertex_index) vid: u32) -> VsOutPick {
+    // Zero-initialised: a collapsed vertex carrying the "no object" id.
+    var out: VsOutPick;
+    if (vid >= u_model.total_vertex_count) { return out; }
+    let draw_idx = find_draw(vid);
+    return pullPickVertex(visible_draws[draw_idx], vid - prefix_sums[draw_idx]);
+}
+
+// vs_pick for the section cap pick: like vs_cap_accum, instances that cannot
+// be cut draw nothing.
+@vertex
+fn vs_cappick(@builtin(vertex_index) vid: u32) -> VsOutPick {
+    var out: VsOutPick;
+    if (vid >= u_model.total_vertex_count) { return out; }
+    let draw_idx = find_draw(vid);
+    let item     = visible_draws[draw_idx];
+    if (capFacing(item) == 0.0) { return out; }
+    return pullPickVertex(item, vid - prefix_sums[draw_idx]);
 }
 
 @fragment
 fn fs_pick(in: VsOutPick, @builtin(front_facing) front_facing: bool) -> FsOutPick {
     if (is_section_clipped(in.world_pos)) { discard; }
     if (scheduleClipped(in.object_id, in.world_pos)) { discard; }
+    if (fadeHidden(in.fade, in.clip_pos.xy)) { discard; }
     var out: FsOutPick;
     out.object_id = in.object_id;
     // Pack signed normal into RGBA16F (unsigned-ish half range) as ×0.5+0.5.
@@ -1572,6 +1809,7 @@ fn fs_pick(in: VsOutPick, @builtin(front_facing) front_facing: bool) -> FsOutPic
 @fragment
 fn fs_boxpick(in: VsOutPick) {
     if (is_section_clipped(in.world_pos)) { discard; }
+    if (fadeHidden(in.fade, in.clip_pos.xy)) { discard; }
     let word = in.object_id >> 5u;
     if (word >= arrayLength(&hit_flags)) { return; }
     atomicOr(&hit_flags[word], 1u << (in.object_id & 31u));
@@ -1689,16 +1927,42 @@ fn vs_sky(@builtin(vertex_index) vid: u32) -> VsOutSky {
 
 @fragment
 fn fs_sky(in: VsOutSky) -> @location(0) vec4<f32> {
-    let a = u_frame.inv_view_proj * vec4<f32>(in.ndc, 0.0, 1.0);
-    let b = u_frame.inv_view_proj * vec4<f32>(in.ndc, 1.0, 1.0);
+    // Reversed depth: 1 is the near plane, 0 the far plane.
+    let a = u_frame.inv_view_proj * vec4<f32>(in.ndc, 1.0, 1.0);
+    let b = u_frame.inv_view_proj * vec4<f32>(in.ndc, 0.0, 1.0);
     let d = normalize(b.xyz / b.w - a.xyz / a.w);
     var c: vec3<f32>;
-    if (d.z >= 0.0) {
+    if (u_frame.sky_zenith.w < 0.5) {
+        c = u_frame.atmosphere_bg.xyz;   // the sky is off: the atmosphere alone
+    } else if (d.z >= 0.0) {
         c = mix(u_frame.sky_horizon.xyz, u_frame.sky_zenith.xyz, sqrt(d.z));
     } else {
         c = mix(u_frame.sky_horizon.xyz, u_frame.sky_nadir.xyz, sqrt(min(-d.z * 4.0, 1.0)));
     }
+    // Planet rim: the glow falls off with the height of the ray's closest
+    // approach above the surface. A ray that meets the planet is covered by
+    // it (or shows the glow where no surface is drawn yet).
+    let R = u_frame.atmosphere.w;
+    if (R > 0.0) {
+        let o = u_frame.eye.xyz - u_frame.atmosphere.xyz;
+        let tc = max(-dot(o, d), 0.0);
+        let h = max(length(o + d * tc) - R, 0.0);
+        let glow = u_frame.atmosphere_bg.w * exp(-h / max(u_frame.atmosphere_color.w, 1.0));
+        c = mix(c, u_frame.atmosphere_color.xyz, clamp(glow, 0.0, 1.0));
+    }
     return vec4<f32>(c, 1.0);
+}
+
+// Section cap pick. Flips the bit instead of setting it, so over one pixel an
+// object keeps its bit only if an odd number of its faces survive the clip
+// along the ray — which is the object the cap there belongs to.
+@fragment
+fn fs_cappick(in: VsOutPick) {
+    if (is_section_clipped(in.world_pos)) { discard; }
+    if (scheduleClipped(in.object_id, in.world_pos)) { discard; }
+    let word = in.object_id >> 5u;
+    if (word >= arrayLength(&hit_flags)) { return; }
+    atomicXor(&hit_flags[word], 1u << (in.object_id & 31u));
 }
 )";
 } // namespace
@@ -1789,7 +2053,7 @@ bool ViewportCore::buildPipelines() {
     WGPUDepthStencilState depth = {};
     depth.format              = WGPUTextureFormat_Depth32Float;
     depth.depthWriteEnabled   = WGPUOptionalBool_True;
-    depth.depthCompare        = WGPUCompareFunction_Less;
+    depth.depthCompare        = ifcviewer::depth::kNearer;
     depth.stencilFront.compare = WGPUCompareFunction_Always;
     depth.stencilBack.compare  = WGPUCompareFunction_Always;
 
@@ -1905,6 +2169,10 @@ bool ViewportCore::buildPipelines() {
     // means no gizmo, not a dead viewport.
     section_gizmo_.init(device_, queue_, surface_view_format_, kViewportSampleCount);
 
+    // Section caps. Optional as well: without them a cut just reads hollow.
+    section_caps_.init(device_, queue_, surface_view_format_, kViewportSampleCount);
+    buildSectionCapPipeline();
+
     // Corner axis gizmo + orbit pivot indicator (shared desktop + web).
     // Also optional: a failure costs the indicator, not the viewport.
     axis_indicator_.init(device_, queue_, surface_view_format_, kViewportSampleCount);
@@ -1986,7 +2254,6 @@ void ViewportCore::ensureSelectionFlagsBuffer() {
     buildFrameBindGroup();
 
     // Force a re-upload of the flags into the (possibly new) buffer.
-    selection_flags_scratch_.assign(selection_flags_capacity_, 0);
     selection_.fillFlagsArray(selection_flags_scratch_, selection_flags_capacity_);
     wgpuQueueWriteBuffer(queue_, selection_flags_buffer_, 0,
                          selection_flags_scratch_.data(),
@@ -2052,7 +2319,6 @@ void ViewportCore::flushObjectState() {
 
 void ViewportCore::uploadSelectionFlagsIfDirty() {
     if (!selection_.dirty() || !selection_flags_buffer_) return;
-    selection_flags_scratch_.assign(selection_flags_capacity_, 0);
     selection_.fillFlagsArray(selection_flags_scratch_, selection_flags_capacity_);
     wgpuQueueWriteBuffer(queue_, selection_flags_buffer_, 0,
                          selection_flags_scratch_.data(),
@@ -2146,6 +2412,17 @@ void ViewportCore::updateFrameUniforms() {
             u.sky_nadir[i]   = srgbToLinearScalar(sk.nadir[i]);
         }
         u.sky_zenith[3] = sk.enabled && sky_pipeline_ ? 1.0f : 0.0f;
+
+        const AtmosphereSettings& at = atmosphere_settings_;
+        const bool atm_on = at.radius > 0.0f && at.strength > 0.0f;
+        for (int i = 0; i < 3; ++i) {
+            u.atmosphere[i]       = at.center[i];
+            u.atmosphere_color[i] = srgbToLinearScalar(at.color[i]);
+            u.atmosphere_bg[i]    = srgbToLinearScalar(background_color_[i]);
+        }
+        u.atmosphere[3]       = atm_on ? at.radius : 0.0f;
+        u.atmosphere_color[3] = std::max(at.thickness, 1.0f);
+        u.atmosphere_bg[3]    = std::clamp(at.strength, 0.0f, 1.0f);
     }
     u.schedule[0] = schedule_time_;
     u.schedule[1] = schedule_on_ ? 1.0f : 0.0f;
@@ -2406,13 +2683,15 @@ void ViewportCore::applyBudgetToPool() {
 
 std::uint64_t ViewportCore::attachmentBytesPerPixel() {
     // Sizes follow the formats in ensureDepthTexture / ensureMsaaColorTexture /
-    // ensureSelectionOutlineTextures / createPickAttachments.
+    // ensureSelectionOutlineTextures / SectionCapRenderer::ensureTarget /
+    // createPickAttachments.
     constexpr std::uint64_t msaa = kViewportSampleCount;
     return 4 * msaa          // msaa colour, 4 B/sample (any 8-bit RGBA surface)
          + 4 * msaa          // depth32 msaa
          + 1 * msaa          // selection mask msaa (R8)
          + 1                 // selection mask resolve (R8)
          + 4                 // selection scratch (RGBA8)
+         + 8                 // section cap accumulation (RGBA16F)
          + 4 + 8 + 16 + 4    // pick: R32Uint id, RGBA16F normal, RGBA32F position, depth32
          + 1                 // AO: two half-size R8 targets (2 x 1 B / 4 px, rounded up)
          + 1                 // feature-edge coverage mask (R8)
@@ -2837,6 +3116,8 @@ void ViewportCore::shutdown() {
     if (main_pipeline_no_cull_)      { wgpuRenderPipelineRelease(main_pipeline_no_cull_);     main_pipeline_no_cull_ = nullptr; }
     if (main_pipeline_transparent_)  { wgpuRenderPipelineRelease(main_pipeline_transparent_); main_pipeline_transparent_ = nullptr; }
     section_gizmo_.destroy();
+    section_caps_.destroy();
+    if (section_cap_accum_pipeline_) { wgpuRenderPipelineRelease(section_cap_accum_pipeline_); section_cap_accum_pipeline_ = nullptr; }
     axis_indicator_.destroy();
     grid_helper_.destroy();
     tile_renderer_.destroy();
@@ -3229,6 +3510,17 @@ void ViewportCore::driveStreamingLoads() {
     // least-recently-visible non-visible resident chunk.
     ++streaming_frame_idx_;
 
+    // Direct-load chunks that the pool could not take before (finalizeModel).
+    pending_direct_chunks_.erase(
+        std::remove_if(pending_direct_chunks_.begin(), pending_direct_chunks_.end(),
+                       [&](const PendingDirectChunk& p) {
+                           auto it = models_gpu_.find(p.session_model_id);
+                           return it == models_gpu_.end() || p.chunk_idx >= it->second.chunks.size()
+                               || applyStreamedChunk(it->second, p.chunk_idx, p.vbytes, p.idx);
+                       }),
+        pending_direct_chunks_.end());
+    if (!pending_direct_chunks_.empty()) host_->requestFrame();
+
     // Refresh per-chunk frame state. (a) LRU stamp on frustum-visible
     // residents (HiZ flicker can't un-stamp them; cull-with-HiZ would
     // thrash the LRU). (b) EMA-smoothed visibility_history: how often
@@ -3236,7 +3528,18 @@ void ViewportCore::driveStreamingLoads() {
     // last ~30 frames.
     constexpr float HISTORY_ALPHA = 1.0f / 30.0f;
     for (auto& [session_model_id, m] : models_gpu_) {
-        if (!m.drawable()) continue;
+        if (!m.drawable()) {
+            // The cull skips a hidden model, so its priorities would keep the
+            // values of its last visible frame: clear them. The resident
+            // chunks of a prefetch model count as in use, so the LRU
+            // evictor does not take them while the rest of the model streams.
+            const bool prefetch = m.prefetch && m.hidden && !m.unloaded;
+            for (auto& c : m.chunks) {
+                c.current_priority = 0.0f;
+                if (prefetch && c.is_resident) c.last_visible_frame_idx = streaming_frame_idx_;
+            }
+            continue;
+        }
         for (auto& c : m.chunks) {
             if (c.is_resident && c.frustum_visible_count > 0) {
                 c.last_visible_frame_idx = streaming_frame_idx_;
@@ -3441,7 +3744,10 @@ void ViewportCore::driveStreamingLoads() {
     std::vector<Candidate> candidates;
     candidates.reserve(64);
     for (auto& [session_model_id, m] : models_gpu_) {
-        if (m.streaming_file_path.empty() || !m.drawable()) continue;
+        // A hidden model with prefetch streams every chunk (it is to be shown
+        // complete); the cull does not see it, so the size test is skipped.
+        const bool prefetch = m.prefetch && m.hidden && !m.unloaded;
+        if (m.streaming_file_path.empty() || !(m.drawable() || prefetch)) continue;
         for (std::size_t ci = 0; ci < m.chunks.size(); ++ci) {
             auto& c = m.chunks[ci];
             if (c.is_resident)                       continue;
@@ -3451,7 +3757,7 @@ void ViewportCore::driveStreamingLoads() {
             // frustum. Zoomed out over a big federation this skips the fine
             // chunks that project to sub-pixel, so the network only pulls
             // what's resolvable now; the rest stream in as you approach.
-            if (c.contribution_visible_count == 0)   continue;
+            if (c.contribution_visible_count == 0 && !prefetch) continue;
             if (c.blocked_cooldown_until_frame_idx > streaming_frame_idx_) continue;
             candidates.push_back({&m, ci, session_model_id, candidate_priority(c)});
         }
@@ -3486,6 +3792,9 @@ void ViewportCore::driveStreamingLoads() {
             break;
         }
         auto& c = cand.m->chunks[cand.ci];
+        // A prefetch chunk (hidden model) loads only into free space: it
+        // never evicts, else prefetched chunks evict each other without end.
+        const bool cand_prefetch = !cand.m->drawable();
 
         const std::uint64_t need = c.vertex_byte_size
                                  + c.index_count * sizeof(std::uint32_t);
@@ -3514,7 +3823,8 @@ void ViewportCore::driveStreamingLoads() {
             // priority / LRU resident chunks so this priority-sorted candidate
             // fits. This is the only path that keeps a big federation navigable
             // once it exceeds the memory budget (highest-contribution chunks win).
-            while (pool_.total_free_bytes() < streaming_web_inflight_bytes_ + need) {
+            while (!cand_prefetch
+                   && pool_.total_free_bytes() < streaming_web_inflight_bytes_ + need) {
                 if (evict_one_lru()) continue;
                 if (evict_lowest_priority_than(cand.session_model_id, std::uint32_t(cand.ci),
                                                cand.priority)) continue;
@@ -3529,10 +3839,11 @@ void ViewportCore::driveStreamingLoads() {
             // Freed enough — fall through to the web load below.
         }
 #endif
-        while (!pool_can_fit(c.vertex_byte_size)
-               || (c.index_count > 0
-                   && !pool_can_fit(c.index_count * sizeof(std::uint32_t)))
-               || pool_.total_free_bytes() < need) {
+        while (!cand_prefetch
+               && (!pool_can_fit(c.vertex_byte_size)
+                   || (c.index_count > 0
+                       && !pool_can_fit(c.index_count * sizeof(std::uint32_t)))
+                   || pool_.total_free_bytes() < need)) {
             if (evict_one_lru())                                                continue;
             if (evict_lowest_priority_than(cand.session_model_id, std::uint32_t(cand.ci),
                                            cand.priority))                      continue;
@@ -3657,11 +3968,12 @@ void ViewportCore::driveStreamingLoads() {
     const bool growth_may_land = pool_.growth_pending() || pool_.can_grow();
     bool visible_pending = false;
     for (const auto& [session_model_id, m] : models_gpu_) {
-        if (m.streaming_file_path.empty() || !m.drawable()) continue;
+        const bool prefetch = m.prefetch && m.hidden && !m.unloaded;
+        if (m.streaming_file_path.empty() || !(m.drawable() || prefetch)) continue;
         for (const auto& c : m.chunks) {
             if (c.is_resident) continue;
             if (c.is_loading) { visible_pending = true; break; }
-            if (c.contribution_visible_count == 0) continue;  // sub-pixel: never fetched
+            if (c.contribution_visible_count == 0 && !prefetch) continue;  // sub-pixel: never fetched
             const bool cooling = c.blocked_cooldown_until_frame_idx > streaming_frame_idx_;
             if (!cooling || growth_may_land) {
                 visible_pending = true;
@@ -3835,7 +4147,12 @@ std::uint32_t ViewportCore::cullModelCpuCompute(
         // Per-instance frustum still needed: a partially-covered subtree
         // descended this far means *some* leaves are visible, but not
         // necessarily this one.
-        if (!aabbInFrustum(inst.aabb_min, inst.aabb_max, planes)) return;
+        // A rotated object is not where its bounds say, so it skips the
+        // bounds tests and is always drawn.
+        const bool rotated = rotated_count_ != 0
+                          && inst.object_id < object_state_.size()
+                          && object_state_[inst.object_id].pivot[3] != 0.0f;
+        if (!rotated && !aabbInFrustum(inst.aabb_min, inst.aabb_max, planes)) return;
 
         const std::uint32_t chunk_idx = inst.chunk_idx;
         ModelGpuData::Chunk& c = m.chunks[chunk_idx];
@@ -3884,7 +4201,7 @@ std::uint32_t ViewportCore::cullModelCpuCompute(
         // Contribution cull before HiZ: HiZ is by far the most expensive
         // per-instance test, so letting cheap contribution drops happen
         // first cuts the HiZ-tested population by ~5× on real scenes.
-        if (contrib_enabled && projected_px < min_radius_px) return;
+        if (!rotated && contrib_enabled && projected_px < min_radius_px) return;
 
         // Passed frustum + contribution (pre-HiZ). Streaming uses this to
         // decide what's worth fetching for the current view.
@@ -3897,7 +4214,7 @@ std::uint32_t ViewportCore::cullModelCpuCompute(
         // render() skipped anyway.
         if (!c.is_resident) return;
 
-        if (hiz_active
+        if (hiz_active && !rotated
             && hiz_occluded(inst.aabb_min, inst.aabb_max)) {
             ++hiz_rejects;
             return;
@@ -3960,7 +4277,9 @@ std::uint32_t ViewportCore::cullModelCpuCompute(
     // win, with zero traversal overhead.
     for (auto& c : m.chunks) {
         if (c.instance_ids.empty()) continue;
-        if (!aabbInFrustum(c.aabb_min, c.aabb_max, planes)) continue;
+        // With rotated objects about, a chunk off screen may still hold one
+        // that has turned into view; its instances are then tested one by one.
+        if (rotated_count_ == 0 && !aabbInFrustum(c.aabb_min, c.aabb_max, planes)) continue;
         for (std::uint32_t i : c.instance_ids) process_instance(i);
     }
 
@@ -4039,12 +4358,12 @@ void ViewportCore::cullModelCpuUpload(ModelGpuData& m) {
         //   [0] total_visible_draws       (opaque + transparent)
         //   [1] total_visible_vertices    (sum across the partition)
         //   [2] opaque_visible_vertices   (firstVertex for transparent pass)
-        //   [3] opaque_visible_draws      (reserved for a future GPU-side filter)
+        //   [3] fade                      (ModelGpuData::fade_bits, setModelFade)
         const std::uint32_t um[4] = {
             c.total_visible_draws,
             c.total_visible_vertices,
             c.opaque_visible_vertices,
-            c.opaque_visible_draws,
+            m.fade_bits,
         };
         if (std::memcmp(c.uniform_uploaded, um, sizeof(um)) != 0) {
             ++cull_writes_this_frame_;
@@ -4175,6 +4494,7 @@ void ViewportCore::applyCachedModel(std::uint32_t session_model_id,
         releaseWgpuModelGpuData(it->second, pool_);
         models_gpu_.erase(it);
     }
+    element_groups_.erase(session_model_id);
 
     ModelGpuData model_gpu_data;
     model_gpu_data.vertex_bytes   = 0;  // accumulated from chunks below (v16 has no section)
@@ -4573,6 +4893,20 @@ void ViewportCore::uploadStreamedInstance(const StreamedInstance& instance_recor
     staging.instances.push_back(instance);
 }
 
+void ViewportCore::stageModelMetadata(std::uint32_t session_model_id,
+                                      const ModelGeoref& georef,
+                                      std::vector<ElementTableRecord> elements,
+                                      std::string string_table) {
+    IfcViewData& staging = getOrCreateDirectStaging(pending_direct_loads_, session_model_id);
+    staging.has_coordinate_operation = georef.has_coordinate_operation ? 1 : 0;
+    Eigen::Map<Eigen::Matrix4d>(staging.coordinate_operation_meters) =
+        georef.coordinate_operation_meters;
+    staging.project_length_to_meters = georef.units.project_length_to_meters;
+    staging.map_unit_to_meters       = georef.units.map_unit_to_meters;
+    staging.elements     = std::move(elements);
+    staging.string_table = std::move(string_table);
+}
+
 std::uint32_t ViewportCore::loadIfcViewFromPath(const std::string& path) {
     if (!device_ || !queue_) {
         Log::warn() << "loadIfcViewFromPath: wgpu not initialised";
@@ -4763,10 +5097,12 @@ void ViewportCore::pumpWebChunkLoads() {
         auto it = models_gpu_.find(next.session_model_id);
         if (it == models_gpu_.end()) continue;
         ModelGpuData& m = it->second;
-        if (!m.drawable() || next.ci >= m.chunks.size()) continue;
+        // A hidden prefetch model streams all of its chunks (driveStreamingLoads).
+        const bool prefetch = m.prefetch && m.hidden && !m.unloaded;
+        if (!(m.drawable() || prefetch) || next.ci >= m.chunks.size()) continue;
         auto& c = m.chunks[next.ci];
         if (c.is_resident || c.is_loading)     continue;
-        if (c.contribution_visible_count == 0) continue;   // no longer worth drawing
+        if (c.contribution_visible_count == 0 && !prefetch) continue;   // no longer worth drawing
         if (c.blocked_cooldown_until_frame_idx > streaming_frame_idx_) continue;
 
         // Room, or the prospect of room. Eviction is deliberately NOT attempted
@@ -5169,6 +5505,46 @@ void ViewportCore::streamingModelProgress(int idx, int& resident_chunks,
     }
 }
 
+void ViewportCore::modelChunkProgress(std::uint32_t session_model_id, int& resident_chunks,
+                                      int& total_chunks) const {
+    resident_chunks = 0;
+    total_chunks    = 0;
+    auto it = models_gpu_.find(session_model_id);
+    if (it == models_gpu_.end() || it->second.unloaded) return;
+    for (const auto& c : it->second.chunks) {
+        ++total_chunks;
+        if (c.is_resident) ++resident_chunks;
+    }
+}
+
+void ViewportCore::setModelFade(std::uint32_t session_model_id, float share, bool other_half) {
+    auto it = models_gpu_.find(session_model_id);
+    if (it == models_gpu_.end()) return;
+    std::uint32_t bits = 0;
+    if (share >= 0.0f) {
+        const float s = std::clamp(share, 0.0f, 1.0f);
+        // The threshold the shader compares with (fadeHidden): s for the
+        // normal half, 1 - s for the other half, so complementary shares give
+        // the same threshold.
+        const float thr = other_half ? 1.0f - s : s;
+        bits = 0x20000u | (other_half ? 0x10000u : 0u)
+             | std::uint32_t(std::lround(thr * 65535.0f));
+    }
+    if (it->second.fade_bits == bits) return;
+    it->second.fade_bits = bits;
+    // fade_bits reach the GPU with the per-chunk uniforms of the cull, which
+    // is skipped when nothing changed.
+    markCullInputsChanged();
+    host_->requestFrame();
+}
+
+void ViewportCore::setModelPrefetch(std::uint32_t session_model_id, bool on) {
+    auto it = models_gpu_.find(session_model_id);
+    if (it == models_gpu_.end() || it->second.prefetch == on) return;
+    it->second.prefetch = on;
+    if (on) host_->requestFrame();   // the streaming pump runs per frame
+}
+
 namespace {
 
 // Resolve one element record against its model's string table. Offsets that run
@@ -5202,7 +5578,7 @@ std::vector<ViewportCore::ElementRef> ViewportCore::elements() const {
         const ModelGpuData& m = it->second;
         out.reserve(out.size() + m.elements.size());
         for (const ElementTableRecord& e : m.elements)
-            out.push_back(makeElementRef(m, int(model_index), e));
+            if (!visibility_.isRemoved(e.object_id)) out.push_back(makeElementRef(m, int(model_index), e));
     }
     return out;
 }
@@ -5227,6 +5603,7 @@ void ViewportCore::visitModelElements(
         }
     };
     for (const ElementTableRecord& e : m.elements) {
+        if (visibility_.isRemoved(e.object_id)) continue;
         ElementSlices out;
         out.object_id = e.object_id;
         out.source_id = m.federation_source_id >= 0 ? m.federation_source_id : m.web_source_id;
@@ -5238,6 +5615,7 @@ void ViewportCore::visitModelElements(
 }
 
 bool ViewportCore::elementForObject(std::uint32_t object_id, ElementRef& out) const {
+    if (visibility_.isRemoved(object_id)) return false;
     ModelLookup::InstanceLookup lk;
     if (!findInstance(object_id, lk)) return false;
     auto it = models_gpu_.find(lk.session_model_id);
@@ -5277,9 +5655,9 @@ void ViewportCore::streamingByteProgress(std::uint64_t& total_bytes,
     }
 }
 
-// Desktop progressive finalise (P3.3): call this on a new session model every
-// N meshes (or feed web beginStream/appendPart, which is the same grouping).
-// Drawing still waits on this commit, matching docs/viewport_architecture.rst.
+// Called once a stream load has staged every mesh and instance (desktop
+// SceneLoader, web ifcv_stream_end_c). Drawing waits on this commit, matching
+// docs/viewport_architecture.rst.
 void ViewportCore::finalizeModel(std::uint32_t session_model_id) {
     auto it = pending_direct_loads_.find(session_model_id);
     if (it == pending_direct_loads_.end()) {
@@ -5358,10 +5736,13 @@ void ViewportCore::finalizeModel(std::uint32_t session_model_id) {
         }
 
         if (!applyStreamedChunk(model_gpu_data, chunk_index, vbytes, indices)) {
-            Log::warn()
+            Log::info()
                 << "[wgpu direct] finalizeModel(" << session_model_id
-                << "): applyStreamedChunk failed on chunk " << chunk_index
-                << " (pool OOM?)";
+                << "): the pool has no room for chunk " << chunk_index
+                << " yet; it is tried again on the next frames";
+            pending_direct_chunks_.push_back(
+                { session_model_id, chunk_index, std::move(vbytes), std::move(indices) });
+            host_->requestFrame();
             continue;
         }
         ++chunks_uploaded;
@@ -5419,14 +5800,16 @@ fn fs_main(in: VsOut) -> @builtin(frag_depth) f32 {
     let sy0 = (dst_y * u_hiz.src_h) / u_hiz.dst_h;
     let sy1 = ((dst_y + 1u) * u_hiz.src_h) / u_hiz.dst_h;
 
-    var max_d: f32 = 0.0;
+    // The farthest depth in the block. Depth is reversed (0 = far), so that
+    // is the minimum.
+    var far_d: f32 = 1.0;
     for (var y: u32 = sy0; y < sy1; y = y + 1u) {
         for (var x: u32 = sx0; x < sx1; x = x + 1u) {
             let d = textureLoad(src_depth, vec2<i32>(i32(x), i32(y)), 0);
-            max_d = max(max_d, d);
+            far_d = min(far_d, d);
         }
     }
-    return max_d;
+    return far_d;
 }
 )";
 
@@ -5763,7 +6146,8 @@ void ViewportCore::drainHizReadbacks() {
                     const float b = src[y0 * prev_w + x1];
                     const float c = src[y1 * prev_w + x0];
                     const float d = src[y1 * prev_w + x1];
-                    dst[y * this_w + x] = std::max(std::max(a, b), std::max(c, d));
+                    // Farthest of the four; depth is reversed (0 = far).
+                    dst[y * this_w + x] = std::min(std::min(a, b), std::min(c, d));
                 }
             }
         }
@@ -5777,9 +6161,9 @@ void ViewportCore::drainHizReadbacks() {
 bool ViewportCore::aabbOccludedByHiz(const float mn[3], const float mx[3]) const {
     if (!hiz_valid_ || hiz_mip_offset_.empty()) return false;
 
-    // Project the 8 corners of the AABB. Track min/max NDC x,y, min
-    // projected z (nearest point to the camera), and whether any
-    // corner has clip.w <= 0 (straddles near plane).
+    // Project the 8 corners of the AABB. Track min/max NDC x,y, the
+    // nearest projected z (the largest: depth is reversed, 1 = near), and
+    // whether any corner has clip.w <= 0 (straddles near plane).
     const float* m = hiz_vp_.data();
     auto applyVp = [m](float x, float y, float z, float out[4]) {
         out[0] = m[0]*x + m[4]*y + m[8] *z + m[12];
@@ -5792,7 +6176,7 @@ bool ViewportCore::aabbOccludedByHiz(const float mn[3], const float mx[3]) const
     float ny_lo =  std::numeric_limits<float>::infinity();
     float nx_hi = -std::numeric_limits<float>::infinity();
     float ny_hi = -std::numeric_limits<float>::infinity();
-    float min_z =  std::numeric_limits<float>::infinity();
+    float near_z = -std::numeric_limits<float>::infinity();
     for (int i = 0; i < 8; ++i) {
         const float x = (i & 1) ? mx[0] : mn[0];
         const float y = (i & 2) ? mx[1] : mn[1];
@@ -5807,11 +6191,11 @@ bool ViewportCore::aabbOccludedByHiz(const float mn[3], const float mx[3]) const
         ny_lo = std::min(ny_lo, ndc_y);
         nx_hi = std::max(nx_hi, ndc_x);
         ny_hi = std::max(ny_hi, ndc_y);
-        min_z = std::min(min_z, ndc_z);
+        near_z = std::max(near_z, ndc_z);
     }
 
     if (nx_hi < -1.0f || nx_lo > 1.0f || ny_hi < -1.0f || ny_lo > 1.0f) return false;
-    if (min_z < 0.0f) return false;
+    if (near_z > 1.0f) return false;   // in front of the near plane
 
     // NDC y is +up; HiZ-texture y is +down (framebuffer-space frag
     // coords). v = 0.5 * (1 - ny) gives the mapping.
@@ -5842,16 +6226,16 @@ bool ViewportCore::aabbOccludedByHiz(const float mn[3], const float mx[3]) const
     if (lx0 > lx1 || ly0 > ly1) return false;
 
     const float* level_data = &hiz_pyramid_[hiz_mip_offset_[level]];
-    float max_d = 0.0f;
+    float far_d = 1.0f;
     for (int y = ly0; y <= ly1; ++y) {
         for (int x = lx0; x <= lx1; ++x) {
-            max_d = std::max(max_d, level_data[y * int(lw) + x]);
+            far_d = std::min(far_d, level_data[y * int(lw) + x]);
         }
     }
 
     // AABB occluded iff its nearest projected z is BEHIND the pyramid's
-    // coverage (greater in WebGPU's [0,1] z, where 0 is near).
-    const bool rejected = (min_z > max_d);
+    // farthest coverage (smaller, as depth is reversed: 0 is far).
+    const bool rejected = (near_z < far_d);
 
     // WGPU_HIZ_TRACE diagnostic. Atomic budget shared across the
     // parallel cull workers — fetch_sub returns the previous value.
@@ -5863,8 +6247,8 @@ bool ViewportCore::aabbOccludedByHiz(const float mn[3], const float mx[3]) const
                 << " aabb_max=(" << mx[0] << "," << mx[1] << "," << mx[2] << ")"
                 << " ndc_x=[" << nx_lo << "," << nx_hi << "]"
                 << " ndc_y=[" << ny_lo << "," << ny_hi << "]"
-                << " min_z=" << min_z << " max_d=" << max_d
-                << " gap=" << (min_z - max_d)
+                << " near_z=" << near_z << " far_d=" << far_d
+                << " gap=" << (far_d - near_z)
                 << " level=" << level
                 << " sample=(" << lx0 << "," << ly0 << ")-(" << lx1 << "," << ly1 << ")"
                 << " mip=" << lw << "x" << lh;
@@ -5883,6 +6267,7 @@ bool ViewportCore::ensureRenderAttachments(int width_px, int height_px) {
             ensureMsaaColorTexture(width_px, height_px);
             ensureHizTextures(width_px, height_px);
             ensureSelectionOutlineTextures(width_px, height_px);
+            section_caps_.ensureTarget(width_px, height_px);
             createPickAttachments(width_px, height_px);
             ensureAoTextures(width_px, height_px);
         },
@@ -5909,6 +6294,7 @@ void ViewportCore::releaseRenderAttachments() {
     releaseMsaaColorTexture();
     releaseHizTextures();
     releaseSelectionOutlineTextures();
+    section_caps_.releaseTarget();
     releasePickResources();
     releaseAoTextures();
 }
@@ -5985,18 +6371,26 @@ namespace {
 
 const char* EDGE_WGSL = R"(
 @group(0) @binding(0) var src_depth: texture_depth_multisampled_2d;
+// x = near, y = far: the planes of the projection that wrote src_depth
+// (ViewportCore::cameraClipRange; they follow the camera and the scene).
+// z = 1 for the orthographic projection.
+@group(0) @binding(1) var<uniform> clip: vec4<f32>;
 
-const NEAR: f32 = 0.1;
-const FAR:  f32 = 10000.0;
 const EDGE_SCALE:     f32 = 6.0;
 const EDGE_THRESHOLD: f32 = 0.004;
+// Relative spacing of 32-bit float values (2^-23).
+const DEPTH_REL_STEP: f32 = 1.2e-7;
 
-// Depth texture stores [0,1] z (we pre-multiply a z-remap onto Qt's GL-style
-// projection in the main pipeline). Convert back to GL-NDC then reverse-
-// project to view-space distance.
+// The depth is reversed (DepthConvention.h): z = n (f - d) / ((f - n) d) for
+// a point at distance d, 1 at the near plane and 0 at the far plane. This
+// gives d back. The orthographic case keeps the old reading: GL-NDC put
+// through the same formula, which is what the edge pass always used there.
 fn linearise(z: f32) -> f32 {
-    let ndc = z * 2.0 - 1.0;
-    return (2.0 * NEAR * FAR) / (FAR + NEAR - ndc * (FAR - NEAR));
+    if (clip.z > 0.5) {
+        let ndc = 1.0 - 2.0 * z;
+        return (2.0 * clip.x * clip.y) / (clip.y + clip.x - ndc * (clip.y - clip.x));
+    }
+    return (clip.x * clip.y) / (z * (clip.y - clip.x) + clip.x);
 }
 
 @vertex
@@ -6012,9 +6406,9 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let dim = vec2<i32>(textureDimensions(src_depth));
 
     let dc_raw = textureLoad(src_depth, p, 0);
-    // Background pixels: nothing was drawn here. Skip so we don't draw
-    // edges on the void / sky.
-    if (dc_raw >= 0.99999) { discard; }
+    // Background pixels: nothing was drawn here (the clear value is 0, the
+    // far plane). Skip so we don't draw edges on the void / sky.
+    if (dc_raw <= 0.0) { discard; }
 
     let c = linearise(dc_raw);
     let n = linearise(textureLoad(src_depth, vec2<i32>(p.x,                     max(p.y - 1, 0)),     0));
@@ -6023,7 +6417,14 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let w = linearise(textureLoad(src_depth, vec2<i32>(max(p.x - 1, 0),         p.y),                 0));
 
     let lap   = abs(4.0 * c - n - s - e - w);
-    let t     = EDGE_THRESHOLD * c;
+    // The threshold grows with distance, so a step must be 0.4 % of its
+    // distance to draw. One step of the depth buffer is worth
+    // DEPTH_REL_STEP * z * c * c * (far - near) / (near * far) metres (about
+    // 1.2e-7 of the distance with reversed depth); the Laplacian can carry
+    // four of them as noise. Add it, so the lines stay off wherever the
+    // buffer cannot tell a step from its own rounding.
+    let quantum = DEPTH_REL_STEP * dc_raw * c * c * (clip.y - clip.x) / (clip.x * clip.y);
+    let t     = EDGE_THRESHOLD * c + 4.0 * quantum;
     let edge  = clamp((lap - t) * EDGE_SCALE, 0.0, 0.6);
 
     // Black drawn over with coverage `edge` (premultiplied over): the
@@ -6036,15 +6437,25 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
 } // namespace
 
 bool ViewportCore::buildEdgePipeline() {
-    WGPUBindGroupLayoutEntry entries[1] = {};
+    WGPUBindGroupLayoutEntry entries[2] = {};
     entries[0].binding = 0;
     entries[0].visibility = WGPUShaderStage_Fragment;
     entries[0].texture.sampleType    = WGPUTextureSampleType_Depth;
     entries[0].texture.viewDimension = WGPUTextureViewDimension_2D;
     entries[0].texture.multisampled  = 1;
+    entries[1].binding = 1;
+    entries[1].visibility = WGPUShaderStage_Fragment;
+    entries[1].buffer.type           = WGPUBufferBindingType_Uniform;
+    entries[1].buffer.minBindingSize = 4 * sizeof(float);
+
+    WGPUBufferDescriptor ub = {};
+    ub.size  = 4 * sizeof(float);
+    ub.usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst;
+    ub.label = svFromCStr("ifcviewer-wgpu.edge_uniforms");
+    edge_uniform_buffer_ = wgpuDeviceCreateBuffer(device_, &ub);
 
     WGPUBindGroupLayoutDescriptor bgl_desc = {};
-    bgl_desc.entryCount = 1;
+    bgl_desc.entryCount = 2;
     bgl_desc.entries    = entries;
     bgl_desc.label      = svFromCStr("ifcviewer-wgpu.edge_bgl");
     edge_bgl_ = wgpuDeviceCreateBindGroupLayout(device_, &bgl_desc);
@@ -6116,18 +6527,28 @@ bool ViewportCore::buildEdgePipeline() {
 
 void ViewportCore::encodeEdgePass(WGPUCommandEncoder enc,
                                   WGPUTextureView surface_view) {
-    if (!edges_enabled_ || !edge_pipeline_ || !depth_view_ || !surface_view) return;
+    if (!edges_enabled_ || !edge_pipeline_ || !edge_uniform_buffer_ || !depth_view_
+        || !surface_view) return;
+
+    // The planes the depth was written with. The orthographic projection
+    // keeps the fixed pair the shader always had.
+    float clip[4] = { camera_near_, camera_far_, projection_ortho_ ? 1.0f : 0.0f, 0.0f };
+    if (!projection_ortho_) cameraClipRange(clip[0], clip[1]);
+    wgpuQueueWriteBuffer(queue_, edge_uniform_buffer_, 0, clip, sizeof(clip));
 
     // Rebuild lazily when the underlying depth view was replaced (on
     // resize we proactively null this alongside the HiZ bind group).
     if (!edge_bind_group_) {
-        WGPUBindGroupEntry entry = {};
-        entry.binding     = 0;
-        entry.textureView = depth_view_;
+        WGPUBindGroupEntry entry[2] = {};
+        entry[0].binding     = 0;
+        entry[0].textureView = depth_view_;
+        entry[1].binding     = 1;
+        entry[1].buffer      = edge_uniform_buffer_;
+        entry[1].size        = 4 * sizeof(float);
         WGPUBindGroupDescriptor bg = {};
         bg.layout     = edge_bgl_;
-        bg.entryCount = 1;
-        bg.entries    = &entry;
+        bg.entryCount = 2;
+        bg.entries    = entry;
         bg.label      = svFromCStr("ifcviewer-wgpu.edge_bind_group");
         edge_bind_group_ = wgpuDeviceCreateBindGroup(device_, &bg);
     }
@@ -6155,10 +6576,107 @@ void ViewportCore::encodeEdgePass(WGPUCommandEncoder enc,
 void ViewportCore::releaseEdgeResources() {
     releasePostResources();
     if (edge_bind_group_)      { wgpuBindGroupRelease(edge_bind_group_);      edge_bind_group_ = nullptr; }
+    if (edge_uniform_buffer_)  { wgpuBufferRelease(edge_uniform_buffer_);     edge_uniform_buffer_ = nullptr; }
     if (edge_pipeline_)        { wgpuRenderPipelineRelease(edge_pipeline_);   edge_pipeline_ = nullptr; }
     if (edge_shader_module_)   { wgpuShaderModuleRelease(edge_shader_module_);edge_shader_module_ = nullptr; }
     if (edge_pipeline_layout_) { wgpuPipelineLayoutRelease(edge_pipeline_layout_); edge_pipeline_layout_ = nullptr; }
     if (edge_bgl_)             { wgpuBindGroupLayoutRelease(edge_bgl_);       edge_bgl_ = nullptr; }
+}
+
+// ===========================================================================
+// Section caps: buildSectionCapPipeline + encodeSectionCapAccumPass. The
+// composite half lives in SectionCapRenderer.
+// ===========================================================================
+
+bool ViewportCore::buildSectionCapPipeline() {
+    WGPUBlendState blend = {};
+    blend.color.srcFactor = WGPUBlendFactor_One;
+    blend.color.dstFactor = WGPUBlendFactor_One;
+    blend.color.operation = WGPUBlendOperation_Add;
+    blend.alpha           = blend.color;
+
+    WGPUColorTargetState target = {};
+    target.format    = SectionCapRenderer::kAccumFormat;
+    target.blend     = &blend;
+    target.writeMask = WGPUColorWriteMask_All;
+
+    WGPUFragmentState frag = {};
+    frag.module      = main_shader_module_;
+    frag.entryPoint  = svFromCStr("fs_cap_accum");
+    frag.targetCount = 1;
+    frag.targets     = &target;
+
+    WGPURenderPipelineDescriptor rp_desc = {};
+    rp_desc.layout             = pipeline_layout_;
+    rp_desc.label              = svFromCStr("ifcviewer-wgpu.section_cap_accum_pipeline");
+    rp_desc.vertex.module      = main_shader_module_;
+    rp_desc.vertex.entryPoint  = svFromCStr("vs_cap_accum");
+    rp_desc.vertex.bufferCount = 0;
+    rp_desc.fragment           = &frag;
+    rp_desc.primitive.topology = WGPUPrimitiveTopology_TriangleList;
+    // Both faces, untested against depth: the parity needs every one of them.
+    rp_desc.primitive.cullMode = WGPUCullMode_None;
+    rp_desc.multisample.count  = 1;
+    rp_desc.multisample.mask   = 0xFFFFFFFFu;
+
+    section_cap_accum_pipeline_ = wgpuDeviceCreateRenderPipeline(device_, &rp_desc);
+    if (!section_cap_accum_pipeline_) {
+        Log::warn() << "wgpu section cap pipeline creation failed";
+        return false;
+    }
+    return true;
+}
+
+bool ViewportCore::sectionCapsActive() const {
+    return section_caps_enabled_ && !section_planes_.empty() && !xrayActive()
+        && section_cap_accum_pipeline_ && section_caps_.ready();
+}
+
+bool ViewportCore::sectionCapRayEntry(int x_pixels, int y_pixels,
+                                      Eigen::Vector3f& point_out,
+                                      Eigen::Vector3f& normal_out) const {
+    if (!sectionCapsActive() || configured_w_ <= 0 || configured_h_ <= 0) return false;
+    Eigen::Matrix4f view, proj;
+    buildViewProj(view, proj);
+    const float ndc_x = (float(x_pixels) + 0.5f) / float(configured_w_) * 2.0f - 1.0f;
+    const float ndc_y = 1.0f - (float(y_pixels) + 0.5f) / float(configured_h_) * 2.0f;
+    return SectionCapRenderer::rayEntry(proj * view, section_planes_, ndc_x, ndc_y,
+                                        point_out, normal_out);
+}
+
+bool ViewportCore::encodeSectionCapAccumPass(WGPUCommandEncoder enc) {
+    if (!sectionCapsActive() || !frame_bind_group_) return false;
+
+    WGPURenderPassColorAttachment color = {};
+    color.view       = section_caps_.accumView();
+    color.loadOp     = WGPULoadOp_Clear;
+    color.storeOp    = WGPUStoreOp_Store;
+    color.clearValue = {0.0, 0.0, 0.0, 0.0};
+    color.depthSlice = WGPU_DEPTH_SLICE_UNDEFINED;
+
+    WGPURenderPassDescriptor pass_desc = {};
+    pass_desc.colorAttachmentCount = 1;
+    pass_desc.colorAttachments     = &color;
+    pass_desc.label                = svFromCStr("ifcviewer-wgpu.section_cap_accum_pass");
+
+    WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &pass_desc);
+    wgpuRenderPassEncoderSetPipeline(pass, section_cap_accum_pipeline_);
+    wgpuRenderPassEncoderSetBindGroup(pass, 0, frame_bind_group_, 0, nullptr);
+
+    // Same draw stream as the main pass, opaque and transparent together: a
+    // transparent object is capped too, at its own opacity.
+    for (const auto& [session_model_id, m] : models_gpu_) {
+        if (!m.drawable()) continue;
+        for (const auto& c : m.chunks) {
+            if (!c.bind_group || c.total_visible_vertices == 0) continue;
+            wgpuRenderPassEncoderSetBindGroup(pass, 1, c.bind_group, 0, nullptr);
+            wgpuRenderPassEncoderDraw(pass, c.total_visible_vertices, 1, 0, 0);
+        }
+    }
+
+    wgpuRenderPassEncoderEnd(pass);
+    wgpuRenderPassEncoderRelease(pass);
+    return true;
 }
 
 // ===========================================================================
@@ -6296,7 +6814,7 @@ bool ViewportCore::buildSelectionOutlinePipelines() {
         WGPUDepthStencilState depth = {};
         depth.format               = WGPUTextureFormat_Depth32Float;
         depth.depthWriteEnabled    = WGPUOptionalBool_False;
-        depth.depthCompare         = WGPUCompareFunction_LessEqual;
+        depth.depthCompare         = ifcviewer::depth::kNearerOrEqual;
         depth.stencilFront.compare = WGPUCompareFunction_Always;
         depth.stencilBack.compare  = WGPUCompareFunction_Always;
 
@@ -6544,19 +7062,18 @@ void ViewportCore::encodeSelectionMaskPass(WGPUCommandEncoder enc) {
 
 void ViewportCore::encodeSelectionOutlinePass(WGPUCommandEncoder enc,
                                               WGPUTextureView surface_view,
-                                              int dpr) {
+                                              float dpr) {
     if (!selectionOutlineActive() || !surface_view || !sel_dilate_h_pipeline_) return;
 
     // Ring widths in LOGICAL pixels, scaled here so the halo looks the same
     // on a HiDPI canvas as it does on a 1x one.
-    const float scale = float(std::max(1, dpr));
     SelOutlineUniforms u = {};
     u.inner_color[0] = 1.0f; u.inner_color[1] = 1.0f;
     u.inner_color[2] = 1.0f; u.inner_color[3] = 1.0f;
     u.outer_color[0] = 0.04f; u.outer_color[1] = 0.04f;
     u.outer_color[2] = 0.04f; u.outer_color[3] = 0.85f;
-    u.inner_radius   = 2.0f * scale;
-    u.outer_radius   = 3.0f * scale;
+    u.inner_radius   = 2.0f * dpr;
+    u.outer_radius   = 3.0f * dpr;
     wgpuQueueWriteBuffer(queue_, sel_outline_uniform_buffer_, 0, &u, sizeof(u));
 
     if (!sel_dilate_bind_group_) {
@@ -6746,7 +7263,7 @@ bool ViewportCore::buildPickPipeline() {
     WGPUDepthStencilState depth = {};
     depth.format               = WGPUTextureFormat_Depth32Float;
     depth.depthWriteEnabled    = WGPUOptionalBool_True;
-    depth.depthCompare         = WGPUCompareFunction_Less;
+    depth.depthCompare         = ifcviewer::depth::kNearer;
     depth.stencilFront.compare = WGPUCompareFunction_Always;
     depth.stencilBack.compare  = WGPUCompareFunction_Always;
 
@@ -6769,17 +7286,18 @@ bool ViewportCore::buildPickPipeline() {
         Log::warn() << "wgpu pick pipeline creation failed";
         return false;
     }
-    // The x-ray marquee variant rides along so no caller has to know about it.
+    // The hit-bitmask variants ride along so no caller has to know about them.
     // A failure here is not fatal: picksInRect falls back to the depth-tested
-    // read, which is the pre-x-ray behaviour rather than a broken viewport.
-    buildBoxPickPipeline();
+    // read and a section cap is simply not pickable, rather than a broken
+    // viewport.
+    buildHitFlagsPipelines();
     return true;
 }
 
-bool ViewportCore::buildBoxPickPipeline() {
-    // No colour targets: fs_boxpick's only output is the atomic bit it sets, so
-    // the pass writes no image at all. A render pass still needs one attachment
-    // — the pick depth view serves, bound read-only.
+bool ViewportCore::buildHitFlagsPipelines() {
+    // No colour targets: the fragment's only output is the atomic bit it
+    // touches, so the pass writes no image at all. A render pass still needs
+    // one attachment — the pick depth view serves, bound read-only.
     WGPUFragmentState frag = {};
     frag.module      = main_shader_module_;
     frag.entryPoint  = svFromCStr("fs_boxpick");
@@ -6812,8 +7330,14 @@ bool ViewportCore::buildBoxPickPipeline() {
     rp_desc.multisample.mask    = 0xFFFFFFFFu;
 
     box_pick_pipeline_ = wgpuDeviceCreateRenderPipeline(device_, &rp_desc);
-    if (!box_pick_pipeline_) {
-        Log::warn() << "wgpu box-pick pipeline creation failed";
+
+    frag.entryPoint           = svFromCStr("fs_cappick");
+    rp_desc.vertex.entryPoint = svFromCStr("vs_cappick");
+    rp_desc.label             = svFromCStr("ifcviewer-wgpu.cap_pick_pipeline");
+    cap_pick_pipeline_ = wgpuDeviceCreateRenderPipeline(device_, &rp_desc);
+
+    if (!box_pick_pipeline_ || !cap_pick_pipeline_) {
+        Log::warn() << "wgpu hit-bitmask pipeline creation failed";
         return false;
     }
     return true;
@@ -6935,6 +7459,7 @@ void ViewportCore::releasePickResources() {
     }
     if (pick_pipeline_)            { wgpuRenderPipelineRelease(pick_pipeline_); pick_pipeline_ = nullptr; }
     if (box_pick_pipeline_)        { wgpuRenderPipelineRelease(box_pick_pipeline_); box_pick_pipeline_ = nullptr; }
+    if (cap_pick_pipeline_)        { wgpuRenderPipelineRelease(cap_pick_pipeline_); cap_pick_pipeline_ = nullptr; }
     if (box_pick_staging_buffer_)  {
         wgpuBufferRelease(box_pick_staging_buffer_);
         box_pick_staging_buffer_ = nullptr;
@@ -6980,7 +7505,7 @@ void ViewportCore::encodePickReadbackToStaging(int x_pixels, int y_pixels,
     depth.view              = pick_depth_view_;
     depth.depthLoadOp       = WGPULoadOp_Clear;
     depth.depthStoreOp      = WGPUStoreOp_Store;
-    depth.depthClearValue   = 1.0f;
+    depth.depthClearValue   = ifcviewer::depth::kClearFar;
     depth.stencilLoadOp     = WGPULoadOp_Undefined;
     depth.stencilStoreOp    = WGPUStoreOp_Undefined;
     depth.stencilReadOnly   = true;
@@ -7063,6 +7588,11 @@ std::uint32_t ViewportCore::pickObjectAt(int x_pixels, int y_pixels,
     if (!ensurePickAttachments(configured_w_, configured_h_)
         || !pick_staging_buffer_) return 0;
     if (normal_out && !pick_normal_staging_buffer_) return 0;
+
+    // A cap is in front of everything the pick pass can see.
+    if (const std::uint32_t cap_id = pickSectionCapAt(x_pixels, y_pixels, normal_out)) {
+        return cap_id;
+    }
 
     encodePickReadbackToStaging(x_pixels, y_pixels, normal_out != nullptr);
 
@@ -7178,6 +7708,125 @@ void ViewportCore::applyMarqueeToSelection(const std::vector<std::uint32_t>& ids
     host_->requestFrame();
 }
 
+// ---- Assembly-aware selection ---------------------------------------------
+
+std::vector<std::uint32_t> ViewportCore::elementObjects(std::uint32_t object_id) const {
+    ModelLookup::InstanceLookup lk;
+    if (!findInstance(object_id, lk)) return {};
+    auto mit = models_gpu_.find(lk.session_model_id);
+    if (mit == models_gpu_.end()) return {};
+    const ModelGpuData& m = mit->second;
+    ElementGroups& eg = element_groups_[lk.session_model_id];
+    if (eg.element_count != m.elements.size()) {
+        // Group the element table by IFC id, or by GlobalId when a record has
+        // none. Only elements drawn as two or more objects are kept.
+        eg = ElementGroups{};
+        eg.element_count = m.elements.size();
+        std::unordered_map<std::int64_t, std::vector<std::uint32_t>> by_id;
+        std::unordered_map<std::string, std::vector<std::uint32_t>>  by_guid;
+        for (const ElementTableRecord& e : m.elements) {
+            if (e.object_id == 0) continue;
+            if (e.ifc_id != 0) {
+                by_id[e.ifc_id].push_back(e.object_id);
+            } else if (e.guid_length > 0 &&
+                       std::size_t(e.guid_offset) + e.guid_length <= m.string_table.size()) {
+                by_guid[m.string_table.substr(e.guid_offset, e.guid_length)].push_back(e.object_id);
+            }
+        }
+        auto keep = [&eg](std::vector<std::uint32_t>& ids) {
+            if (ids.size() < 2) return;
+            const auto index = std::uint32_t(eg.groups.size());
+            for (std::uint32_t id : ids) eg.group_of.emplace(id, index);
+            eg.groups.push_back(std::move(ids));
+        };
+        for (auto& [k, ids] : by_id)   keep(ids);
+        for (auto& [k, ids] : by_guid) keep(ids);
+    }
+    auto it = eg.group_of.find(object_id);
+    if (it == eg.group_of.end()) return {};
+    return eg.groups[it->second];
+}
+
+std::vector<SelectionGroups::Level> ViewportCore::selectionLevels(std::uint32_t object_id) const {
+    std::vector<SelectionGroups::Level> levels;
+    if (object_id == 0) return levels;
+    if (!assembly_selection_) {
+        levels.push_back(std::make_shared<const SelectionGroups::Ids>(SelectionGroups::Ids{ object_id }));
+        return levels;
+    }
+    selection_groups_.levelsFor(object_id, elementObjects(object_id), levels);
+    return levels;
+}
+
+void ViewportCore::setSelectionGroups(int key, std::vector<SelectionGroups::Group> groups) {
+    selection_groups_.set(key, std::move(groups));
+}
+
+void ViewportCore::clearSelectionGroups(int key) {
+    selection_groups_.clear(key);
+}
+
+void ViewportCore::setAssemblySelection(bool on) {
+    if (assembly_selection_ == on) return;
+    assembly_selection_ = on;
+}
+
+void ViewportCore::selectLevelAt(std::uint32_t object_id, bool deep, SelectMode mode) {
+    if (object_id == 0) {
+        if (mode == SelectMode::Replace) selection_.clear();
+        host_->requestFrame();
+        return;
+    }
+    // Without Shift a click takes the outermost level; with it, the next one.
+    SelectionGroups::Ids ids;
+    if (const auto level = SelectionGroups::clickLevel(selectionLevels(object_id), deep))
+        ids = *level;
+    if (ids.empty()) ids.push_back(object_id);
+    bool all_in = true;
+    for (std::uint32_t id : ids) all_in = all_in && selection_.contains(id);
+    switch (mode) {
+        case SelectMode::Replace:
+            selection_.clear();
+            for (std::uint32_t id : ids) selection_.add(id);
+            break;
+        case SelectMode::Toggle:
+            if (all_in) { for (std::uint32_t id : ids) selection_.remove(id); break; }
+            [[fallthrough]];
+        case SelectMode::Add:
+            for (std::uint32_t id : ids) selection_.add(id);
+            break;
+        case SelectMode::Remove:
+            for (std::uint32_t id : ids) selection_.remove(id);
+            break;
+    }
+    // The clicked object drives a properties panel; add() moved active to the
+    // last id of the level.
+    if (selection_.contains(object_id)) selection_.add(object_id);
+    host_->requestFrame();
+}
+
+std::vector<std::uint32_t> ViewportCore::expandToAssemblies(const std::vector<std::uint32_t>& ids) const {
+    if (!assembly_selection_) return ids;
+    std::unordered_set<std::uint32_t> out;
+    for (std::uint32_t id : ids) {
+        if (id == 0 || out.count(id)) continue;
+        const auto levels = selectionLevels(id);
+        if (levels.empty()) { out.insert(id); continue; }
+        out.insert(levels.front()->begin(), levels.front()->end());
+    }
+    return { out.begin(), out.end() };
+}
+
+#ifdef __EMSCRIPTEN__
+void ViewportCore::ensureElementTableFor(std::uint32_t object_id, std::function<void()> done) {
+    ModelLookup::InstanceLookup lk;
+    if (!findInstance(object_id, lk)) { if (done) done(); return; }
+    auto it = models_gpu_.find(lk.session_model_id);
+    if (it == models_gpu_.end() || it->second.element_metadata_loaded) { if (done) done(); return; }
+    loadElementMetadataWeb(lk.session_model_id, [done](bool) { if (done) done(); });
+}
+#endif
+
 void ViewportCore::hideSelected() {
     markCullInputsChanged();
     if (selection_.count() == 0) return;
@@ -7237,6 +7886,40 @@ void ViewportCore::setObjectsVisible(const std::vector<std::uint32_t>& object_id
     host_->requestFrame();
 }
 
+std::vector<std::uint32_t> ViewportCore::removeObjects(const std::vector<std::uint32_t>& object_ids) {
+    std::unordered_set<std::uint32_t> wanted;
+    for (std::uint32_t id : object_ids) {
+        if (id != 0 && !visibility_.isRemoved(id)) wanted.insert(id);
+    }
+    if (wanted.empty()) return {};
+    markCullInputsChanged();
+    for (std::uint32_t id : wanted) {
+        visibility_.remove(id);
+        selection_.remove(id);
+    }
+
+    // A model whose every object is now removed leaves the scene. Instances
+    // with object_id 0 cannot be removed, so they keep their model.
+    std::vector<std::uint32_t> emptied;
+    for (const auto& [session_model_id, m] : models_gpu_) {
+        if (m.instances.empty()) continue;
+        bool touched = false;
+        bool all = true;
+        for (const InstanceInfo& inst : m.instances) {
+            if (!visibility_.isRemoved(inst.object_id)) { all = false; continue; }
+            if (wanted.count(inst.object_id) == 0) continue;
+            touched = true;
+            ++removed_instance_count_;
+        }
+        if (all && touched) emptied.push_back(session_model_id);
+    }
+    for (std::uint32_t session_model_id : emptied) removeModel(session_model_id);
+    Log::info().noquote().nospace() << "[wgpu] removed " << wanted.size() << " objects, "
+                                    << emptied.size() << " models";
+    host_->requestFrame();
+    return emptied;
+}
+
 void ViewportCore::setObjectsColor(const std::vector<std::uint32_t>& object_ids,
                                    std::uint32_t rgba8) {
     if (object_ids.empty()) return;
@@ -7294,6 +7977,45 @@ void ViewportCore::setObjectsOffset(const std::vector<std::uint32_t>& object_ids
 
 void ViewportCore::clearObjectOffsets() {
     for (ObjectStateGpu& s : object_state_) s.offset[0] = s.offset[1] = s.offset[2] = 0.0f;
+    object_state_dirty_ = true;
+    shadow_dirty_ = true;
+    line_accum_count_ = 0;
+    host_->requestFrame();
+}
+
+void ViewportCore::setObjectsRotation(const std::vector<std::uint32_t>& object_ids,
+                                      const float origin[3], const float axis[3],
+                                      float angle_rad) {
+    const float len = std::sqrt(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
+    // No axis to turn about: treat as "back in place".
+    if (!(len > 1e-12f) || !std::isfinite(angle_rad)) angle_rad = 0.0f;
+    const float inv = angle_rad != 0.0f ? 1.0f / len : 0.0f;
+    const float pivot[4] = {origin[0], origin[1], origin[2], angle_rad};
+    const float unit[4]  = {axis[0] * inv, axis[1] * inv, axis[2] * inv, 0.0f};
+    bool changed = false;
+    for (std::uint32_t id : object_ids) {
+        if (id >= object_state_.size()) continue;
+        ObjectStateGpu& s = object_state_[id];
+        if (std::equal(pivot, pivot + 4, s.pivot) && std::equal(unit, unit + 4, s.axis)) continue;
+        if (s.pivot[3] == 0.0f && angle_rad != 0.0f) ++rotated_count_;
+        if (s.pivot[3] != 0.0f && angle_rad == 0.0f) --rotated_count_;
+        std::copy(pivot, pivot + 4, s.pivot);
+        std::copy(unit, unit + 4, s.axis);
+        changed = true;
+    }
+    if (!changed) return;
+    object_state_dirty_ = true;
+    shadow_dirty_ = true;
+    line_accum_count_ = 0;
+    host_->requestFrame();
+}
+
+void ViewportCore::clearObjectRotations() {
+    for (ObjectStateGpu& s : object_state_) {
+        std::fill(s.pivot, s.pivot + 4, 0.0f);
+        std::fill(s.axis, s.axis + 4, 0.0f);
+    }
+    rotated_count_ = 0;
     object_state_dirty_ = true;
     shadow_dirty_ = true;
     line_accum_count_ = 0;
@@ -7446,6 +8168,22 @@ const std::vector<ViewportGridSpec>& ViewportCore::viewportGrids() const {
 #if defined(__EMSCRIPTEN__)
 void ViewportCore::pickObjectAtAsync(int x_pixels, int y_pixels,
                                      std::function<void(std::uint32_t)> cb) {
+    // A cap is in front of everything the pick pass can see, so ask for it
+    // first and fall back to what is visible.
+    Eigen::Vector3f point, normal;
+    if (sectionCapRayEntry(x_pixels, y_pixels, point, normal)) {
+        hitFlagsPickAsync(cap_pick_pipeline_, x_pixels, y_pixels, 1, 1,
+            [this, x_pixels, y_pixels, cb = std::move(cb)](std::vector<std::uint32_t> ids) mutable {
+                if (!ids.empty()) { if (cb) cb(ids.front()); return; }
+                pickVisibleObjectAtAsync(x_pixels, y_pixels, std::move(cb));
+            });
+        return;
+    }
+    pickVisibleObjectAtAsync(x_pixels, y_pixels, std::move(cb));
+}
+
+void ViewportCore::pickVisibleObjectAtAsync(int x_pixels, int y_pixels,
+                                            std::function<void(std::uint32_t)> cb) {
     // Async sibling of pickObjectAt for the web build, where the blocking
     // map-spin would hang the JS event loop. Encodes the same pick pass, then
     // maps the staging buffer with a spontaneous callback (AllowSpontaneous +
@@ -7551,7 +8289,7 @@ bool ViewportCore::encodeBoxPickToStaging(int& x, int& y, int& w, int& h,
     depth.view            = pick_depth_view_;
     depth.depthLoadOp     = WGPULoadOp_Clear;
     depth.depthStoreOp    = WGPUStoreOp_Store;
-    depth.depthClearValue = 1.0f;
+    depth.depthClearValue = ifcviewer::depth::kClearFar;
     depth.stencilLoadOp   = WGPULoadOp_Undefined;
     depth.stencilStoreOp  = WGPUStoreOp_Undefined;
     depth.stencilReadOnly = true;
@@ -7626,10 +8364,11 @@ std::vector<std::uint32_t> ViewportCore::collectMappedBoxPickIds(
     return out;
 }
 
-bool ViewportCore::encodeXrayBoxPickToStaging(int& x, int& y, int& w, int& h,
-                                              std::uint64_t& needed_bytes_out) {
+bool ViewportCore::encodeHitFlagsPassToStaging(WGPURenderPipeline pipeline,
+                                               int& x, int& y, int& w, int& h,
+                                               std::uint64_t& needed_bytes_out) {
     if (w <= 0 || h <= 0) return false;
-    if (!box_pick_pipeline_ || !device_ || !queue_ || models_gpu_.empty()) return false;
+    if (!pipeline || !device_ || !queue_ || models_gpu_.empty()) return false;
     if (!hit_flags_buffer_ || hit_flags_words_ == 0) return false;
     if (configured_w_ <= 0 || configured_h_ <= 0) return false;
     if (x < 0) { w += x; x = 0; }
@@ -7676,14 +8415,14 @@ bool ViewportCore::encodeXrayBoxPickToStaging(int& x, int& y, int& w, int& h,
     pass_desc.colorAttachmentCount   = 0;
     pass_desc.colorAttachments       = nullptr;
     pass_desc.depthStencilAttachment = &depth;
-    pass_desc.label                  = svFromCStr("ifcviewer-wgpu.xray_box_pick_pass");
+    pass_desc.label                  = svFromCStr("ifcviewer-wgpu.hit_flags_pass");
 
     WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &pass_desc);
     // The scissor is what makes this a BOX pick: geometry is drawn full-screen
-    // as usual, and only fragments landing in the marquee survive to set a bit.
+    // as usual, and only fragments landing in the rect survive to touch a bit.
     wgpuRenderPassEncoderSetScissorRect(pass, std::uint32_t(x), std::uint32_t(y),
                                         std::uint32_t(w), std::uint32_t(h));
-    wgpuRenderPassEncoderSetPipeline(pass, box_pick_pipeline_);
+    wgpuRenderPassEncoderSetPipeline(pass, pipeline);
     wgpuRenderPassEncoderSetBindGroup(pass, 0, frame_bind_group_, 0, nullptr);
     for (const auto& [session_model_id, m] : models_gpu_) {
         if (!m.drawable()) continue;
@@ -7708,7 +8447,7 @@ bool ViewportCore::encodeXrayBoxPickToStaging(int& x, int& y, int& w, int& h,
     return true;
 }
 
-std::vector<std::uint32_t> ViewportCore::collectMappedXrayHitIds(std::uint64_t needed_bytes) {
+std::vector<std::uint32_t> ViewportCore::collectMappedHitIds(std::uint64_t needed_bytes) {
     std::vector<std::uint32_t> out;
     const std::uint32_t* words = static_cast<const std::uint32_t*>(
         wgpuBufferGetConstMappedRange(hit_flags_staging_buffer_, 0, needed_bytes));
@@ -7728,26 +8467,41 @@ std::vector<std::uint32_t> ViewportCore::collectMappedXrayHitIds(std::uint64_t n
     return out;
 }
 
+std::vector<std::uint32_t> ViewportCore::hitFlagsPick(WGPURenderPipeline pipeline,
+                                                      int x, int y, int w, int h) {
+    std::uint64_t hit_bytes = 0;
+    if (!encodeHitFlagsPassToStaging(pipeline, x, y, w, h, hit_bytes)) return {};
+    struct MapReq { bool done = false; bool ok = false; };
+    MapReq req;
+    WGPUBufferMapCallbackInfo mcb = {};
+    mcb.mode = kAsyncCbMode;
+    mcb.callback = [](WGPUMapAsyncStatus status, WGPUStringView /*msg*/,
+                      void* ud1, void* /*ud2*/) {
+        auto* r = static_cast<MapReq*>(ud1);
+        r->done = true;
+        r->ok   = (status == WGPUMapAsyncStatus_Success);
+    };
+    mcb.userdata1 = &req;
+    wgpuBufferMapAsync(hit_flags_staging_buffer_, WGPUMapMode_Read, 0, hit_bytes, mcb);
+    while (!req.done) waitTickInstance(instance_);
+    if (!req.ok) return {};
+    return collectMappedHitIds(hit_bytes);
+}
+
+std::uint32_t ViewportCore::pickSectionCapAt(int x_pixels, int y_pixels,
+                                             Eigen::Vector3f* normal_out) {
+    Eigen::Vector3f point, normal;
+    if (!sectionCapRayEntry(x_pixels, y_pixels, point, normal)) return 0;
+    const auto ids = hitFlagsPick(cap_pick_pipeline_, x_pixels, y_pixels, 1, 1);
+    if (ids.empty()) return 0;
+    if (normal_out) *normal_out = normal;
+    return ids.front();
+}
+
 std::vector<std::uint32_t> ViewportCore::picksInRect(int x, int y, int w, int h) {
     // X-ray: select through, via the depth-less bitmask pass.
     if (xrayActive() && box_pick_pipeline_) {
-        std::uint64_t hit_bytes = 0;
-        if (!encodeXrayBoxPickToStaging(x, y, w, h, hit_bytes)) return {};
-        struct MapReq { bool done = false; bool ok = false; };
-        MapReq req;
-        WGPUBufferMapCallbackInfo mcb = {};
-        mcb.mode = kAsyncCbMode;
-        mcb.callback = [](WGPUMapAsyncStatus status, WGPUStringView /*msg*/,
-                          void* ud1, void* /*ud2*/) {
-            auto* r = static_cast<MapReq*>(ud1);
-            r->done = true;
-            r->ok   = (status == WGPUMapAsyncStatus_Success);
-        };
-        mcb.userdata1 = &req;
-        wgpuBufferMapAsync(hit_flags_staging_buffer_, WGPUMapMode_Read, 0, hit_bytes, mcb);
-        while (!req.done) waitTickInstance(instance_);
-        if (!req.ok) return {};
-        return collectMappedXrayHitIds(hit_bytes);
+        return hitFlagsPick(box_pick_pipeline_, x, y, w, h);
     }
 
     std::uint64_t padded_bpr = 0, needed_bytes = 0;
@@ -7771,41 +8525,51 @@ std::vector<std::uint32_t> ViewportCore::picksInRect(int x, int y, int w, int h)
 }
 
 #if defined(__EMSCRIPTEN__)
-void ViewportCore::picksInRectAsync(int x, int y, int w, int h,
-                                    std::function<void(std::vector<std::uint32_t>)> cb) {
+void ViewportCore::hitFlagsPickAsync(WGPURenderPipeline pipeline,
+                                     int x, int y, int w, int h,
+                                     std::function<void(std::vector<std::uint32_t>)> cb) {
     auto miss = [&cb]() { if (cb) cb({}); };
     if (box_pick_async_in_flight_) { miss(); return; }
 
-    // X-ray: select through. Same spontaneous-map dance, but the mapped buffer
-    // is a per-object bitmask rather than a rect of the object_id image, so the
-    // rect dims the other callback walks are not needed here.
-    if (xrayActive() && box_pick_pipeline_) {
-        std::uint64_t hit_bytes = 0;
-        if (!encodeXrayBoxPickToStaging(x, y, w, h, hit_bytes)) { miss(); return; }
-        box_pick_async_bytes_     = hit_bytes;
-        box_pick_async_xray_      = true;
-        box_pick_async_in_flight_ = true;
-        box_pick_async_cb_        = std::move(cb);
+    // Same spontaneous-map dance as the object_id rect, but the mapped buffer
+    // is a per-object bitmask, so the rect dims that callback walks are not
+    // needed here.
+    std::uint64_t hit_bytes = 0;
+    if (!encodeHitFlagsPassToStaging(pipeline, x, y, w, h, hit_bytes)) { miss(); return; }
+    box_pick_async_bytes_     = hit_bytes;
+    box_pick_async_xray_      = true;
+    box_pick_async_in_flight_ = true;
+    box_pick_async_cb_        = std::move(cb);
 
-        WGPUBufferMapCallbackInfo xcb = {};
-        xcb.mode = kAsyncCbMode;
-        xcb.callback = [](WGPUMapAsyncStatus status, WGPUStringView /*msg*/,
-                          void* ud1, void* /*ud2*/) {
-            auto* self = static_cast<ViewportCore*>(ud1);
-            std::vector<std::uint32_t> ids;
-            if (status == WGPUMapAsyncStatus_Success) {
-                ids = self->collectMappedXrayHitIds(self->box_pick_async_bytes_);
-            }
-            auto done = std::move(self->box_pick_async_cb_);
-            self->box_pick_async_cb_        = nullptr;
-            self->box_pick_async_in_flight_ = false;
-            self->box_pick_async_xray_      = false;
-            if (done) done(std::move(ids));
-        };
-        xcb.userdata1 = this;
-        wgpuBufferMapAsync(hit_flags_staging_buffer_, WGPUMapMode_Read, 0, hit_bytes, xcb);
+    WGPUBufferMapCallbackInfo xcb = {};
+    xcb.mode = kAsyncCbMode;
+    xcb.callback = [](WGPUMapAsyncStatus status, WGPUStringView /*msg*/,
+                      void* ud1, void* /*ud2*/) {
+        auto* self = static_cast<ViewportCore*>(ud1);
+        std::vector<std::uint32_t> ids;
+        if (status == WGPUMapAsyncStatus_Success) {
+            ids = self->collectMappedHitIds(self->box_pick_async_bytes_);
+        }
+        auto done = std::move(self->box_pick_async_cb_);
+        self->box_pick_async_cb_        = nullptr;
+        self->box_pick_async_in_flight_ = false;
+        self->box_pick_async_xray_      = false;
+        if (done) done(std::move(ids));
+    };
+    xcb.userdata1 = this;
+    wgpuBufferMapAsync(hit_flags_staging_buffer_, WGPUMapMode_Read, 0, hit_bytes, xcb);
+}
+
+void ViewportCore::picksInRectAsync(int x, int y, int w, int h,
+                                    std::function<void(std::vector<std::uint32_t>)> cb) {
+    // X-ray: select through, via the depth-less bitmask pass.
+    if (xrayActive() && box_pick_pipeline_) {
+        hitFlagsPickAsync(box_pick_pipeline_, x, y, w, h, std::move(cb));
         return;
     }
+
+    auto miss = [&cb]() { if (cb) cb({}); };
+    if (box_pick_async_in_flight_) { miss(); return; }
 
     std::uint64_t padded_bpr = 0, needed_bytes = 0;
     if (!encodeBoxPickToStaging(x, y, w, h, padded_bpr, needed_bytes)) { miss(); return; }
@@ -7859,7 +8623,7 @@ bool ViewportCore::raycastSurfaceForObject(std::uint32_t object_id, int x_pixels
 
     const float ndc_x = (2.0f * float(x_pixels) / float(configured_w_)) - 1.0f;
     const float ndc_y = 1.0f - (2.0f * float(y_pixels) / float(configured_h_));
-    const Eigen::Vector4f far_clip(ndc_x, ndc_y, 1.0f, 1.0f);
+    const Eigen::Vector4f far_clip(ndc_x, ndc_y, ifcviewer::depth::kClearFar, 1.0f);  // far plane (reversed depth)
     const Eigen::Vector4f far_w   = inv_vp * far_clip;
     if (std::abs(far_w.w()) < 1e-6f) return false;
     const Eigen::Vector3f far_world = far_w.head<3>() / far_w.w();
@@ -7878,7 +8642,7 @@ bool ViewportCore::raycastSurfaceForObject(std::uint32_t object_id, int x_pixels
     for (const auto& [session_model_id, m] : models_gpu_) {
         if (!m.drawable()) continue;
         for (const auto& inst : m.instances) {
-            if (inst.object_id != object_id) continue;
+            if (inst.object_id != object_id || visibility_.isRemoved(object_id)) continue;
             float t = 0.0f;
             Eigen::Vector3f n;
             if (!rayAABBHit(eye, ray_dir,
@@ -8076,7 +8840,7 @@ bool ViewportCore::pickMeshLocalAt(int x, int y, MeshLocalPick& out) {
                 if (tryInvert4f(proj * view, inv_vp)) {
                     const float ndc_x = (2.0f * float(x) / float(configured_w_)) - 1.0f;
                     const float ndc_y = 1.0f - (2.0f * float(y) / float(configured_h_));
-                    const Eigen::Vector4f far_clip(ndc_x, ndc_y, 1.0f, 1.0f);
+                    const Eigen::Vector4f far_clip(ndc_x, ndc_y, ifcviewer::depth::kClearFar, 1.0f);  // far plane (reversed depth)
                     const Eigen::Vector4f far_w = inv_vp * far_clip;
                     if (std::abs(far_w.w()) >= 1e-6f) {
                         const Eigen::Vector3f far_world = far_w.head<3>() / far_w.w();
@@ -8800,7 +9564,7 @@ int ViewportCore::encodeScene(WGPUCommandEncoder enc, WGPUTextureView view,
     depth.view              = depth_view_;
     depth.depthLoadOp       = WGPULoadOp_Clear;
     depth.depthStoreOp      = WGPUStoreOp_Store;
-    depth.depthClearValue   = 1.0f;
+    depth.depthClearValue   = ifcviewer::depth::kClearFar;
     depth.stencilLoadOp     = WGPULoadOp_Undefined;
     depth.stencilStoreOp    = WGPUStoreOp_Undefined;
     depth.depthReadOnly     = false;
@@ -8815,9 +9579,13 @@ int ViewportCore::encodeScene(WGPUCommandEncoder enc, WGPUTextureView view,
     // pass, ahead of the main one that samples it.
     encodeShadowPassIfDirty(enc);
 
+    // Section cap parity, also its own pass ahead of the main one.
+    const bool section_caps = encodeSectionCapAccumPass(enc);
+
     WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &pass_desc);
 
-    const int dpr_int = std::max(1, int(host_->dpr()));
+    const float dpr = host_->dpr();
+    const int dpr_int = std::max(1, int(dpr));
 
     // The sky, behind everything else.
     encodeSky(pass, clear_rgba);
@@ -8897,6 +9665,11 @@ int ViewportCore::encodeScene(WGPUCommandEncoder enc, WGPUTextureView view,
         }
     }
 
+    // Over the whole scene, under every overlay.
+    if (section_caps) {
+        section_caps_.encodeComposite(pass, vp_this_frame, section_planes_, dpr, section_cap_style_);
+    }
+
     // Build the per-frame OverlayFrame snapshot.
     OverlayFrame overlay_frame;
     overlay_frame.view_proj          = vp_this_frame;
@@ -8909,7 +9682,7 @@ int ViewportCore::encodeScene(WGPUCommandEncoder enc, WGPUTextureView view,
     overlay_frame.camera_fov_y_deg   = camera_fov_y_deg_;
     overlay_frame.viewport_w_px      = viewport_w_px;
     overlay_frame.viewport_h_px      = viewport_h_px;
-    overlay_frame.device_pixel_ratio = dpr_int;
+    overlay_frame.device_pixel_ratio = dpr;
 
     // Interaction aids (section gizmo, pivot, host overlays, corner axis) are
     // part of the live viewport only; a snapshot shows the scene without them.
@@ -8918,7 +9691,7 @@ int ViewportCore::encodeScene(WGPUCommandEncoder enc, WGPUTextureView view,
         // (The desktop's OverlayRenderer no longer draws it, to avoid doubling.)
         if (section_gizmo_visible_)
         section_gizmo_.encode(pass, vp_this_frame, section_planes_,
-                              viewport_w_px, viewport_h_px, dpr_int, section_selected_index_);
+                              viewport_w_px, viewport_h_px, dpr, section_selected_index_);
 
         // Orbit pivot indicator — same shared-renderer story. Drawn while the host
         // has it gated on (drag) or an afterglow is still running; in the latter
@@ -8969,7 +9742,7 @@ int ViewportCore::encodeScene(WGPUCommandEncoder enc, WGPUTextureView view,
     // G-buffer, ambient occlusion and feature edges, when any are on.
     encodePostPasses(enc, view, vp_this_frame, interactive);
 
-    encodeSelectionOutlinePass(enc, view, dpr_int);
+    encodeSelectionOutlinePass(enc, view, dpr);
 
     if (!interactive) return -1;
 
@@ -8978,7 +9751,7 @@ int ViewportCore::encodeScene(WGPUCommandEncoder enc, WGPUTextureView view,
 
     // Corner axis gizmo on the resolved surface — shared renderer, ahead of the
     // host's own post-main overlays so marquee / labels still stack on top.
-    axis_indicator_.encodeCornerAxis(enc, view, overlay_frame);
+    if (corner_axis_visible_) axis_indicator_.encodeCornerAxis(enc, view, overlay_frame);
 
     // Remaining post-main overlays (marquee, labels) on the resolved surface.
     // QtViewportHost forwards to overlays_.X(); the web host no-ops.
@@ -9199,7 +9972,7 @@ void ViewportCore::render() {
         FrameStats stats;
         stats.fps               = avg_ms > 0.0 ? float(1000.0 / avg_ms) : 0.0f;
         stats.frame_time_ms     = float(avg_ms);
-        stats.total_objects     = total_obj;
+        stats.total_objects     = total_obj - std::min(total_obj, removed_instance_count_);
         stats.visible_objects   = last_visible_objects_;
         stats.total_triangles   = total_tri;
         stats.visible_triangles = last_visible_triangles_;

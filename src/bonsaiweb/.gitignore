@@ -1,5 +1,10 @@
 node_modules/
 dist/
+docs/examples/**/*.js
 vendor/
-bench/
-src/modules/dropbox/README.md
+test-results/
+types/
+docs/reference/
+.tmp*/
+apps/**/*.js
+apps/**/*.js.map

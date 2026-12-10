@@ -18,6 +18,7 @@
  ********************************************************************************/
 
 #include "AxisIndicatorRenderer.h"
+#include "DepthConvention.h"
 #include "WgpuDynamicOffsets.h"
 
 #include <algorithm>
@@ -280,9 +281,9 @@ bool AxisIndicatorRenderer::init(WGPUDevice device, WGPUQueue queue,
         rp.multisample.mask    = 0xFFFFFFFFu;
         out = wgpuDeviceCreateRenderPipeline(device_, &rp);
     };
-    build_pivot(WGPUCompareFunction_LessEqual,
+    build_pivot(ifcviewer::depth::kNearerOrEqual,
                 "ifcviewer-wgpu.axis_pivot_pipeline", pivot_pipeline_);
-    build_pivot(WGPUCompareFunction_GreaterEqual,
+    build_pivot(ifcviewer::depth::kFartherOrEqual,
                 "ifcviewer-wgpu.axis_pivot_xray_pipeline", pivot_xray_pipeline_);
 
     // Corner: resolved surface, no depth, sampleCount=1.
@@ -452,9 +453,9 @@ fn fs_line(in: VsOut) -> @location(0) vec4<f32> {
         rp.multisample.mask    = 0xFFFFFFFFu;
         out = wgpuDeviceCreateRenderPipeline(device_, &rp);
     };
-    build_origin_line(WGPUCompareFunction_LessEqual,
+    build_origin_line(ifcviewer::depth::kNearerOrEqual,
                       "ifcviewer-wgpu.origin_axis_pipeline", origin_line_pipeline_);
-    build_origin_line(WGPUCompareFunction_GreaterEqual,
+    build_origin_line(ifcviewer::depth::kFartherOrEqual,
                       "ifcviewer-wgpu.origin_axis_xray_pipeline", origin_line_xray_pipeline_);
 
     // Survey marker: a screen-facing triangle with a centre cross, the usual
@@ -600,9 +601,9 @@ fn fs_survey(in: VsOut) -> @location(0) vec4<f32> {
         rp.multisample.mask    = 0xFFFFFFFFu;
         out = wgpuDeviceCreateRenderPipeline(device_, &rp);
     };
-    build_survey(WGPUCompareFunction_LessEqual,
+    build_survey(ifcviewer::depth::kNearerOrEqual,
                  "ifcviewer-wgpu.survey_marker_pipeline", survey_pipeline_);
-    build_survey(WGPUCompareFunction_GreaterEqual,
+    build_survey(ifcviewer::depth::kFartherOrEqual,
                  "ifcviewer-wgpu.survey_marker_xray_pipeline", survey_xray_pipeline_);
 
     return pivot_pipeline_ && pivot_xray_pipeline_ && corner_pipeline_
@@ -627,7 +628,7 @@ void AxisIndicatorRenderer::encodeWorldTriad(WGPURenderPassEncoder pass,
     const float fovy_rad        = f.camera_fov_y_deg * kPiF / 180.0f;
     const float world_per_pixel = scale_distance * std::tan(fovy_rad * 0.5f)
                                   * 2.0f / float(f.viewport_h_px);
-    const float dpr        = float(f.device_pixel_ratio);
+    const float dpr        = f.device_pixel_ratio;
     const float arm_pixels = arm_css_px * dpr;
     const float arm_world  = arm_pixels * world_per_pixel;
     const float line_w     = (arm_css_px / 30.0f) * 2.5f * dpr;
@@ -671,7 +672,7 @@ void AxisIndicatorRenderer::encodeSurveyPoint(WGPURenderPassEncoder pass,
 
     // The guessed false origin is the centre of a mesh, so it is usually
     // inside geometry: the x-ray pass stays strong enough to find and click.
-    const float dpr = float(std::max(1, f.device_pixel_ratio));
+    const float dpr = std::max(1.0f, f.device_pixel_ratio);
     const float vw  = float(f.viewport_w_px);
     const float vh  = float(f.viewport_h_px);
     uint8_t slot_visible[kAxisUniformSlot];
@@ -734,9 +735,9 @@ void AxisIndicatorRenderer::encodeCornerAxis(WGPUCommandEncoder enc,
                                              WGPUTextureView surface_view,
                                              const OverlayFrame& f) {
     if (!corner_pipeline_ || !surface_view) return;
-    const int dpr = std::max(1, f.device_pixel_ratio);
-    const uint32_t gizmo_size = uint32_t(110 * dpr);
-    const uint32_t margin     = uint32_t(10 * dpr);
+    const float dpr = f.device_pixel_ratio;
+    const uint32_t gizmo_size = uint32_t(std::lround(110.0f * dpr));
+    const uint32_t margin     = uint32_t(std::lround(10.0f * dpr));
     if (gizmo_size == 0 || f.viewport_w_px <= 0 || f.viewport_h_px <= 0) return;
     // Bottom-left in WebGPU framebuffer space (y down).
     const uint32_t fb_h = uint32_t(f.viewport_h_px);
@@ -762,7 +763,7 @@ void AxisIndicatorRenderer::encodeCornerAxis(WGPUCommandEncoder enc,
     const Eigen::Matrix4f mvp = z_remap * gp * gv;
 
     uint8_t slot[kAxisUniformSlot];
-    const float line_w = 2.5f * float(dpr);
+    const float line_w = 2.5f * dpr;
     packAxisUniform(slot, mvp, Eigen::Vector3f(0, 0, 0), 1.0f, 1.0f, line_w,
                     float(gizmo_size), float(gizmo_size));
     const uint32_t slot_offset = kSlotCorner * kAxisUniformSlot;

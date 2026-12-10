@@ -66,8 +66,8 @@
 </header>
 
 <div class="layout">
-  <!-- The viewer. The canvas MUST be id="viewer-canvas" (the wasm hard-codes
-       that selector). #marquee is the box-select rubber-band the wasm draws. -->
+  <!-- The viewer. The ids are this page's own: the canvas and the marquee (the
+       box-select rubber-band the wasm draws) are passed to IfcViewer.create. -->
   <div>
     <div id="viewer-box">
       <canvas id="viewer-canvas" width="1280" height="920"></canvas>
@@ -115,7 +115,6 @@
   // JS-side model list. The wasm orders models by load, so a model's array
   // index here matches its index in the C progress exports.
   var models = [];
-  var userAddedAny = false;   // once true, stop dropping the embedded sample
   var listEl = document.getElementById('model-list');
   var selGuidEl = document.getElementById('sel-guid');
   var selModelEl = document.getElementById('sel-model');
@@ -200,13 +199,10 @@
 
   IfcViewer.create({
     canvas: canvas,
+    marquee: document.getElementById('marquee'),
     sidecarFormatVersion: SIDECAR_FORMAT_VERSION,
     // Per-frame: refresh each model's streaming progress in the list.
     onFrame: function (viewer) {
-      // Start empty: drop the wasm's embedded sample cube (kept for the
-      // fullscreen page/tests) so it doesn't linger or skew the first fit-all.
-      // Keep clearing until it's gone; stop once the user adds their own model.
-      if (!userAddedAny && viewer.modelCount() > 0) viewer.clearScene();
       if (!models.length) return;
       renderGpuMemory(viewer);
       var changed = false;
@@ -248,7 +244,6 @@
 
     browseBtn.addEventListener('click', function () { fileInput.click(); });
     fileInput.addEventListener('change', function (ev) {
-      if (ev.target.files.length) userAddedAny = true;
       Array.prototype.forEach.call(ev.target.files, function (file) {
         viewer.addFile(file).then(function (sid) {
           addModelEntry(file.name, sid);
@@ -262,7 +257,6 @@
     urlBtn.addEventListener('click', function () {
       var url = urlInput.value.trim();
       if (!url) return;
-      userAddedAny = true;
       urlBtn.disabled = true;
       viewer.addUrl(url).then(function (sid) {
         addModelEntry(url.split('/').pop() || url, sid);

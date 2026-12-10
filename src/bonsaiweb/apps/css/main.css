@@ -1,0 +1,12 @@
+/* The pages of the apps: the document fills the window. The styles of the
+   shell and its gui come with createShell(). */
+
+html,
+body {
+	height: 100%;
+	margin: 0;
+	overflow: hidden;
+	background: var(--dui-color-bg);
+	color: var(--dui-color-text);
+	font-family: var(--dui-font-ui);
+}

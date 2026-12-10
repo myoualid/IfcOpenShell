@@ -1,0 +1,5 @@
+[
+	{ "title": "Show a model", "file": "01-show-a-model.md", "viewer": true },
+	{ "title": "Select and colour", "file": "02-select-and-colour.md", "viewer": true },
+	{ "title": "Read the properties", "file": "03-read-properties.md", "viewer": false }
+]

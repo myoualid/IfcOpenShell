@@ -20,6 +20,20 @@ Load the Emscripten glue with a script tag so it can request `IfcViewerWeb.wasm`
 
 The canvas element must have `id="viewer-canvas"`.
 
+The viewer starts empty and draws only the models. `create` takes these options to draw more; each is off when it is not given:
+
+| Option | Value | Draws |
+| --- | --- | --- |
+| `showSample` | `true` | The small sample in the wasm: a slab, a wall and a beam |
+| `grid` | `true` | The floor grid |
+| `fog` | `true` or the object of `setFog` | The fade of the grid and the axes |
+| `cornerAxis` | `true` | The X/Y/Z gizmo in the corner |
+| `originAxes` | `true` or the object of `setOriginAxes` | The X and Y floor axes |
+| `sky`, `shadows`, `ground` | `true` or the object of `setSky`, `setShadows`, `setGround` | The gradient sky, the sun shadows, the shadow ground |
+| `sun` | `{ latitude, longitude, date, trueNorth }` | The key light aimed at the sun, as `setSun` does |
+
+The setters of the same names change them later.
+
 jsDelivr serves the same pair when the version in the URL matches the published package:
 
 ```html

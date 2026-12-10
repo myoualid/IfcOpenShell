@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<!-- This file was generated with the assistance of an AI coding tool. -->
+<!-- An app with the counts plugin (counts.js), for plugin.spec.mjs. -->
+<html lang="en" data-theme="dark">
+	<head>
+		<title>Bonsai Web plugin test</title>
+		<meta charset="utf-8">
+		<link rel="stylesheet" href="../../../../apps/css/main.css">
+		<script type="importmap">
+		{
+			"imports": {
+				"@aeco-dev/bonsaiweb": "../../../../dist/index.js",
+				"@aeco-dev/ifcopenshell": "../../../../node_modules/@aeco-dev/ifcopenshell/dist/index.js",
+				"@aeco-dev/ifcopenshell/geom": "../../../../node_modules/@aeco-dev/ifcopenshell/dist/geom/index.js",
+				"@aeco-dev/ifcopenshell/api/pset": "../../../../node_modules/@aeco-dev/ifcopenshell/dist/python/api/pset/index.js",
+				"@aeco-dev/ifcopenshell/util/element": "../../../../node_modules/@aeco-dev/ifcopenshell/dist/python/util/element.js",
+				"@aeco-dev/ifcopenshell/util/placement": "../../../../node_modules/@aeco-dev/ifcopenshell/dist/python/util/placement.js",
+				"@aeco-dev/ifcopenshell/wasm": "../../../../node_modules/@aeco-dev/ifcopenshell/wasm/browser.js",
+				"@aeco-dev/ifcopenshell/wasm/api": "../../../../node_modules/@aeco-dev/ifcopenshell/wasm/wasm/ifcopenshell_api.mjs"
+			}
+		}
+		</script>
+	</head>
+	<body>
+		<script type="module">
+			import { bootApp } from '../../../../apps/shared/boot.js';
+			import { counts } from './counts.js';
+
+			await bootApp( document.body, { title: 'Bonsai Web plugin test', plugins: [ counts ] } );
+		</script>
+	</body>
+</html>

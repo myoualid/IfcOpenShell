@@ -902,8 +902,7 @@ bool ViewportWindow::initWgpu() {
 //      darkens; never brightens.
 //
 // Constants u_scale=6.0 and u_threshold=0.004 are GL's tuned values;
-// camera near/far are hard-coded to the viewport defaults (0.1 / 10000).
-// They'll move to a small uniform when AppSettings ports over.
+// camera near/far come in a small uniform (ViewportCore::cameraClipRange).
 
 // EDGE_WGSL moved to ViewportCore.cpp anon namespace (#84-s).
 
@@ -1495,6 +1494,10 @@ void ViewportWindow::applyNavPreset(const char* name) {
 
 void ViewportWindow::setBackfaceCulling(bool enabled) {
     core_.setBackfaceCulling(enabled);
+}
+
+void ViewportWindow::setSectionCapsEnabled(bool enabled) {
+    core_.setSectionCapsEnabled(enabled);
 }
 
 // -----------------------------------------------------------------------------

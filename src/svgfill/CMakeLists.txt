@@ -44,7 +44,7 @@ if(NOT EXISTS ${SVGPP_INCLUDE})
 endif()
 include_directories(${Boost_INCLUDE_DIRS} ${SVGPP_INCLUDE})
 
-file(GLOB LIB_H_FILES src/*.h)
+file(GLOB LIB_H_FILES CONFIGURE_DEPENDS src/*.h)
 set(LIB_CPP_FILES src/svgfill.cpp src/arrange_polygons.cpp src/svgfill_plugin.cpp)
 set(LIB_SRC_FILES ${LIB_H_FILES} ${LIB_CPP_FILES})
 add_library(svgfill SHARED ${LIB_SRC_FILES})
@@ -62,10 +62,14 @@ set_target_properties(svgfill PROPERTIES PUBLIC_HEADER "${LIB_H_FILES}")
 set_target_properties(svgfill PROPERTIES OUTPUT_NAME "ifcopenshell_geometry_svgfill")
 ifcopenshell_wasm_plugin_link_options(svgfill ifcopenshell_register_linework_processing_plugin_v1)
 
-add_executable(svgfill_exe src/main.cpp)
-target_link_libraries(svgfill_exe svgfill)
-set_property(TARGET svgfill_exe PROPERTY OUTPUT_NAME svgfill)
-if(WIN32)
+# A wasm build has svgfill as a side module, which an executable cannot link.
+if(NOT WASM_BUILD)
+    add_executable(svgfill_exe src/main.cpp)
+    target_link_libraries(svgfill_exe svgfill)
+    set_property(TARGET svgfill_exe PROPERTY OUTPUT_NAME svgfill)
+    set(svgfill_install_targets svgfill_exe)
+endif()
+if(WIN32 AND NOT WASM_BUILD)
     # both the library and the executable now result in a file with basename svgfill,
     # on linux the the library is prefixed with lib as libsvgfill.a. Windows does not
     # have this mechanism, so on windows the linker would be created an import library
@@ -79,7 +83,7 @@ endif()
 set(linework_processing_libraries svgfill PARENT_SCOPE)
 
 install(
-    TARGETS svgfill_exe svgfill
+    TARGETS ${svgfill_install_targets} svgfill
     EXPORT ${IFCOPENSHELL_EXPORT_TARGETS}
     PUBLIC_HEADER DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/svgfill"
 )

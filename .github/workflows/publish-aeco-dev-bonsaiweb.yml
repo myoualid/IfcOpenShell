@@ -1,105 +1,316 @@
-name: Publish @aeco-dev/bonsaiweb
+name: Publish @aeco-dev packages
 
-# Packs src/bonsaiweb from the fork's main branch, aeco, and publishes
-# @aeco-dev/bonsaiweb, ahead of IfcOpenShell/IfcOpenShell. Features reach the
-# package by being merged into that branch. The version is chosen here and is
-# not committed.
+# Builds and publishes the four @aeco-dev packages, in this order:
+#   @aeco-dev/ifcopenshell  src/ts/aeco-ifcopenshell (the JS port and the native wasm)
+#   @aeco-dev/viewer        src/ifcviewer-web/npm
+#   @aeco-dev/gui           myoualid/drawui, main
+#   @aeco-dev/bonsaiweb     src/bonsaiweb, which bundles the three others
 #
-# Authentication: repository secret IFCVIEWER, the npm token that publishes
-# the @aeco-dev scope. Same secret as Publish @aeco-dev/viewer.
+# The version of a package is the one in its package.json. A package is built only when
+# npm has no release of that version; the others come from npm. A package whose files
+# changed since its release needs a new version: the check job stops the run
+# (.github/scripts/aeco-dev-check.mjs). Bonsai Web is tested with the three others in
+# every run.
+#
+# publish false: build and test only, on any branch. publish true: also npm publish what
+# was built. docs true: also push the Bonsai Web site to gh-pages. Both need aeco.
+#
+# Authentication: repository secret EXPERIMENTALIFC, the npm token of the @aeco-dev scope.
 
 on:
   workflow_dispatch:
     inputs:
-      version:
-        description: "Version to publish, for example 0.1.0"
-        required: true
-        type: string
-      dry_run:
-        description: "Pack and run npm publish --dry-run, without uploading"
+      publish:
+        description: "npm publish the packages that were built (aeco only)"
+        required: false
+        type: boolean
+        default: false
+      docs:
+        description: "Push the Bonsai Web site to gh-pages (aeco only)"
         required: false
         type: boolean
         default: false
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
-  group: publish-aeco-dev-bonsaiweb
+  group: publish-aeco-dev
   cancel-in-progress: false
 
 jobs:
-  publish:
+  check:
     if: github.repository == 'myoualid/IfcOpenShell'
     runs-on: ubuntu-22.04
-    timeout-minutes: 20
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      ifcopenshell: ${{ steps.check.outputs.ifcopenshell }}
+      viewer: ${{ steps.check.outputs.viewer }}
+      gui: ${{ steps.check.outputs.gui }}
+      bonsaiweb: ${{ steps.check.outputs.bonsaiweb }}
+      any: ${{ steps.check.outputs.any }}
+      gui_sha: ${{ steps.check.outputs.gui_sha }}
     steps:
-      - name: Require the release branch
+      - name: Require the release branch to publish
+        if: inputs.publish || inputs.docs
         env:
           RELEASE_BRANCH: aeco
         run: |
           if [ "$GITHUB_REF_NAME" != "$RELEASE_BRANCH" ]; then
-            echo "::error::Packages are published from ${RELEASE_BRANCH}, the fork's main branch. Merge the feature there and dispatch this workflow on ${RELEASE_BRANCH}, not ${GITHUB_REF_NAME}."
+            echo "::error::Packages and docs are published from ${RELEASE_BRANCH}. Merge the change there, or run with publish and docs off."
             exit 1
           fi
 
       - name: Checkout
         uses: actions/checkout@v7.0.1
         with:
+          path: IfcOpenShell
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout the gui
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: myoualid/drawui
+          path: drawUI-functions
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Set up Node
         uses: actions/setup-node@v7.1.0
         with:
           node-version: "22"
-          registry-url: "https://registry.npmjs.org"
-          cache: npm
-          cache-dependency-path: src/bonsaiweb/package-lock.json
 
-      - name: Install and set version
-        working-directory: src/bonsaiweb
-        env:
-          RELEASE_VERSION: ${{ inputs.version }}
+      - name: Tell which packages to build
+        id: check
+        run: node IfcOpenShell/.github/scripts/aeco-dev-check.mjs
+
+  wasm:
+    needs: check
+    if: needs.check.outputs.ifcopenshell == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-ifcopenshell-native-wasm.yml # zizmor: ignore[self-repository] the ./ form is the documented reusable-workflow call
+    secrets:
+      BUILD_REPO_TOKEN: ${{ secrets.BUILD_REPO_TOKEN }}
+
+  viewer:
+    needs: check
+    if: needs.check.outputs.viewer == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-ifcviewer-web.yml # zizmor: ignore[self-repository] the ./ form is the documented reusable-workflow call
+
+  # Puts each package where Bonsai Web finds it (its file: dev dependencies), built here
+  # or from npm, tests Bonsai Web, and packs what was built.
+  packages:
+    needs: [check, wasm, viewer]
+    if: ${{ !cancelled() && !failure() && needs.check.result == 'success' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      BUILD_IFCOPENSHELL: ${{ needs.check.outputs.ifcopenshell }}
+      BUILD_VIEWER: ${{ needs.check.outputs.viewer }}
+      BUILD_GUI: ${{ needs.check.outputs.gui }}
+      BUILD_BONSAIWEB: ${{ needs.check.outputs.bonsaiweb }}
+      GUI_SHA: ${{ needs.check.outputs.gui_sha }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          path: IfcOpenShell
+          persist-credentials: false
+
+      # src/bonsaiweb/../../../drawUI-functions, as in a local checkout
+      - name: Checkout the gui
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: myoualid/drawui
+          ref: ${{ needs.check.outputs.gui_sha }}
+          path: drawUI-functions
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            IfcOpenShell/src/bonsaiweb/package-lock.json
+            IfcOpenShell/src/ts/ifcopenshell-js/package-lock.json
+            IfcOpenShell/src/ts/ifcopenshell-wasm/package-lock.json
+            drawUI-functions/package-lock.json
+
+      - name: Set up Python
+        if: env.BUILD_IFCOPENSHELL == 'true'
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Download the wasm
+        if: env.BUILD_IFCOPENSHELL == 'true'
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: ifcopenshell-native-wasm
+          path: ${{ runner.temp }}/wasm
+
+      - name: Download the viewer build
+        if: env.BUILD_VIEWER == 'true'
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: ifcviewer-web
+          path: IfcOpenShell/build-web
+
+      - name: "@aeco-dev/ifcopenshell"
+        working-directory: IfcOpenShell/src/ts
+        run: |
+          if [ "$BUILD_IFCOPENSHELL" = "true" ]; then
+            python -m pip install -r ../transpiler/requirements.txt
+            (cd ifcopenshell-wasm && npm ci && IFCOPENSHELL_WASM_DIR="$RUNNER_TEMP/wasm" npm run stage)
+            (cd ifcopenshell-js && npm ci && npm run generate && npm run build && IFCOPENSHELL_WASM_DIR=../ifcopenshell-wasm/wasm npm test)
+            (cd aeco-ifcopenshell && npm run assemble)
+          else
+            cd aeco-ifcopenshell
+            tar -xzf "$RUNNER_TEMP/$(npm pack "$(node -p 'const p = require("./package.json"); `${p.name}@${p.version}`')" --pack-destination "$RUNNER_TEMP")"
+          fi
+
+      - name: "@aeco-dev/viewer"
+        working-directory: IfcOpenShell/src/ifcviewer-web/npm
+        run: |
+          if [ "$BUILD_VIEWER" = "true" ]; then
+            python3 ../../../.github/scripts/pack-aeco-viewer.py
+          else
+            tar -xzf "$RUNNER_TEMP/$(npm pack "$(node -p 'const p = require("./package.json"); `${p.name}@${p.version}`')" --pack-destination "$RUNNER_TEMP")" --strip-components=1
+          fi
+
+      - name: "@aeco-dev/gui"
+        working-directory: drawUI-functions
+        run: |
+          if [ "$BUILD_GUI" = "true" ]; then
+            npm ci
+            npm run typecheck
+            npm test
+          else
+            tar -xzf "$RUNNER_TEMP/$(npm pack "$(node -p 'const p = require("./package.json"); `${p.name}@${p.version}`')" --pack-destination "$RUNNER_TEMP")" --strip-components=1
+          fi
+
+      - name: "@aeco-dev/bonsaiweb: lint, types and tests"
+        working-directory: IfcOpenShell/src/bonsaiweb
         run: |
           npm ci
-          node --input-type=module -e '
-            import { readFileSync, writeFileSync } from "node:fs";
-            const version = process.env.RELEASE_VERSION.trim();
-            if (!/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(version)) {
-              console.error("::error::version must be a semver such as 0.1.0");
-              process.exit(1);
-            }
-            const pkg = JSON.parse(readFileSync("package.json", "utf8"));
-            pkg.version = version;
-            writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
-            console.log("version " + version);
-          '
-
-      - name: Lint and test
-        working-directory: src/bonsaiweb
-        run: |
           npm run lint
+          npm run typecheck
           npm test
 
-      # dist/ is not in git. This build, and the prepack build npm publish
-      # runs again, are what the tarball contains.
-      - name: Build dist
-        working-directory: src/bonsaiweb
-        run: npm run build
+      # WebGPU with no GPU: Chrome on the software Vulkan (tests/browser/ui has the flags).
+      # The test server builds dist/.
+      - name: "@aeco-dev/bonsaiweb: browser tests"
+        working-directory: IfcOpenShell/src/bonsaiweb
+        run: xvfb-run --auto-servernum npm run test:ui
 
-      - name: Publish
-        working-directory: src/bonsaiweb
+      - name: "@aeco-dev/bonsaiweb: size and reference"
+        working-directory: IfcOpenShell/src/bonsaiweb
+        run: |
+          npm run size
+          npm run docs
+
+      # gitHead is the commit npm records for a release; the check job compares with it.
+      - name: Pack what was built
+        run: |
+          PACKS="$RUNNER_TEMP/packs"
+          mkdir -p "$PACKS"
+          pack() {
+            (cd "$1" && npm pkg set gitHead="$2" && npm pack --ignore-scripts --pack-destination "$PACKS")
+          }
+          if [ "$BUILD_IFCOPENSHELL" = "true" ]; then pack IfcOpenShell/src/ts/aeco-ifcopenshell/package "$GITHUB_SHA"; fi
+          if [ "$BUILD_VIEWER" = "true" ]; then pack IfcOpenShell/src/ifcviewer-web/npm "$GITHUB_SHA"; fi
+          if [ "$BUILD_GUI" = "true" ]; then pack drawUI-functions "$GUI_SHA"; fi
+          if [ "$BUILD_BONSAIWEB" = "true" ]; then pack IfcOpenShell/src/bonsaiweb "$GITHUB_SHA"; fi
+          ls -l "$PACKS"
+
+      - name: Upload the packages
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: aeco-dev-packages
+          path: ${{ runner.temp }}/packs
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Assemble the Bonsai Web site
+        if: inputs.docs
+        working-directory: IfcOpenShell/src/bonsaiweb
+        run: |
+          mkdir -p _site/node_modules/@aeco-dev/ifcopenshell
+          # index.html links the apps (apps/<name>/) and the docs (docs/)
+          cp -r index.html docs dist apps src README.md CHANGELOG.md _site/
+          cp -rL node_modules/@aeco-dev/ifcopenshell/package.json node_modules/@aeco-dev/ifcopenshell/dist node_modules/@aeco-dev/ifcopenshell/wasm _site/node_modules/@aeco-dev/ifcopenshell/
+
+      - name: Upload the Bonsai Web site
+        if: inputs.docs
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: bonsaiweb-site
+          path: IfcOpenShell/src/bonsaiweb/_site
+          retention-days: 1
+
+  # wasm and viewer are skipped when their package comes from npm. A skipped job also
+  # skips each later job of the chain, unless the `if` of that job has a status function.
+  publish:
+    needs: [check, packages]
+    if: ${{ !cancelled() && needs.packages.result == 'success' && inputs.publish && needs.check.outputs.any == 'true' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Download the packages
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: aeco-dev-packages
+          path: packs
+
+      - name: Set up Node
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Publish in order
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.IFCVIEWER }}
-          DRY_RUN: ${{ inputs.dry_run }}
+          NODE_AUTH_TOKEN: ${{ secrets.EXPERIMENTALIFC }}
         run: |
           if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "::error::The IFCVIEWER secret is empty. Add the npm token under Settings, Secrets and variables, Actions, secret name IFCVIEWER."
+            echo "::error::The EXPERIMENTALIFC secret is empty. Add the npm token under Settings, Secrets and variables, Actions, secret name EXPERIMENTALIFC."
             exit 1
           fi
-          echo "::add-mask::$NODE_AUTH_TOKEN"
-          if [ "$DRY_RUN" = "true" ]; then
-            npm publish --dry-run --access public
-          else
-            npm publish --access public
-          fi
+          shopt -s nullglob
+          for key in ifcopenshell viewer gui bonsaiweb; do
+            for file in packs/aeco-dev-"$key"-*.tgz; do
+              npm publish "$file" --access public
+            done
+          done
+
+  pages:
+    needs: packages
+    if: ${{ !cancelled() && needs.packages.result == 'success' && inputs.docs }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      contents: write  # push to gh-pages
+    steps:
+      - name: Download the Bonsai Web site
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: bonsaiweb-site
+          path: site
+
+      - name: Publish to GitHub Pages
+        uses: peaceiris/actions-gh-pages@v4.1.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: site
+          destination_dir: bonsaiweb

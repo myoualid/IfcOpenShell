@@ -179,10 +179,9 @@ function(ifcopenshell_wasm_main_module_link TARGET)
         return()
     endif()
 
-    set(wrapper "${CMAKE_SOURCE_DIR}/cmake/emscripten-main-module-link.sh")
-    if(EXISTS "${wrapper}")
-        set_property(TARGET ${TARGET} PROPERTY RULE_LAUNCH_LINK "${wrapper}")
-    endif()
+    # Side modules import libc/libc++ symbols from the main module at runtime.
+    # `cmake -E env` sets this on every host, where a shell script needs one.
+    set_property(TARGET ${TARGET} PROPERTY RULE_LAUNCH_LINK "\"${CMAKE_COMMAND}\" -E env EMCC_FORCE_STDLIBS=1")
 endfunction()
 
 function(ifcopenshell_wasm_plugins_dir OUT_VAR)
@@ -273,11 +272,36 @@ function(ifcopenshell_wasm_plugin_link_options TARGET REGISTRATION_SYMBOL)
     target_compile_options(${TARGET} PRIVATE -fwasm-exceptions)
     target_link_options(${TARGET} PRIVATE "SHELL:-fwasm-exceptions" "SHELL:-s SIDE_MODULE=${PLUGIN_SIDE_MODULE}" "SHELL:-sWASM_BIGINT=1" "SHELL:-s ALLOW_TABLE_GROWTH=1" "SHELL:-s ERROR_ON_UNDEFINED_SYMBOLS=0" "SHELL:-sSUPPORT_LONGJMP=wasm" ${PLUGIN_OPTIMIZATION})
     if(PLUGIN_EXPORT_DYNAMIC)
-        # Export provider APIs used only by other side modules (schema methods,
-        # OpenCascadeShape::shape(), etc.). Emscripten appends --no-export-dynamic
-        # for SIDE_MODULE=2, overriding --export-dynamic; --export-all keeps these
-        # definitions without forcing every linked archive member into the DSO.
-        target_link_options(${TARGET} PRIVATE "LINKER:--export-all")
+        # Other side modules import symbols that this module defines but does
+        # not call itself (Ifc4::IfcContext::Class(), OpenCascadeShape::shape()).
+        # SIDE_MODULE=2 makes emcc append --no-export-dynamic after any user
+        # --export-dynamic, so export this target's own globals explicitly.
+        # --export-all would also export every linked archive member, which
+        # takes the OpenCASCADE kernel past the JS engine's 100000-export
+        # limit. The kernel appends the OCCT symbols other plugins need to the
+        # same list (src/ifcgeom/kernels/CMakeLists.txt).
+        set(export_rsp "${CMAKE_CURRENT_BINARY_DIR}/${TARGET}.exports.rsp")
+        file(TO_CMAKE_PATH "${export_rsp}" export_rsp_link)
+        set(export_script "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/wasm_export_dynamic.py")
+        set(export_objects "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/${TARGET}.dir")
+        if(CMAKE_HOST_WIN32)
+            add_custom_command(
+                TARGET ${TARGET} PRE_LINK
+                COMMAND py -3 "${export_script}" --objects-dir "${export_objects}" --output "${export_rsp}"
+                VERBATIM
+            )
+        else()
+            add_custom_command(
+                TARGET ${TARGET} PRE_LINK
+                COMMAND python3 "${export_script}" --objects-dir "${export_objects}" --output "${export_rsp}"
+                VERBATIM
+            )
+        endif()
+        # emcc expands @file into its lines, each a -Wl,<flag> argument.
+        # Emscripten 5 drops -Wl,@file, and -Xlinker @file passes on only the
+        # first line.
+        target_link_options(${TARGET} PRIVATE "SHELL:@${export_rsp_link}")
+        set_property(TARGET ${TARGET} PROPERTY IFCOPENSHELL_WASM_EXPORT_RSP "${export_rsp}")
     endif()
     foreach(symbol IN LISTS plugin_symbols)
         target_link_options(${TARGET} PRIVATE "LINKER:--export=${symbol}")
@@ -561,6 +585,28 @@ function(get_debug_variant NAME LIBRARY POSTFIX)
     set(${NAME} "${LIBRARY}" PARENT_SCOPE)
 endfunction()
 
+# Set NAME to the EXECUTABLE path resolved to the actual target, if it's a scoop shim,
+# otherwise set it to EXECUTABLE unchanged.
+#
+# Scoop exposes at PATH not actual executables, but shims.
+# E.g. `ccache.exe` is a shim that just runs actual executable from `ccache.shim`
+# next to it.
+# So copying shim itself breaks it, but we do need to copy `ccache.exe` as `cl.exe`
+# to support ccache on MSVC.
+#
+# Example:
+# - `resolve_scoop_shim(CCACHE "C:/scoop/shims/ccache.exe")`
+#   -> `CCACHE = "C:/scoop/apps/ccache/current/ccache.exe"`
+function(resolve_scoop_shim NAME EXECUTABLE)
+    cmake_path(REPLACE_EXTENSION EXECUTABLE ".shim" OUTPUT_VARIABLE SHIM_FILE)
+    if(EXISTS "${SHIM_FILE}")
+        file(STRINGS "${SHIM_FILE}" SHIM_PATH_LINE REGEX "^path *=")
+        string(REGEX REPLACE "^path *= *\"?([^\"]*)\"?$" "\\1" EXECUTABLE "${SHIM_PATH_LINE}")
+        file(TO_CMAKE_PATH "${EXECUTABLE}" EXECUTABLE)
+    endif()
+    set(${NAME} "${EXECUTABLE}" PARENT_SCOPE)
+endfunction()
+
 # When building specified config, cmake first tries to find target config by the exact match
 # (e.g. to find `-relwithdebinfo.cmake` dependency for RelWithDebInfo build),
 # but if it fails, it falls back to the first cmake config it can find, alphabetically.
@@ -587,6 +633,7 @@ function(avoid_debug_imported_config_fallback)
     foreach(_target ${ARGN})
         if(TARGET ${_target})
             set_target_properties(${_target} PROPERTIES
+                MAP_IMPORTED_CONFIG_RELEASE "RELEASE;RELWITHDEBINFO;MINSIZEREL"
                 MAP_IMPORTED_CONFIG_RELWITHDEBINFO "RELWITHDEBINFO;RELEASE;MINSIZEREL"
                 MAP_IMPORTED_CONFIG_MINSIZEREL "MINSIZEREL;RELEASE;RELWITHDEBINFO"
             )

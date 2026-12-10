@@ -18,9 +18,24 @@ export {
 } from './init.js';
 export type { IfcOpenShell } from './init.js';
 export { File, open, openPath, readResource, registerResource } from './file.js';
-export type { GetInverseOptions, OpenOptions } from './file.js';
+export type { GetInverseOptions, OpenOptions, StepHeader } from './file.js';
 export { EntityInstance } from './entity_instance.js';
+export { Transaction, UndoSystemError } from './transaction.js';
+export type {
+  BatchDeleteOperation,
+  CreateOperation,
+  DeleteOperation,
+  EditOperation,
+  ElementInverses,
+  InverseReference,
+  SerialisedEntity,
+  SerialisedValue,
+  TransactionOperation,
+} from './transaction.js';
 export * as guid from './guid.js';
+export { version } from './version.js';
+/** Native schema and geometry classes, for `instanceof` checks such as Python `isinstance(x, ifcopenshell_wrapper.attribute)`. */
+export * as wrapper from '@ifcopenshell/wasm/api';
 export type { AttributeValueType, EntityInfoValue, EntityInstanceInfo, GetInfoOptions } from './entity_instance.js';
 export { exportToBuffer } from './serializers/index.js';
 export type {
@@ -44,4 +59,4 @@ export type {
   Ptr,
   WasmAssets,
 } from './types.js';
-export * as helpers from './helpers/index.js';
+export * as util from './util/index.js';

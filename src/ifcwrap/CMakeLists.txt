@@ -221,6 +221,16 @@ if(BUILD_IFCAPI)
         if(WITH_ROCKSDB)
             list(APPEND IFCOPENSHELL_BINDINGS_DISCOVERY_DEFINE_ARGS --discovery-define IFOPSH_WITH_ROCKSDB)
         endif()
+        if(WASM_BUILD AND EMSCRIPTEN_SYSROOT)
+            # Discover with the types of the target, not the host: `size_t` is
+            # `unsigned long` on wasm32, `unsigned long long` on 64-bit Windows.
+            list(APPEND IFCOPENSHELL_BINDINGS_DISCOVERY_DEFINE_ARGS
+                "--discovery-clang-arg=--target=wasm32-unknown-emscripten"
+                "--discovery-clang-arg=--sysroot=${EMSCRIPTEN_SYSROOT}"
+                # emcc adds this; libc++ needs its xlocale.h.
+                "--discovery-clang-arg=-isystem${EMSCRIPTEN_SYSROOT}/include/compat"
+            )
+        endif()
 
         file(
             GLOB_RECURSE IFCOPENSHELL_BINDGEN_SOURCES
@@ -542,6 +552,8 @@ IF(Python_Interpreter_FOUND OR PYTHON_MODULE_INSTALL_DIR)
         MESSAGE(WARNING "Unable to locate Python site-package directory, unable to install the Python wrapper")
     ELSE()
         message(STATUS "Python wrapper will be installed to '${python_package_dir}'.")
+        install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../ifcparse/third_party/xxhash.LICENSE"
+            DESTINATION "${python_package_dir}/ifcopenshell/licenses")
         file(GLOB_RECURSE sourcefiles "${CMAKE_CURRENT_SOURCE_DIR}/../ifcopenshell-python/ifcopenshell/*")
         # Exclude compiled extensions and shared libraries (including versioned .so.X.Y) -
         # they're part of dev environment and shouldn't leak into installation.

@@ -32,6 +32,8 @@ export default defineConfig({
         '--enable-features=Vulkan',
         '--ignore-gpu-blocklist',
         '--use-angle=vulkan',
+        // gc() for destroy.spec.mjs, which checks a destroyed viewer is collected.
+        '--js-flags=--expose-gc',
       ],
     },
   },

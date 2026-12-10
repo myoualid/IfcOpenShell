@@ -19,10 +19,13 @@
 //     viewer.setNavPreset('rhino');             // or switch schemes later
 //     viewer.upsertGrid({ id: 'base', plane: 'xy', spacing: 1, divisions: 50 });
 //     viewer.setOriginAxes(1000);               // metres either side of the origin
+//     viewer.destroy();                         // release the GPU device and the wasm
 //   </script>
 //
-// The canvas element MUST have id="viewer-canvas" — the wasm side hard-codes
-// that selector for its WebGPU surface and input handlers.
+// Each viewer draws into the canvas it is given, so a page can hold several.
+// `marquee` is an optional element the box selection draws as a rectangle
+// (absolutely positioned over the canvas). Keys are window events: with
+// several viewers, the one the pointer last entered or clicked takes them.
 //
 // Model identity. addFile/addUrl return a source id: the handle for that model,
 // minted the moment it is registered and stable for the session. Objects come
@@ -39,44 +42,32 @@
 // getObjects() fetches. Because that fetch is lazy (per model, so first paint
 // never waits on it), a GUID can only be resolved once getObjects() has
 // resolved at least once; passing one before that throws rather than silently
-// selecting nothing.
+// selecting nothing. onModelLoaded fires only after that fetch has the model,
+// so a handler can pass the model's GlobalIds at once.
 (function (global) {
   'use strict';
+
+  // The Module of the viewer the pointer is over, or null when it is over
+  // none. The viewport hotkeys are window events (main_web.cpp onKeyDown), so
+  // this, not the event target, is what keeps them off the rest of the page.
+  let keyViewer = null;
+
+  // An element that takes typed text: keys pressed while it has the focus are
+  // text, never viewport hotkeys. Follows the focus into shadow roots.
+  function typingIn(el) {
+    while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
+    if (!el) return false;
+    if (el.isContentEditable) return true;
+    const tag = el.tagName;
+    if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    if (tag !== 'INPUT') return false;
+    return !/^(button|checkbox|color|file|image|radio|range|reset|submit)$/i.test(el.type);
+  }
 
   // .ifcview head: magic, format version, endian. Native-endian; the web
   // build and the baker are both little-endian. Must match IfcViewFormat.h.
   const IFCVIEW_MAGIC  = 0x49465657;  // "IFVW"
   const IFCVIEW_ENDIAN = 0x01020304;
-
-  // Metres per federation unit. Matches the units the scripting page offers.
-  // Anything else is treated as metres; the composed matrix on the wasm side
-  // is what the survey marker actually uses.
-  function federationUnitToMeters(u) {
-    const name = ((u && u.name) || 'METRE').toUpperCase();
-    const prefix = ((u && u.prefix) || '').toUpperCase();
-    if (name === 'FOOT' || name === 'FEET') return 0.3048;
-    if (name === 'INCH' || name === 'INCHES') return 0.0254;
-    if (name === 'METRE' || name === 'METER') {
-      if (prefix === 'MILLI') return 0.001;
-      if (prefix === 'CENTI') return 0.01;
-      if (prefix === 'DECI') return 0.1;
-      if (prefix === 'KILO') return 1000;
-      return 1;
-    }
-    return 1;
-  }
-
-  // Where world 0, 0, 0 is drawn, in viewer metres: Rz · (0 − xyz), the same
-  // matrix composeFederatedFalseOrigin builds. The false origin itself is
-  // drawn at viewer 0, 0, 0.
-  function worldOriginInViewer(origin, unit) {
-    const s = federationUnitToMeters(unit);
-    const xyz = (origin && origin.xyz) || [0, 0, 0];
-    const a = ((origin && origin.rzDeg) || 0) * Math.PI / 180;
-    const c = Math.cos(a), n = Math.sin(a);
-    const x = -xyz[0] * s, y = -xyz[1] * s;
-    return [c * x - n * y, n * x + c * y, -xyz[2] * s];
-  }
 
   function federationUnitLabel(u) {
     const name = (u && u.name) || 'METRE';
@@ -108,53 +99,6 @@
     return Math.hypot(b.xyz[0] - a.xyz[0], b.xyz[1] - a.xyz[1], b.xyz[2] - a.xyz[2]) > 1e-3
       || Math.abs(b.rzDeg - a.rzDeg) > 1e-3
       || b.explicit !== a.explicit;
-  }
-
-  // Same orbit projection as ViewportCore::buildViewProj, for builds that
-  // do not yet export ifcv_project_world_c. FOV / clip planes match the
-  // core defaults (45°, 0.1…10000).
-  function projectWorldFromCamera(cam, canvas, xyz) {
-    if (!cam || !canvas) return null;
-    const eye = cam.eye, target = cam.target;
-    let fx = target[0] - eye[0], fy = target[1] - eye[1], fz = target[2] - eye[2];
-    const fl = Math.hypot(fx, fy, fz) || 1;
-    fx /= fl; fy /= fl; fz /= fl;
-    const up = Math.abs(cam.pitch) >= 89 ? [0, 1, 0] : [0, 0, 1];
-    let sx = fy * up[2] - fz * up[1];
-    let sy = fz * up[0] - fx * up[2];
-    let sz = fx * up[1] - fy * up[0];
-    const sl = Math.hypot(sx, sy, sz) || 1;
-    sx /= sl; sy /= sl; sz /= sl;
-    const ux = sy * fz - sz * fy;
-    const uy = sz * fx - sx * fz;
-    const uz = sx * fy - sy * fx;
-    const vx = sx * xyz[0] + sy * xyz[1] + sz * xyz[2] - (sx * eye[0] + sy * eye[1] + sz * eye[2]);
-    const vy = ux * xyz[0] + uy * xyz[1] + uz * xyz[2] - (ux * eye[0] + uy * eye[1] + uz * eye[2]);
-    const vz = -fx * xyz[0] - fy * xyz[1] - fz * xyz[2] + (fx * eye[0] + fy * eye[1] + fz * eye[2]);
-    const rect = canvas.getBoundingClientRect();
-    const cssW = rect.width || canvas.clientWidth || 1;
-    const cssH = rect.height || canvas.clientHeight || 1;
-    const aspect = cssW / cssH;
-    const t = Math.tan(45 * Math.PI / 360);
-    let cx, cy, cw;
-    if (cam.ortho) {
-      const halfH = cam.distance * t;
-      const halfW = halfH * aspect;
-      cx = vx / halfW;
-      cy = vy / halfH;
-      cw = 1;
-    } else {
-      cx = vx / (aspect * t);
-      cy = vy / t;
-      cw = -vz;
-    }
-    if (cw <= 1e-4) return null;
-    const ndcX = cx / cw;
-    const ndcY = cy / cw;
-    return {
-      x: (ndcX * 0.5 + 0.5) * cssW,
-      y: (1 - (ndcY * 0.5 + 0.5)) * cssH,
-    };
   }
 
   // First 12 bytes of a File/Blob or a URL (ranged). Network failure throws
@@ -581,7 +525,7 @@
 
   // Mouse navigation schemes the wasm's classifyPress understands. Named so a
   // typo is an error here rather than a silent fall-back to blender in the core.
-  const NAV_PRESETS = ['blender', 'rhino', 'revit', 'web'];
+  const NAV_PRESETS = ['blender', 'rhino', 'revit', 'web', 'map'];
 
   // Pack a colour into the u32 the shader unpacks: 0xAABBGGRR. Accepts
   // '#rgb' / '#rrggbb' / '#rrggbbaa', or {r, g, b, a} with 0-255 channels
@@ -723,8 +667,27 @@
     return Module._grid_remove_c(id) !== 0;
   }
 
+  // What the viewer draws besides the models. Each is off unless create() gets
+  // it; the value is what its setter takes (true / false, or an object).
+  var PRESENTATION = {
+    grid:       function (api, v) { api.setGridVisible(v); },
+    fog:        function (api, v) { api.setFog(v); },
+    cornerAxis: function (api, v) { api.setCornerAxisVisible(v); },
+    originAxes: function (api, v) { api.setOriginAxes(typeof v === 'boolean' ? { visible: v } : v); },
+    sky:        function (api, v) { api.setSky(v); },
+    shadows:    function (api, v) { api.setShadows(v); },
+    ground:     function (api, v) { api.setGround(v); },
+  };
+
+  // Section cap hatch patterns, in the order the wasm numbers them.
+  const SECTION_CAP_HATCHES = ['none', 'diagonal', 'cross'];
+
   // Boot a viewer bound to `opts.canvas`. Resolves to the API object once the
   // wasm runtime is initialised; `api.ready` resolves once the GPU app is live.
+  // The viewer starts empty, with no overlay. Options that add them:
+  //   showSample  the small sample baked into the wasm (a slab, a wall, a beam)
+  //   grid, fog, cornerAxis, originAxes, sky, shadows, ground  (PRESENTATION)
+  //   sun         { latitude, longitude, date, trueNorth }, as setSun takes
   async function create(opts) {
     opts = opts || {};
     const sidecarFormatVersion = opts.sidecarFormatVersion;
@@ -742,14 +705,18 @@
     const selectionListeners = [];
     const modelLoadedListeners = [];
     const frameListeners = [];
+    const userNavListeners = [];
+    let touchNav = null;
+    let navPresetName = 'web';
     // Value space for the false origin and for a transform's b/pivot. The
     // wasm default is metres; setFederationUnit is the only writer.
     let federationUnit = { name: 'METRE', prefix: '' };
     // null until the first projectWorld: true once ifcv_project_world_c
     // answers, false when this wasm build does not export it.
-    let projectWorldNative = null;
     let api = null;   // built below; the RAF loop only reads it after that
     let live = false;
+    let destroyed = false;
+    let rafId = 0;
     let resolveReady;
     const ready = new Promise(function (r) { resolveReady = r; });
 
@@ -758,6 +725,16 @@
     // objectsById puts the IFC identity back onto a selection read.
     let objectIndex = null;
     let objectsById = null;
+    // GlobalId -> every element row drawn for it (a composed product has
+    // several objectIds). Backs GlobalIds in setAssemblies.
+    let objectsByGuid = null;
+    // Counts clearScene calls: a model-loaded event that waits for the element
+    // table compares it, to drop the event of a model that is gone.
+    let sceneEpoch = 0;
+
+    // Mirrors SectionCapStyle's defaults in the wasm; setSectionCapStyle merges into it.
+    const sectionCapStyle = { hatch: 'diagonal', spacing: 8, lineWidth: 1, color: '#0000008c', fill: null,
+                              outlineWidth: 2, outlineColor: '#000000' };
 
     // The per-frame loop: poll for the app pointer (published once the GPU
     // device is ready), then drive the C tick. It is registered from
@@ -768,9 +745,13 @@
     // the original web bring-up; kept here deliberately.
     function startLoop(Module) {
       function tick() {
+        if (destroyed) return;
         if (Module._app_ptr && Module._raf_tick_c) {
           if (!live) {
             live = true;
+            for (const key in PRESENTATION) PRESENTATION[key](api, opts[key] !== undefined ? opts[key] : false);
+            if (opts.sun) api.setSun(opts.sun);
+            if (opts.showSample) api.loadSample();
             resolveReady(api);
             if (opts.onReady) opts.onReady(api);
           }
@@ -780,9 +761,9 @@
           }
           if (opts.onFrame) opts.onFrame(api);
         }
-        requestAnimationFrame(tick);
+        rafId = requestAnimationFrame(tick);
       }
-      requestAnimationFrame(tick);
+      rafId = requestAnimationFrame(tick);
     }
 
     // Per-frame '[info] [frame] … fps …' heartbeat lines come from
@@ -796,6 +777,8 @@
 
     const Module = await factory({
       canvas: opts.canvas,
+      // The box-selection rectangle; the wasm shows, places and hides it.
+      marquee: opts.marquee || null,
       // Keep the runtime alive after main() returns so Dawn-web's async
       // adapter/device callbacks land (they set Module._app_ptr).
       noExitRuntime: true,
@@ -803,6 +786,31 @@
       printErr: opts.printErr || defaultPrintErr,
       onRuntimeInitialized: function () { startLoop(this); },
     });
+
+    // Keyboard ownership (ownsKeys in main_web.cpp asks this before it acts
+    // on a key, and a key it acts on is prevented). The viewer owns the
+    // keyboard only while the pointer is over its canvas, or while the canvas
+    // holds the pointer lock (fly mode), and never while the focus is in a
+    // text field: everywhere else, keys belong to the page.
+    const canvas = opts.canvas;
+    const takeKeys = function () { keyViewer = Module; };
+    const dropKeys = function () { if (keyViewer === Module) keyViewer = null; };
+    // A press on the view moves the focus to it, out of any text field, so
+    // the next key is a hotkey rather than more text. -1: focusable by the
+    // pointer, not a Tab stop. The wasm prevents the press's default, which
+    // would otherwise move the focus, so it is moved here.
+    if (!canvas.hasAttribute('tabindex')) canvas.tabIndex = -1;
+    const focusView = function () {
+      takeKeys();
+      if (document.activeElement !== canvas) canvas.focus({ preventScroll: true });
+    };
+    canvas.addEventListener('pointerenter', takeKeys);
+    canvas.addEventListener('pointerleave', dropKeys);
+    canvas.addEventListener('pointerdown', focusView);
+    Module.__ifcvOwnsKeys = function () {
+      if (document.pointerLockElement === canvas) return true;
+      return keyViewer === Module && canvas.isConnected && !typingIn(document.activeElement);
+    };
 
     // ---- wasm heap marshalling ---------------------------------------------
     //
@@ -824,6 +832,19 @@
 
     // Run an "ask twice" getter: `fn(ptr, max)` fills at most `max` u32s and
     // returns the TOTAL count. Call it empty to size, then again to fill.
+    // Copy `n` numbers into a temporary float64 heap block for one call.
+    function withDoubles(values, n, fn) {
+      const ptr = Module._malloc(n * 8);
+      try {
+        for (let i = 0; i < n; i++) Module.HEAPF64[(ptr >>> 3) + i] = +values[i];
+        return fn(ptr);
+      } finally {
+        Module._free(ptr);
+      }
+    }
+    let geoState = null;
+    function geoFor(viewer) { return geoState || (geoState = geoFrom(viewer)); }
+
     function readIdArray(fn) {
       const total = fn(0, 0);
       if (total <= 0) return [];
@@ -870,6 +891,31 @@
       });
     }
 
+    // Members of an assembly: like resolveIds, but a GlobalId expands to every
+    // objectId of that product (in source `key` when it has any there), and
+    // GlobalIds with no geometry are skipped instead of throwing.
+    function resolveMembers(x, key) {
+      if (x === null || x === undefined) return [];
+      if (!Array.isArray(x)) x = [x];
+      const out = [];
+      x.forEach(function (item) {
+        if (typeof item === 'number') { out.push(item >>> 0); return; }
+        if (item && typeof item === 'object') {
+          if (typeof item.objectId === 'number') { out.push(item.objectId >>> 0); return; }
+          item = item.guid;
+        }
+        if (typeof item !== 'string') return;
+        if (!objectsByGuid) {
+          throw new Error('cannot resolve GlobalId "' + item +
+                          '" — await viewer.getObjects() first (it loads the element table)');
+        }
+        const rows = objectsByGuid.get(item) || [];
+        const here = rows.filter(function (o) { return o.sourceId === key; });
+        (here.length ? here : rows).forEach(function (o) { out.push(o.objectId); });
+      });
+      return out;
+    }
+
     // Byte-source registry the wasm reads lazily: a picked File (Blob.slice) or
     // a remote URL (HTTP Range). load_ifcview_from_source_c(sid) streams one.
     Module.__ifcvSources = Module.__ifcvSources || [];
@@ -880,7 +926,6 @@
     // added from, either null when unknown. A marquee box-select does NOT fire
     // this (it has no single object) — use onSelectionChange for that.
     Module.__ifcvOnSelect = function (objectId, guid, modelIndex, sourceId) {
-      if (partToGroup.has(sourceId)) sourceId = partToGroup.get(sourceId);
       const detail = {
         objectId: objectId >>> 0,
         guid: guid || null,
@@ -914,16 +959,28 @@
     // the time it fires the federation layer has already applied any staged
     // transform and (for the first model) the false-origin guess, so a handler
     // sees the model where it will actually sit rather than mid-placement.
+    //
+    // The listeners hear of the model only when its element table is in: the
+    // event first runs getObjects(), which fetches the table and rebuilds the
+    // GlobalId index. A handler can then pass the model's GlobalIds at once,
+    // and getObjects() resolves with the model's rows. Without this, an index
+    // built before the model arrived (an empty one) stays, and a GlobalId of
+    // the model throws "unknown GlobalId". The model draws before then: only
+    // the event waits for the table. A scene cleared during the wait drops
+    // the event, because its source id can already name another model.
     Module.__ifcvOnModelLoaded = function (sourceId, sessionModelId) {
-      if (partToGroup.has(sourceId)) sourceId = partToGroup.get(sourceId);
       const detail = { sourceId: sourceId | 0, sessionModelId: sessionModelId >>> 0 };
+      const epoch = sceneEpoch;
       objectsPromise = null;
-      modelLoadedListeners.forEach(function (cb) {
-        try { cb(detail); } catch (e) { console.error(e); }
+      api.getObjects().then(function () {
+        if (epoch !== sceneEpoch) return;
+        modelLoadedListeners.forEach(function (cb) {
+          try { cb(detail); } catch (e) { console.error(e); }
+        });
+        try {
+          document.dispatchEvent(new CustomEvent('ifcviewer:modelloaded', { detail: detail }));
+        } catch (_) { /* older browsers */ }
       });
-      try {
-        document.dispatchEvent(new CustomEvent('ifcviewer:modelloaded', { detail: detail }));
-      } catch (_) { /* older browsers */ }
     };
 
     // Completion side of ifcv_request_objects_c: the element tables have all
@@ -935,16 +992,30 @@
     const pendingObjects = new Map();
     let objectsToken = 0;
     let objectsPromise = null;
-    const partToGroup = new Map();
-    const streamSessions = new Map();
-    // Without the native C stream exports, each part is its own source. Fan
-    // per-source calls out to those parts so federation still keys on the
-    // group sid bonsaiweb holds.
-    function streamPartIds(sourceId) {
-      const stream = streamSessions.get(sourceId);
-      if (stream && !stream.native && stream.parts.length) return stream.parts;
-      return [sourceId];
+    // streamEnd(..., { sidecar: true }): session model id -> resolve. The wasm
+    // compresses the .ifcview on a later tick and hands it over here; length 0
+    // means there is none.
+    const pendingSidecars = new Map();
+    Module.__ifcvOnSidecar = function (sessionModelId, ptr, length) {
+      const resolve = pendingSidecars.get(sessionModelId >>> 0);
+      if (!resolve) return;
+      pendingSidecars.delete(sessionModelId >>> 0);
+      const start = ptr >>> 0;
+      resolve(length > 0 ? Module.HEAPU8.slice(start, start + length) : null);
+    };
+    // One shape's arrays and strings, laid out in a reused heap block.
+    let shapeScratch = 0;
+    let shapeScratchBytes = 0;
+    const utf8 = new TextEncoder();
+    function shapeBlock(bytes) {
+      if (bytes > shapeScratchBytes) {
+        if (shapeScratch) Module._free(shapeScratch);
+        shapeScratchBytes = Math.max(bytes, shapeScratchBytes * 2, 1 << 16);
+        shapeScratch = Module._malloc(shapeScratchBytes);
+      }
+      return shapeScratch;
     }
+    const align8 = function (n) { return (n + 7) & ~7; };
     Module.__ifcvOnObjectsBatch = function (token, json) {
       const pending = pendingObjects.get(token);
       if (!pending) return;
@@ -1020,6 +1091,16 @@
       }, pending.reject);
     };
 
+    // pickSurface(): token -> resolve. The wasm answers each surface pick once.
+    const pendingSurfacePicks = new Map();
+    let surfacePickToken = 0;
+    Module.__ifcvOnSurfacePick = function (token, found, objectId, x, y, z, nx, ny, nz) {
+      const resolve = pendingSurfacePicks.get(token);
+      if (!resolve) return;
+      pendingSurfacePicks.delete(token);
+      resolve(found ? { objectId: objectId, point: [x, y, z], normal: [nx, ny, nz] } : null);
+    };
+
     // Some test harnesses / the fullscreen page want the raw module on window.
     if (opts.exposeAsModuleGlobal) global.Module = Module;
 
@@ -1041,6 +1122,32 @@
       ready: ready,
       sidecarFormatVersion: sidecarFormatVersion,
       isLive: function () { return live; },
+
+      // End this viewer and release what it holds: the frame loop, every
+      // listener (the page's and the viewer's own, on the canvas, the window
+      // and the document), the GPU resources and the WebGPU device. The wasm
+      // heap is freed once the page drops this object. The canvas stays in
+      // the page, blank; no other method does anything afterwards.
+      destroy: function () {
+        if (destroyed) return;
+        if (geoState) { geoState.dispose(); geoState = null; }
+        destroyed = true;
+        live = false;
+        cancelAnimationFrame(rafId);
+        canvas.removeEventListener('pointerenter', takeKeys);
+        canvas.removeEventListener('pointerleave', dropKeys);
+        canvas.removeEventListener('pointerdown', focusView);
+        dropKeys();
+        touchNav.destroy();
+        [selectListeners, selectionListeners, modelLoadedListeners,
+          frameListeners, userNavListeners].forEach(function (list) { list.length = 0; });
+        opts.onFrame = null;
+        Module._ifcv_destroy_c();
+        // A byte range that was being read still lands; it has nowhere to go.
+        Module._ifcv_on_range_done = function () {};
+        Module.__ifcvSources = [];
+        if (global.Module === Module) delete global.Module;
+      },
 
       // Draw the next frame although nothing in the scene changed. The viewer
       // renders on demand and already redraws after its own changes and after
@@ -1340,15 +1447,23 @@
       },
 
       getShadows: function () {
-        const v = readFloats(Module._ifcv_get_shadows_c, 5);
+        const v = readFloats(Module._ifcv_get_shadows_c, 8);
         return { enabled: v[0] !== 0, resolution: v[1], strength: v[2], softness: v[3],
-                 normalBias: v[4] };
+                 normalBias: v[4], viewExtent: v[5], viewMin: v[6], viewDepth: v[7] };
       },
       setShadows: function (o) {
         if (typeof o === 'boolean') o = { enabled: o };
         o = o || {};
-        const v = readFloats(Module._ifcv_get_shadows_c, 5);
+        // viewExtent > 0 fits the map to the view (a square of viewExtent ×
+        // the camera distance around the target, at least viewMin metres)
+        // instead of the whole scene: use it for a globe or any scene much
+        // larger than the part in view. viewDepth: how far along the light
+        // casters count (0: automatic). The globe camera sets these itself.
+        const v = readFloats(Module._ifcv_get_shadows_c, 8);
         if (o.enabled !== undefined) v[0] = o.enabled ? 1 : 0;
+        if (o.viewExtent !== undefined) v[5] = Math.max(0, +o.viewExtent);
+        if (o.viewMin !== undefined) v[6] = +o.viewMin;
+        if (o.viewDepth !== undefined) v[7] = +o.viewDepth;
         if (o.resolution !== undefined) v[1] = +o.resolution;
         if (o.strength !== undefined) v[2] = +o.strength;
         if (o.softness !== undefined) v[3] = +o.softness;
@@ -1435,7 +1550,10 @@
       //   rhino    RMB orbit · Shift+RMB pan · LMB select
       //   revit    Shift+MMB orbit · MMB pan · LMB select
       //   web      LMB orbit · MMB pan · RMB select   (the default)
-      // The wheel zooms under all four. Also settable up-front as the
+      //   map      LMB drag orbit · RMB pan · LMB click select (a press that
+      //            does not move selects; Ctrl/Alt+click toggle/remove,
+      //            Shift+LMB drag draws a marquee)
+      // The wheel zooms under all of them. Also settable up-front as the
       // `navPreset` option to create().
       setNavPreset: function (name) {
         if (NAV_PRESETS.indexOf(name) < 0) {
@@ -1443,6 +1561,30 @@
                           ' (expected one of ' + NAV_PRESETS.join(', ') + ')');
         }
         Module.ccall('ifcv_set_nav_preset_c', null, ['string'], [name]);
+        navPresetName = name;
+      },
+      navPreset: function () { return navPresetName; },
+
+      // Touch navigation, for phones and tablets (on by default; the `touch`
+      // option to create() takes the same value). One finger orbits, two
+      // fingers pan and pinch to zoom, a tap selects. `false` turns it off.
+      // An object tunes it: { orbitSpeed (degrees per CSS px, default 0.35),
+      // minPitch, maxPitch (degrees, default -89 and 89), minDistance,
+      // maxDistance (metres), tapSelect (default true) }. The canvas gets
+      // `touch-action: none` while it is on, so the page does not scroll
+      // or zoom under the fingers.
+      setTouchNavigation: function (o) { touchNav.configure(o); },
+      touchNavigation: function () { return touchNav.state(); },
+
+      // Run cb() whenever the user starts to move the camera themselves
+      // (mouse, wheel or touch). A page that animates the camera uses it to
+      // stop and hand over. Returns a function that removes the listener.
+      onUserNavigate: function (cb) {
+        userNavListeners.push(cb);
+        return function () {
+          const i = userNavListeners.indexOf(cb);
+          if (i >= 0) userNavListeners.splice(i, 1);
+        };
       },
 
       // id: 0 Front, 1 Back, 2 Left, 3 Right, 4 Top, 5 Bottom.
@@ -1509,6 +1651,71 @@
       removeFromSelection: function (x) { applySelection(x, 2); },
       clearSelection:      function ()  { applySelection([], 0); },
 
+      // ---- Assemblies (click selects the whole, Shift reaches the parts) ---
+      //
+      // A click selects everything at the outermost level under the pointer;
+      // Shift+click selects the level below it. The levels are, outside in:
+      //   assemblies set here (outermost first) → the element (every
+      //   objectId drawn for one product, e.g. a crane built from several
+      //   meshes) → the single objectId.
+      // The element level needs no setup: objects of one product in a model's
+      // element table are grouped by themselves.
+      // Ctrl+click toggles the level in or out of the selection, Alt+click
+      // removes it. A marquee grows each hit to its outermost level; Shift
+      // keeps the single objects, Ctrl adds and Alt removes.
+
+      // Replace the assemblies under `key` (usually the sourceId they belong
+      // to). `nodes` is a tree: [{ objects: ids/GlobalIds/elements,
+      // children: [ ...nodes ] }]. A GlobalId stands for every objectId of
+      // that product (await getObjects() first); ones with no geometry are
+      // skipped. An empty `nodes` clears the key.
+      setAssemblies: function (key, nodes) {
+        const parents = [], counts = [], ids = [];
+        const visit = function (node, parent) {
+          const index = parents.length;
+          const members = resolveMembers(node && node.objects, key);
+          parents.push(parent);
+          counts.push(members.length);
+          members.forEach(function (id) { ids.push(id); });
+          ((node && node.children) || []).forEach(function (child) { visit(child, index); });
+        };
+        (nodes || []).forEach(function (node) { visit(node, -1); });
+        const n = parents.length;
+        const P = Module._malloc(Math.max(1, n) * 4);
+        const C = Module._malloc(Math.max(1, n) * 4);
+        try {
+          // -1 (root) written as its u32 bits; HEAP32 is not exported.
+          Module.HEAPU32.set(new Uint32Array(Int32Array.from(parents).buffer), P >>> 2);
+          Module.HEAPU32.set(Uint32Array.from(counts), C >>> 2);
+          withIdArray(ids, function (ptr, count) {
+            Module._ifcv_set_selection_groups_c(key | 0, n, P, C, ptr, count);
+          });
+        } finally {
+          Module._free(P);
+          Module._free(C);
+        }
+      },
+      // Drop the assemblies under `key`; with no key, all of them.
+      clearAssemblies: function (key) {
+        Module._ifcv_clear_selection_groups_c(typeof key === 'number' ? key | 0 : -1);
+      },
+      // false: every click takes the single objectId under the pointer.
+      setAssemblySelection: function (on) { Module._ifcv_set_assembly_selection_c(on ? 1 : 0); },
+      assemblySelection: function () { return Module._ifcv_get_assembly_selection_c() !== 0; },
+      // The levels under one objectId, outermost first: arrays of objectIds.
+      selectionLevels: function (objectId) {
+        const flat = readIdArray(function (ptr, max) {
+          return Module._ifcv_selection_levels_c(objectId >>> 0, ptr, max);
+        });
+        const levels = [];
+        for (let i = 0; i < flat.length;) {
+          const n = flat[i++];
+          levels.push(flat.slice(i, i + n));
+          i += n;
+        }
+        return levels;
+      },
+
       // ---- Objects ---------------------------------------------------------
 
       // Every object in the scene:
@@ -1518,24 +1725,33 @@
       // identity note at the top of the file. Asynchronous — the element tables
       // are fetched lazily per model so first paint never waits on them.
       // Resolving this is also what lets every other call accept GlobalIds; the
-      // result is cached for that.
+      // result is cached for that. An empty result is not cached: asked while
+      // a model is still settling into the scene, the table can come back
+      // empty, and caching that would hide the model's objects until the
+      // next load.
       getObjects: function () {
         if (objectsPromise) return objectsPromise;
         const token = ++objectsToken;
-        objectsPromise = new Promise(function (resolve) {
+        const request = new Promise(function (resolve) {
           pendingObjects.set(token, { rows: [], resolve: resolve });
           Module._ifcv_request_objects_c(token);
         }).then(function (objects) {
+          if (!objects.length && objectsPromise === request) objectsPromise = null;
           objectIndex = new Map();
           objectsById = new Map();
+          objectsByGuid = new Map();
           objects.forEach(function (o) {
-            if (partToGroup.has(o.sourceId)) o.sourceId = partToGroup.get(o.sourceId);
-            if (o.guid) objectIndex.set(o.guid, o.objectId);
+            if (o.guid) {
+              objectIndex.set(o.guid, o.objectId);
+              if (!objectsByGuid.has(o.guid)) objectsByGuid.set(o.guid, []);
+              objectsByGuid.get(o.guid).push(o);
+            }
             objectsById.set(o.objectId, o);
           });
           return objects;
         });
-        return objectsPromise;
+        objectsPromise = request;
+        return request;
       },
 
       // ---- Visibility ------------------------------------------------------
@@ -1549,7 +1765,50 @@
           Module._ifcv_set_visible_c(ptr, n, visible ? 1 : 0);
         });
       },
-      // The hidden objectIds, ascending.
+      // Take objects out of the scene for good: they are no longer drawn,
+      // picked, framed or listed by getObjects(), and showAll() does not
+      // bring them back. This is how an element whose geometry changed is
+      // refreshed: add its new geometry (appendPart), then remove the old
+      // objects. A GlobalId stands for every object of that product. A model
+      // left with no object leaves the scene and frees its GPU memory;
+      // returns how many did.
+      removeObjects: function (x) {
+        const items = x === null || x === undefined ? [] : (Array.isArray(x) ? x : [x]);
+        const ids = [];
+        items.forEach(function (item) {
+          if (typeof item === 'string' && objectsByGuid && objectsByGuid.has(item)) {
+            objectsByGuid.get(item).forEach(function (o) { ids.push(o.objectId); });
+          } else {
+            resolveIds(item).forEach(function (id) { ids.push(id); });
+          }
+        });
+        if (!ids.length) return 0;
+        const gone = new Set(ids);
+        const deselects = this.getSelection().some(function (id) { return gone.has(id); });
+        let dropped = 0;
+        withIdArray(ids, function (ptr, n) {
+          dropped = Module._ifcv_remove_objects_c(ptr, n);
+        });
+        // A removed object leaves the selection; listeners hear of it.
+        if (deselects) Module.__ifcvOnSelectionChange();
+        // The cached element table no longer matches the scene.
+        if (objectsById) gone.forEach(function (id) { objectsById.delete(id); });
+        if (objectsByGuid) {
+          objectsByGuid.forEach(function (rows, guid) {
+            const kept = rows.filter(function (o) { return !gone.has(o.objectId); });
+            if (kept.length) {
+              objectsByGuid.set(guid, kept);
+              objectIndex.set(guid, kept[kept.length - 1].objectId);
+            } else {
+              objectsByGuid.delete(guid);
+              objectIndex.delete(guid);
+            }
+          });
+        }
+        objectsPromise = null;
+        return dropped;
+      },
+      // The hidden objectIds, ascending. Removed objects are not hidden.
       getHidden: function () {
         return readIdArray(function (ptr, max) {
           return Module._ifcv_get_hidden_c(ptr, max);
@@ -1621,6 +1880,31 @@
         });
       },
       clearOffsets: function () { Module._ifcv_clear_offsets_c(); },
+
+      // Turn objects about an axis: { origin, axis, angle }. `origin` is a
+      // world point on the axis (metres), `axis` its direction (default
+      // [0, 0, 1], straight up) and `angle` is in degrees, right-handed about
+      // the axis. null, or an angle of 0, puts them back. For moving parts:
+      //   viewer.setRotation(slewingUnitIds, { origin: mastBase, angle: 120 });
+      // The turn is applied before setOffset, so the two together give any
+      // rigid move. Cheap enough to call every frame. A turned object is
+      // always drawn (no culling); picking keeps the unturned bounds.
+      setRotation: function (x, r) {
+        if (typeof Module._ifcv_set_rotation_c !== 'function') {
+          throw new Error('setRotation needs a newer IfcViewerWeb.wasm');
+        }
+        r = r || {};
+        const o = r.origin || [0, 0, 0];
+        const a = r.axis || [0, 0, 1];
+        const angle = (+r.angle || 0) * Math.PI / 180;
+        withIdArray(resolveIds(x), function (ptr, n) {
+          Module._ifcv_set_rotation_c(ptr, n, +o[0] || 0, +o[1] || 0, +o[2] || 0,
+                                      +a[0] || 0, +a[1] || 0, +a[2] || 0, angle);
+        });
+      },
+      clearRotations: function () {
+        if (typeof Module._ifcv_clear_rotations_c === 'function') Module._ifcv_clear_rotations_c();
+      },
 
       // ---- Scripted section planes ----------------------------------------------
 
@@ -1742,11 +2026,14 @@
       // Drops every model. The element table goes with them, so GlobalIds stop
       // resolving until the next getObjects().
       clearScene: function () {
+        ++sceneEpoch;
         objectIndex = null;
         objectsById = null;
+        objectsByGuid = null;
         objectsPromise = null;
-        streamSessions.clear();
-        partToGroup.clear();
+        // A stream cut short by the clear has no .ifcview to hand over.
+        pendingSidecars.forEach(function (resolve) { resolve(null); });
+        pendingSidecars.clear();
         Module.__ifcvSources = [];
         if (Module._clear_scene_c) Module._clear_scene_c();
       },
@@ -1754,7 +2041,8 @@
       xrayActive:   function () { return Module._xray_is_active_c() !== 0; },
 
       // Sparse RGB line grids. A default "base" grid is created with the GPU
-      // app. upsertGrid replaces a grid with the same id.
+      // app, hidden unless create() gets grid: true. upsertGrid replaces a grid
+      // with the same id.
       //   viewer.upsertGrid({ id: 'floor', plane: 'xy', origin: [0, 0, 0],
       //                       spacing: 5, divisions: 20, opacity: 0.55 });
       setGridVisible: function (visible) {
@@ -1787,6 +2075,13 @@
       },
       setOriginAxesVisible: function (visible) {
         if (Module._set_origin_axes_visible_c) Module._set_origin_axes_visible_c(visible ? 1 : 0);
+      },
+      // The small X/Y/Z gizmo in the corner of the view (create option cornerAxis).
+      setCornerAxisVisible: function (visible) {
+        if (Module._ifcv_set_corner_axis_visible_c) Module._ifcv_set_corner_axis_visible_c(visible ? 1 : 0);
+      },
+      cornerAxisVisible: function () {
+        return Module._ifcv_corner_axis_visible_c ? Module._ifcv_corner_axis_visible_c() !== 0 : true;
       },
       originAxesVisible: function () {
         return Module._origin_axes_visible_c ? Module._origin_axes_visible_c() !== 0 : false;
@@ -1847,26 +2142,57 @@
       // CSS pixels of a world point on the canvas, y down from the canvas
       // top-left. Null when the point is behind the camera. World (0,0,0) is
       // where the false origin (the survey marker) is drawn. The axes cross
-      // at worldOrigin(). Uses the renderer's
-      // own projection when this build exports it, and the same orbit math
-      // otherwise.
+      // at worldOrigin().
       projectWorld: function (xyz) {
         xyz = xyz || [0, 0, 0];
-        if (projectWorldNative !== false && typeof Module._ifcv_project_world_c === 'function') {
-          const ptr = Module._malloc(2 * 4);
-          try {
-            const ok = Module._ifcv_project_world_c(xyz[0], xyz[1], xyz[2], ptr);
-            projectWorldNative = true;
-            if (!ok) return null;
-            const f = Module.HEAPF32.subarray(ptr >>> 2, (ptr >>> 2) + 2);
-            return { x: f[0], y: f[1] };
-          } catch (err) {
-            projectWorldNative = false;
-          } finally {
-            Module._free(ptr);
-          }
+        const ptr = Module._malloc(2 * 4);
+        try {
+          if (!Module._ifcv_project_world_c(xyz[0], xyz[1], xyz[2], ptr)) return null;
+          const f = Module.HEAPF32.subarray(ptr >>> 2, (ptr >>> 2) + 2);
+          return { x: f[0], y: f[1] };
+        } finally {
+          Module._free(ptr);
         }
-        return projectWorldFromCamera(this.getCamera(), opts.canvas, xyz);
+      },
+
+      // ---- Measure ---------------------------------------------------------
+
+      // The surface under a canvas point (CSS px): resolves with
+      // { objectId, point, normal } in world coordinates, or null on a miss.
+      pickSurface: function (x, y) {
+        return new Promise(function (resolve) {
+          const token = ++surfacePickToken;
+          pendingSurfacePicks.set(token, resolve);
+          Module._ifcv_pick_surface_c(token, x, y);
+        });
+      },
+      // The length tool's readout of world points ([x, y, z] each), with their
+      // surface normals when given: { lines, segments }. Each segment is
+      // { a, b, color, dashed, label }, drawn from a to b with the label at its
+      // middle. 2 points: the distance and ΔX/ΔY/ΔZ (and the perpendicular
+      // distance between near-parallel surfaces); 3: the angle and triangle
+      // area; 4 or more: the polygon area and perimeter.
+      measure: function (points, normals) {
+        const n = points.length;
+        const flat = function (rows) {
+          const out = new Float32Array(Math.max(1, rows.length * 3));
+          rows.forEach(function (p, i) { out[3 * i] = p[0]; out[3 * i + 1] = p[1]; out[3 * i + 2] = p[2]; });
+          return out;
+        };
+        const withNormals = Array.isArray(normals) && normals.length === n && normals.every(Boolean);
+        let json = '';
+        writeFloats(function (pp) {
+          if (!withNormals) { json = Module.UTF8ToString(Module._ifcv_measure_c(pp, 0, n)); return; }
+          writeFloats(function (np) {
+            json = Module.UTF8ToString(Module._ifcv_measure_c(pp, np, n));
+          }, flat(normals));
+        }, flat(points));
+        return JSON.parse(json);
+      },
+      // Total volume in m³ of objects' meshes (default: the selection).
+      volumeOf: function (x) {
+        const ids = x === undefined ? api.getSelection() : resolveIds(x);
+        return withIdArray(ids, function (ptr, n) { return Module._ifcv_volume_c(ptr, n); });
       },
 
       // Pin `el` on the survey marker (the false origin, viewer 0, 0, 0). It
@@ -2002,6 +2328,67 @@
         return applied;
       },
 
+      // Backface culling of opaque geometry (on by default). Turn it off to
+      // draw back faces too, for models whose faces are single-sided or wound
+      // the wrong way round and would otherwise show holes.
+      setBackfaceCulling: function (on) {
+        Module._ifcv_set_backface_culling_c(on ? 1 : 0);
+      },
+      backfaceCullingEnabled: function () {
+        return Module._ifcv_backface_culling_is_on_c() !== 0;
+      },
+
+      // ---- Section caps ----------------------------------------------------
+
+      // Fill the cross-section where a section plane cuts through a solid, so
+      // a cut wall or slab reads as solid instead of hollow (on by default).
+      // Caps are never drawn in x-ray. Only closed meshes cap correctly. A
+      // transparent object's cap is filled at the object's own opacity, so
+      // you see through it; the hatch and outline keep theirs.
+      setSectionCaps: function (on) {
+        Module._ifcv_set_section_caps_c(on ? 1 : 0);
+      },
+      sectionCapsEnabled: function () {
+        return Module._ifcv_section_caps_is_on_c() !== 0;
+      },
+
+      // How the caps are drawn. Any subset of:
+      //   hatch      'diagonal' (default), 'cross' or 'none'
+      //   spacing    CSS pixels between hatch lines (default 8); fixed on
+      //              screen, so it does not change as you zoom
+      //   lineWidth  CSS pixels (default 1)
+      //   color      hatch line colour, as setColor takes it; its alpha is
+      //              the line opacity (default '#0000008c')
+      //   fill       cap colour, or null (default) for the cut object's own
+      //              colour; an alpha below 255 blends the two
+      //   outlineWidth  CSS pixels of the bold line along the cut edge
+      //                 (default 2, at most 6 device pixels); 0 for none
+      //   outlineColor  its colour (default '#000000')
+      // The outline separates touching cut objects by colour and opacity
+      // alone, so neighbours that share both get no line between them.
+      // Omitted fields keep their current value.
+      setSectionCapStyle: function (style) {
+        style = style || {};
+        if (style.hatch !== undefined && SECTION_CAP_HATCHES.indexOf(style.hatch) < 0) {
+          throw new Error('setSectionCapStyle: hatch must be one of ' +
+                          SECTION_CAP_HATCHES.join(', ') + ', got ' + style.hatch);
+        }
+        Object.keys(sectionCapStyle).forEach(function (k) {
+          if (style[k] !== undefined) sectionCapStyle[k] = style[k];
+        });
+        const c = packColor(sectionCapStyle.color);
+        const f = packColor(sectionCapStyle.fill);
+        const o = packColor(sectionCapStyle.outlineColor);
+        const ch = function (rgba, shift) { return ((rgba >>> shift) & 0xFF) / 255; };
+        Module._ifcv_set_section_cap_style_c(
+          SECTION_CAP_HATCHES.indexOf(sectionCapStyle.hatch),
+          sectionCapStyle.spacing, sectionCapStyle.lineWidth,
+          ch(c, 0), ch(c, 8), ch(c, 16), ch(c, 24),
+          ch(f, 0), ch(f, 8), ch(f, 16), ch(f, 24),
+          sectionCapStyle.outlineWidth,
+          ch(o, 0), ch(o, 8), ch(o, 16), ch(o, 24));
+      },
+
       // Model bookkeeping (ordered by load). Progress is per-model chunk counts.
       modelCount: function () { return Module._ifcv_model_count_c ? Module._ifcv_model_count_c() : 0; },
       modelProgress: function (i) {
@@ -2052,25 +2439,10 @@
       // geometry in again on demand. loadModel resolves false when the
       // device cannot fit the model's buffers. This is the lever when
       // stats().workingSet.chunksMissing stays above zero.
-      unloadModel: function (sourceId) {
-        streamPartIds(sourceId).forEach(function (sid) { Module._ifcv_unload_model_c(sid | 0); });
-      },
-      loadModel: function (sourceId) {
-        return streamPartIds(sourceId).every(function (sid) {
-          return Module._ifcv_load_model_c(sid | 0) !== 0;
-        });
-      },
-      modelUnloaded: function (sourceId) {
-        const ids = streamPartIds(sourceId);
-        return ids.length > 0 && ids.every(function (sid) {
-          return Module._ifcv_model_unloaded_c(sid | 0) !== 0;
-        });
-      },
-      modelVramBytes: function (sourceId) {
-        return streamPartIds(sourceId).reduce(function (sum, sid) {
-          return sum + Module._ifcv_model_vram_bytes_c(sid | 0);
-        }, 0);
-      },
+      unloadModel: function (sourceId) { Module._ifcv_unload_model_c(sourceId | 0); },
+      loadModel: function (sourceId) { return Module._ifcv_load_model_c(sourceId | 0) !== 0; },
+      modelUnloaded: function (sourceId) { return Module._ifcv_model_unloaded_c(sourceId | 0) !== 0; },
+      modelVramBytes: function (sourceId) { return Module._ifcv_model_vram_bytes_c(sourceId | 0); },
 
       registerFileSource: registerFile,
       registerUrlSource: registerUrl,
@@ -2089,50 +2461,105 @@
         objectsPromise = null;
         return sid;
       },
-      // One federated source, many .ifcview parts. beginStream mints the
-      // source id immediately (like addFile). appendPart registers a Blob
-      // byte-source and loads it as a part of that source. endStream fires
-      // onModelLoaded once. Falls back to addFile-per-part when the wasm
-      // build does not yet export the C entry points.
-      beginStream: function (o) {
+      // Stream a model in from tessellated shapes, as the desktop loads an
+      // .ifc on first open: one mesh per distinct representation, one instance
+      // per placement, and, if asked, the .ifcview for the next open.
+      //
+      //   const { sourceId, sessionModelId } = viewer.streamBegin({ name });
+      //   viewer.streamShapes(sessionModelId, shapes);   // as many times as needed
+      //   const ifcview = await viewer.streamEnd(sessionModelId, { georef, sidecar: true });
+      //
+      // streamBegin mints a source id, valid at once like addFile's; pass
+      // `sourceId` to add the model to a source that is already in the scene.
+      // A shape is { geometryId, verts (Float64Array, xyz), faces (Int32Array),
+      // materialIds (Int32Array, one per triangle), materials (Float32Array,
+      // rgba per material), placement (Float64Array, 4x4 column-major), id,
+      // guid, name, type }. A shape may leave verts empty when its geometryId
+      // was streamed before. The model is drawn when streamEnd runs, and
+      // onModelLoaded fires then.
+      streamBegin: function (o) {
         o = o || {};
         objectsPromise = null;
-        const sid = Module.__ifcvSources.length;
-        Module.__ifcvSources.push({ file: null, url: null, size: 0, stream: true });
-        if (o.name) this.setModelName(sid, o.name);
-        if (Module._ifcv_begin_stream_c) Module._ifcv_begin_stream_c(sid);
-        this._streams = streamSessions;
-        streamSessions.set(sid, { parts: [], name: o.name || '', native: !!Module._ifcv_begin_stream_c });
-        return sid;
+        let sourceId = o.sourceId;
+        if (sourceId == null) {
+          sourceId = Module.__ifcvSources.length;
+          Module.__ifcvSources.push({ file: null, url: null, size: 0, stream: true });
+          if (o.name) this.setModelName(sourceId, o.name);
+        }
+        const sessionModelId = Module._ifcv_stream_begin_c(sourceId | 0) >>> 0;
+        if (!sessionModelId) throw new Error('viewer: not ready to stream a model');
+        return { sourceId: sourceId, sessionModelId: sessionModelId };
       },
-      appendPart: async function (sourceId, bytes) {
-        const stream = streamSessions.get(sourceId);
-        const name = (stream && stream.name) || 'model';
-        const partIndex = stream ? stream.parts.length : 0;
-        const file = bytes instanceof File
-          ? bytes
-          : new File([bytes], name.replace(/\.ifcview$/i, '') + '.part' + partIndex + '.ifcview');
-        assertSidecarHead(await readSidecarHead(file), sidecarFormatVersion);
-        const partSid = registerFile(file);
-        if (stream) stream.parts.push(partSid);
-        partToGroup.set(partSid, sourceId);
-        if (Module._ifcv_append_part_c) {
-          Module._ifcv_append_part_c(sourceId | 0, partSid);
-        } else {
-          Module._load_ifcview_from_source_c(partSid);
+      streamShapes: function (sessionModelId, shapes) {
+        for (let i = 0; i < shapes.length; ++i) {
+          const s = shapes[i];
+          const verts = s.verts || new Float64Array(0);
+          const faces = s.faces || new Int32Array(0);
+          const materialIds = s.materialIds || new Int32Array(0);
+          const materials = s.materials || new Float32Array(0);
+          const strings = [s.geometryId || '', s.guid || '', s.name || '', s.type || '']
+            .map(function (text) { return utf8.encode(text); });
+          const placementAt = 0;
+          const vertsAt = placementAt + 128;
+          const facesAt = align8(vertsAt + verts.length * 8);
+          const materialIdsAt = align8(facesAt + faces.length * 4);
+          const materialsAt = align8(materialIdsAt + materialIds.length * 4);
+          let stringAt = align8(materialsAt + materials.length * 4);
+          const total = strings.reduce(function (sum, b) { return sum + b.length + 1; }, stringAt);
+          const base = shapeBlock(total);
+          Module.HEAPF64.set(s.placement, (base + placementAt) >>> 3);
+          Module.HEAPF64.set(verts, (base + vertsAt) >>> 3);
+          Module.HEAPU32.set(faces, (base + facesAt) >>> 2);
+          Module.HEAPU32.set(materialIds, (base + materialIdsAt) >>> 2);
+          Module.HEAPF32.set(materials, (base + materialsAt) >>> 2);
+          const stringPtrs = strings.map(function (b) {
+            const at = base + stringAt;
+            Module.HEAPU8.set(b, at);
+            Module.HEAPU8[at + b.length] = 0;
+            stringAt += b.length + 1;
+            return at;
+          });
+          Module._ifcv_stream_shape_c(sessionModelId >>> 0, stringPtrs[0],
+            base + vertsAt, verts.length / 3, base + facesAt, faces.length / 3,
+            base + materialIdsAt, materialIds.length, base + materialsAt, materials.length / 4,
+            base + placementAt, s.id | 0, stringPtrs[1], stringPtrs[2], stringPtrs[3]);
+        }
+      },
+      // `georef` is the model's { hasCoordinateOperation, matrix (16,
+      // column-major, metres), projectLengthToMeters, mapUnitToMeters }, as
+      // getModelGeoref returns it. Resolves with the .ifcview bytes when
+      // `sidecar` is set, else (or when there is no geometry) with null.
+      streamEnd: function (sessionModelId, o) {
+        o = o || {};
+        const g = o.georef || {};
+        const ptr = Module._malloc(19 * 8);
+        let done = Promise.resolve(null);
+        if (o.sidecar) {
+          done = new Promise(function (resolve) { pendingSidecars.set(sessionModelId >>> 0, resolve); });
+        }
+        try {
+          const d = Module.HEAPF64.subarray(ptr >>> 3, (ptr >>> 3) + 19);
+          d.fill(0);
+          d[1] = d[6] = d[11] = d[16] = 1;
+          if (g.hasCoordinateOperation && g.matrix) {
+            d[0] = 1;
+            d.set(g.matrix, 1);
+          }
+          d[17] = g.projectLengthToMeters || 1;
+          d[18] = g.mapUnitToMeters || 1;
+          Module._ifcv_stream_end_c(sessionModelId >>> 0, ptr, o.sidecar ? 1 : 0);
+        } finally {
+          Module._free(ptr);
         }
         objectsPromise = null;
-        return partSid;
+        return done;
       },
-      endStream: function (sourceId) {
-        objectsPromise = null;
-        if (Module._ifcv_end_stream_c) {
-          Module._ifcv_end_stream_c(sourceId | 0);
-          return;
-        }
-        const stream = streamSessions.get(sourceId);
-        const first = stream && stream.parts.length ? stream.parts[0] : 0;
-        if (Module.__ifcvOnModelLoaded) Module.__ifcvOnModelLoaded(sourceId | 0, first);
+      // Drop a stream that will not finish (the conversion failed).
+      streamCancel: function (sessionModelId) {
+        const resolve = pendingSidecars.get(sessionModelId >>> 0);
+        if (resolve) resolve(null);
+        pendingSidecars.delete(sessionModelId >>> 0);
+        Module._ifcv_stream_cancel_c(sessionModelId >>> 0);
       },
       // `cache: true` keeps a local OPFS copy filled from the viewer's own
       // ranged reads (see the OPFS model cache section above): the next visit
@@ -2173,6 +2600,7 @@
         if (!Module._load_sample_c) return false;
         objectIndex = null;
         objectsById = null;
+        objectsByGuid = null;
         objectsPromise = null;
         return Module._load_sample_c() !== 0;
       },
@@ -2243,6 +2671,9 @@
       // surveyor coordinates would otherwise quantise to ~0.5 m. Call
       // setFalseOrigin yourself to override; that suppresses the guess.
 
+      // `cb({ sourceId, sessionModelId })` runs once a model is in the scene
+      // and its element table is in: getObjects() then has its rows, and its
+      // GlobalIds resolve. Returns a function that removes the listener.
       onModelLoaded: function (cb) {
         modelLoadedListeners.push(cb);
         return function () {
@@ -2270,6 +2701,12 @@
         o = o || {};
         const xyz = o.xyz || [0, 0, 0];
         Module._ifcv_set_false_origin_c(xyz[0], xyz[1], xyz[2], o.rzDeg || 0);
+      },
+
+      // Back to the automatic origin: the guess made from the first model, or
+      // a new guess when the origin was set before any model loaded.
+      clearFalseOrigin: function () {
+        Module._ifcv_clear_false_origin_c();
       },
 
       // The active origin, including one the automatic guess produced.
@@ -2300,7 +2737,13 @@
       // World 0, 0, 0 in viewer metres: where the red and green axes cross.
       // The same point as surveyPoint() until a false origin is set.
       worldOrigin: function () {
-        return worldOriginInViewer(this.getFalseOrigin(), federationUnit);
+        const ptr = Module._malloc(3 * 8);
+        try {
+          Module._ifcv_world_origin_c(ptr);
+          return Array.from(Module.HEAPF64.subarray(ptr >>> 3, (ptr >>> 3) + 3));
+        } finally {
+          Module._free(ptr);
+        }
       },
 
       // Place a model: rotate it about `pivot`, then translate so that point
@@ -2319,26 +2762,19 @@
         const a = xf.a || [0, 0, 0], b = xf.b || [0, 0, 0];
         const r = xf.rotationDeg || [0, 0, 0], p = xf.pivot || [0, 0, 0];
         const aFrame = xf.aFrame === 'local' ? 0 : 1;
-        streamPartIds(sourceId).forEach(function (sid) {
-          Module._ifcv_set_model_transform_c(
-            sid | 0, aFrame,
-            a[0], a[1], a[2], b[0], b[1], b[2],
-            r[0], r[1], r[2], p[0], p[1], p[2]);
-        });
+        Module._ifcv_set_model_transform_c(
+          sourceId | 0, aFrame,
+          a[0], a[1], a[2], b[0], b[1], b[2],
+          r[0], r[1], r[2], p[0], p[1], p[2]);
       },
 
       clearModelTransform: function (sourceId) {
-        streamPartIds(sourceId).forEach(function (sid) {
-          Module._ifcv_clear_model_transform_c(sid | 0);
-        });
+        Module._ifcv_clear_model_transform_c(sourceId | 0);
       },
 
       setModelName: function (sourceId, name) {
-        const label = String(name);
-        streamPartIds(sourceId).forEach(function (sid) {
-          Module.ccall('ifcv_set_model_name_c', null, ['number', 'string'],
-                       [sid | 0, label]);
-        });
+        Module.ccall('ifcv_set_model_name_c', null, ['number', 'string'],
+                     [sourceId | 0, String(name)]);
       },
 
       // The georeferencing a model actually carries, read back from its
@@ -2348,7 +2784,7 @@
       getModelGeoref: function (sourceId) {
         const ptr = Module._malloc(19 * 8);
         try {
-          if (!Module._ifcv_get_model_georef_c(streamPartIds(sourceId)[0] | 0, ptr)) return null;
+          if (!Module._ifcv_get_model_georef_c(sourceId | 0, ptr)) return null;
           const d = Module.HEAPF64.subarray(ptr >>> 3, (ptr >>> 3) + 19);
           return {
             hasCoordinateOperation: d[0] !== 0,
@@ -2360,6 +2796,112 @@
           Module._free(ptr);
         }
       },
+
+      // ---- Model residency and placement (tiles) ---------------------------
+
+      // Hide or show a whole model (it stays loaded).
+      setModelHidden: function (sourceId, hidden) {
+        Module._ifcv_set_model_hidden_c(sourceId | 0, hidden ? 1 : 0);
+      },
+      // Take a model out of the scene and free its memory. Returns false while
+      // it is still loading (nothing removed).
+      removeModel: function (sourceId) {
+        objectsPromise = null;
+        return Module._ifcv_remove_model_c(sourceId | 0) > 0;
+      },
+      // While hidden, stream all of the model's geometry anyway, so it can be
+      // shown complete (a tile that is to replace another).
+      setModelPrefetch: function (sourceId, on) {
+        Module._ifcv_set_model_prefetch_c(sourceId | 0, on ? 1 : 0);
+      },
+      // { resident, total } chunks of a model on the GPU; total 0 = not loaded.
+      modelChunks: function (sourceId) {
+        const ptr = Module._malloc(8);
+        try {
+          Module._ifcv_source_chunks_c(sourceId | 0, ptr);
+          // HEAP32 is not exported; the counts are never negative.
+          return { resident: Module.HEAPU32[ptr >>> 2], total: Module.HEAPU32[(ptr >>> 2) + 1] };
+        } finally {
+          Module._free(ptr);
+        }
+      },
+      // Place a model with a full 4x4 matrix (16 numbers, column-major,
+      // metres): model frame -> world, composed in double precision. null
+      // clears it. For a tile in a local frame, e.g. an east-north-up -> ECEF
+      // matrix. Safe before the load completes, like setModelTransform.
+      setModelMatrix: function (sourceId, m) {
+        if (!m) { Module._ifcv_set_model_matrix_c(sourceId | 0, 0); return; }
+        withDoubles(m, 16, function (ptr) { Module._ifcv_set_model_matrix_c(sourceId | 0, ptr); });
+      },
+      // The world -> viewer matrix (16 numbers, column-major, metres) in place
+      // of setFalseOrigin's x, y, z and turn: the viewer draws in this frame.
+      // For an ECEF world, the inverse of the east-north-up frame of a place
+      // keeps coordinates small (and exact in float32) around that place.
+      setFalseOriginMatrix: function (m) {
+        withDoubles(m, 16, function (ptr) { Module._ifcv_set_false_origin_matrix_c(ptr); });
+      },
+      // Draw only a share (0..1) of a model's pixels, in a screen dither
+      // pattern; otherHalf takes the pixels the normal pattern leaves. A model
+      // at share s and one at 1 - s with otherHalf cover each pixel once, so
+      // a cross-fade has no holes, no double surfaces and no depth sort.
+      // null (or a share < 0) draws the model in full again.
+      setModelFade: function (sourceId, share, otherHalf) {
+        Module._ifcv_set_model_fade_c(sourceId | 0, share == null ? -1 : +share, otherHalf ? 1 : 0);
+      },
+      // A planet seen from far: a glow round its rim, behind the scene, and
+      // haze over its surface toward the limb and with distance.
+      //   { center: [x, y, z] (viewer coordinates), radius (m; 0 = off),
+      //     thickness (m, 1/e height of the glow), strength (0..1), color }
+      // globeCamera() sets this for the earth and keeps it in place.
+      setAtmosphere: function (o) {
+        o = o || {};
+        const c = o.center || [0, 0, 0];
+        const v = [c[0], c[1], c[2], +(o.radius || 0),
+                   o.thickness !== undefined ? +o.thickness : 60000,
+                   o.strength !== undefined ? +o.strength : 1, 0.45, 0.65, 1.0];
+        if (o.color !== undefined) setRgb(v, 6, o.color, 'color');
+        writeFloats(Module._ifcv_set_atmosphere_c, v);
+      },
+
+      // ---- Globe ------------------------------------------------------------
+      //
+      // For a scene in ECEF metres (WGS84): a globe and tiles placed on it.
+      // globeCamera() turns on a camera that keeps the viewer frame at the
+      // east-north-up frame under the camera target, so up is local up at
+      // every place and coordinates stay small; far out it keeps the target
+      // on the ground and looks down, so a pan drags the globe round.
+      // flyTo({ lat, lon, height, distance, heading, tilt }) puts the camera
+      // over a place. loadTileset(url, { memoryMB, maxLoads, fadeMs }) streams
+      // a tileset.json and returns { stats(), update(), stop() }; tiles that
+      // replace each other cross-fade (fadeMs, default 400).
+      // globeCamera options (all optional):
+      //   smoothZoom (true), zoomStep (0.1 per wheel notch), zoomEase (0.12 s),
+      //   minDistance, maxDistance: eased wheel zoom about the target.
+      //   light (true | false | { up, back, side, sun }): key light from above
+      //     and behind the camera, measured from the local up at the target.
+      //     sun: { azimuth, elevation } in degrees (azimuth from north,
+      //     clockwise) or { date } (a Date or time value: the real sun at the
+      //     target): the key light, and so the shadows, come from the sun.
+      //     With shadows on and no sun given, a fixed afternoon sun (azimuth
+      //     215, elevation 40) is used, so shadows do not turn with the camera.
+      //   shadowExtent (1.5): with setShadows({ enabled: true }), the shadow
+      //     map covers a square of shadowExtent × the camera distance around
+      //     the target (setShadows viewExtent), so buildings cast shadows at
+      //     street level while the globe is loaded. 0 leaves setShadows as is.
+      //   atmosphere (true | false | { thickness, strength, color }): rim glow
+      //     and haze of the earth (setAtmosphere), kept at the earth centre.
+      globeCamera: function (o) { return geoFor(this).camera(o); },
+      flyTo: function (o) { return geoFor(this).flyTo(o); },
+      geodeticOfViewer: function (xyz) { return geoFor(this).geodeticOfViewer(xyz); },
+      // Canvas CSS pixels of a place: { x, y, visible, behindEarth, distance }.
+      // visible: in front of the camera, inside the canvas, not behind the
+      // earth (buildings are not tested here; pins test them).
+      projectGeodetic: function (lat, lon, h) { return geoFor(this).projectGeodetic(lat, lon, h); },
+      // An HTML pin at a place, kept on it every frame and faded out behind
+      // the earth, buildings and terrain. See geo addPin for the options.
+      addPin: function (o) { return geoFor(this).addPin(o); },
+      clearPins: function () { return geoFor(this).clearPins(); },
+      loadTileset: function (url, o) { return geoFor(this).loadTileset(url, o); },
     };
 
     // The nav preset is pure button-table state on the wasm side, so it can be
@@ -2368,7 +2910,955 @@
     // the host's scheme rather than the "web" default for a frame or two.
     if (opts.navPreset) api.setNavPreset(opts.navPreset);
 
+    // ---- Touch navigation and the user-navigation signal ---------------------
+    //
+    // The wasm listens to mouse and wheel events only. Touch is handled here
+    // with pointer events, on top of the camera calls above: the gestures set
+    // target / distance / yaw / pitch, and a tap is replayed as the select
+    // click of the active mouse scheme, so picking stays in one place.
+    function notifyUserNavigate(kind) {
+      userNavListeners.forEach(function (cb) {
+        try { cb(kind); } catch (e) { console.error(e); }
+      });
+    }
+    touchNav = (function () {
+      const canvas = opts.canvas;
+      const cfg = { enabled: false, orbitSpeed: 0.35, minPitch: -89, maxPitch: 89,
+                    minDistance: 0.5, maxDistance: Infinity, tapSelect: true };
+      const pointers = new Map();     // pointerId -> { x, y }
+      let tap = null;                 // { id, x, y, t } while a touch may still be a tap
+      let lastCentroid = null, lastSpread = 0;
+      let savedTouchAction = null;
+
+      function centroid() {
+        let x = 0, y = 0;
+        pointers.forEach(function (p) { x += p.x; y += p.y; });
+        return { x: x / pointers.size, y: y / pointers.size };
+      }
+      function spread() {
+        const p = Array.from(pointers.values());
+        return p.length < 2 ? 0 : Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+      }
+      function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+      // The select button of the active scheme, replayed at a tap.
+      function selectButton() {
+        const preset = api.navPreset ? api.navPreset() : (opts.navPreset || 'web');
+        return preset === 'web' ? 2 : 0;
+      }
+      function replayClick(x, y) {
+        const button = selectButton();
+        const init = { bubbles: true, cancelable: true, view: global, clientX: x, clientY: y,
+                       screenX: x, screenY: y, button: button, buttons: button === 2 ? 2 : 1 };
+        canvas.dispatchEvent(new MouseEvent('mousedown', init));
+        init.buttons = 0;
+        global.dispatchEvent(new MouseEvent('mouseup', init));
+      }
+
+      function onDown(e) {
+        if (e.pointerType === 'mouse') return;
+        if (canvas.setPointerCapture) { try { canvas.setPointerCapture(e.pointerId); } catch (_) {} }
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        tap = pointers.size === 1 ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() } : null;
+        lastCentroid = centroid();
+        lastSpread = spread();
+        e.preventDefault();
+      }
+      function onMove(e) {
+        const p = pointers.get(e.pointerId);
+        if (!p) return;
+        p.x = e.clientX; p.y = e.clientY;
+        if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8) {
+          tap = null;
+          notifyUserNavigate('touch');
+        }
+        if (tap) return;
+        const c = centroid();
+        const dx = c.x - lastCentroid.x, dy = c.y - lastCentroid.y;
+        lastCentroid = c;
+        const cam = api.getCamera();
+        if (pointers.size === 1) {
+          api.setCamera({
+            yaw: cam.yaw - dx * cfg.orbitSpeed,
+            pitch: clamp(cam.pitch + dy * cfg.orbitSpeed, cfg.minPitch, cfg.maxPitch),
+          });
+        } else {
+          // Pan in the view plane, at the scale of the target's depth, and
+          // zoom by the change of the distance between the two fingers.
+          const yaw = cam.yaw * Math.PI / 180, pitch = cam.pitch * Math.PI / 180;
+          const right = [-Math.sin(yaw), Math.cos(yaw), 0];
+          const up = [-Math.sin(pitch) * Math.cos(yaw), -Math.sin(pitch) * Math.sin(yaw), Math.cos(pitch)];
+          const h = canvas.clientHeight || 1;
+          const perPx = 2 * cam.distance * Math.tan(cam.fov * Math.PI / 360) / h;
+          const target = [0, 1, 2].map(function (i) {
+            return cam.target[i] + (-right[i] * dx + up[i] * dy) * perPx;
+          });
+          const s = spread();
+          let distance = cam.distance;
+          if (s > 0 && lastSpread > 0) distance = clamp(distance * lastSpread / s, cfg.minDistance, cfg.maxDistance);
+          lastSpread = s;
+          api.setCamera({ target: target, distance: distance });
+        }
+        e.preventDefault();
+      }
+      function onUp(e) {
+        if (!pointers.delete(e.pointerId)) return;
+        if (tap && tap.id === e.pointerId && cfg.tapSelect && performance.now() - tap.t < 400) {
+          replayClick(tap.x, tap.y);
+        }
+        tap = null;
+        if (pointers.size) { lastCentroid = centroid(); lastSpread = spread(); }
+      }
+      function onMouseNav(e) {
+        if (e.isTrusted) notifyUserNavigate(e.type === 'wheel' ? 'wheel' : 'mouse');
+      }
+      canvas.addEventListener('mousedown', onMouseNav);
+      canvas.addEventListener('wheel', onMouseNav, { passive: true });
+
+      function enable(on) {
+        if (on === cfg.enabled) return;
+        cfg.enabled = on;
+        const fn = on ? 'addEventListener' : 'removeEventListener';
+        canvas[fn]('pointerdown', onDown);
+        canvas[fn]('pointermove', onMove);
+        canvas[fn]('pointerup', onUp);
+        canvas[fn]('pointercancel', onUp);
+        if (on) {
+          savedTouchAction = canvas.style.touchAction;
+          canvas.style.touchAction = 'none';
+        } else {
+          canvas.style.touchAction = savedTouchAction || '';
+          pointers.clear();
+        }
+      }
+      return {
+        configure: function (o) {
+          if (o === false || o === true || o === undefined || o === null) { enable(o !== false); return; }
+          ['orbitSpeed', 'minPitch', 'maxPitch', 'minDistance', 'maxDistance'].forEach(function (k) {
+            if (o[k] !== undefined) cfg[k] = +o[k];
+          });
+          if (o.tapSelect !== undefined) cfg.tapSelect = !!o.tapSelect;
+          enable(o.enabled !== false);
+        },
+        state: function () { return Object.assign({}, cfg); },
+        destroy: function () {
+          enable(false);
+          canvas.removeEventListener('mousedown', onMouseNav);
+          canvas.removeEventListener('wheel', onMouseNav);
+        },
+      };
+    })();
+    touchNav.configure(opts.touch);
+
     return api;
+  }
+
+  // ---- Geo: WGS84, a globe camera and a tileset streamer --------------------
+  //
+  // Pure functions of the public viewer API (setFalseOriginMatrix,
+  // setModelMatrix, setModelHidden, setModelPrefetch, modelChunks,
+  // removeModel, addUrl, get/setCamera, onFrame, onModelLoaded).
+
+  const WGS84_A  = 6378137.0;
+  const WGS84_F  = 1 / 298.257223563;
+  const WGS84_E2 = WGS84_F * (2 - WGS84_F);
+  const WGS84_B  = WGS84_A * (1 - WGS84_F);
+  const GEO_DEG  = Math.PI / 180;
+
+  // Latitude / longitude in degrees, height in metres above the ellipsoid.
+  function geodeticToEcef(lat, lon, h) {
+    const sl = Math.sin(lat * GEO_DEG), cl = Math.cos(lat * GEO_DEG);
+    const so = Math.sin(lon * GEO_DEG), co = Math.cos(lon * GEO_DEG);
+    const n = WGS84_A / Math.sqrt(1 - WGS84_E2 * sl * sl);
+    h = h || 0;
+    return [(n + h) * cl * co, (n + h) * cl * so, (n * (1 - WGS84_E2) + h) * sl];
+  }
+
+  function ecefToGeodetic(p) {
+    const x = p[0], y = p[1], z = p[2];
+    const r = Math.hypot(x, y);
+    const lon = Math.atan2(y, x);
+    let lat = Math.atan2(z, r * (1 - WGS84_E2));
+    let h = 0;
+    for (let i = 0; i < 6; i++) {
+      const s = Math.sin(lat), c = Math.cos(lat);
+      const n = WGS84_A / Math.sqrt(1 - WGS84_E2 * s * s);
+      h = Math.abs(c) > 1e-6 ? r / c - n : Math.abs(z) / Math.abs(s) - n * (1 - WGS84_E2);
+      lat = Math.atan2(z, r * (1 - WGS84_E2 * n / (n + h)));
+    }
+    return { lat: lat / GEO_DEG, lon: lon / GEO_DEG, h: h };
+  }
+
+  // East-north-up frame of a place -> ECEF, as a column-major 4x4.
+  function enuToEcef(lat, lon, h) {
+    const sl = Math.sin(lat * GEO_DEG), cl = Math.cos(lat * GEO_DEG);
+    const so = Math.sin(lon * GEO_DEG), co = Math.cos(lon * GEO_DEG);
+    const o = geodeticToEcef(lat, lon, h || 0);
+    return [-so, co, 0, 0,
+            -sl * co, -sl * so, cl, 0,
+            cl * co, cl * so, sl, 0,
+            o[0], o[1], o[2], 1];
+  }
+
+  // Inverse of a rotation + translation (column-major 4x4).
+  function rigidInverse(m) {
+    const out = new Array(16).fill(0);
+    for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) out[c * 4 + r] = m[r * 4 + c];
+    for (let r = 0; r < 3; r++) {
+      out[12 + r] = -(m[r * 4] * m[12] + m[r * 4 + 1] * m[13] + m[r * 4 + 2] * m[14]);
+    }
+    out[15] = 1;
+    return out;
+  }
+
+  function geoApply(m, p) {
+    return [m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12],
+            m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13],
+            m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]];
+  }
+
+  // First hit (t > 0) of o + t d with the ellipsoid, or null.
+  function rayEllipsoid(o, d) {
+    const ox = o[0] / WGS84_A, oy = o[1] / WGS84_A, oz = o[2] / WGS84_B;
+    const dx = d[0] / WGS84_A, dy = d[1] / WGS84_A, dz = d[2] / WGS84_B;
+    const a = dx * dx + dy * dy + dz * dz;
+    const b = 2 * (ox * dx + oy * dy + oz * dz);
+    const c = ox * ox + oy * oy + oz * oz - 1;
+    const disc = b * b - 4 * a * c;
+    if (disc < 0 || a === 0) return null;
+    const q = Math.sqrt(disc);
+    const t0 = (-b - q) / (2 * a), t1 = (-b + q) / (2 * a);
+    if (t0 > 0) return t0;
+    return t1 > 0 ? t1 : null;
+  }
+
+  function v3add(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
+  function v3scale(a, k) { return [a[0] * k, a[1] * k, a[2] * k]; }
+  function v3dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+  function v3cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+  function v3norm(a) { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
+  // The rotation part of a column-major 4x4 applied to a direction.
+  function geoRotate(m, d) {
+    return [m[0] * d[0] + m[4] * d[1] + m[8] * d[2],
+            m[1] * d[0] + m[5] * d[1] + m[9] * d[2],
+            m[2] * d[0] + m[6] * d[1] + m[10] * d[2]];
+  }
+
+  function geoFrom(viewer) {
+    let F = null, Finv = null;    // viewer frame: ENU at `ref` -> ECEF, and back
+    let ref = null;
+    let camOpts = null, offFrame = null, ticking = false;
+    let pendingView = null;
+
+    function setFrame(lat, lon) {
+      F = enuToEcef(lat, lon, 0);
+      Finv = rigidInverse(F);
+      ref = { lat: lat, lon: lon };
+      viewer.setFalseOriginMatrix(Finv);
+    }
+    function ensureFrame() { if (!F) setFrame(0, 0); }
+
+    function eyeFrom(t, d, yaw, pitch) {
+      const cp = Math.cos(pitch * GEO_DEG), sp = Math.sin(pitch * GEO_DEG);
+      return [t[0] + d * cp * Math.cos(yaw * GEO_DEG), t[1] + d * cp * Math.sin(yaw * GEO_DEG), t[2] + d * sp];
+    }
+    function setEyeTarget(e, t) {
+      const dx = e[0] - t[0], dy = e[1] - t[1], dz = e[2] - t[2];
+      const d = Math.hypot(dx, dy, dz);
+      if (!(d > 0)) return;
+      viewer.setCamera({ target: t, distance: d,
+                         yaw: Math.atan2(dy, dx) / GEO_DEG,
+                         pitch: Math.asin(Math.max(-1, Math.min(1, dz / d))) / GEO_DEG });
+    }
+
+    // Lowest pitch allowed at camera distance d: none near the ground, then
+    // rising to straight down from `topDown` metres, so a zoom out ends over
+    // the target with the globe centred.
+    function minPitch(d) {
+      const lo = camOpts.tiltFree, hi = camOpts.topDown;
+      if (d <= lo) return -90;
+      const s = Math.min(1, Math.log(d / lo) / Math.log(hi / lo));
+      const k = s * s * (3 - 2 * s);
+      return -90 + k * (89.5 + 90);
+    }
+
+    function tick() {
+      if (ticking || !F || !camOpts) return;
+      ticking = true;
+      try {
+        const c = viewer.getCamera();
+        if (c.ortho) return;
+        let t = c.target, d = c.distance, yaw = c.yaw, pitch = c.pitch;
+        let changed = false;
+        const e = c.eye;
+        // Far out, keep the target on the ground: a pan moves it in the view
+        // plane, off the globe. Put it back where the view ray meets the
+        // ellipsoid; the eye and the direction stay, so the view does not move.
+        if (d > camOpts.groundFrom) {
+          const te = geoApply(F, t), ee = geoApply(F, e);
+          const g = ecefToGeodetic(te);
+          if (Math.abs(g.h) > 1 + 0.01 * d) {
+            const dir = [te[0] - ee[0], te[1] - ee[1], te[2] - ee[2]];
+            const hit = rayEllipsoid(ee, dir);
+            if (hit !== null) {
+              t = geoApply(Finv, [ee[0] + dir[0] * hit, ee[1] + dir[1] * hit, ee[2] + dir[2] * hit]);
+              d = Math.hypot(e[0] - t[0], e[1] - t[1], e[2] - t[2]);
+              changed = true;
+            }
+          }
+        }
+        const pmin = minPitch(d);
+        if (pitch < pmin) { pitch = pmin; changed = true; }
+        // The viewer frame follows the target: rebase when it has moved away
+        // from the frame origin, so the coordinates near the target stay small
+        // and local up stays up.
+        if (Math.hypot(t[0], t[1]) > camOpts.rebaseFraction * d + camOpts.rebaseMin) {
+          const eNew = eyeFrom(t, d, yaw, pitch);
+          const te = geoApply(F, t), ee = geoApply(F, eNew);
+          const g = ecefToGeodetic(te);
+          setFrame(g.lat, g.lon);
+          setEyeTarget(geoApply(Finv, ee), geoApply(Finv, te));
+        } else if (changed) {
+          viewer.setCamera({ target: t, distance: d, yaw: yaw, pitch: pitch });
+        }
+      } finally {
+        ticking = false;
+      }
+      if (F && camOpts) updateLook();
+    }
+
+    // ---- Look: a light that follows the camera, and the earth's air -------
+    //
+    // The key light comes from above and behind the camera, measured from
+    // the true local up at the target (not from the viewer frame's up, which
+    // jumps a little at each rebase), so the shading moves smoothly with the
+    // camera and the side of the earth in view is always lit.
+    let lastLook = '';
+    function updateLook() {
+      const c = viewer.getCamera();
+      const te = geoApply(F, c.target);
+      const g = ecefToGeodetic(te);
+      const cl = Math.cos(g.lat * GEO_DEG);
+      const up = v3norm(geoRotate(Finv, [cl * Math.cos(g.lon * GEO_DEG), cl * Math.sin(g.lon * GEO_DEG),
+                                         Math.sin(g.lat * GEO_DEG)]));
+      let back = [Math.cos(c.yaw * GEO_DEG), Math.sin(c.yaw * GEO_DEG), 0];
+      back = v3norm(v3add(back, v3scale(up, -v3dot(back, up))));
+      const side = v3cross(up, back);
+      const L = camOpts.light;
+      let key = v3norm(v3add(v3add(v3scale(up, L.up), v3scale(back, L.back)), v3scale(side, L.side)));
+      // With shadows on, a light that turns with the camera would swing the
+      // shadows round the buildings: then the key light is a sun fixed to
+      // the ground (L.sun, or a default afternoon sun).
+      const sun = L.sun || (viewer.getShadows().enabled ? { azimuth: 215, elevation: 40 } : null);
+      if (sun) {
+        // The sun from local east / north / up at the target.
+        const sp = sun.date ? sunPosition(new Date(sun.date), g.lat, g.lon) : sun;
+        const az = (+sp.azimuth || 0) * GEO_DEG;
+        // Below the horizon the sun would light the ground from beneath:
+        // keep it just above.
+        const el = Math.max(+(sp.elevation !== undefined ? sp.elevation : 45), 2) * GEO_DEG;
+        const sl = Math.sin(g.lon * GEO_DEG), cl2 = Math.cos(g.lon * GEO_DEG);
+        const sb = Math.sin(g.lat * GEO_DEG);
+        const east = geoRotate(Finv, [-sl, cl2, 0]);
+        const north = geoRotate(Finv, [-sb * cl2, -sb * sl, cl]);
+        key = v3norm(v3add(v3add(v3scale(east, Math.cos(el) * Math.sin(az)),
+                                 v3scale(north, Math.cos(el) * Math.cos(az))), v3scale(up, Math.sin(el))));
+      }
+      const fill = v3norm(v3add(v3add(v3scale(up, 0.35), v3scale(back, -0.6)), v3scale(side, -0.45)));
+      const centre = geoApply(Finv, [0, 0, 0]);
+      const sig = (L.enabled ? key.concat(fill).map(function (x) { return x.toFixed(4); }).join() : '') + '|'
+                + (camOpts.atmosphere ? centre.map(function (x) { return x.toFixed(0); }).join() : '');
+      if (sig === lastLook) return;
+      lastLook = sig;
+      if (L.enabled) viewer.setShading({ keyDir: key, fillDir: fill });
+      const A = camOpts.atmosphere;
+      if (A) {
+        viewer.setAtmosphere({ center: centre, radius: WGS84_A, thickness: A.thickness,
+                               strength: A.strength, color: A.color });
+      }
+    }
+
+    // ---- Wheel: eased zoom -------------------------------------------------
+    //
+    // Each notch moves a goal distance by zoomStep (10 %, so the speed is in
+    // proportion to the distance, and so to the height over the ground); the
+    // camera eases to the goal with time constant zoomEase (seconds).
+    let zoomGoal = null, zoomRaf = 0, zoomLast = 0;
+    function onWheel(ev) {
+      if (!camOpts || !camOpts.smoothZoom || ev.target !== viewer.canvas()) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      let dy = ev.deltaY;
+      if (ev.deltaMode === 1) dy *= 16; else if (ev.deltaMode === 2) dy *= 800;
+      const base = zoomGoal !== null ? zoomGoal : viewer.getCamera().distance;
+      const f = Math.pow(1 - camOpts.zoomStep, -dy / 100);
+      zoomGoal = Math.min(camOpts.maxDistance, Math.max(camOpts.minDistance, base * f));
+      if (!zoomRaf) { zoomLast = global.performance.now(); zoomRaf = global.requestAnimationFrame(zoomFrame); }
+    }
+    function zoomFrame(now) {
+      zoomRaf = 0;
+      if (zoomGoal === null || !camOpts || !viewer.isLive()) return;
+      const dt = Math.min(0.1, Math.max(0, (now - zoomLast) / 1000));
+      zoomLast = now;
+      const d0 = viewer.getCamera().distance;
+      const k = camOpts.zoomEase > 0 ? 1 - Math.exp(-dt / camOpts.zoomEase) : 1;
+      const lg = Math.log(zoomGoal), l0 = Math.log(d0);
+      if (Math.abs(lg - l0) < 2e-3) { viewer.setCamera({ distance: zoomGoal }); zoomGoal = null; return; }
+      viewer.setCamera({ distance: Math.exp(l0 + (lg - l0) * k) });
+      zoomRaf = global.requestAnimationFrame(zoomFrame);
+    }
+    function stopZoom() {
+      zoomGoal = null;
+      if (zoomRaf) { global.cancelAnimationFrame(zoomRaf); zoomRaf = 0; }
+    }
+
+    // ---- Points on the earth on screen, and pins ---------------------------
+    //
+    // project: canvas CSS pixels of lat / lon / height, and whether the point
+    // is in front of the camera, inside the canvas and not behind the earth.
+    function project(lat, lon, h) {
+      // Without a geo frame (no globe camera, tileset or flyTo yet) the scene
+      // is not on the earth: answer "not visible" and leave the frame alone.
+      if (!F) return { x: NaN, y: NaN, visible: false, behindEarth: false, distance: Infinity };
+      const pe = geodeticToEcef(lat, lon, h || 0);
+      const c = viewer.getCamera();
+      const ee = geoApply(F, c.eye);
+      const dir = [pe[0] - ee[0], pe[1] - ee[1], pe[2] - ee[2]];
+      const dist = Math.hypot(dir[0], dir[1], dir[2]);
+      const s = viewer.projectWorld(geoApply(Finv, pe));
+      const cv = viewer.canvas();
+      const w = cv.clientWidth, hgt = cv.clientHeight;
+      if (!s) return { x: NaN, y: NaN, visible: false, behindEarth: false, distance: dist };
+      // Behind the earth: the line from the eye meets the ellipsoid first.
+      // A point on the ground is hit at t = 1; allow a little for that.
+      const hit = rayEllipsoid(ee, dir);
+      const behind = hit !== null && hit * dist < dist - Math.max(2, 1e-5 * dist);
+      const inside = s.x >= 0 && s.y >= 0 && s.x <= w && s.y <= hgt;
+      return { x: s.x, y: s.y, visible: inside && !behind, behindEarth: behind, distance: dist };
+    }
+
+    const pins = new Set();
+    let offPins = null;
+    let pinLayer = null, pinCheck = 0, pinQueue = [], pinCamSig = '', pinSettle = 0;
+    function pinHost() {
+      if (pinLayer) return pinLayer;
+      const cv = viewer.canvas();
+      const host = cv.parentElement || global.document.body;
+      if (global.getComputedStyle(host).position === 'static') host.style.position = 'relative';
+      pinLayer = global.document.createElement('div');
+      pinLayer.className = 'ifcv-pins';
+      pinLayer.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;overflow:visible;pointer-events:none;z-index:1';
+      host.appendChild(pinLayer);
+      return pinLayer;
+    }
+    function defaultPinElement(o) {
+      const el = global.document.createElement('div');
+      el.style.cssText = 'position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;'
+        + 'align-items:center;font:12px/1.3 system-ui,sans-serif;color:#fff;white-space:nowrap';
+      const label = global.document.createElement('div');
+      label.textContent = o.text || '';
+      label.style.cssText = 'padding:2px 7px;border-radius:10px;background:rgba(20,24,32,.82);'
+        + 'box-shadow:0 1px 3px rgba(0,0,0,.4)' + (o.text ? '' : ';display:none');
+      const stem = global.document.createElement('div');
+      stem.style.cssText = 'width:2px;height:10px;background:rgba(20,24,32,.82)';
+      const dot = global.document.createElement('div');
+      dot.style.cssText = 'width:8px;height:8px;border-radius:50%;background:' + (o.color || '#ff5a3c')
+        + ';border:2px solid #fff;box-shadow:0 0 2px rgba(0,0,0,.5);margin-top:-1px';
+      el.appendChild(label); el.appendChild(stem); el.appendChild(dot);
+      return el;
+    }
+    // Check every pin again (the camera moved, or a pin was added or moved).
+    function resetPinChecks() {
+      pinQueue = Array.from(pins);
+      pinSettle = pins.size;
+    }
+    function placePins() {
+      if (!pins.size) return;
+      const cv = viewer.canvas();
+      const ox = cv.offsetLeft, oy = cv.offsetTop;
+      for (const p of pins) {
+        const r = project(p.lat, p.lon, p.height);
+        const inRange = r.distance >= p.minDistance && r.distance <= p.maxDistance;
+        const show = r.visible && inRange && !(p.occlude && p.occluded);
+        p.screen = r;
+        if (r.visible) p.el.style.left = (ox + r.x) + 'px', p.el.style.top = (oy + r.y) + 'px';
+        if (show !== p.visible) {
+          p.visible = show;
+          p.el.style.opacity = show ? '1' : '0';
+          p.el.style.pointerEvents = show && p.onClick ? 'auto' : 'none';
+        }
+      }
+      checkPinOcclusion();
+    }
+    // Buildings and terrain in front of a pin: one surface pick at the pin's
+    // pixel per frame, in turn, while the camera moves and once after it
+    // stops. A surface nearer than the pin hides it.
+    function checkPinOcclusion() {
+      const c = viewer.getCamera();
+      const sig = c.eye.map(function (x) { return x.toFixed(1); }).join() + c.target.map(function (x) { return x.toFixed(1); }).join();
+      if (sig !== pinCamSig) { pinCamSig = sig; resetPinChecks(); }
+      const now = global.performance.now();
+      // One pick in flight; a pick that never answers is given up after 1 s.
+      if ((pinCheck && now - pinCheck < 1000) || pinSettle <= 0) return;
+      // The next pin on screen; pins off screen need no pick.
+      let p = null;
+      while (pinQueue.length && !p) {
+        const q = pinQueue.shift();
+        if (pins.has(q) && q.occlude && q.screen && q.screen.visible) p = q;
+      }
+      if (!p) { pinSettle = 0; return; }
+      pinSettle--;
+      const at = p.screen, frame = F;
+      pinCheck = now;
+      // Asked outside the frame callback: a pick queued while the frame is
+      // being drawn can be dropped.
+      global.setTimeout(function () { viewer.pickSurface(at.x, at.y).then(function (hit) {
+        pinCheck = 0;
+        if (!pins.has(p) || frame !== F) return;
+        let occluded = false;
+        if (hit && hit.point) {
+          const e = viewer.getCamera().eye;
+          const dh = Math.hypot(hit.point[0] - e[0], hit.point[1] - e[1], hit.point[2] - e[2]);
+          occluded = dh < at.distance - Math.max(3, 0.01 * at.distance);
+        }
+        if (occluded !== p.occluded) { p.occluded = occluded; placePins(); }
+        if (pinSettle > 0) viewer.requestRedraw();
+      }, function () { pinCheck = 0; }); }, 0);
+    }
+
+    let savedShading = null, savedShadowExtent = null, appliedShadowExtent = null;
+    function cameraOff() {
+      if (!camOpts) return;
+      if (offFrame) offFrame();
+      offFrame = null; camOpts = null;
+      stopZoom();
+      global.removeEventListener('wheel', onWheel, { capture: true });
+      if (viewer.isLive()) {
+        viewer.setAtmosphere({ radius: 0 });
+        // Give back the shadow fit unless the page changed it meanwhile.
+        if (savedShadowExtent !== null && appliedShadowExtent !== null
+            && Math.abs(viewer.getShadows().viewExtent - appliedShadowExtent) < 1e-6) {
+          viewer.setShadows({ viewExtent: savedShadowExtent });
+        }
+        if (savedShading) viewer.setShading({ keyDir: savedShading.keyDir, fillDir: savedShading.fillDir });
+      }
+      savedShading = null; savedShadowExtent = null; appliedShadowExtent = null;
+      lastLook = '';
+    }
+
+    const geo = {
+      // Undo everything the geo module set up (viewer.destroy calls it).
+      dispose: function () {
+        cameraOff();
+        if (offPins) offPins();
+        offPins = null;
+        pins.clear();
+        if (pinLayer && pinLayer.parentNode) pinLayer.parentNode.removeChild(pinLayer);
+        pinLayer = null;
+      },
+      camera: function (o) {
+        o = o || {};
+        if (o.enabled === false) { cameraOff(); return; }
+        if (!camOpts) { savedShading = viewer.getShading(); savedShadowExtent = viewer.getShadows().viewExtent; }
+        const light = o.light === false ? { enabled: false } : Object.assign(
+          { enabled: true, up: 0.8, back: 0.45, side: 0.35 }, typeof o.light === 'object' ? o.light : {});
+        const atmosphere = o.atmosphere === false ? null : Object.assign(
+          { thickness: 60000, strength: 0.9, color: '#8db8ff' },
+          typeof o.atmosphere === 'object' ? o.atmosphere : {});
+        lastLook = '';
+        camOpts = {
+          smoothZoom:     o.smoothZoom !== false,
+          zoomStep:       o.zoomStep       !== undefined ? +o.zoomStep       : 0.1,
+          zoomEase:       o.zoomEase       !== undefined ? +o.zoomEase       : 0.12,
+          minDistance:    o.minDistance    !== undefined ? +o.minDistance    : 2,
+          maxDistance:    o.maxDistance    !== undefined ? +o.maxDistance    : 5e7,
+          light:          light,
+          atmosphere:     atmosphere,
+          groundFrom:     o.groundFrom     !== undefined ? +o.groundFrom     : 20000,
+          tiltFree:       o.tiltFree       !== undefined ? +o.tiltFree       : 200000,
+          topDown:        o.topDown        !== undefined ? +o.topDown        : 4000000,
+          rebaseFraction: o.rebaseFraction !== undefined ? +o.rebaseFraction : 0.02,
+          rebaseMin:      o.rebaseMin      !== undefined ? +o.rebaseMin      : 100,
+        };
+        ensureFrame();
+        if (!offFrame) offFrame = viewer.onFrame(tick);
+        global.removeEventListener('wheel', onWheel, { capture: true });
+        global.addEventListener('wheel', onWheel, { capture: true, passive: false });
+        if (!atmosphere) viewer.setAtmosphere({ radius: 0 });
+        const se = o.shadowExtent !== undefined ? Math.max(0, +o.shadowExtent) : 1.5;
+        if (se > 0) { viewer.setShadows({ viewExtent: se }); appliedShadowExtent = viewer.getShadows().viewExtent; }
+        if (!light.enabled && savedShading) {
+          viewer.setShading({ keyDir: savedShading.keyDir, fillDir: savedShading.fillDir });
+        }
+        viewer.requestRedraw();
+      },
+      // { lat, lon, height (m, default 0), distance (m), heading (deg, the
+      // compass direction the camera looks, default 0 = north), tilt (deg
+      // above the horizon of the eye, default 90 = straight down) }
+      flyTo: function (o) {
+        o = o || {};
+        stopZoom();
+        const heading = (o.heading || 0) * GEO_DEG;
+        setFrame(+o.lat, +o.lon);
+        pendingView = o;
+        viewer.setCamera({
+          target: [0, 0, o.height || 0],
+          distance: o.distance || 2e7,
+          yaw: Math.atan2(-Math.cos(heading), -Math.sin(heading)) / GEO_DEG,
+          pitch: o.tilt !== undefined ? +o.tilt : 89.5,
+        });
+      },
+      // Viewer coordinates -> { lat, lon, h }.
+      geodeticOfViewer: function (xyz) {
+        ensureFrame();
+        return ecefToGeodetic(geoApply(F, xyz));
+      },
+      loadTileset: function (url, o) { return geoTileset(viewer, geo, url, o || {}); },
+      projectGeodetic: project,
+      // o: { lat, lon, height (m above the ellipsoid, default 0), text, color,
+      //      element (an HTMLElement to use instead of the default pin),
+      //      occlude (default true: hidden behind buildings and terrain; the
+      //      earth always hides it), minDistance, maxDistance (m from the eye),
+      //      onClick }. Returns { element, setPosition(lat, lon, h), remove() }.
+      addPin: function (o) {
+        o = o || {};
+        const el = o.element || defaultPinElement(o);
+        el.style.position = 'absolute';
+        el.style.transition = (el.style.transition ? el.style.transition + ',' : '') + 'opacity 180ms ease';
+        el.style.opacity = '0';
+        el.style.pointerEvents = 'none';
+        const p = { lat: +o.lat, lon: +o.lon, height: +(o.height || 0), el: el,
+                    occlude: o.occlude !== false, occluded: false, visible: false, screen: null,
+                    minDistance: o.minDistance !== undefined ? +o.minDistance : 0,
+                    maxDistance: o.maxDistance !== undefined ? +o.maxDistance : Infinity,
+                    onClick: o.onClick || null };
+        if (p.onClick) el.addEventListener('click', function (ev) { p.onClick(ev, handle); });
+        pinHost().appendChild(el);
+        pins.add(p);
+        if (!offPins) offPins = viewer.onFrame(placePins);
+        resetPinChecks();
+        const handle = {
+          element: el,
+          setPosition: function (lat, lon, h) {
+            p.lat = +lat; p.lon = +lon; p.height = +(h || 0); p.occluded = false; resetPinChecks();
+            placePins(); viewer.requestRedraw();
+          },
+          remove: function () { pins.delete(p); if (el.parentNode) el.parentNode.removeChild(el); },
+        };
+        placePins();
+        viewer.requestRedraw();
+        return handle;
+      },
+      clearPins: function () {
+        for (const p of pins) if (p.el.parentNode) p.el.parentNode.removeChild(p.el);
+        pins.clear();
+      },
+      // For the tileset: eye and frame in ECEF.
+      _eyeEcef: function () { ensureFrame(); return geoApply(F, viewer.getCamera().eye); },
+      _replayView: function () { if (pendingView) geo.flyTo(pendingView); },
+      _hasView: function () { return !!pendingView; },
+    };
+    return geo;
+  }
+
+  // Stream a tileset.json: a globe in ECEF metres (levels by eye height) and
+  // regions of z/x/y tiles in a local east-north-up frame (`enu_to_ecef`),
+  // where a tile of zoom z replaces its parent below switch_distance_m[z]
+  // (distance from the eye to the tile box). A finer tile loads hidden and
+  // replaces its parent only when it and all its siblings are complete; tiles
+  // nobody needs are removed, oldest first, above the memory limit.
+  //   o.memoryMB (default 256): limit for the tiles kept, by file size.
+  //   o.maxLoads (default 6): tiles loading at once.
+  //   o.switchDistance: { z: metres } overrides.
+  //   o.fadeMs (default 400): cross-fade time when tiles replace each
+  //     other (0 = switch in one frame).
+  async function geoTileset(viewer, geo, url, o) {
+    const base = new URL(url, global.location.href);
+    const res = await fetch(base.href);
+    if (!res.ok) throw new Error('loadTileset: ' + res.status + ' ' + base.href);
+    const T = await res.json();
+    const SW = Object.assign({}, T.switch_distance_m || {}, o.switchDistance || {});
+    const budget = (o.memoryMB || 256) * 1048576;
+    const maxLoads = o.maxLoads || 6;
+    const fadeMs = o.fadeMs !== undefined ? Math.max(0, +o.fadeMs) : 400;
+    const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+    const tiles = [], bySid = new Map(), roots = [];
+    let stopped = false, clock = 0, loadsInFlight = 0;
+
+    function tile(fields) {
+      const t = Object.assign({ state: 'none', sid: -1, shown: false, prefetch: false,
+                                ready: false, used: 0, children: [], parent: null,
+                                fadeDir: 0, fadeU: 0, fadeOther: false, fadeLast: 0 }, fields);
+      tiles.push(t);
+      return t;
+    }
+
+    // Globe: one chain of levels, each replacing the coarser one.
+    if (T.globe && T.globe.levels) {
+      const levels = Object.keys(T.globe.levels).sort(function (a, b) { return a - b; });
+      let prev = null;
+      for (const k of levels) {
+        const L = T.globe.levels[k];
+        const t = tile({ key: 'globe/' + k, z: +k, file: L.file, bytes: L.bytes || 0,
+                         matrix: identity, metric: 'height' });
+        if (prev) { t.parent = prev; prev.children.push(t); } else { roots.push(t); }
+        prev = t;
+      }
+    }
+    // Regions: tile boxes in the region frame, parents by z/x/y.
+    for (const name of Object.keys(T.regions || {})) {
+      const R = T.regions[name];
+      const M = R.frame.enu_to_ecef, Minv = rigidInverse(M);
+      const zs = Array.from(new Set(R.tiles.map(function (t) { return t.z; }))).sort(function (a, b) { return a - b; });
+      const byKey = new Map();
+      for (const r of R.tiles) {
+        const corners = [[r.south, r.west], [r.south, r.east], [r.north, r.west], [r.north, r.east]]
+          .map(function (q) { return geoApply(Minv, geodeticToEcef(q[0], q[1], 0)); });
+        const xs = corners.map(function (c) { return c[0]; }), ys = corners.map(function (c) { return c[1]; });
+        const zsag = Math.min.apply(null, corners.map(function (c) { return c[2]; }));
+        const t = tile({ key: name + '/' + r.z + '/' + r.x + '/' + r.y, z: r.z, x: r.x, y: r.y,
+                         file: r.file, bytes: r.bytes || 0, matrix: M, frameInv: Minv, metric: 'box',
+                         box: [Math.min.apply(null, xs), Math.min.apply(null, ys), Math.min(zsag, 0) - 50,
+                               Math.max.apply(null, xs), Math.max.apply(null, ys), 400] });
+        byKey.set(r.z + '/' + r.x + '/' + r.y, t);
+      }
+      for (const t of tiles) {
+        if (t.metric !== 'box' || !t.key.startsWith(name + '/')) continue;
+        const i = zs.indexOf(t.z);
+        let parent = null;
+        for (let k = i - 1; k >= 0 && !parent; k--) {
+          const s = t.z - zs[k];
+          parent = byKey.get(zs[k] + '/' + (t.x >> s) + '/' + (t.y >> s)) || null;
+        }
+        if (parent) { t.parent = parent; parent.children.push(t); } else { roots.push(t); }
+      }
+    }
+
+    function metric(t, eye) {
+      if (t.metric === 'height') return ecefToGeodetic(eye).h;
+      const p = geoApply(t.frameInv, eye), b = t.box;
+      const dx = Math.max(b[0] - p[0], 0, p[0] - b[3]);
+      const dy = Math.max(b[1] - p[1], 0, p[1] - b[4]);
+      const dz = Math.max(b[2] - p[2], 0, p[2] - b[5]);
+      return Math.hypot(dx, dy, dz);
+    }
+    function switchAt(z) { return SW[z] !== undefined ? +SW[z] : SW[String(z)] !== undefined ? +SW[String(z)] : 0; }
+
+    // All chunks on the GPU. Checked again while the tile is hidden: the
+    // viewer can evict the chunks of a hidden tile for memory.
+    function isReady(t) {
+      if (t.state !== 'loaded') return false;
+      if (!t.ready || !t.shown) {
+        const c = viewer.modelChunks(t.sid);
+        t.ready = c.total > 0 && c.resident >= c.total;
+      }
+      return t.ready;
+    }
+
+    function startLoad(t) {
+      if (t.state !== 'none' || loadsInFlight >= maxLoads || stopped) return;
+      t.state = 'loading';
+      loadsInFlight++;
+      viewer.addUrl(new URL(t.file, base).href).then(function (sid) {
+        t.sid = sid;
+        bySid.set(sid, t);
+        viewer.setModelMatrix(sid, t.matrix);
+        // Hidden from the start: shown only by update(), when complete.
+        viewer.setModelHidden(sid, true);
+      }, function (err) {
+        loadsInFlight--;
+        t.state = 'failed';
+        console.error('loadTileset: ' + t.file, err);
+      });
+    }
+
+    function update() {
+      if (stopped) return;
+      if (!viewer.isLive()) { stop(); return; }  // the viewer was destroyed
+      clock++;
+      const eye = geo._eyeEcef();
+      // draw: shown. need: shown, or loading to replace a shown tile; never
+      // removed. keep: replaced by its children, kept for a zoom out while the
+      // memory allows; removed after the tiles nobody uses.
+      const draw = new Set(), need = new Set(), keep = new Set(), want = [];
+      function request(t, m) { need.add(t); t.used = clock; if (t.state === 'none') want.push([m, t]); }
+      // Draw t, or the ready tiles below it that cover it in full.
+      function fallback(t) {
+        if (isReady(t)) { draw.add(t); need.add(t); t.used = clock; return; }
+        t.children.forEach(fallback);
+      }
+      function refines(t) {
+        return t.children.length > 0 && metric(t, eye) < switchAt(t.children[0].z);
+      }
+      // Ready, or replaced in full by ready tiles below it: such a tile is
+      // not loaded again after it was removed for memory.
+      function covered(t) {
+        if (isReady(t)) return true;
+        return refines(t) && t.children.every(covered);
+      }
+      function visit(t) {
+        const m = metric(t, eye);
+        if (refines(t)) {
+          for (const c of t.children) if (isReady(c) || !covered(c)) request(c, metric(c, eye));
+          if (t.children.every(covered)) {
+            need.delete(t); keep.add(t); t.used = clock;
+            t.children.forEach(visit);
+            return;
+          }
+        }
+        request(t, m);
+        if (isReady(t)) { draw.add(t); return; }
+        if (t.children.length && t.children.every(coversFully)) t.children.forEach(fallback);
+      }
+      function coversFully(t) {
+        return isReady(t) || (t.children.length > 0 && t.children.every(coversFully));
+      }
+      for (const r of roots) {
+        if (r.metric === 'box' && metric(r, eye) >= switchAt(r.z)) continue;
+        visit(r);
+      }
+      want.sort(function (a, b) { return a[0] - b[0]; });
+      for (const w of want) startLoad(w[1]);
+
+      let bytes = 0;
+      const now = global.performance.now();
+      for (const t of tiles) {
+        if (t.state !== 'loaded') continue;
+        const show = draw.has(t);
+        // A tile that comes in and the tiles it replaces (or the reverse)
+        // change in the same update, so their fades start together and split
+        // every pixel between them (setModelFade).
+        if (show && (!t.shown || t.fadeDir < 0)) fadeIn(t, now);
+        else if (!show && t.shown && t.fadeDir >= 0) fadeOut(t, now);
+        const pre = !show && (need.has(t) || keep.has(t));
+        if (pre !== t.prefetch) { t.prefetch = pre; viewer.setModelPrefetch(t.sid, pre); }
+        bytes += t.bytes;
+      }
+      if (bytes > budget) {
+        const spare = tiles.filter(function (t) { return t.state === 'loaded' && !need.has(t) && !t.shown; })
+                           .sort(function (a, b) { return (keep.has(a) - keep.has(b)) || a.used - b.used; });
+        for (const t of spare) {
+          if (bytes <= budget) break;
+          if (!viewer.removeModel(t.sid)) continue;
+          bySid.delete(t.sid);
+          bytes -= t.bytes;
+          Object.assign(t, { state: 'none', sid: -1, shown: false, prefetch: false, ready: false });
+        }
+      }
+    }
+
+    // ---- Cross-fade ------------------------------------------------------
+    // fadeDir: 1 coming in (normal half of the dither pattern), -1 going out
+    // (the other half, then hidden), 0 steady. The share follows a smoothstep
+    // over fadeMs.
+    let fadeRaf = 0;
+    //
+    // Each fading tile has a linear progress fadeU (0 hidden, 1 shown) and
+    // keeps its dither half for the whole fade: a tile that comes in takes
+    // the normal half, a tile that goes out the other half. If the fade turns
+    // round it goes back from where it is, on the same half, so a pair that
+    // reverses together still splits every pixel between them.
+    function smooth(u) { return u * u * (3 - 2 * u); }
+    function applyFade(t) { viewer.setModelFade(t.sid, smooth(t.fadeU), t.fadeOther); }
+    function fadeIn(t, now) {
+      if (!t.shown) { t.shown = true; viewer.setModelHidden(t.sid, false); }
+      if (fadeMs <= 0) { t.fadeDir = 0; viewer.setModelFade(t.sid, null); return; }
+      if (!t.fadeDir) { t.fadeU = 0; t.fadeOther = false; }
+      t.fadeDir = 1;
+      t.fadeLast = now;
+      applyFade(t);
+      runFades();
+    }
+    function fadeOut(t, now) {
+      if (fadeMs <= 0) { endFadeOut(t); return; }
+      if (!t.fadeDir) { t.fadeU = 1; t.fadeOther = true; }
+      t.fadeDir = -1;
+      t.fadeLast = now;
+      applyFade(t);
+      runFades();
+    }
+    function endFadeOut(t) {
+      t.fadeDir = 0;
+      t.shown = false;
+      viewer.setModelHidden(t.sid, true);
+      viewer.setModelFade(t.sid, null);
+    }
+    function runFades() {
+      if (fadeRaf || stopped) return;
+      fadeRaf = global.requestAnimationFrame(stepFades);
+    }
+    function stepFades(now) {
+      fadeRaf = 0;
+      if (stopped) return;
+      let active = false;
+      for (const t of tiles) {
+        if (t.state !== 'loaded' || !t.fadeDir) continue;
+        const dt = Math.max(0, now - t.fadeLast);
+        t.fadeLast = now;
+        t.fadeU = Math.min(1, Math.max(0, t.fadeU + t.fadeDir * dt / fadeMs));
+        if (t.fadeDir > 0 && t.fadeU >= 1) { t.fadeDir = 0; viewer.setModelFade(t.sid, null); continue; }
+        if (t.fadeDir < 0 && t.fadeU <= 0) { endFadeOut(t); continue; }
+        active = true;
+        applyFade(t);
+      }
+      if (active) runFades();
+    }
+
+    let framed = false;
+    const offLoaded = viewer.onModelLoaded(function (detail) {
+      const t = bySid.get(detail.sourceId);
+      if (!t || t.state !== 'loading') return;
+      loadsInFlight--;
+      if (stopped) {
+        // Loaded after stop(): take it out again.
+        if (viewer.isLive()) viewer.removeModel(t.sid);
+        bySid.delete(t.sid);
+        Object.assign(t, { state: 'none', sid: -1 });
+        if (loadsInFlight <= 0) offLoaded();
+        return;
+      }
+      t.state = 'loaded';
+      t.shown = false; t.prefetch = true; t.ready = false; t.fadeDir = 0;
+      viewer.setModelHidden(t.sid, true);
+      viewer.setModelPrefetch(t.sid, true);
+      // The first model of a scene is framed by the viewer; keep the view
+      // the page asked for.
+      if (geo._hasView() && !framed) { framed = true; geo._replayView(); }
+      update();
+    });
+    const timer = global.setInterval(update, o.intervalMs || 200);
+    // Stop streaming and take all tiles out of the scene. Loads still in
+    // flight are taken out when they end.
+    function stop() {
+      if (stopped) return;
+      stopped = true;
+      global.clearInterval(timer);
+      if (fadeRaf) { global.cancelAnimationFrame(fadeRaf); fadeRaf = 0; }
+      const live = viewer.isLive();
+      for (const t of tiles) {
+        if (t.state !== 'loaded') continue;
+        if (live) viewer.removeModel(t.sid);
+        bySid.delete(t.sid);
+        Object.assign(t, { state: 'none', sid: -1, shown: false, prefetch: false, ready: false, fadeDir: 0 });
+      }
+      if (loadsInFlight <= 0 || !live) offLoaded();
+    }
+    update();
+
+    return {
+      tiles: tiles,
+      update: update,
+      stats: function () {
+        const out = { shown: {}, loaded: 0, loading: loadsInFlight, bytes: 0, fading: 0 };
+        for (const t of tiles) {
+          if (t.state === 'loaded' && t.fadeDir) out.fading++;
+          if (t.shown) out.shown[t.key.split('/')[0] + ' ' + t.z] = (out.shown[t.key.split('/')[0] + ' ' + t.z] || 0) + 1;
+          if (t.state === 'loaded') { out.loaded++; out.bytes += t.bytes; }
+        }
+        return out;
+      },
+      stop: stop,
+    };
   }
 
   // Where the sun is, seen from latitude / longitude (degrees, east and north
@@ -2406,5 +3896,7 @@
     return { azimuth, elevation };
   }
 
-  global.IfcViewer = { create: create, sizeUrl: sizeUrl, packColor: packColor, sunPosition: sunPosition };
+  global.IfcViewer = { create: create, sizeUrl: sizeUrl, packColor: packColor, sunPosition: sunPosition,
+                       geo: { geodeticToEcef: geodeticToEcef, ecefToGeodetic: ecefToGeodetic,
+                              enuToEcef: enuToEcef, rigidInverse: rigidInverse } };
 })(window);

@@ -2,13 +2,13 @@ set(document_serializer_plugin_runtime_dir "$<TARGET_FILE_DIR:IfcGeom>")
 set(geometry_serializer_plugin_runtime_dir "$<TARGET_FILE_DIR:IfcGeom>")
 ifcopenshell_wasm_plugin_dependency(plugin_when_not_wasm)
 
-file(GLOB SERIALIZERS_H_FILES *.h)
+file(GLOB SERIALIZERS_H_FILES CONFIGURE_DEPENDS *.h)
 # ifcview_serializer.h includes src/ifcviewer headers, which are not installed.
 list(REMOVE_ITEM SERIALIZERS_H_FILES ${CMAKE_CURRENT_SOURCE_DIR}/ifcview_serializer.h)
-file(GLOB SERIALIZERS_S_H_FILES schema_dependent/*.h)
+file(GLOB SERIALIZERS_S_H_FILES CONFIGURE_DEPENDS schema_dependent/*.h)
 
 function(add_document_serializer_plugin target output_name)
-    cmake_parse_arguments(PLUGIN "" "" "SOURCES;LIBRARIES;DEFINITIONS" ${ARGN})
+    cmake_parse_arguments(PLUGIN "" "WASM_DEPENDS" "SOURCES;LIBRARIES;DEFINITIONS" ${ARGN})
     string(REPLACE "." "_" plugin_output_name "${output_name}")
 
     add_library(${target} SHARED ${PLUGIN_SOURCES})
@@ -37,6 +37,7 @@ function(add_document_serializer_plugin target output_name)
             ID "${plugin_id}"
             SYMBOL_ID "${plugin_symbol_id}"
             EXPORT_SYMBOL "ifcopenshell_emscripten_register_document_serializer_${plugin_symbol_id}"
+            DEPENDS ${PLUGIN_WASM_DEPENDS}
         )
     endif()
 endfunction()
@@ -149,7 +150,7 @@ endif()
 # .ifcview: the viewer's cached-geometry format (instanced, Morton-chunked,
 # zstd-compressed). The plugin compiles the ifcviewer .ifcview sources directly
 # (no Qt, no wgpu) so it writes exactly the layout the viewer/loader expect.
-if(NOT WASM_BUILD)
+if(WITH_ZSTD AND NOT WASM_BUILD)
     find_package(zstd ${ZSTD_MIN_VERSION} CONFIG REQUIRED)
     # The imported Eigen target is directory-scoped (created by ifcgeom), so
     # this directory needs its own lookup before it can link against it.
@@ -161,6 +162,7 @@ if(NOT WASM_BUILD)
             ifcview_serializer.cpp
             ${ifcviewer_src_dir}/IfcViewAssembler.cpp
             ${ifcviewer_src_dir}/StreamedRecords.cpp
+            ${ifcviewer_src_dir}/StreamedRecordsIfcGeom.cpp
             ${ifcviewer_src_dir}/MeshDedup.cpp
             ${ifcviewer_src_dir}/IfcViewWriter.cpp
             ${ifcviewer_src_dir}/IfcViewLayout.cpp

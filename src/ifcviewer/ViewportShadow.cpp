@@ -175,7 +175,7 @@ bool ViewportCore::buildShadowPipeline() {
     WGPUDepthStencilState gdepth = {};
     gdepth.format              = WGPUTextureFormat_Depth32Float;
     gdepth.depthWriteEnabled   = WGPUOptionalBool_False;
-    gdepth.depthCompare        = WGPUCompareFunction_Less;
+    gdepth.depthCompare        = ifcviewer::depth::kNearer;
     gdepth.stencilFront.compare = WGPUCompareFunction_Always;
     gdepth.stencilBack.compare  = WGPUCompareFunction_Always;
     WGPURenderPipelineDescriptor grp = {};
@@ -252,6 +252,11 @@ void ViewportCore::updateShadowState() {
     for (const SectionPlane& p : section_planes_) {
         key.insert(key.end(), { p.n.x(), p.n.y(), p.n.z(), p.d });
     }
+    if (shadow_settings_.view_extent > 0.0f) {
+        updateViewShadowState(L, key);
+        return;
+    }
+    shadow_view_fit_ = false;
     if (!shadow_dirty_ && key == shadow_key_) return;
     shadow_key_   = key;
     shadow_dirty_ = true;
@@ -304,6 +309,73 @@ void ViewportCore::updateShadowState() {
     shadow_depth_bias_  = shadow_texel_world_ / std::max(far_d - near_d, 1e-3f);
 }
 
+// The map fitted to the view (ShadowSettings::view_extent): a square around
+// the camera target, seen from the light. Its centre is snapped to whole
+// texels in light space and its size to steps of 2^(1/4), so the shadow edges
+// stay still while the camera moves and the map is drawn again only when the
+// snapped values change.
+void ViewportCore::updateViewShadowState(const Eigen::Vector3f& L, std::vector<float> key) {
+    const ShadowSettings& ss = shadow_settings_;
+    const CameraState cam = cameraState();
+    float half = std::max(ss.view_extent * cam.distance, std::max(ss.view_min, 0.01f));
+    half = std::exp2(std::ceil(std::log2(half) * 4.0f) / 4.0f);
+    const float depth = ss.view_depth > 0.0f ? ss.view_depth : std::max(4.0f * half, 1000.0f);
+
+    const Eigen::Vector3f up = std::abs(L.z()) > 0.99f ? Eigen::Vector3f(0.0f, 1.0f, 0.0f)
+                                                        : Eigen::Vector3f(0.0f, 0.0f, 1.0f);
+    // Light-space axes; the light looks along -L.
+    const Eigen::Vector3f zl = L;
+    const Eigen::Vector3f xl = up.cross(zl).normalized();
+    const Eigen::Vector3f yl = zl.cross(xl);
+    const float texel = 2.0f * half / float(std::max(shadow_size_, 1));
+    // The target in light space, snapped to a grid of whole texels, 1/16 of
+    // the map wide: the shadow edges stay still, and the map is drawn again
+    // only after the target moved by about 1/16 of the map.
+    const float grid = texel * std::max(1.0f, std::floor(float(shadow_size_) / 16.0f));
+    const Eigen::Vector3f t = cam.target;
+    const float sx = std::round(xl.dot(t) / grid) * grid;
+    const float sy = std::round(yl.dot(t) / grid) * grid;
+    const float sz = std::round(zl.dot(t) / grid) * grid;
+    key.insert(key.end(), { 1.0f, half, depth, sx, sy, sz });
+    if (!shadow_dirty_ && key == shadow_key_) return;
+    shadow_key_   = key;
+    shadow_dirty_ = true;
+
+    const Eigen::Vector3f centre = sx * xl + sy * yl + sz * zl;
+    const Eigen::Matrix4f view = lookAtRH(centre + L * depth, centre, up);
+    const float near_d = 0.0f, far_d = 2.0f * depth;
+    Eigen::Matrix4f z_remap = Eigen::Matrix4f::Identity();
+    z_remap(2, 2) = 0.5f;
+    z_remap(2, 3) = 0.5f;
+    const Eigen::Matrix4f vp = z_remap * orthoGL(-half, half, -half, half, near_d, far_d) * view;
+    std::memcpy(shadow_light_vp_, vp.data(), sizeof(shadow_light_vp_));
+    // The ground disc (GroundSettings): at the target's height, under the
+    // square the map covers.
+    for (int i = 0; i < 2; ++i) {
+        shadow_scene_min_[i] = t[i] - half;
+        shadow_scene_max_[i] = t[i] + half;
+    }
+    shadow_scene_min_[2] = shadow_scene_max_[2] = t.z();
+    shadow_view_fit_ = true;
+    shadow_texel_world_ = texel;
+    shadow_depth_bias_  = texel / std::max(far_d - near_d, 1e-3f);
+}
+
+// Whether a world box overlaps the shadow map's box (light clip space).
+bool ViewportCore::aabbInShadowBox(const float* mn, const float* mx) const {
+    Eigen::Map<const Eigen::Matrix4f> vp(shadow_light_vp_);
+    float lo[3] = {  1e30f,  1e30f,  1e30f };
+    float hi[3] = { -1e30f, -1e30f, -1e30f };
+    for (int i = 0; i < 8; ++i) {
+        const Eigen::Vector4f p = vp * Eigen::Vector4f((i & 1) ? mx[0] : mn[0],
+                                                       (i & 2) ? mx[1] : mn[1],
+                                                       (i & 4) ? mx[2] : mn[2], 1.0f);
+        for (int k = 0; k < 3; ++k) { lo[k] = std::min(lo[k], p[k]); hi[k] = std::max(hi[k], p[k]); }
+    }
+    return hi[0] >= -1.0f && lo[0] <= 1.0f && hi[1] >= -1.0f && lo[1] <= 1.0f
+        && hi[2] >= 0.0f && lo[2] <= 1.0f;
+}
+
 void ViewportCore::encodeShadowPassIfDirty(WGPUCommandEncoder enc) {
     if (!shadow_settings_.enabled || !shadow_pipeline_ || !shadow_dirty_
         || shadow_size_ <= 1 || !shadow_frame_bind_group_) {
@@ -330,6 +402,9 @@ void ViewportCore::encodeShadowPassIfDirty(WGPUCommandEncoder enc) {
             for (std::uint32_t i : c.instance_ids) {
                 const auto& ci = m.cull_instances[i];
                 if (ci.mesh_id >= m.meshes.size() || visibility_.isHidden(ci.object_id)) continue;
+                // Map fitted to the view: casters outside its box cast nothing
+                // into it.
+                if (shadow_view_fit_ && !aabbInShadowBox(ci.aabb_min, ci.aabb_max)) continue;
                 // Hidden and ghosted schedule phases cast nothing.
                 const std::uint8_t phase = schedulePhase(ci.object_id);
                 if (phase == kPhaseHidden || phase == kPhaseGhost) continue;

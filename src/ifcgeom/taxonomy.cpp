@@ -5,6 +5,7 @@
 #include "profile_helper.h"
 
 #include <set>
+#include <unsupported/Eigen/Splines>
 
 using namespace ifcopenshell::geom::taxonomy;
 namespace taxonomy = ifcopenshell::geom::taxonomy;
@@ -49,6 +50,9 @@ double curve_parameter(const item::ptr& basis, const std::variant<boost::blank, 
         Eigen::Vector3d xyz = (*p)->ccomponents();
         if (c->matrix) {
             xyz = (c->matrix->ccomponents().inverse() * xyz.homogeneous()).head<3>().eval();
+        }
+        if (c->kind() == BSPLINE_CURVE) {
+            throw std::runtime_error("Cartesian trim point projection is not implemented for B-spline curves");
         }
         if (c->kind() == LINE) {
             return xyz.z();
@@ -264,7 +268,87 @@ bool shell::is_coplanar(double linear_tolerance) const {
     return true;
 }
 
+namespace {
+// The polygon of the basis, offset with straight miter joins so that the
+// distance to the basis stays constant along the curve.
+std::vector<point3> offset_polygon(const offset_curve& c, const ifcopenshell::geom::settings& settings, double a, double b) {
+    if (!c.reference) {
+        throw std::runtime_error("Offset curve without reference direction");
+    }
+    std::vector<point3> basis;
+    double end;
+    if (auto l = std::dynamic_pointer_cast<loop>(c.basis)) {
+        basis = l->to_polygon(settings);
+        end = static_cast<double>(l->children.size());
+    } else if (auto e = std::dynamic_pointer_cast<trimmed_curve>(c.basis)) {
+        basis = e->to_polygon(settings);
+        end = 1.;
+    } else {
+        throw std::runtime_error("Polygonal approximation not implemented on this offset curve basis");
+    }
+    const bool unbounded = !std::isfinite(a) && !std::isfinite(b);
+    const bool reversed = a == end && b == 0.;
+    if (!unbounded && !reversed && !(a == 0. && b == end)) {
+        throw std::runtime_error("Polygonal approximation not implemented on a partial offset curve");
+    }
+
+    const double tolerance = settings.get<ifcopenshell::geom::settings::Precision>().get();
+    std::vector<Eigen::Vector3d> pts;
+    for (auto& p : basis) {
+        if (pts.empty() || (pts.back() - p.ccomponents()).norm() > tolerance) {
+            pts.push_back(p.ccomponents());
+        }
+    }
+    if (pts.size() < 2) {
+        throw std::runtime_error("Offset curve basis without length");
+    }
+    const Eigen::Vector3d reference = c.reference->ccomponents();
+    const size_t n = pts.size();
+    std::vector<Eigen::Vector3d> normals(n - 1);
+    for (size_t i = 0; i < n - 1; ++i) {
+        normals[i] = reference.cross(pts[i + 1] - pts[i]);
+        const double length = normals[i].norm();
+        if (length == 0.) {
+            throw std::runtime_error("Offset direction undefined where the tangent is parallel to the reference direction");
+        }
+        normals[i] /= length;
+    }
+    std::vector<Eigen::Vector3d> miters(n);
+    miters.front() = normals.front();
+    miters.back() = normals.back();
+    for (size_t i = 1; i < n - 1; ++i) {
+        const double denominator = 1. + normals[i - 1].dot(normals[i]);
+        if (denominator < 1.e-9) {
+            throw std::runtime_error("Offset curve reverses onto itself");
+        }
+        miters[i] = (normals[i - 1] + normals[i]) / denominator;
+    }
+    std::vector<point3> points;
+    points.reserve(n);
+    for (size_t i = 0; i < n; ++i) {
+        points.emplace_back(pts[i] + c.offset * miters[i]);
+    }
+    for (size_t i = 0; i < n - 1; ++i) {
+        // An inner corner eats into its segments. When nothing of a segment is left the outline folds over.
+        if ((points[i + 1].ccomponents() - points[i].ccomponents()).dot(pts[i + 1] - pts[i]) <= 0.) {
+            throw std::runtime_error("Offset curve turn too sharp for its offset");
+        }
+    }
+    if (reversed) {
+        std::reverse(points.begin(), points.end());
+    }
+    return points;
+}
+} // namespace
+
 std::vector<point3> curve::to_polygon(const ifcopenshell::geom::settings& settings, double a, double b, int segments) const {
+    if (auto o = dynamic_cast<const offset_curve*>(this)) {
+        auto points = offset_polygon(*o, settings, a, b);
+        for (auto& p : points) {
+            p.components() = transform_point(matrix, p.ccomponents());
+        }
+        return points;
+    }
     if (kind() != LINE && a == -std::numeric_limits<double>::infinity() && b == std::numeric_limits<double>::infinity()) {
         a = 0.;
         b = 2. * polygon_pi;
@@ -333,9 +417,13 @@ std::vector<point3> trimmed_curve::to_polygon(const ifcopenshell::geom::settings
         const Eigen::Vector3d a = std::get<point3::ptr>(start)->ccomponents();
         const Eigen::Vector3d b = std::get<point3::ptr>(end)->ccomponents();
         const int count = std::max(1, polygon_segments);
-        for (int i = 0; i <= count; ++i) {
+        // Preserve shared endpoints exactly; interpolation can round b to a
+        // different coordinate and disconnect adjacent polygonal faces.
+        points.emplace_back(a);
+        for (int i = 1; i < count; ++i) {
             points.emplace_back(a + (b - a) * i / count);
         }
+        points.emplace_back(b);
     } else {
         auto underlying = basis;
         while (auto nested = std::dynamic_pointer_cast<trimmed_curve>(underlying)) {
@@ -383,6 +471,218 @@ std::vector<point3> loop::to_polygon(const ifcopenshell::geom::settings& setting
         p.components() = transform_point(matrix, p.ccomponents());
     }
     return points;
+}
+
+namespace {
+Eigen::Vector3d transform_derivative(const matrix4::ptr& m, int derivative, const Eigen::Vector3d& v) {
+    if (derivative == 0) {
+        return transform_point(m, v);
+    }
+    return m ? (m->ccomponents().topLeftCorner<3, 3>() * v).eval() : v;
+}
+
+Eigen::Vector3d evaluate_item(const item::ptr& i, int derivative, double u) {
+    if (auto c = std::dynamic_pointer_cast<curve>(i)) {
+        return c->evaluate(derivative, u);
+    }
+    if (auto e = std::dynamic_pointer_cast<trimmed_curve>(i)) {
+        return e->evaluate(derivative, u);
+    }
+    if (auto l = std::dynamic_pointer_cast<loop>(i)) {
+        return l->evaluate(derivative, u);
+    }
+    throw std::runtime_error("Evaluation not implemented on this geometry type");
+}
+
+std::vector<double> bspline_knot_vector(const bspline_curve& c) {
+    std::vector<double> knots;
+    for (size_t i = 0; i < c.knots.size() && i < c.multiplicities.size(); ++i) {
+        knots.insert(knots.end(), std::max(0, c.multiplicities[i]), c.knots[i]);
+    }
+    const size_t n = c.control_points.size();
+    if (c.degree < 1 || n < static_cast<size_t>(c.degree) + 1 || knots.size() != n + c.degree + 1 || (c.weights && c.weights->size() != n)) {
+        throw std::runtime_error("Inconsistent B-spline curve definition");
+    }
+    return knots;
+}
+
+Eigen::Vector3d evaluate_bspline(const bspline_curve& c, int derivative, double u) {
+    const auto knots = bspline_knot_vector(c);
+    if (u < knots[c.degree] || u > knots[c.control_points.size()]) {
+        throw std::runtime_error("Parameter outside of the B-spline curve");
+    }
+    using Spline = Eigen::Spline<double, 4>;
+    Spline::ControlPointVectorType controls(4, c.control_points.size());
+    for (size_t i = 0; i < c.control_points.size(); ++i) {
+        const double weight = c.weights ? (*c.weights)[i] : 1.;
+        controls.col(i).head<3>() = c.control_points[i]->ccomponents() * weight;
+        controls(3, i) = weight;
+    }
+    const Spline spline(Eigen::Map<const Spline::KnotVectorType>(knots.data(), knots.size()), controls);
+    const auto homogeneous = spline.derivatives(u, std::min(derivative, c.degree));
+    // The quotient rule on A(u) / w(u), solved for each derivative in turn.
+    std::vector<Eigen::Vector3d> result;
+    std::vector<double> w;
+    for (int k = 0; k <= derivative; ++k) {
+        Eigen::Vector4d h = Eigen::Vector4d::Zero();
+        if (k <= c.degree) {
+            h = homogeneous.col(k).matrix();
+        }
+        w.push_back(h(3));
+        if (w.front() == 0.) {
+            throw std::runtime_error("B-spline curve weight vanishes");
+        }
+        Eigen::Vector3d v = h.head<3>();
+        double binomial = 1.;
+        for (int i = 1; i <= k; ++i) {
+            binomial = binomial * (k - i + 1) / i;
+            v -= binomial * w[i] * result[k - i];
+        }
+        result.push_back(v / w.front());
+    }
+    return result.back();
+}
+
+Eigen::Vector3d evaluate_offset(const offset_curve& c, int derivative, double u) {
+    if (derivative > 1) {
+        throw std::runtime_error("Offset curve derivative not implemented beyond the first");
+    }
+    if (!c.reference) {
+        throw std::runtime_error("Offset curve without reference direction");
+    }
+    const Eigen::Vector3d& reference = c.reference->ccomponents();
+    const Eigen::Vector3d tangent = evaluate_item(c.basis, 1, u);
+    Eigen::Vector3d normal = reference.cross(tangent);
+    const double length = normal.norm();
+    if (length == 0.) {
+        throw std::runtime_error("Offset direction undefined where the tangent is parallel to the reference direction");
+    }
+    normal /= length;
+    if (derivative == 0) {
+        return evaluate_item(c.basis, 0, u) + c.offset * normal;
+    }
+    Eigen::Vector3d turn = reference.cross(evaluate_item(c.basis, 2, u)) / length;
+    turn -= normal * normal.dot(turn);
+    return tangent + c.offset * turn;
+}
+} // namespace
+
+Eigen::Vector3d curve::evaluate(int derivative, double u) const {
+    if (derivative < 0) {
+        throw std::runtime_error("Negative curve derivative");
+    }
+    Eigen::Vector3d v = Eigen::Vector3d::Zero();
+    if (kind() == LINE) {
+        if (derivative == 0) {
+            v.z() = u;
+        } else if (derivative == 1) {
+            v.z() = 1.;
+        }
+    } else if (kind() == CIRCLE || kind() == ELLIPSE) {
+        double rx, ry;
+        if (auto e = dynamic_cast<const ellipse*>(this)) {
+            rx = e->radius;
+            ry = e->radius2;
+        } else {
+            rx = ry = static_cast<const circle*>(this)->radius;
+        }
+        const double c = std::cos(u);
+        const double s = std::sin(u);
+        switch (derivative % 4) {
+        case 0: v << rx * c, ry * s, 0.; break;
+        case 1: v << -rx * s, ry * c, 0.; break;
+        case 2: v << -rx * c, -ry * s, 0.; break;
+        default: v << rx * s, -ry * c, 0.; break;
+        }
+    } else if (auto b = dynamic_cast<const bspline_curve*>(this)) {
+        v = evaluate_bspline(*b, derivative, u);
+    } else if (auto o = dynamic_cast<const offset_curve*>(this)) {
+        v = evaluate_offset(*o, derivative, u);
+    } else {
+        throw std::runtime_error("Evaluation not implemented on this curve type");
+    }
+    return transform_derivative(matrix, derivative, v);
+}
+
+Eigen::Vector3d trimmed_curve::evaluate(int derivative, double u) const {
+    if (derivative < 0) {
+        throw std::runtime_error("Negative curve derivative");
+    }
+    if (!(u >= 0. && u <= 1.)) {
+        throw std::runtime_error("Parameter outside of the trimmed curve");
+    }
+    const bool forward = orientation.value_or(true);
+    const double t = forward ? u : 1. - u;
+    // The derivative of the basis parameter with respect to u.
+    double rate = forward ? 1. : -1.;
+    Eigen::Vector3d v;
+    if ((!basis || basis->kind() == LINE) && start.index() == 1 && end.index() == 1) {
+        const Eigen::Vector3d a = std::get<point3::ptr>(start)->ccomponents();
+        const Eigen::Vector3d b = std::get<point3::ptr>(end)->ccomponents();
+        if (derivative == 0) {
+            v = a + (b - a) * t;
+        } else if (derivative == 1) {
+            v = b - a;
+        } else {
+            v.setZero();
+        }
+    } else {
+        auto underlying = basis;
+        while (auto nested = std::dynamic_pointer_cast<trimmed_curve>(underlying)) {
+            underlying = nested->basis;
+        }
+        auto c = std::dynamic_pointer_cast<curve>(underlying);
+        if (!c) {
+            throw std::runtime_error("Unsupported curve basis");
+        }
+        const bool conic = c->kind() == CIRCLE || c->kind() == ELLIPSE;
+        const bool unbounded = start.index() == 0 && end.index() == 0;
+        double a, b;
+        if (unbounded && conic) {
+            a = 0.;
+            b = 2. * polygon_pi;
+        } else if (auto spline = std::dynamic_pointer_cast<bspline_curve>(c); unbounded && spline) {
+            const auto knots = bspline_knot_vector(*spline);
+            a = knots[spline->degree];
+            b = knots[spline->control_points.size()];
+        } else {
+            a = curve_parameter(underlying, start);
+            b = curve_parameter(underlying, end);
+        }
+        const bool sense = curve_sense.value_or(true);
+        if (!sense) {
+            std::swap(a, b);
+        }
+        if (conic) {
+            a = std::fmod(a, 2. * polygon_pi);
+            b = std::fmod(b, 2. * polygon_pi);
+            if (b <= a) {
+                b += 2. * polygon_pi;
+            }
+        }
+        v = c->evaluate(derivative, sense ? a + (b - a) * t : b - (b - a) * t);
+        rate *= sense ? b - a : a - b;
+    }
+    v *= std::pow(rate, derivative);
+    return transform_derivative(matrix, derivative, v);
+}
+
+Eigen::Vector3d loop::evaluate(int derivative, double u) const {
+    if (derivative < 0) {
+        throw std::runtime_error("Negative curve derivative");
+    }
+    const double count = static_cast<double>(children.size());
+    if (children.empty() || !(u >= 0. && u <= count)) {
+        throw std::runtime_error("Parameter outside of the loop");
+    }
+    const bool forward = orientation.value_or(true);
+    const double t = forward ? u : count - u;
+    const size_t i = std::min(static_cast<size_t>(t), children.size() - 1);
+    Eigen::Vector3d v = children[i]->evaluate(derivative, t - static_cast<double>(i));
+    if (!forward && derivative % 2) {
+        v = -v;
+    }
+    return transform_derivative(matrix, derivative, v);
 }
 
 namespace {
@@ -1389,9 +1689,9 @@ ifcopenshell::geom::taxonomy::solid::ptr ifcopenshell::geom::create_box(double x
 
 		std::array<taxonomy::point3::ptr, 4> points{
 			taxonomy::make<taxonomy::point3>(x + 0, y + 0,  z + 0),
-			taxonomy::make<taxonomy::point3>(x + 0, y + dy, z + 0),
+			taxonomy::make<taxonomy::point3>(x + 0, y + 0,  z + dz),
 			taxonomy::make<taxonomy::point3>(x + 0, y + dy, z + dz),
-			taxonomy::make<taxonomy::point3>(x + 0, y + 0,  z + dz)
+			taxonomy::make<taxonomy::point3>(x + 0, y + dy, z + 0)
 		};
 
 		loop->children.push_back(make<taxonomy::edge>(points[0], points[1]));
@@ -1410,9 +1710,9 @@ ifcopenshell::geom::taxonomy::solid::ptr ifcopenshell::geom::create_box(double x
 
 		std::array<taxonomy::point3::ptr, 4> points{
 			taxonomy::make<taxonomy::point3>(x + dx, y + 0,  z + 0),
-			taxonomy::make<taxonomy::point3>(x + dx, y + 0,  z + dz),
+			taxonomy::make<taxonomy::point3>(x + dx, y + dy, z + 0),
 			taxonomy::make<taxonomy::point3>(x + dx, y + dy, z + dz),
-			taxonomy::make<taxonomy::point3>(x + dx, y + dy, z + 0)
+			taxonomy::make<taxonomy::point3>(x + dx, y + 0,  z + dz)
 		};
 
 		loop->children.push_back(make<taxonomy::edge>(points[0], points[1]));
@@ -1431,9 +1731,9 @@ ifcopenshell::geom::taxonomy::solid::ptr ifcopenshell::geom::create_box(double x
 
 		std::array<taxonomy::point3::ptr, 4> points{
 			taxonomy::make<taxonomy::point3>(x + 0,  y + 0, z + 0),
-			taxonomy::make<taxonomy::point3>(x + 0,  y + 0, z + dz),
+			taxonomy::make<taxonomy::point3>(x + dx, y + 0, z + 0),
 			taxonomy::make<taxonomy::point3>(x + dx, y + 0, z + dz),
-			taxonomy::make<taxonomy::point3>(x + dx, y + 0, z + 0)
+			taxonomy::make<taxonomy::point3>(x + 0,  y + 0, z + dz)
 		};
 
 		loop->children.push_back(make<taxonomy::edge>(points[0], points[1]));
@@ -1452,9 +1752,9 @@ ifcopenshell::geom::taxonomy::solid::ptr ifcopenshell::geom::create_box(double x
 
 		std::array<taxonomy::point3::ptr, 4> points{
 			taxonomy::make<taxonomy::point3>(x + 0, y + dy, z + 0),
-			taxonomy::make<taxonomy::point3>(x + dx, y + dy, z + 0),
+			taxonomy::make<taxonomy::point3>(x + 0, y + dy, z + dz),
 			taxonomy::make<taxonomy::point3>(x + dx, y + dy, z + dz),
-			taxonomy::make<taxonomy::point3>(x + 0, y + dy, z + dz)
+			taxonomy::make<taxonomy::point3>(x + dx, y + dy, z + 0)
 		};
 
 		loop->children.push_back(make<taxonomy::edge>(points[0], points[1]));
@@ -1473,9 +1773,9 @@ ifcopenshell::geom::taxonomy::solid::ptr ifcopenshell::geom::create_box(double x
 
 		std::array<taxonomy::point3::ptr, 4> points{
 			taxonomy::make<taxonomy::point3>(x + 0, y + 0, z + 0),
-			taxonomy::make<taxonomy::point3>(x + dx, y + 0, z + 0),
+			taxonomy::make<taxonomy::point3>(x + 0, y + dy, z + 0),
 			taxonomy::make<taxonomy::point3>(x + dx, y + dy, z + 0),
-			taxonomy::make<taxonomy::point3>(x + 0, y + dy, z + 0)
+			taxonomy::make<taxonomy::point3>(x + dx, y + 0, z + 0)
 		};
 
 		loop->children.push_back(make<taxonomy::edge>(points[0], points[1]));
@@ -1494,9 +1794,9 @@ ifcopenshell::geom::taxonomy::solid::ptr ifcopenshell::geom::create_box(double x
 
 		std::array<taxonomy::point3::ptr, 4> points{
 			taxonomy::make<taxonomy::point3>(x + 0, y + 0, z + dz),
-			taxonomy::make<taxonomy::point3>(x + 0, y + dy, z + dz),
+			taxonomy::make<taxonomy::point3>(x + dx, y + 0, z + dz),
 			taxonomy::make<taxonomy::point3>(x + dx, y + dy, z + dz),
-			taxonomy::make<taxonomy::point3>(x + dx, y + 0, z + dz)
+			taxonomy::make<taxonomy::point3>(x + 0, y + dy, z + dz)
 		};
 
 		loop->children.push_back(make<taxonomy::edge>(points[0], points[1]));

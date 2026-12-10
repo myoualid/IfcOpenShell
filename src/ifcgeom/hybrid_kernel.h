@@ -52,6 +52,14 @@ namespace ifcopenshell {
 				{
 					auto ops = mapping_->find_openings(item->instance);
 					bool has_openings = ops.size();
+					if (!has_openings && item->kind() == taxonomy::COLLECTION) {
+						// Fall back per child: one child that the first kernel cannot
+						// convert must not send the whole element to the next kernel.
+						// abstract_kernel converts the children through this convert().
+						// With openings, every child has to come from a kernel that
+						// can cut them, which the loop below decides for the whole item.
+						return abstract_kernel::convert(item, rs);
+					}
 					for (auto& k : kernels_) {
 						if (has_openings && !k->supports_boolean_operations()) {
 							// @todo this would fail later on in the find_openings() call, because we have a
@@ -65,13 +73,19 @@ namespace ifcopenshell {
 						if (has_openings && k->geometry_library() == "passthrough") {
 							continue;
 						}
+						std::vector<ifcopenshell::geom::conversion_result> results;
 						bool success = false;
+						const auto converted_before = rs.size();
 						try {
-							success = k->convert(item, rs);
+							success = k->convert(item, results);
 						} catch (...) {}
 						if (success) {
+							rs = std::move(results);
 							return true;
 						}
+						// Drop what a failed kernel converted before it gave up, or the
+						// next kernel's result would be added on top of it.
+						rs.erase(rs.begin() + converted_before, rs.end());
 					}
 					return false;
 				}
@@ -130,6 +144,8 @@ namespace ifcopenshell {
 					std::vector<std::unique_ptr<abstract_kernel>> ks;
 					for (auto& k : kernels_) {
 						ks.emplace_back(k->clone(logger));
+						ks.back()->partial_success_is_success = k->partial_success_is_success;
+						ks.back()->propagate_exceptions = k->propagate_exceptions;
 					}
 					// @todo ugly
 					return new hybrid_kernel(geometry_library(), file_, const_cast<ifcopenshell::geom::settings&>(settings()), std::move(ks), logger);

@@ -56,8 +56,11 @@
 #include "ModelLookup.h"
 #include "InstancedGeometry.h"
 #include "ModelGpuData.h"
+#include "SectionCapRenderer.h"
 #include "SectionGizmoRenderer.h"
 #include "SectionPlane.h"
+#include "DepthConvention.h"
+#include "SelectionGroups.h"
 #include "SelectionState.h"
 #include "Stopwatch.h"
 #include "IfcViewReader.h"
@@ -105,6 +108,9 @@ struct FrameUniforms {
     float sky_horizon[4];      // rgb = linear horizon colour
     float sky_nadir[4];        // rgb = linear colour below the horizon
     float schedule[4];         // x = time, y = on (0/1), z = ghost alpha, w = drop height
+    float atmosphere[4];       // xyz = planet centre (world), w = radius; 0 = off
+    float atmosphere_color[4]; // rgb = linear haze colour, w = thickness (m)
+    float atmosphere_bg[4];    // rgb = linear background colour, w = strength
 };
 static_assert(sizeof(FrameUniforms)
                   == 16 * sizeof(float)
@@ -116,7 +122,8 @@ static_assert(sizeof(FrameUniforms)
                    + 16 * sizeof(float)
                    + 4 * 4 * sizeof(float)
                    + 16 * sizeof(float)
-                   + 4 * 4 * sizeof(float),
+                   + 4 * 4 * sizeof(float)
+                   + 3 * 4 * sizeof(float),
               "FrameUniforms must match WGSL layout");
 
 class ViewportCore {
@@ -224,6 +231,12 @@ public:
     // VP into 2D pixels — the streaming loader's priority signal.
     void buildViewProj(Eigen::Matrix4f& view_out,
                        Eigen::Matrix4f& proj_out) const;
+    // Near and far planes of the perspective projection for the camera and
+    // the scene as they are now: camera_near_ / camera_far_ at least, pushed
+    // out to the visible models' bounds (fitClipRange in CameraMath.h) so
+    // depth precision holds at site and city scale. buildViewProj and the
+    // depth-edge pass both read it, so they cannot disagree.
+    void cameraClipRange(float& near_out, float& far_out) const;
     // Project a world-space point to CSS pixels of the canvas (y down).
     // World (0,0,0) is where the false origin is drawn (the survey marker).
     // The floor axes cross at world 0,0,0, which is elsewhere once a false
@@ -293,12 +306,16 @@ public:
         MouseBtn pan;    NavMod pan_mod;
         MouseBtn select; NavMod select_mod;
     };
-    // name: "blender" (default) | "rhino" | "revit" | "web". Unknown → blender.
+    // name: "blender" (default) | "rhino" | "revit" | "web" | "map". Unknown → blender.
     //   blender  orbit MMB,        pan Shift+MMB,  select LMB
     //   rhino    orbit RMB,        pan Shift+RMB,  select LMB
     //   revit    orbit Shift+MMB,  pan MMB,        select LMB
     //   web      orbit LMB,        pan MMB,        select RMB (LMB stays free to
     //            orbit-drag; RMB click-selects / drag-marquees, no ambiguity)
+    //   map      orbit LMB drag,   pan RMB,        select LMB click (a press
+    //            that moves less than the click threshold selects instead of
+    //            orbiting; Ctrl / Alt + LMB toggle / remove, Shift + LMB drag
+    //            draws a marquee)
     void setNavPreset(const char* name);
     const NavBindings& navBindings() const { return nav_bindings_; }
 
@@ -443,14 +460,25 @@ public:
     // the bounds of every loaded model. Every visible opaque instance casts,
     // whether the camera sees it or not; transparent ones (glass, ghosted
     // elements) do not. The map depends only on the scene and the light, so
-    // it is drawn again only when one of them changes, never because the
-    // camera moved. Section planes cut the casters too.
+    // it is drawn again only when one of them changes, not because the
+    // camera moved (except with view_extent, below). Section planes cut the
+    // casters too.
     struct ShadowSettings {
         bool  enabled    = false;
         int   resolution = 4096;   // texels per side, clamped to [512, 8192]
         float strength   = 0.85f;  // 0 no shadow .. 1 the key light is fully blocked
         float softness   = 1.5f;   // filter radius, in shadow-map texels
         float normal_bias = 0.0f;  // world units; <= 0 picks two texels' width
+        // > 0: fit the map to the view instead of the scene, for a scene much
+        // larger than the part in view (a globe with a city on it). The map
+        // covers a square around the camera target, view_extent times the
+        // camera distance in half-width (at least view_min metres), and is
+        // drawn again when the camera moves by more than about a texel. Only
+        // casters within view_depth (<= 0: 4 × the half-width, at least
+        // 1000) of the target along the light cast.
+        float view_extent = 0.0f;
+        float view_min    = 30.0f;
+        float view_depth  = 0.0f;
     };
     void setShadows(const ShadowSettings& s);
     const ShadowSettings& shadows() const { return shadow_settings_; }
@@ -481,6 +509,20 @@ public:
     };
     void setSky(const SkySettings& s);
     const SkySettings& sky() const { return sky_settings_; }
+
+    // A planet seen from far: a glow around its rim (drawn behind the scene,
+    // with or without the sky) and haze over its surface toward the limb.
+    // For a globe in a local frame (a viewer frame that follows the camera),
+    // the host moves `center` with the frame. radius 0 = off.
+    struct AtmosphereSettings {
+        float center[3]  = { 0.0f, 0.0f, 0.0f };   // world (viewer frame)
+        float radius     = 0.0f;                    // m; 0 = off
+        float thickness  = 60000.0f;                // m, 1/e height of the glow
+        float strength   = 1.0f;                    // 0..1
+        float color[3]   = { 0.45f, 0.65f, 1.0f };  // sRGB
+    };
+    void setAtmosphere(const AtmosphereSettings& a);
+    const AtmosphereSettings& atmosphere() const { return atmosphere_settings_; }
 
     // Order-independent transparency (weighted blended, McGuire & Bavoil
     // 2013). Off: translucent surfaces blend in draw order, so overlapping
@@ -537,6 +579,15 @@ public:
     // host turns it on.
     void setOriginAxesVisible(bool visible);
     bool originAxesVisible() const { return origin_axes_visible_; }
+
+    // The small X/Y/Z gizmo in the corner of the view (on by default). A page
+    // that presents the model rather than edits it turns it off.
+    void setCornerAxisVisible(bool visible) {
+        if (corner_axis_visible_ == visible) return;
+        corner_axis_visible_ = visible;
+        host_->requestFrame();
+    }
+    bool cornerAxisVisible() const { return corner_axis_visible_; }
     void toggleOriginAxes();
     void setOriginAxesSize(float size_metres);
     float originAxesSize() const { return origin_axes_size_; }
@@ -802,6 +853,18 @@ public:
     int  streamingModelCount() const;
     void streamingModelProgress(int idx, int& resident_chunks,
                                 int& total_chunks) const;
+    // The same by session model id. total 0: unknown model or unloaded.
+    void modelChunkProgress(std::uint32_t session_model_id, int& resident_chunks,
+                            int& total_chunks) const;
+    // While hidden, stream all of the model's chunks anyway (no view or size
+    // test), so it can be shown complete. No effect on a shown model.
+    void setModelPrefetch(std::uint32_t session_model_id, bool on);
+    // Draw only a share of the model's pixels (0..1), in a screen dither
+    // pattern; `other_half` takes the pixels the normal pattern leaves. Two
+    // models at shares s (normal) and 1 - s (other half) cover each pixel
+    // exactly once: a cross-fade without blending or a depth sort.
+    // share < 0 draws the model in full again.
+    void setModelFade(std::uint32_t session_model_id, float share, bool other_half);
 
     // A model's slot in that load order, i.e. the `idx` streamingModelProgress
     // wants, for a session_model_id. -1 when the model is gone. The one place
@@ -863,7 +926,17 @@ public:
     // ViewportCore so both halves can share it.
     void uploadStreamedMesh(const StreamedMesh& mesh);
     void uploadStreamedInstance(const StreamedInstance& instance_record);
+    // The georef and element table of a staged model, for an embedder that
+    // keeps them in the core (the web viewer). finalizeModel hands them to
+    // applyCachedModel, which seeds them exactly as for a cached open.
+    // `elements` carry model-local object ids, like the instances.
+    void stageModelMetadata(std::uint32_t session_model_id,
+                            const ModelGeoref& georef,
+                            std::vector<ElementTableRecord> elements,
+                            std::string string_table);
     void finalizeModel(std::uint32_t session_model_id);
+    // A fresh session model id, for an embedder that streams a model in.
+    std::uint32_t allocateSessionModelId() { return next_session_model_id_++; }
 
     // ---- Cross-chunk + screenshot capture (#84-v) -------------------------
     //
@@ -1074,10 +1147,37 @@ public:
     // `dpr` scales the ring widths so they hold their apparent size on a
     // HiDPI canvas. No-op when nothing is selected.
     void encodeSelectionOutlinePass(WGPUCommandEncoder enc,
-                                    WGPUTextureView surface_view, int dpr);
+                                    WGPUTextureView surface_view, float dpr);
 
     void setSelectionOutlineEnabled(bool on) { selection_outline_enabled_ = on; }
     bool selectionOutlineEnabled() const     { return selection_outline_enabled_; }
+
+    // ---- Section caps ------------------------------------------------------
+    //
+    // Fill the cross-section where a section plane cuts through a solid (see
+    // SectionCapRenderer). On by default; never drawn in x-ray, where the
+    // point is to see through.
+    void setSectionCapsEnabled(bool enabled);
+    bool sectionCapsEnabled() const { return section_caps_enabled_; }
+    void setSectionCapStyle(const SectionCapStyle& style);
+    const SectionCapStyle& sectionCapStyle() const { return section_cap_style_; }
+
+    // Build the accumulation pipeline; buildPipelines() calls it.
+    bool buildSectionCapPipeline();
+
+    // Accumulate the cap parity for this frame. Must be encoded before the
+    // main pass, which composites the result. Returns false when there is
+    // nothing to cap.
+    bool encodeSectionCapAccumPass(WGPUCommandEncoder enc);
+
+    // Whether caps are being drawn at all this frame.
+    bool sectionCapsActive() const;
+
+    // Whether the pixel can show a cap: caps are active and its view ray
+    // enters the kept region through a section plane. Fills the point on that
+    // plane and the plane's normal.
+    bool sectionCapRayEntry(int x_pixels, int y_pixels,
+                            Eigen::Vector3f& point_out, Eigen::Vector3f& normal_out) const;
 
     // ---- Pick + raycast (#84-t) -------------------------------------------
     //
@@ -1115,20 +1215,35 @@ public:
                                                        int w, int h,
                                                        std::uint64_t needed_bytes);
 
-    // Build the x-ray box-pick pipeline: vs_pick + fs_boxpick, depth compare
-    // Always with no depth write and no colour targets, so nothing culls a
-    // fragment behind another and the pass's only output is the hit bitmask.
-    bool buildBoxPickPipeline();
+    // Build the two hit-bitmask pipelines: vs_pick with depth compare Always,
+    // no depth write and no colour targets, so nothing culls a fragment behind
+    // another and the pass's only output is a bit per object.
+    //   box_pick_pipeline_  fs_boxpick sets the bit: the x-ray marquee.
+    //   cap_pick_pipeline_  fs_cappick flips it: the section cap pick, which
+    //                       wants the objects with an odd number of faces
+    //                       along the ray (see SectionCapRenderer).
+    bool buildHitFlagsPipelines();
 
-    // Encode the depth-less box-pick pass scissored to (x,y,w,h): zero the hit
-    // bits, draw every visible chunk, copy the bitmask into
-    // hit_flags_staging_buffer_ and submit. Clamps the rect in place and reports
-    // the byte count to map. False if nothing is pickable or the rect is empty.
-    bool encodeXrayBoxPickToStaging(int& x, int& y, int& w, int& h,
-                                    std::uint64_t& needed_bytes_out);
+    // Encode a hit-bitmask pass scissored to (x,y,w,h): zero the bits, draw
+    // every visible chunk with `pipeline`, copy the bitmask into
+    // hit_flags_staging_buffer_ and submit. Clamps the rect in place and
+    // reports the byte count to map. False if nothing is pickable or the rect
+    // is empty.
+    bool encodeHitFlagsPassToStaging(WGPURenderPipeline pipeline,
+                                     int& x, int& y, int& w, int& h,
+                                     std::uint64_t& needed_bytes_out);
     // Read the (already-mapped) hit bitmask → the object ids whose bit is set.
     // Unmaps before returning.
-    std::vector<std::uint32_t> collectMappedXrayHitIds(std::uint64_t needed_bytes);
+    std::vector<std::uint32_t> collectMappedHitIds(std::uint64_t needed_bytes);
+
+    // encodeHitFlagsPassToStaging + a blocking map → the ids. Desktop.
+    std::vector<std::uint32_t> hitFlagsPick(WGPURenderPipeline pipeline,
+                                            int x, int y, int w, int h);
+
+    // The object whose section cap is drawn at the pixel, or 0. Where solids
+    // overlap, any one of them. `normal_out` gets the cut plane's normal.
+    std::uint32_t pickSectionCapAt(int x_pixels, int y_pixels,
+                                   Eigen::Vector3f* normal_out = nullptr);
 
     // CPU half of pickSurfaceAt: cast the pixel's world ray against every
     // instance carrying `object_id`, returning the closest hit's world pos,
@@ -1180,6 +1295,38 @@ public:
     // paths above (they own the dirty flag + frame scheduling).
     const SelectionState& selection() const { return selection_; }
 
+    // ---- Assembly-aware selection (SelectionGroups.h) ----------------------
+    //
+    // A click selects the whole outermost assembly under the pointer;
+    // Shift+click selects the level below it (a nested assembly, the element:
+    // all meshes of one product, or the single mesh).
+    //
+    // Assemblies are host-supplied per key (a source id). The element level
+    // needs no host data: object_ids that share an element (same IFC id, or
+    // same GlobalId) in one model's element table are one element.
+    void setSelectionGroups(int key, std::vector<SelectionGroups::Group> groups);
+    void clearSelectionGroups(int key);   // key < 0: all
+    // Off: every click takes the single object_id, as before. On by default.
+    void setAssemblySelection(bool on);
+    bool assemblySelection() const { return assembly_selection_; }
+    // Levels under `object_id`, outermost first, with what is resident now.
+    std::vector<SelectionGroups::Level> selectionLevels(std::uint32_t object_id) const;
+
+    enum class SelectMode { Replace, Toggle, Add, Remove };
+    // Click on `object_id`. Without `deep` (Shift) it takes the outermost
+    // level; with it, the level below the top.
+    // 0 with Replace clears.
+    // `object_id` becomes the active object.
+    void selectLevelAt(std::uint32_t object_id, bool deep, SelectMode mode);
+    // Grow a marquee hit list to whole outermost levels (plain marquee).
+    std::vector<std::uint32_t> expandToAssemblies(const std::vector<std::uint32_t>& ids) const;
+
+#ifdef __EMSCRIPTEN__
+    // Fetch the element table of the model owning `object_id` if it is not
+    // resident yet, then call `done` (at once when it is).
+    void ensureElementTableFor(std::uint32_t object_id, std::function<void()> done);
+#endif
+
     // Visibility + X-ray, shared by desktop (H / Shift+H / Alt+H / Alt+X) and
     // web. Hidden objects are skipped by the cull and xray_alpha_cap_ is read
     // by the frame uniform, both per frame — so each call just mutates state and
@@ -1191,6 +1338,14 @@ public:
     // Explicit per-object visibility, for host UIs driving a model tree /
     // filter rather than the current selection.
     void setObjectsVisible(const std::vector<std::uint32_t>& object_ids, bool visible);
+    // Take objects out of the scene: no draw, pick, bounds, element row or
+    // selection, and show all does not bring them back. Object ids are never
+    // reused, so a model loaded later cannot be affected. A model left with no
+    // object is removed with its GPU memory; its session ids are returned.
+    // The geometry of a removed object in a model that keeps other objects
+    // stays on the GPU until that model goes.
+    std::vector<std::uint32_t> removeObjects(const std::vector<std::uint32_t>& object_ids);
+    bool isObjectRemoved(std::uint32_t object_id) const { return visibility_.isRemoved(object_id); }
     bool isObjectHidden(std::uint32_t object_id) const { return visibility_.isHidden(object_id); }
     const std::unordered_set<std::uint32_t>& hiddenIds() const { return visibility_.hiddenIds(); }
     size_t hiddenCount() const { return visibility_.hiddenCount(); }
@@ -1226,6 +1381,18 @@ public:
     void setObjectsOffset(const std::vector<std::uint32_t>& object_ids,
                           float dx, float dy, float dz);
     void clearObjectOffsets();
+
+    // Turn objects about an axis through `origin` (world, metres) by
+    // `angle_rad`, right-handed about `axis`; an angle of 0 puts them back.
+    // For moving parts: a crane's slewing unit, a jib, a gate leaf. Held
+    // beside the offset in the same GPU buffer and applied before it, so a
+    // turn and a shift together give any rigid move. A turned object is
+    // drawn without frustum, contribution or occlusion culling, because its
+    // stored bounds are those of the unturned object; picking and the
+    // shadow fit still use those bounds.
+    void setObjectsRotation(const std::vector<std::uint32_t>& object_ids,
+                            const float origin[3], const float axis[3], float angle_rad);
+    void clearObjectRotations();
 
     // ---- 4D construction schedule -------------------------------------------
     //
@@ -1296,6 +1463,15 @@ public:
     // time (a pick issued while another is mapping is dropped → cb(0)).
     void pickObjectAtAsync(int x_pixels, int y_pixels,
                            std::function<void(std::uint32_t)> cb);
+    // The depth-tested half of pickObjectAtAsync: what is visible at the
+    // pixel, section caps aside.
+    void pickVisibleObjectAtAsync(int x_pixels, int y_pixels,
+                                  std::function<void(std::uint32_t)> cb);
+    // Async sibling of hitFlagsPick. Shares the marquee's in-flight state, so
+    // one issued while a box pick is mapping is dropped → cb({}).
+    void hitFlagsPickAsync(WGPURenderPipeline pipeline,
+                           int x, int y, int w, int h,
+                           std::function<void(std::vector<std::uint32_t>)> cb);
 #endif
 
     // Marquee box select: encode the pick pass, copy the (x, y, w, h)
@@ -1303,7 +1479,7 @@ public:
     // non-zero ids. Synchronous (rare interaction) — desktop only path.
     //
     // In x-ray this instead runs the depth-less box-pick pass (see
-    // encodeXrayBoxPickToStaging), so the marquee selects THROUGH occluders —
+    // encodeHitFlagsPassToStaging), so the marquee selects THROUGH occluders —
     // matching what x-ray already lets you see. Outside x-ray the depth-tested
     // MRT read stands, so a marquee still takes only what is actually visible.
     std::vector<std::uint32_t> picksInRect(int x, int y, int w, int h);
@@ -1329,10 +1505,10 @@ public:
                        float* aabb_radius_out = nullptr);
 
 #if defined(__EMSCRIPTEN__)
-    // Async surface pick for web (drives the section tool). Reuses the async
-    // object pick (no new GPU readback), then runs the same CPU ray-AABB cast as
-    // pickSurfaceAt. On web the normal is the AABB-face normal (the precise MRT
-    // normal would need a second async map — a later refinement).
+    // Async surface pick for web (the section tool and the page's measure
+    // tool). Maps the object-id, normal and position texels of the pick MRTs
+    // in turn: the hit is the true surface point with its MRT normal, and
+    // falls back to the CPU ray-AABB cast of pickSurfaceAt without them.
     struct SurfaceHit {
         bool            found        = false;
         std::uint32_t   object_id    = 0;
@@ -1559,6 +1735,10 @@ private:
     // Lifted out of the Qt-coupled OverlayRenderer so one identical gizmo draws
     // everywhere; the desktop's OverlayRenderer no longer draws it.
     SectionGizmoRenderer section_gizmo_;
+    SectionCapRenderer   section_caps_;
+    WGPURenderPipeline   section_cap_accum_pipeline_ = nullptr;
+    bool                 section_caps_enabled_       = true;
+    SectionCapStyle      section_cap_style_;
     // Corner axis gizmo + orbit pivot indicator, likewise shared by desktop +
     // web. Same lift out of the Qt-coupled OverlayRenderer.
     AxisIndicatorRenderer axis_indicator_;
@@ -1575,6 +1755,7 @@ private:
     float                 fog_density_      = 0.002f;
     bool                  pivot_indicator_visible_ = false;
     bool                  origin_axes_visible_     = false;
+    bool                  corner_axis_visible_     = true;
     float                 origin_axes_size_        = 1000.0f;
     // Only running while an afterglow is armed; a drag-held indicator leaves it
     // invalid so the triad stays up until the host clears it.
@@ -1654,6 +1835,7 @@ private:
     WGPUPipelineLayout  edge_pipeline_layout_ = nullptr;
     WGPURenderPipeline  edge_pipeline_        = nullptr;
     WGPUBindGroup       edge_bind_group_      = nullptr;
+    WGPUBuffer          edge_uniform_buffer_  = nullptr;   // near, far (see EDGE_WGSL)
     bool                edges_enabled_        = true;
 
     // Render-mode state and the post-processing pipelines (ViewportPost.cpp).
@@ -1715,6 +1897,7 @@ private:
     float               shadow_scene_max_[3]     = {};
     GroundSettings      ground_settings_;
     SkySettings         sky_settings_;
+    AtmosphereSettings  atmosphere_settings_;
 
     // Order-independent transparency (ViewportOit.cpp).
     bool                oit_enabled_             = false;
@@ -1769,6 +1952,9 @@ private:
     // dirty when the scene, the light or the settings changed since the last
     // map. Called from updateFrameUniforms.
     void updateShadowState();
+    void updateViewShadowState(const Eigen::Vector3f& light_dir, std::vector<float> key);
+    bool aabbInShadowBox(const float* mn, const float* mx) const;
+    bool shadow_view_fit_ = false;   // the current map is fitted to the view
     // Draw the map when the scene or the light changed since the last one.
     void encodeShadowPassIfDirty(WGPUCommandEncoder enc);
     void ensureAoTextures(int w, int h);
@@ -1844,6 +2030,7 @@ private:
     WGPUBuffer         hit_flags_staging_buffer_   = nullptr;
     std::uint64_t      hit_flags_staging_capacity_ = 0;
     WGPURenderPipeline box_pick_pipeline_          = nullptr;
+    WGPURenderPipeline cap_pick_pipeline_          = nullptr;
 #if defined(__EMSCRIPTEN__)
     // Async object-pick state (web). Held while the staging map is in flight;
     // pick_async_cb_ fires with object_id when the spontaneous map resolves.
@@ -1891,10 +2078,12 @@ private:
     // flags and sized with them. Must match the WGSL ObjectState.
     struct ObjectStateGpu {
         float         offset[4];   // xyz = world offset (metres)
+        float         pivot[4];    // xyz = a point on the rotation axis, w = angle (radians)
+        float         axis[4];     // xyz = unit rotation axis
         float         times[4];    // x = start, y = finish, z/w = object bounds in z
         std::uint32_t info[4];     // x = kind | effect << 4, y = active colour (rgba8)
     };
-    static_assert(sizeof(ObjectStateGpu) == 48, "ObjectStateGpu must match the WGSL ObjectState");
+    static_assert(sizeof(ObjectStateGpu) == 80, "ObjectStateGpu must match the WGSL ObjectState");
 
     // Schedule phase per object id, as the cull needs it: the GPU works out
     // the same phase from the same time.
@@ -1912,6 +2101,9 @@ private:
     }
     WGPUBuffer                  object_state_buffer_ = nullptr;
     std::vector<ObjectStateGpu> object_state_;
+    // How many objects have a rotation; the cull only looks for them when
+    // there are any.
+    std::size_t                 rotated_count_ = 0;
     bool                        object_state_dirty_  = false;
     void flushObjectState();
     std::vector<uint32_t> selection_flags_scratch_;
@@ -1952,7 +2144,20 @@ private:
     // renders; cull workers read concurrently which is safe as long
     // as no concurrent writes.
     SelectionState  selection_;
+    SelectionGroups selection_groups_;
+    bool            assembly_selection_ = true;
+    // Per model: object_id -> the object_ids of its element, for elements
+    // drawn as more than one object. Rebuilt when the element table changes.
+    struct ElementGroups {
+        std::size_t element_count = std::size_t(-1);
+        std::unordered_map<std::uint32_t, std::uint32_t> group_of;   // object -> index
+        std::vector<std::vector<std::uint32_t>>          groups;
+    };
+    mutable std::unordered_map<std::uint32_t, ElementGroups> element_groups_;
+    std::vector<std::uint32_t> elementObjects(std::uint32_t object_id) const;
     VisibilityState visibility_;
+    // Instances of removed objects still in a model; frame stats leave them out.
+    std::uint32_t removed_instance_count_ = 0;
 
     // ---- Scene state ---------------------------------------------------------
     //
@@ -2082,6 +2287,18 @@ private:
     // applyCachedModel, and uploads the chunk slices synchronously.
     std::unordered_map<std::uint32_t, std::unique_ptr<IfcViewData>>
         pending_direct_loads_;
+
+    // Chunks of a direct-load model that the pool could not take at
+    // finalizeModel: on the web the pool grows one frame later. A direct
+    // model has no file to read a chunk back from, so the bytes stay here
+    // and driveStreamingLoads tries them again each frame.
+    struct PendingDirectChunk {
+        std::uint32_t              session_model_id;
+        std::size_t                chunk_idx;
+        std::vector<std::uint8_t>  vbytes;
+        std::vector<std::uint32_t> idx;
+    };
+    std::vector<PendingDirectChunk> pending_direct_chunks_;
 
     // ---- Render-loop state (#84-x) ---------------------------------------
 
@@ -2238,6 +2455,8 @@ private:
     float camera_yaw_deg_    = 45.0f;
     float camera_pitch_deg_  = 30.0f;
     float camera_fov_y_deg_  = 45.0f;
+    // The least near and far distances. The planes in use are fitted to the
+    // scene on top of these: see cameraClipRange.
     float camera_near_       = 0.1f;
     float camera_far_        = 10000.0f;
     // Fly-camera move speed (m/s), wheel-adjustable via flyAdjustSpeed. Shared

@@ -1,0 +1,62 @@
+{
+	"$schema": "https://typedoc.org/schema.json",
+	"name": "@aeco-dev/bonsaiweb",
+	"entryPoints": [
+		"src/context/index.ts",
+		"src/engine/index.ts",
+		"src/model/index.ts",
+		"src/object/index.ts",
+		"src/view/index.ts",
+		"src/undo/index.ts",
+		"src/storage/index.ts",
+		"src/ifc/index.ts",
+		"src/shell/index.ts"
+	],
+	"tsconfig": "tsconfig.build.json",
+	"plugin": [
+		"typedoc-plugin-markdown"
+	],
+	"out": "docs/reference",
+	"readme": "none",
+	"entryFileName": "README.md",
+	"outputFileStrategy": "modules",
+	"excludePrivate": true,
+	"excludeInternal": true,
+	"disableSources": true,
+	"hidePageHeader": true,
+	"hideBreadcrumbs": true,
+	"useCodeBlocks": true,
+	"parametersFormat": "table",
+	"interfacePropertiesFormat": "table",
+	"typeDeclarationFormat": "table",
+	"groupOrder": [
+		"Functions",
+		"Variables",
+		"Interfaces",
+		"Type Aliases",
+		"*"
+	],
+	"indexFormat": "table",
+	"tableColumnSettings": {
+		"hideInherited": true
+	},
+	"sort": [
+		"kind",
+		"alphabetical"
+	],
+	"validation": {
+		"notExported": true,
+		"invalidLink": true,
+		"notDocumented": true
+	},
+	"treatWarningsAsErrors": true,
+	"logLevel": "Warn",
+	"requiredToBeDocumented": [
+		"Enum",
+		"Variable",
+		"Function",
+		"Class",
+		"Interface",
+		"TypeAlias"
+	]
+}

@@ -94,6 +94,17 @@ test('false origin: guessed for the first model, and overridable', async ({ page
   expect(set.rzDeg).toBeCloseTo(45, 6);
   expect(set.explicit).toBe(true);
 
+  // Clearing it goes back to the guess, and world 0, 0, 0 is drawn where the
+  // guess puts it again.
+  const cleared = await page.evaluate(() => {
+    window.viewer.clearFalseOrigin();
+    return { origin: window.viewer.getFalseOrigin(), world: window.viewer.worldOrigin() };
+  });
+  expect(cleared.origin.explicit).toBe(false);
+  cleared.origin.xyz.forEach((v, i) => expect(v).toBeCloseTo(guessed.xyz[i], 6));
+  expect(cleared.origin.rzDeg).toBeCloseTo(guessed.rzDeg, 6);
+  cleared.world.forEach((v) => expect(Number.isFinite(v)).toBe(true));
+
   expect(errors).toEqual([]);
 });
 

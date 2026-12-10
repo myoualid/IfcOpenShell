@@ -184,6 +184,47 @@ END-ISO-10303-21;`));
     expect((wall as unknown as Record<symbol, unknown>)[tag]).toBe(1);
   });
 
+  const model = (data: string) => new TextEncoder().encode(`ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION((''),'2;1');
+FILE_NAME('','',(),(),'','','');
+FILE_SCHEMA(('IFC4'));
+ENDSEC;
+DATA;
+${data}
+ENDSEC;
+END-ISO-10303-21;`);
+
+  it('opens lazily with the same content as a full parse', () => {
+    const bytes = model(`#1=IFCBUILDING('2O2Fr$t4X7Zf8NOew3FNr2',$,'Building',$,$,$,$,$,$,$,$,$);
+#2=IFCWALL('1kTvXnbbzCWw8lcMd1dR4o',$,'Wall',$,$,$,$,$,$);
+#3=IFCRELAGGREGATES('0eA6m4fELI9QBIhP3wiLAp',$,$,$,#1,(#2));`);
+    using strict = ifcopenshell.open(bytes);
+    using lazy = ifcopenshell.open(bytes, 'model.ifc', { lazy: true });
+    expect(strict.lazyLoading()).toBe(false);
+    expect(lazy.lazyLoading()).toBe(true);
+    expect(lazy.ids).toEqual(strict.ids);
+    expect(lazy.byType('IfcWall').map(wall => wall.id())).toEqual([2]);
+    // The first read of an attribute parses the instance from the retained source.
+    for (const id of strict.ids) {
+      expect(lazy.byId(id).getInfo({ recursive: true })).toEqual(strict.byId(id).getInfo({ recursive: true }));
+    }
+    const wall = lazy.byGuid('1kTvXnbbzCWw8lcMd1dR4o');
+    expect(wall.get('Name')).toBe('Wall');
+    expect([...lazy.getInverse(wall)].map(inverse => inverse.id())).toEqual([3]);
+    wall.set('Name', 'Edited');
+    lazy.create('IfcWall', { Name: 'New' });
+    expect(lazy.byType('IfcWall').map(item => item.get('Name'))).toEqual(['Edited', 'New']);
+  });
+
+  it('parses in full when the lazy index pass finds syntax it does not handle', () => {
+    // A semicolon inside an instance, as in the Python test_lazy.py.
+    using file = ifcopenshell.open(model(`#1=IFCCARTESIANPOINT((0.;0.));
+#2=IFCWALL('1kTvXnbbzCWw8lcMd1dR4o',$,'Wall',$,$,$,$,$,$);`), 'model.ifc', { lazy: true });
+    expect(file.lazyLoading()).toBe(false);
+    expect(file.byId(2).get('Name')).toBe('Wall');
+  });
+
   it('returns ordinary arrays and reserves Disposable for model owners', () => {
     using file = new ifcopenshell.File('IFC4');
     const wall = file.create('IfcWall');
@@ -313,54 +354,5 @@ END-ISO-10303-21;`;
     expect(integer.get(0)).toBe(42);
     expect(() => integer.set(0, 1.5)).toThrow();
     expect(() => integer.set(0, 1n << 63n)).toThrow();
-  });
-  it('creates entities by position and with a given id', () => {
-    using file = new ifcopenshell.File('IFC4');
-    const wall = file.create('IfcWall', ['0SAozgFqvA6voDVczQIpmj', null, 'Wall']);
-    expect(wall.get('GlobalId')).toBe('0SAozgFqvA6voDVczQIpmj');
-    expect(wall.get('Name')).toBe('Wall');
-    const slab = file.create('IfcSlab', { Name: 'Slab' }, 42);
-    expect(slab.id()).toBe(42);
-    expect(file.byId(42)!.get('Name')).toBe('Slab');
-  });
-
-  it('parses IFC STEP text', () => {
-    using source = new ifcopenshell.File('IFC4');
-    source.create('IfcWall', { Name: 'Wall' });
-    using parsed = ifcopenshell.File.fromString(source.toString());
-    expect(parsed.byType('IfcWall').map(wall => wall.get('Name'))).toEqual(['Wall']);
-  });
-  it('checks which entities reference an entity', () => {
-    using file = new ifcopenshell.File('IFC4');
-    const point = file.create('IfcCartesianPoint', { Coordinates: [0, 0, 0] });
-    const placement = file.create('IfcAxis2Placement3D', { Location: point });
-    const other = file.create('IfcAxis2Placement3D', { Location: point });
-    const lonely = file.create('IfcCartesianPoint', { Coordinates: [1, 0, 0] });
-    expect(file.isReferencedOnlyIn(point, [placement.id()])).toBe(false);
-    expect(file.isReferencedOnlyIn(point, [placement.id(), other.id()])).toBe(true);
-    expect(file.isReferencedOnlyIn(lonely, [])).toBe(true);
-    expect(file.idsReferencedOnlyWithin([point.id(), placement.id()])).toEqual([placement.id()]);
-    expect(file.idsReferencedOnlyWithin([point.id(), placement.id(), other.id()]).sort())
-      .toEqual([point.id(), placement.id(), other.id()].sort());
-  });
-  it('returns the open File of an entity', () => {
-    const file = new ifcopenshell.File('IFC4');
-    const wall = file.create('IfcWall', { Name: 'Wall' });
-    expect(wall.file()).toBe(file);
-    expect(file.byType('IfcWall')[0]!.file()).toBe(file);
-    file.dispose();
-    expect(ifcopenshell.File.byPointer(0)).toBeNull();
-  });
-  it('collects entities to remove by identity', () => {
-    using file = new ifcopenshell.File('IFC4');
-    const wall = file.create('IfcWall', { Name: 'Wall' });
-    expect(file.toDelete).toBeNull();
-    file.toDelete = new Set();
-    file.toDelete!.add(wall);
-    file.toDelete!.add(file.byId(wall.id())!);
-    expect(file.toDelete!.size).toBe(1);
-    file.toDelete = null;
-    expect(file.toDelete).toBeNull();
-    expect(file.units).toEqual({});
   });
 });

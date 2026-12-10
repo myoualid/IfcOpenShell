@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<!-- This file was generated with the assistance of an AI coding tool. -->
+<!-- Runs one sample of the docs: index.html?sample=getting-started/show. npm run build writes the .js file of each sample.
+     tests/browser/ui/samples.spec.mjs opens this page for each sample, and gives /model.ifc and /bonsai/ (the assets). -->
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<title>Bonsai Web sample</title>
+		<script type="importmap">
+		{
+			"imports": {
+				"@aeco-dev/bonsaiweb": "../../dist/index.js",
+				"@aeco-dev/ifcopenshell": "../../node_modules/@aeco-dev/ifcopenshell/dist/index.js",
+				"@aeco-dev/ifcopenshell/geom": "../../node_modules/@aeco-dev/ifcopenshell/dist/geom/index.js",
+				"@aeco-dev/ifcopenshell/api/pset": "../../node_modules/@aeco-dev/ifcopenshell/dist/python/api/pset/index.js",
+				"@aeco-dev/ifcopenshell/util/element": "../../node_modules/@aeco-dev/ifcopenshell/dist/python/util/element.js",
+				"@aeco-dev/ifcopenshell/util/placement": "../../node_modules/@aeco-dev/ifcopenshell/dist/python/util/placement.js",
+				"@aeco-dev/ifcopenshell/wasm": "../../node_modules/@aeco-dev/ifcopenshell/wasm/browser.js",
+				"@aeco-dev/ifcopenshell/wasm/api": "../../node_modules/@aeco-dev/ifcopenshell/wasm/wasm/ifcopenshell_api.mjs"
+			}
+		}
+		</script>
+	</head>
+	<body style="margin: 0">
+		<!-- the elements of index.html in the getting-started guide -->
+		<div id="viewer" style="position: relative; width: 100vw; height: 100vh"></div>
+		<button id="save" style="position: absolute; top: 8px; left: 8px">Save</button>
+		<script type="module">
+			const sample = new URLSearchParams( location.search ).get( 'sample' );
+			try {
+
+				await import( `./${ sample }.js` );
+				window.sampleResult = 'passed';
+
+			} catch ( error ) {
+
+				window.sampleResult = `failed: ${ error?.stack ?? error }`;
+
+			}
+		</script>
+	</body>
+</html>

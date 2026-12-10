@@ -27,7 +27,9 @@ docs/autoapi/
 __pycache__
 *.py.bak
 venv
-uv.lock
+# Those environments aren't locked, `uv.lock` is just a product of using uv for setting up dev envs.
+/uv.lock
+src/ifcopenshell-python/uv.lock
 
 # Visual Studio Code files
 .vscode
@@ -143,11 +145,13 @@ CLAUDE.local.md
 /src/bonsaiviewer-autodesk/build/
 /src/bonsaiviewer-autodesk/dist/
 
-# Python-to-TypeScript transpilation (src/transpiler): written by generate.py; not committed.
-# transpile.json is committed: it is the coverage baseline (each module's stubs and their reasons).
-/src/ts/ifcopenshell-js/src/util/
-/src/ts/ifcopenshell-js/src/api/
-/src/transpiler/types.json
+# Python-to-TypeScript transpilation (src/transpiler): written by generate.py and
+# parity/record.py; not committed.
+/src/ts/ifcopenshell-js/src/python/util/
+/src/ts/ifcopenshell-js/src/python/api/
+/src/ts/ifcopenshell-js/src/python/transpile.json
+/src/transpiler/parity/golden/
+/src/transpiler/parity/results.json
 /src/transpiler/TRACKING.md
 
 build-web/

@@ -124,7 +124,7 @@ jobs:
           }
           NODE
 
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@v7.0.0
         if: inputs.transpiled
         with:
           python-version: '3.13'

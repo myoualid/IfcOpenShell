@@ -4,6 +4,11 @@ permissions: {}
 
 on:
   workflow_dispatch:
+  # Publish @aeco-dev packages builds the wasm of @aeco-dev/ifcopenshell with this workflow.
+  workflow_call:
+    secrets:
+      BUILD_REPO_TOKEN:
+        required: false
 
 jobs:
   build:
@@ -11,7 +16,7 @@ jobs:
 
     steps:
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.3.2
+        uses: astral-sh/setup-uv@v10.3.3
 
       - name: Install Python
         # Installs latest Python version so it's preferred by uv over system Python.
@@ -49,7 +54,10 @@ jobs:
           path: ifcopenshell_build
           ref: wasm-native
           lfs: true
-          token: ${{ secrets.BUILD_REPO_TOKEN }}
+          # A fork has no BUILD_REPO_TOKEN, and an empty token stops the checkout. The
+          # build repository is public: the token of the run can read it. The push
+          # below then fails, which that step permits.
+          token: ${{ secrets.BUILD_REPO_TOKEN || github.token }}
           persist-credentials: true
 
       - name: Read pinned emsdk version
@@ -96,6 +104,7 @@ jobs:
           npm run stage
           cd ../ifcopenshell-js
           npm ci
+          uv run --no-project --with-requirements ../../transpiler/requirements.txt python ../../transpiler/generate.py
           npm run build
           npm test -- tests/io.test.ts
 
