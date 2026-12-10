@@ -121,4 +121,21 @@ npm install
 npm test
 ```
 
+`npm test` runs only the specs that your change can affect (`affected.mjs`):
+
+- A changed spec runs.
+- A file with its own specs runs them. The map is `AREAS` in `affected.mjs`. For example, the render passes run `features`, `snapshot` and `background`.
+- A change in `ifcviewer.js`, `main_web.cpp` or `ViewportCore` runs the specs that call the API it reaches: C++ function, then C export, then `ifcviewer.js` member, then the specs that call that member.
+- `smoke.spec` always runs.
+- All specs run when the script cannot tell. Examples are a change in the render loop, in a helper that no API member names, in the test server, or in a file that is not in the map. The script prints the reason.
+
+When to run all specs:
+
+- `npm run test:all` runs every spec. Run it before you open or update a pull request, and after a rebase.
+- `npm run test:branch` runs the specs for all the changes on the branch.
+- `node affected.mjs --dry` shows the selection and runs nothing.
+- Arguments after `--` go to Playwright.
+
+When you add a spec for a file that has no spec yet, add the file to `AREAS`.
+
 `WEB_BUILD_DIR` overrides the build directory. The default is `build-web` at the repository root.
