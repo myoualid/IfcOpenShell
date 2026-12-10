@@ -31,6 +31,7 @@
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepBndLib.hxx>
+#include <BRepClass3d_SolidClassifier.hxx>
 
 #include <vector>
 #include <thread>
@@ -114,6 +115,10 @@ double ifcopenshell::geom::util::min_edge_length(const TopoDS_Shape & a) {
 		GProp_GProps prop;
 		BRepGProp::LinearProperties(e, prop);
 		double l = prop.Mass();
+		if (!v0.IsNull() && !v1.IsNull() && l <= BRep_Tool::Tolerance(v0) + BRep_Tool::Tolerance(v1)) {
+			// Within the tolerances of its vertices the edge has no length, so it is not a feature to protect.
+			continue;
+		}
 		if (l < min_edge_len) {
 			min_edge_len = l;
 		}
@@ -161,9 +166,13 @@ double ifcopenshell::geom::util::min_vertex_edge_distance(const TopoDS_Shape & a
 				continue;
 			}
 
+			// Within the tolerances of the vertex and the edge the two coincide, so such a distance
+			// is a modelling defect (typically a T-junction), not a feature to protect.
+			const double coincident = BRep_Tool::Tolerance(v) + BRep_Tool::Tolerance(e);
+
 			for (int i = 1; i <= ext.NbExt(); ++i) {
 				const double m = sqrt(ext.SquareDistance(i));
-				if (m < M && m > min_search) {
+				if (m < M && m > min_search && m > coincident) {
 					M = m;
 				}
 			}
@@ -1470,7 +1479,8 @@ bool ifcopenshell::geom::util::boolean_operation(const boolean_settings& setting
 	}
 	if (!success) {
 		if (allow_retry) {
-			return boolean_operation(settings, a, b, op, result, new_fuzziness);
+			// Restart with all operands, `b` is assigned b_remainder_3d when processing (partially in 2d)
+			return boolean_operation(settings, a_input, b_input, op, result, new_fuzziness);
 		} else {
 			std::ostringstream message;
 			message << "No longer attempting boolean operation with higher fuzziness: next fuzziness=" << new_fuzziness
@@ -1494,7 +1504,63 @@ TopoDS_Shape ifcopenshell::geom::util::ensure_fit_for_subtraction(const TopoDS_S
 		return shape;
 	}
 
-	TopoDS_Shape solid_or_compound_of_solids;
+    // An IFC advanced/faceted BRep with voids results into a compound of compounds, each representing a shell.
+    bool has_nested_compounds = true;
+    for (TopoDS_Iterator it(shape); it.More(); it.Next()) {
+        has_nested_compounds &= it.Value().ShapeType() == TopAbs_COMPOUND;
+    }
+    if (has_nested_compounds) {
+        std::vector<TopoDS_Shape> children;
+        for (TopoDS_Iterator it(shape); it.More(); it.Next()) {
+            if (!is_compound_of_faces(it.Value())) {
+                return shape;
+            }
+            auto child = ensure_fit_for_subtraction(it.Value(), tol);
+            if (!TopExp_Explorer(child, TopAbs_SHELL).More()) {
+                return shape;
+            }
+            children.push_back(child);
+        }
+        // The taxonomy maps the external shell first. Define this macro to infer it
+        // instead from the child whose bounding box extends furthest along +X.
+        std::size_t exterior = 0;
+#ifdef IFCOPENSHELL_BREP_VOID_EXTERIOR_BY_MAX_X
+        double maximum_x = -std::numeric_limits<double>::infinity();
+        for (std::size_t i = 0; i < children.size(); ++i) {
+            Bnd_Box box;
+            BRepBndLib::Add(children[i], box);
+            if (box.IsVoid() || box.IsOpenXmax()) {
+                return shape;
+            }
+            const double x = box.CornerMax().X();
+            if (x > maximum_x) {
+                maximum_x = x;
+                exterior = i;
+            }
+        }
+#endif
+        BRep_Builder builder;
+        TopoDS_Solid solid;
+        builder.MakeSolid(solid);
+        for (std::size_t i = 0; i < children.size(); ++i) {
+            auto& child = children[i];
+            BRepClass3d_SolidClassifier classifier(child);
+            classifier.PerformInfinitePoint(tol);
+            const auto expected = i == exterior ? TopAbs_OUT : TopAbs_IN;
+            if (classifier.State() != TopAbs_OUT && classifier.State() != TopAbs_IN) {
+                return shape;
+            }
+            if (classifier.State() != expected) {
+                child.Reverse();
+            }
+            for (TopExp_Explorer shells(child, TopAbs_SHELL); shells.More(); shells.Next()) {
+                builder.Add(solid, shells.Current());
+            }
+        }
+        return BRepCheck_Analyzer(solid).IsValid() ? solid : shape;
+    }
+
+    TopoDS_Shape solid_or_compound_of_solids;
 	if (!create_solid_from_compound(shape, solid_or_compound_of_solids, tol)) {
 		return shape;
 	}

@@ -2,10 +2,10 @@ set(document_serializer_plugin_runtime_dir "$<TARGET_FILE_DIR:IfcGeom>")
 set(geometry_serializer_plugin_runtime_dir "$<TARGET_FILE_DIR:IfcGeom>")
 ifcopenshell_wasm_plugin_dependency(plugin_when_not_wasm)
 
-file(GLOB SERIALIZERS_H_FILES *.h)
+file(GLOB SERIALIZERS_H_FILES CONFIGURE_DEPENDS *.h)
 # ifcview_serializer.h includes src/ifcviewer headers, which are not installed.
 list(REMOVE_ITEM SERIALIZERS_H_FILES ${CMAKE_CURRENT_SOURCE_DIR}/ifcview_serializer.h)
-file(GLOB SERIALIZERS_S_H_FILES schema_dependent/*.h)
+file(GLOB SERIALIZERS_S_H_FILES CONFIGURE_DEPENDS schema_dependent/*.h)
 
 function(add_document_serializer_plugin target output_name)
     cmake_parse_arguments(PLUGIN "" "WASM_DEPENDS" "SOURCES;LIBRARIES;DEFINITIONS" ${ARGN})
@@ -150,7 +150,7 @@ endif()
 # .ifcview: the viewer's cached-geometry format (instanced, Morton-chunked,
 # zstd-compressed). The plugin compiles the ifcviewer .ifcview sources directly
 # (no Qt, no wgpu) so it writes exactly the layout the viewer/loader expect.
-if(NOT WASM_BUILD)
+if(WITH_ZSTD AND NOT WASM_BUILD)
     find_package(zstd ${ZSTD_MIN_VERSION} CONFIG REQUIRED)
     # The imported Eigen target is directory-scoped (created by ifcgeom), so
     # this directory needs its own lookup before it can link against it.

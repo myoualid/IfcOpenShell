@@ -73,12 +73,14 @@ namespace ifcopenshell {
 						if (has_openings && k->geometry_library() == "passthrough") {
 							continue;
 						}
+						std::vector<ifcopenshell::geom::conversion_result> results;
 						bool success = false;
 						const auto converted_before = rs.size();
 						try {
-							success = k->convert(item, rs);
+							success = k->convert(item, results);
 						} catch (...) {}
 						if (success) {
+							rs = std::move(results);
 							return true;
 						}
 						// Drop what a failed kernel converted before it gave up, or the
@@ -142,6 +144,8 @@ namespace ifcopenshell {
 					std::vector<std::unique_ptr<abstract_kernel>> ks;
 					for (auto& k : kernels_) {
 						ks.emplace_back(k->clone(logger));
+						ks.back()->partial_success_is_success = k->partial_success_is_success;
+						ks.back()->propagate_exceptions = k->propagate_exceptions;
 					}
 					// @todo ugly
 					return new hybrid_kernel(geometry_library(), file_, const_cast<ifcopenshell::geom::settings&>(settings()), std::move(ks), logger);
