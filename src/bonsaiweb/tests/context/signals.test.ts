@@ -39,8 +39,8 @@ describe( 'signals', () => {
 		const a = createContext();
 		const b = createContext();
 		const fn = vi.fn();
-		on( a, 'ready', fn );
-		emit( b, 'ready', undefined );
+		on( a, 'modelLoaded', fn );
+		emit( b, 'modelLoaded', { modelId: 'm1' } );
 		expect( fn ).not.toHaveBeenCalled();
 
 	} );

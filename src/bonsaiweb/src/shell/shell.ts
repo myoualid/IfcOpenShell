@@ -13,7 +13,6 @@ import fontsCss from '@aeco-dev/gui/fonts.css?inline';
 import guiCss from '@aeco-dev/gui/gui.css?inline';
 import shellCss from './css/bonsai.css?inline';
 import { isDirty, subscribe } from '../context/context.js';
-import { on } from '../context/signals.js';
 import type { Context } from '../context/types.js';
 import { createActions, runAction } from './actions.js';
 import { defaultRibbon } from './default-ribbon.js';
@@ -23,7 +22,6 @@ import { BUILT_IN_PANELS } from './panels/index.js';
 import { followProgress } from './progress.js';
 import { addRibbonGroups, followRibbon } from './ribbon.js';
 import { withPluginRibbons } from './ribbon-config.js';
-import { requestPanel } from './state.js';
 import type { PluginDefinition, Shell, ShellOptions, ShowOptions } from './types.js';
 
 // The action of each keyboard shortcut. Ctrl is also ⌘.
@@ -140,8 +138,6 @@ export async function showContext( shell: Shell, context: Context, { plugins = [
 		followProgress( context, shell.progress ),
 		enableDrop( context, shell.canvas, plugins ),
 		trackTitle( context, shell.options.title ?? document.title ),
-		// a function that wants a panel shown asks for it
-		on( context, 'panelRequested', ( { panel, ...data } ) => void requestPanel( shell, panel, data ) ),
 	);
 	if ( shell.options.keyboard !== false ) shell.cleanups.push( shortcuts( Object.fromEntries( Object.entries( SHORTCUTS ).map( ( [ keys, action ] ) => [ keys, () => void runAction( shell, action ) ] ) ) ) );
 	if ( shell.options.confirmUnload !== false ) shell.cleanups.push( confirmUnload( context ) );

@@ -1,7 +1,8 @@
 // This file was generated with the assistance of an AI coding tool.
 
 /**
- * Undo and redo. The step: the one way to edit IFC data.
+ * Undo and redo. step() is the one way to edit IFC data: undo reverts the
+ * edits of a step as one.
  *
  * Import it from `@aeco-dev/bonsaiweb`.
  *

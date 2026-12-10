@@ -6,6 +6,10 @@ Each release of `@aeco-dev/bonsaiweb`, newest first. While the version is `0.x`,
 
 ## Unreleased
 
+### Three signals removed
+
+- `Signals` has no `ready`, `destroyed` and `panelRequested`. The library never sent them. `createEngine()` resolves when the engine is ready, `destroyEngine()` is the call that ends it, and `requestPanel()` shows a panel.
+
 ### Shorter docs
 
 - The docs are shorter. [Getting started](docs/getting-started.md) makes a Vite app step by step.

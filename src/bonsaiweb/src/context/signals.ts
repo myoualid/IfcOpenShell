@@ -11,10 +11,6 @@ const log = /* @__PURE__ */ createLogger( 'bonsai' );
 
 /** The payload of each signal, by name. */
 export interface Signals {
-	/** the engine is attached and ifcopenshell is up */
-	ready: undefined;
-	/** the engine was destroyed; release what you hold */
-	destroyed: undefined;
 	/** a model or context started loading, or a conversion progressed */
 	modelLoadStarted: { source: 'file' | 'url' | 'federation' | 'convert', name?: string, phase?: string, ratio?: number, message?: string };
 	/** the geometry of a model is drawn */
@@ -27,8 +23,6 @@ export interface Signals {
 	contextSaved: { name: string, warnings: string[] };
 	/** an error occurred in work that no caller waits for */
 	error: { source: string, message: string };
-	/** something asks the shell, if there is one, to show a panel */
-	panelRequested: { panel: string, show?: boolean, [ key: string ]: unknown };
 }
 
 /** The name of a signal: a key of Signals. */
