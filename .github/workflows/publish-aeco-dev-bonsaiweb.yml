@@ -256,9 +256,11 @@ jobs:
           path: IfcOpenShell/src/bonsaiweb/_site
           retention-days: 1
 
+  # wasm and viewer are skipped when their package comes from npm. A skipped job also
+  # skips each later job of the chain, unless the `if` of that job has a status function.
   publish:
     needs: [check, packages]
-    if: inputs.publish && needs.check.outputs.any == 'true'
+    if: ${{ !cancelled() && needs.packages.result == 'success' && inputs.publish && needs.check.outputs.any == 'true' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     permissions:
@@ -293,7 +295,7 @@ jobs:
 
   pages:
     needs: packages
-    if: inputs.docs
+    if: ${{ !cancelled() && needs.packages.result == 'success' && inputs.docs }}
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     permissions:
