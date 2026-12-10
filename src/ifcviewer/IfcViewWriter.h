@@ -20,9 +20,8 @@
 #ifndef IFCVIEWWRITER_H
 #define IFCVIEWWRITER_H
 
-// Baking a .ifcview (format in IfcViewFormat.h).  Desktop only: the web build
-// never writes a .ifcview and links a decompress-only zstd, so this file is not
-// compiled under Emscripten.
+// Baking a .ifcview (format in IfcViewFormat.h).  The desktop writes it next to
+// the IFC; the web viewer serializes it in memory and the page stores it.
 
 #include "IfcViewFormat.h"
 
@@ -36,8 +35,11 @@
 std::vector<std::uint8_t> compressIfcViewFrame(const std::uint8_t* src, std::size_t n,
                                                int level);
 
-// Write `data` to the .ifcview path for `ifc_path` (see ifcViewPathFor),
-// compressing every chunk's geometry in parallel.
+// The .ifcview bytes of `data`, compressing every chunk's geometry in parallel
+// where threads are available.  Empty on error.
+std::vector<std::uint8_t> serializeIfcView(const IfcViewData& data);
+
+// Write `data` to the .ifcview path for `ifc_path` (see ifcViewPathFor).
 bool writeIfcView(const std::string& ifc_path, const IfcViewData& data);
 
 #endif // IFCVIEWWRITER_H

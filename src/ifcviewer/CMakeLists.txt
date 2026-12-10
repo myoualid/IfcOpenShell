@@ -140,6 +140,7 @@ endif()
 # Keep this list explicit (no glob) — the boundary is the whole point.
 set(IFCVIEWER_CORE_SOURCES
     AxisIndicatorRenderer.cpp
+    MeasureReadout.cpp
     BufferPool.cpp
     GridHelperRenderer.cpp
     TileWorld.cpp
@@ -154,6 +155,13 @@ set(IFCVIEWER_CORE_SOURCES
     GpuBudget.cpp
     GpuMemory.cpp
     IfcViewReader.cpp
+    # .ifcview producers: the desktop SceneLoader and the web viewer both build
+    # the cache from streamed meshes and instances with these.
+    MeshDedup.cpp
+    StreamedRecords.cpp
+    IfcViewAssembler.cpp
+    IfcViewLayout.cpp
+    IfcViewWriter.cpp
     StreamingThread.cpp
     SectionGizmoRenderer.cpp
     ViewportCore.cpp
@@ -164,10 +172,10 @@ set(IFCVIEWER_CORE_SOURCES
     ViewportSnapshot.cpp
     WgpuDynamicOffsets.cpp
 )
-# Web needs a zstd DECODER (Emscripten has no zstd port; the desktop links the
-# full libzstd below). Rather than vendor a generated blob, fetch the pinned
-# zstd source and compile its decompress-only subset — the exact set zstd's
-# own single-file decoder inlines — straight into the wasm.
+# Web needs zstd (Emscripten has no zstd port; the desktop links the full
+# libzstd below). Rather than vendor a generated blob, fetch the pinned zstd
+# source and compile its single-threaded decoder and compressor straight into
+# the wasm: the decoder reads chunks, the compressor bakes the .ifcview.
 if(EMSCRIPTEN)
     include(FetchContent)
     FetchContent_Declare(zstd_dec
@@ -192,7 +200,21 @@ if(EMSCRIPTEN)
         ${ZSTD_DEC_DIR}/common/threading.c
         ${ZSTD_DEC_DIR}/common/xxhash.c
         ${ZSTD_DEC_DIR}/common/zstd_common.c
-        ${ZSTD_DEC_DIR}/common/debug.c)
+        ${ZSTD_DEC_DIR}/common/debug.c
+        # The compressor, for the .ifcview the web viewer bakes on first open.
+        ${ZSTD_DEC_DIR}/compress/zstd_compress.c
+        ${ZSTD_DEC_DIR}/compress/zstd_compress_literals.c
+        ${ZSTD_DEC_DIR}/compress/zstd_compress_sequences.c
+        ${ZSTD_DEC_DIR}/compress/zstd_compress_superblock.c
+        ${ZSTD_DEC_DIR}/compress/zstd_preSplit.c
+        ${ZSTD_DEC_DIR}/compress/zstd_double_fast.c
+        ${ZSTD_DEC_DIR}/compress/zstd_fast.c
+        ${ZSTD_DEC_DIR}/compress/zstd_lazy.c
+        ${ZSTD_DEC_DIR}/compress/zstd_ldm.c
+        ${ZSTD_DEC_DIR}/compress/zstd_opt.c
+        ${ZSTD_DEC_DIR}/compress/fse_compress.c
+        ${ZSTD_DEC_DIR}/compress/huf_compress.c
+        ${ZSTD_DEC_DIR}/compress/hist.c)
     # wasm isn't x86-64 → no BMI2 asm path (belt-and-braces disable).
     set_source_files_properties(${ZSTD_DEC_SRC} PROPERTIES
         COMPILE_DEFINITIONS "ZSTD_DISABLE_ASM=1")
@@ -201,6 +223,8 @@ if(EMSCRIPTEN)
 endif()
 set(IFCVIEWER_CORE_HEADERS
     AxisIndicatorRenderer.h
+    DepthConvention.h
+    MeasureReadout.h
     BufferPool.h
     GridHelperRenderer.h
     TileWorld.h
@@ -226,6 +250,11 @@ set(IFCVIEWER_CORE_HEADERS
     FederationMath.h
     IfcViewFormat.h
     IfcViewReader.h
+    MeshDedup.h
+    StreamedRecords.h
+    IfcViewAssembler.h
+    IfcViewLayout.h
+    IfcViewWriter.h
     StreamingThread.h
     VertexQuantization.h
     ViewportCore.h

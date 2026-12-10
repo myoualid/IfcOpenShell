@@ -32,7 +32,7 @@
 //   the single object_id     (one of those meshes)
 //
 // Equal neighbouring levels collapse, so a plain wall gives one level.
-// A click selects level 0; Shift cycles deeper, like Revit's Tab.
+// A click selects level 0; Shift+click selects level 1.
 //
 // Assemblies come from the host (IfcRelAggregates, or any grouping it likes)
 // as a tree of groups per key (a source id). The element level comes from the
@@ -54,8 +54,8 @@ public:
     };
     using Ids = std::vector<std::uint32_t>;
     // One level, sorted ascending. Shared: an assembly's ids are collected
-    // once and every object in it hands out the same list, so the pointer
-    // moving across a 100k-object assembly neither copies nor re-sorts it.
+    // once and every object in it hands out the same list, so a click on a
+    // 100k-object assembly neither copies nor re-sorts it.
     using Level = std::shared_ptr<const Ids>;
 
     // Replace the groups of `key`. A parent index out of range (or one that
@@ -108,6 +108,12 @@ public:
         return out.size();
     }
 
+    // The level a click takes: the outermost, or with Shift the one below it.
+    static Level clickLevel(const std::vector<Level>& levels, bool deep) {
+        if (levels.empty()) return nullptr;
+        return levels[deep && levels.size() > 1 ? 1 : 0];
+    }
+
 private:
     struct Tree {
         std::vector<Group>                    groups;
@@ -157,90 +163,6 @@ private:
     }
 
     std::map<int, Tree> trees_;
-};
-
-// The hover state behind Shift cycling: which object the pointer is on, its
-// levels, and which level a click would take.
-class SelectionCycle {
-public:
-    using Ids   = SelectionGroups::Ids;
-    using Level = SelectionGroups::Level;
-
-    // The pointer is now on `object_id` with these levels. Moving within the
-    // same outermost level (another mesh of the same crane) keeps the chosen
-    // depth; anywhere else starts again at the top, or one below it while
-    // Shift is held. Returns true when the previewed level changed.
-    bool hover(std::uint32_t object_id, std::vector<Level> levels, bool deep) {
-        const Level before = currentLevel();
-        const bool same_root = !levels_.empty() && !levels.empty() &&
-                               sameLevel(levels_.front(), levels.front());
-        object_ = object_id;
-        levels_ = std::move(levels);
-        if (!same_root) index_ = 0;
-        if (deep && index_ == 0) index_ = 1;
-        clampIndex();
-        return !sameLevel(currentLevel(), before);
-    }
-
-    // New levels for the same object (an element table arrived). Keeps the depth.
-    bool refresh(std::vector<Level> levels) {
-        const Level before = currentLevel();
-        levels_ = std::move(levels);
-        clampIndex();
-        return !sameLevel(currentLevel(), before);
-    }
-
-    void clear() { object_ = 0; levels_.clear(); index_ = 0; }
-
-    // One level deeper, wrapping back to the top after the last.
-    bool cycle() {
-        if (levels_.size() < 2) return false;
-        index_ = (index_ + 1) % int(levels_.size());
-        return true;
-    }
-
-    // At the top, go one level down; elsewhere stay. Used when Shift goes down,
-    // so Shift+click without any tapping still reaches below the assembly.
-    bool deepen() {
-        if (index_ != 0 || levels_.size() < 2) return false;
-        index_ = 1;
-        return true;
-    }
-
-    // Back to the top level (after a plain click).
-    bool top() {
-        if (index_ == 0) return false;
-        index_ = 0;
-        return true;
-    }
-
-    std::uint32_t object() const { return object_; }
-    int           index()  const { return index_; }
-    int           count()  const { return int(levels_.size()); }
-    const std::vector<Level>& levels() const { return levels_; }
-    const Ids& current() const {
-        static const Ids none;
-        return levels_.empty() ? none : *levels_[std::size_t(index_)];
-    }
-
-private:
-    Level currentLevel() const { return levels_.empty() ? nullptr : levels_[std::size_t(index_)]; }
-
-    // Shared levels compare by pointer; only equal sizes fall back to the ids.
-    static bool sameLevel(const Level& a, const Level& b) {
-        if (a == b) return true;
-        if (!a || !b || a->size() != b->size()) return false;
-        return *a == *b;
-    }
-
-    void clampIndex() {
-        if (levels_.empty()) index_ = 0;
-        else index_ = std::min(index_, int(levels_.size()) - 1);
-    }
-
-    std::uint32_t      object_ = 0;
-    std::vector<Level> levels_;
-    int                index_  = 0;
 };
 
 #endif // SELECTIONGROUPS_H

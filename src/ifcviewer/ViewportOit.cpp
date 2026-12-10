@@ -107,7 +107,7 @@ bool ViewportCore::buildOitPipelines() {
     WGPUDepthStencilState depth = {};
     depth.format              = WGPUTextureFormat_Depth32Float;
     depth.depthWriteEnabled   = WGPUOptionalBool_False;
-    depth.depthCompare        = WGPUCompareFunction_Less;
+    depth.depthCompare        = ifcviewer::depth::kNearer;
     depth.stencilFront.compare = WGPUCompareFunction_Always;
     depth.stencilBack.compare  = WGPUCompareFunction_Always;
 

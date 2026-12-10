@@ -695,7 +695,7 @@ void ViewportCore::encodeGBufferPass(WGPUCommandEncoder enc, WGPUBindGroup frame
     depth.view            = pick_depth_view_;
     depth.depthLoadOp     = WGPULoadOp_Clear;
     depth.depthStoreOp    = WGPUStoreOp_Store;
-    depth.depthClearValue = 1.0f;
+    depth.depthClearValue = ifcviewer::depth::kClearFar;
     depth.stencilLoadOp   = WGPULoadOp_Undefined;
     depth.stencilStoreOp  = WGPUStoreOp_Undefined;
     depth.stencilReadOnly = true;

@@ -154,12 +154,17 @@ std::vector<InstanceGpu> instanceGpuRecords(const std::vector<InstanceInfo>& ins
 
 void ViewportCore::removeModel(uint32_t session_model_id) {
     markCullInputsChanged();
+    pending_direct_loads_.erase(session_model_id);
     auto it = models_gpu_.find(session_model_id);
     if (it == models_gpu_.end()) return;
+    for (const InstanceInfo& inst : it->second.instances) {
+        if (!visibility_.isRemoved(inst.object_id)) continue;
+        visibility_.forget(inst.object_id);
+        --removed_instance_count_;
+    }
     releaseWgpuModelGpuData(it->second, pool_);
     models_gpu_.erase(it);
     element_groups_.erase(session_model_id);
-    clearHover();
     host_->requestFrame();
 }
 
@@ -167,8 +172,10 @@ void ViewportCore::resetScene() {
     markCullInputsChanged();
     for (auto& [session_model_id, m] : models_gpu_) releaseWgpuModelGpuData(m, pool_);
     models_gpu_.clear();
+    pending_direct_loads_.clear();
     element_groups_.clear();
-    clearHover();
+    visibility_.clearRemoved();
+    removed_instance_count_ = 0;
     // A fresh scene should auto-frame its first model. Without this the flag
     // stays set from the previous scene (on web, the embedded sample sets it at
     // startup), so the next load — e.g. a ?model= federation after clear_scene_c
@@ -282,6 +289,46 @@ void ViewportCore::setModelTransformation(uint32_t session_model_id,
 
 // ---- Camera math ----------------------------------------------------------
 
+void ViewportCore::cameraClipRange(float& near_out, float& far_out) const {
+    near_out = camera_near_;
+    far_out  = camera_far_;
+    // The visible models' bounds from the chunk boxes: a few per model, where
+    // the instances are one per placed product and this runs several times a
+    // frame. A model with no chunk plan falls back to its instances.
+    float mn[3], mx[3];
+    for (int a = 0; a < 3; ++a) {
+        mn[a] =  std::numeric_limits<float>::infinity();
+        mx[a] = -std::numeric_limits<float>::infinity();
+    }
+    auto fold = [&](const float lo[3], const float hi[3]) {
+        if (!(lo[0] <= hi[0])) return;   // an empty chunk keeps its inverted box
+        for (int a = 0; a < 3; ++a) {
+            mn[a] = std::min(mn[a], lo[a]);
+            mx[a] = std::max(mx[a], hi[a]);
+        }
+    };
+    for (const auto& [session_model_id, m] : models_gpu_) {
+        if (m.hidden) continue;
+        if (!m.chunks.empty()) {
+            for (const auto& c : m.chunks) fold(c.aabb_min, c.aabb_max);
+        } else {
+            for (const auto& inst : m.instances) fold(inst.world_aabb_min, inst.world_aabb_max);
+        }
+    }
+    if (!(mn[0] <= mx[0])) return;
+    const Eigen::Vector3f eye = orbitEye(camera_target_, camera_distance_,
+                                         camera_yaw_deg_, camera_pitch_deg_);
+    const float aspect = (aspect_override_ > 0.0f) ? aspect_override_
+                       : (configured_h_ > 0)
+                            ? float(configured_w_) / float(configured_h_)
+                            : 1.0f;
+    const float tan_half = std::tan(camera_fov_y_deg_ * 0.5f * kPiF / 180.0f);
+    const float cos_half_diagonal =
+        1.0f / std::sqrt(1.0f + tan_half * tan_half * (1.0f + aspect * aspect));
+    fitClipRange(eye, camera_distance_, mn, mx, camera_near_, camera_far_, near_out, far_out,
+                 cos_half_diagonal);
+}
+
 void ViewportCore::buildViewProj(Eigen::Matrix4f& view_out,
                                  Eigen::Matrix4f& proj_out) const {
     const Eigen::Vector3f target(camera_target_[0], camera_target_[1], camera_target_[2]);
@@ -305,14 +352,17 @@ void ViewportCore::buildViewProj(Eigen::Matrix4f& view_out,
             * std::tan(camera_fov_y_deg_ * 0.5f * kDeg2Rad);
         const float half_w = half_h * aspect;
         const float depth  = camera_distance_ * 10.0f;
-        p = orthoGL(-half_w, half_w, -half_h, half_h, -depth, depth);
+        // GL depth [-1, 1] to reversed WebGPU depth [1, 0].
+        Eigen::Matrix4f z_remap = Eigen::Matrix4f::Identity();
+        z_remap(2, 2) = -0.5f;
+        z_remap(2, 3) =  0.5f;
+        p = z_remap * orthoGL(-half_w, half_w, -half_h, half_h, -depth, depth);
     } else {
-        p = perspectiveYFovGL(camera_fov_y_deg_, aspect, camera_near_, camera_far_);
+        float near_plane, far_plane;
+        cameraClipRange(near_plane, far_plane);
+        p = perspectiveYFovReversedZ(camera_fov_y_deg_, aspect, near_plane, far_plane);
     }
-    Eigen::Matrix4f z_remap = Eigen::Matrix4f::Identity();
-    z_remap(2, 2) = 0.5f;
-    z_remap(2, 3) = 0.5f;
-    proj_out = ndc_crop_ * z_remap * p;
+    proj_out = ndc_crop_ * p;
 }
 
 bool ViewportCore::projectWorldToCss(float x, float y, float z,
@@ -650,6 +700,8 @@ void ViewportCore::setNavPreset(const char* name) {
         nav_bindings_ = { B::Middle, M::Shift, B::Middle, M::Plain,  B::Left,  M::Plain };
     else if (name && std::strcmp(name, "web") == 0)
         nav_bindings_ = { B::Left,   M::Plain,  B::Middle, M::Plain,  B::Right, M::Plain };
+    else if (name && std::strcmp(name, "map") == 0)
+        nav_bindings_ = { B::Left,   M::Plain,  B::Right,  M::Plain,  B::Left,  M::Plain };
     else  // blender (default)
         nav_bindings_ = { B::Middle, M::Plain,  B::Middle, M::Shift, B::Left,  M::Plain };
 }
@@ -890,7 +942,7 @@ bool ViewportCore::computeObjectAabb(uint32_t object_id,
     }
     for (const auto& [session_model_id, m] : models_gpu_) {
         for (const auto& inst : m.instances) {
-            if (inst.object_id != object_id) continue;
+            if (inst.object_id != object_id || visibility_.isRemoved(object_id)) continue;
             for (int i = 0; i < 3; ++i) {
                 mn[i] = std::min(mn[i], inst.world_aabb_min[i]);
                 mx[i] = std::max(mx[i], inst.world_aabb_max[i]);
@@ -1046,6 +1098,12 @@ struct FrameUniforms {
     sky_nadir:     vec4<f32>,
     // 4D schedule: x = time, y = on, z = ghost alpha, w = drop height.
     schedule:      vec4<f32>,
+    // Planet rim glow and surface haze (setAtmosphere): xyz = centre,
+    // w = radius (0 = off); colour rgb linear, w = thickness (m);
+    // background rgb linear (when the sky is off), w = strength.
+    atmosphere:       vec4<f32>,
+    atmosphere_color: vec4<f32>,
+    atmosphere_bg:    vec4<f32>,
 };
 
 // Returns true if `world` lies on the positive (clipped-away) side of any
@@ -1073,7 +1131,8 @@ struct PerModel {
     draw_count:           u32,
     total_vertex_count:   u32,
     _pad0:                u32,
-    _pad1:                u32,
+    // Cross-fade (ModelGpuData::fade_bits); 0 = drawn in full.
+    fade:                 u32,
 };
 
 @group(0) @binding(0) var<uniform> u_frame: FrameUniforms;
@@ -1221,7 +1280,40 @@ struct VsOut {
     // Baked vertex normal in world space (not normalised).
     @location(5) normal: vec3<f32>,
     @location(6) @interpolate(flat) material: u32,
+    @location(7) @interpolate(flat) fade: u32,
 };
+
+// Cross-fade between levels of detail: true where this model leaves the
+// pixel to the model it replaces (or that replaces it). `frag` is the
+// fragment's window position. The threshold is interleaved gradient noise,
+// so the fade has no visible grid; the other half takes 1 - t, and two
+// models at shares s and 1 - s split every pixel between them.
+fn fadeHidden(fade: u32, frag: vec2<f32>) -> bool {
+    if ((fade & 0x20000u) == 0u) { return false; }
+    var t = fract(52.9829189 * fract(dot(floor(frag), vec2<f32>(0.06711056, 0.00583715))));
+    // Low 16 bits: a threshold on t. The normal half draws where t is below
+    // it, the other half where t is at or above it, so a model at share s
+    // (normal) and one at share 1 - s (other) draw every pixel exactly once.
+    let below = t < f32(fade & 0xFFFFu) / 65535.0;
+    return select(!below, below, (fade & 0x10000u) != 0u);
+}
+
+// Haze over a planet's surface (setAtmosphere), thicker toward the limb and
+// with distance. 0 when the atmosphere is off.
+fn atmosphereHaze(world: vec3<f32>) -> f32 {
+    let R = u_frame.atmosphere.w;
+    if (R <= 0.0) { return 0.0; }
+    let thick = max(u_frame.atmosphere_color.w, 1.0);
+    let eye = u_frame.eye.xyz;
+    let up = normalize(world - u_frame.atmosphere.xyz);
+    let v = world - eye;
+    let dist = length(v);
+    let graze = 1.0 - abs(dot(up, v / max(dist, 1e-3)));
+    let altitude = max(length(eye - u_frame.atmosphere.xyz) - R, 0.0);
+    let far_out = smoothstep(2.0 * thick, 20.0 * thick, altitude);
+    let deep = 1.0 - exp(-dist / (30.0 * thick));
+    return clamp(u_frame.atmosphere_bg.w * (0.07 * deep + 0.93 * pow(graze, 3.0)) * far_out * deep, 0.0, 0.85);
+}
 
 // Normal of the fragment's triangle, facing the viewer.
 fn flatNormal(world_pos: vec3<f32>, front_facing: bool) -> vec3<f32> {
@@ -1313,6 +1405,7 @@ fn vs_main(@builtin(vertex_index) vid: u32) -> VsOut {
     let n_local = octDecode(vec2<f32>(f32(extractI8(w1, 2u)), f32(extractI8(w1, 3u))) / 127.0);
 
     var out: VsOut;
+    out.fade = u_model.fade;
     out.has_override = has_override;
     out.normal    = animatedNormal(inst.object_id, (inst.transform * vec4<f32>(n_local, 0.0)).xyz);
     out.material  = inst.material;
@@ -1373,6 +1466,7 @@ fn toneMap(x: vec3<f32>, op: u32) -> vec3<f32> {
 fn shadeSurface(in: VsOut, front_facing: bool) -> vec4<f32> {
     if (is_section_clipped(in.world_pos)) { discard; }
     if (scheduleClipped(in.object_id, in.world_pos)) { discard; }
+    if (fadeHidden(in.fade, in.clip_pos.xy)) { discard; }
 
     var n = flatNormal(in.world_pos, front_facing);
     // Smooth normals: the interpolated vertex normal, turned to the viewer's
@@ -1459,9 +1553,6 @@ fn shadeSurface(in: VsOut, front_facing: bool) -> vec4<f32> {
         let t1 = vec3<f32>(0.4, 0.8, 1.0);
         if ((flags & 1u) != 0u) { color = mix(color, select(t0, srgbToLinear(t0), encoded_out), 0.45); }
         if ((flags & 2u) != 0u) { color = mix(color, select(t1, srgbToLinear(t1), encoded_out), 0.40); }
-        // bit 2 = hovered: what a click would take (assembly / part cycle).
-        let t2 = vec3<f32>(1.0, 0.78, 0.25);
-        if ((flags & 4u) != 0u) { color = mix(color, select(t2, srgbToLinear(t2), encoded_out), 0.35); }
     }
 
     // Cancel the swap chain's implicit linear→sRGB encoding so the final
@@ -1472,6 +1563,12 @@ fn shadeSurface(in: VsOut, front_facing: bool) -> vec4<f32> {
     // state.
     // A reflective surface reflects more at grazing angles: glass seen edge-on
     // reads more opaque, as it does in life.
+    // Planet haze, in the space of `color` (the sky colours are linear).
+    let haze = atmosphereHaze(in.world_pos);
+    if (haze > 0.0) {
+        let hc = u_frame.atmosphere_color.xyz;
+        color = mix(color, select(pow(hc, vec3<f32>(1.0 / 2.2)), hc, encoded_out), haze);
+    }
     var alpha_out = min(in.color.a + (1.0 - in.color.a) * fres, u_frame.xray_alpha_cap);
     // Construction not yet started, shown as a ghost.
     if (phase == 2u) { alpha_out = min(alpha_out, u_frame.schedule.z); }
@@ -1508,6 +1605,7 @@ fn fs_oit(in: VsOut, @builtin(front_facing) front_facing: bool) -> OitOut {
 fn fs_depth_only(in: VsOut) -> @location(0) vec4<f32> {
     if (is_section_clipped(in.world_pos)) { discard; }
     if (scheduleClipped(in.object_id, in.world_pos)) { discard; }
+    if (fadeHidden(in.fade, in.clip_pos.xy)) { discard; }
     return vec4<f32>(0.0);
 }
 
@@ -1520,6 +1618,7 @@ fn fs_depth_only(in: VsOut) -> @location(0) vec4<f32> {
 fn fs_mask(in: VsOut) -> @location(0) f32 {
     if (is_section_clipped(in.world_pos)) { discard; }
     if (scheduleClipped(in.object_id, in.world_pos)) { discard; }
+    if (fadeHidden(in.fade, in.clip_pos.xy)) { discard; }
     if (in.object_id >= arrayLength(&sel_flags)) { discard; }
     if ((sel_flags[in.object_id] & 1u) == 0u) { discard; }
     return 1.0;
@@ -1534,6 +1633,7 @@ struct VsOutPick {
     @builtin(position) clip_pos: vec4<f32>,
     @location(0) @interpolate(flat) object_id: u32,
     @location(1) world_pos: vec3<f32>,
+    @location(2) @interpolate(flat) fade: u32,
 };
 
 // Section tool needs the actual per-fragment normal (the AABB face was
@@ -1554,6 +1654,7 @@ fn vs_pick(@builtin(vertex_index) vid: u32) -> VsOutPick {
         out.clip_pos  = vec4<f32>(0.0, 0.0, 0.0, 0.0);
         out.object_id = 0u;
         out.world_pos = vec3<f32>(0.0, 0.0, 0.0);
+        out.fade      = 0u;
         return out;
     }
 
@@ -1578,6 +1679,7 @@ fn vs_pick(@builtin(vertex_index) vid: u32) -> VsOutPick {
     out.clip_pos  = u_frame.view_proj * world4;
     out.object_id = inst.object_id;
     out.world_pos = world4.xyz;
+    out.fade      = u_model.fade;
     return out;
 }
 
@@ -1585,6 +1687,7 @@ fn vs_pick(@builtin(vertex_index) vid: u32) -> VsOutPick {
 fn fs_pick(in: VsOutPick, @builtin(front_facing) front_facing: bool) -> FsOutPick {
     if (is_section_clipped(in.world_pos)) { discard; }
     if (scheduleClipped(in.object_id, in.world_pos)) { discard; }
+    if (fadeHidden(in.fade, in.clip_pos.xy)) { discard; }
     var out: FsOutPick;
     out.object_id = in.object_id;
     // Pack signed normal into RGBA16F (unsigned-ish half range) as ×0.5+0.5.
@@ -1601,6 +1704,7 @@ fn fs_pick(in: VsOutPick, @builtin(front_facing) front_facing: bool) -> FsOutPic
 @fragment
 fn fs_boxpick(in: VsOutPick) {
     if (is_section_clipped(in.world_pos)) { discard; }
+    if (fadeHidden(in.fade, in.clip_pos.xy)) { discard; }
     let word = in.object_id >> 5u;
     if (word >= arrayLength(&hit_flags)) { return; }
     atomicOr(&hit_flags[word], 1u << (in.object_id & 31u));
@@ -1718,14 +1822,28 @@ fn vs_sky(@builtin(vertex_index) vid: u32) -> VsOutSky {
 
 @fragment
 fn fs_sky(in: VsOutSky) -> @location(0) vec4<f32> {
-    let a = u_frame.inv_view_proj * vec4<f32>(in.ndc, 0.0, 1.0);
-    let b = u_frame.inv_view_proj * vec4<f32>(in.ndc, 1.0, 1.0);
+    // Reversed depth: 1 is the near plane, 0 the far plane.
+    let a = u_frame.inv_view_proj * vec4<f32>(in.ndc, 1.0, 1.0);
+    let b = u_frame.inv_view_proj * vec4<f32>(in.ndc, 0.0, 1.0);
     let d = normalize(b.xyz / b.w - a.xyz / a.w);
     var c: vec3<f32>;
-    if (d.z >= 0.0) {
+    if (u_frame.sky_zenith.w < 0.5) {
+        c = u_frame.atmosphere_bg.xyz;   // the sky is off: the atmosphere alone
+    } else if (d.z >= 0.0) {
         c = mix(u_frame.sky_horizon.xyz, u_frame.sky_zenith.xyz, sqrt(d.z));
     } else {
         c = mix(u_frame.sky_horizon.xyz, u_frame.sky_nadir.xyz, sqrt(min(-d.z * 4.0, 1.0)));
+    }
+    // Planet rim: the glow falls off with the height of the ray's closest
+    // approach above the surface. A ray that meets the planet is covered by
+    // it (or shows the glow where no surface is drawn yet).
+    let R = u_frame.atmosphere.w;
+    if (R > 0.0) {
+        let o = u_frame.eye.xyz - u_frame.atmosphere.xyz;
+        let tc = max(-dot(o, d), 0.0);
+        let h = max(length(o + d * tc) - R, 0.0);
+        let glow = u_frame.atmosphere_bg.w * exp(-h / max(u_frame.atmosphere_color.w, 1.0));
+        c = mix(c, u_frame.atmosphere_color.xyz, clamp(glow, 0.0, 1.0));
     }
     return vec4<f32>(c, 1.0);
 }
@@ -1818,7 +1936,7 @@ bool ViewportCore::buildPipelines() {
     WGPUDepthStencilState depth = {};
     depth.format              = WGPUTextureFormat_Depth32Float;
     depth.depthWriteEnabled   = WGPUOptionalBool_True;
-    depth.depthCompare        = WGPUCompareFunction_Less;
+    depth.depthCompare        = ifcviewer::depth::kNearer;
     depth.stencilFront.compare = WGPUCompareFunction_Always;
     depth.stencilBack.compare  = WGPUCompareFunction_Always;
 
@@ -2079,30 +2197,12 @@ void ViewportCore::flushObjectState() {
 }
 
 void ViewportCore::uploadSelectionFlagsIfDirty() {
-    if (!selection_flags_buffer_) return;
-    if (selection_.dirty() || selection_flags_scratch_.size() != selection_flags_capacity_) {
-        selection_.fillFlagsArray(selection_flags_scratch_, selection_flags_capacity_);
-        wgpuQueueWriteBuffer(queue_, selection_flags_buffer_, 0,
-                             selection_flags_scratch_.data(),
-                             selection_flags_scratch_.size() * sizeof(uint32_t));
-        selection_.markClean();
-        return;
-    }
-    if (!selection_.hoverDirty()) return;
-    // Hover only: patch the entries that changed, written as runs. Ids a few
-    // entries apart share a run, so a hovered assembly costs a handful of
-    // small writes instead of the whole array (4 MB at a million objects).
-    const std::vector<std::uint32_t> ids = selection_.patchHoverFlags(selection_flags_scratch_);
-    constexpr std::uint32_t kGap = 64;
-    for (std::size_t i = 0; i < ids.size();) {
-        std::size_t j = i;
-        while (j + 1 < ids.size() && ids[j + 1] - ids[j] <= kGap) ++j;
-        wgpuQueueWriteBuffer(queue_, selection_flags_buffer_,
-                             std::uint64_t(ids[i]) * sizeof(std::uint32_t),
-                             selection_flags_scratch_.data() + ids[i],
-                             std::size_t(ids[j] - ids[i] + 1) * sizeof(std::uint32_t));
-        i = j + 1;
-    }
+    if (!selection_.dirty() || !selection_flags_buffer_) return;
+    selection_.fillFlagsArray(selection_flags_scratch_, selection_flags_capacity_);
+    wgpuQueueWriteBuffer(queue_, selection_flags_buffer_, 0,
+                         selection_flags_scratch_.data(),
+                         selection_flags_scratch_.size() * sizeof(uint32_t));
+    selection_.markClean();
 }
 
 namespace {
@@ -2191,6 +2291,17 @@ void ViewportCore::updateFrameUniforms() {
             u.sky_nadir[i]   = srgbToLinearScalar(sk.nadir[i]);
         }
         u.sky_zenith[3] = sk.enabled && sky_pipeline_ ? 1.0f : 0.0f;
+
+        const AtmosphereSettings& at = atmosphere_settings_;
+        const bool atm_on = at.radius > 0.0f && at.strength > 0.0f;
+        for (int i = 0; i < 3; ++i) {
+            u.atmosphere[i]       = at.center[i];
+            u.atmosphere_color[i] = srgbToLinearScalar(at.color[i]);
+            u.atmosphere_bg[i]    = srgbToLinearScalar(background_color_[i]);
+        }
+        u.atmosphere[3]       = atm_on ? at.radius : 0.0f;
+        u.atmosphere_color[3] = std::max(at.thickness, 1.0f);
+        u.atmosphere_bg[3]    = std::clamp(at.strength, 0.0f, 1.0f);
     }
     u.schedule[0] = schedule_time_;
     u.schedule[1] = schedule_on_ ? 1.0f : 0.0f;
@@ -3281,7 +3392,18 @@ void ViewportCore::driveStreamingLoads() {
     // last ~30 frames.
     constexpr float HISTORY_ALPHA = 1.0f / 30.0f;
     for (auto& [session_model_id, m] : models_gpu_) {
-        if (!m.drawable()) continue;
+        if (!m.drawable()) {
+            // The cull skips a hidden model, so its priorities would keep the
+            // values of its last visible frame: clear them. The resident
+            // chunks of a prefetch model count as in use, so the LRU
+            // evictor does not take them while the rest of the model streams.
+            const bool prefetch = m.prefetch && m.hidden && !m.unloaded;
+            for (auto& c : m.chunks) {
+                c.current_priority = 0.0f;
+                if (prefetch && c.is_resident) c.last_visible_frame_idx = streaming_frame_idx_;
+            }
+            continue;
+        }
         for (auto& c : m.chunks) {
             if (c.is_resident && c.frustum_visible_count > 0) {
                 c.last_visible_frame_idx = streaming_frame_idx_;
@@ -3486,7 +3608,10 @@ void ViewportCore::driveStreamingLoads() {
     std::vector<Candidate> candidates;
     candidates.reserve(64);
     for (auto& [session_model_id, m] : models_gpu_) {
-        if (m.streaming_file_path.empty() || !m.drawable()) continue;
+        // A hidden model with prefetch streams every chunk (it is to be shown
+        // complete); the cull does not see it, so the size test is skipped.
+        const bool prefetch = m.prefetch && m.hidden && !m.unloaded;
+        if (m.streaming_file_path.empty() || !(m.drawable() || prefetch)) continue;
         for (std::size_t ci = 0; ci < m.chunks.size(); ++ci) {
             auto& c = m.chunks[ci];
             if (c.is_resident)                       continue;
@@ -3496,7 +3621,7 @@ void ViewportCore::driveStreamingLoads() {
             // frustum. Zoomed out over a big federation this skips the fine
             // chunks that project to sub-pixel, so the network only pulls
             // what's resolvable now; the rest stream in as you approach.
-            if (c.contribution_visible_count == 0)   continue;
+            if (c.contribution_visible_count == 0 && !prefetch) continue;
             if (c.blocked_cooldown_until_frame_idx > streaming_frame_idx_) continue;
             candidates.push_back({&m, ci, session_model_id, candidate_priority(c)});
         }
@@ -3531,6 +3656,9 @@ void ViewportCore::driveStreamingLoads() {
             break;
         }
         auto& c = cand.m->chunks[cand.ci];
+        // A prefetch chunk (hidden model) loads only into free space: it
+        // never evicts, else prefetched chunks evict each other without end.
+        const bool cand_prefetch = !cand.m->drawable();
 
         const std::uint64_t need = c.vertex_byte_size
                                  + c.index_count * sizeof(std::uint32_t);
@@ -3559,7 +3687,8 @@ void ViewportCore::driveStreamingLoads() {
             // priority / LRU resident chunks so this priority-sorted candidate
             // fits. This is the only path that keeps a big federation navigable
             // once it exceeds the memory budget (highest-contribution chunks win).
-            while (pool_.total_free_bytes() < streaming_web_inflight_bytes_ + need) {
+            while (!cand_prefetch
+                   && pool_.total_free_bytes() < streaming_web_inflight_bytes_ + need) {
                 if (evict_one_lru()) continue;
                 if (evict_lowest_priority_than(cand.session_model_id, std::uint32_t(cand.ci),
                                                cand.priority)) continue;
@@ -3574,10 +3703,11 @@ void ViewportCore::driveStreamingLoads() {
             // Freed enough — fall through to the web load below.
         }
 #endif
-        while (!pool_can_fit(c.vertex_byte_size)
-               || (c.index_count > 0
-                   && !pool_can_fit(c.index_count * sizeof(std::uint32_t)))
-               || pool_.total_free_bytes() < need) {
+        while (!cand_prefetch
+               && (!pool_can_fit(c.vertex_byte_size)
+                   || (c.index_count > 0
+                       && !pool_can_fit(c.index_count * sizeof(std::uint32_t)))
+                   || pool_.total_free_bytes() < need)) {
             if (evict_one_lru())                                                continue;
             if (evict_lowest_priority_than(cand.session_model_id, std::uint32_t(cand.ci),
                                            cand.priority))                      continue;
@@ -3702,11 +3832,12 @@ void ViewportCore::driveStreamingLoads() {
     const bool growth_may_land = pool_.growth_pending() || pool_.can_grow();
     bool visible_pending = false;
     for (const auto& [session_model_id, m] : models_gpu_) {
-        if (m.streaming_file_path.empty() || !m.drawable()) continue;
+        const bool prefetch = m.prefetch && m.hidden && !m.unloaded;
+        if (m.streaming_file_path.empty() || !(m.drawable() || prefetch)) continue;
         for (const auto& c : m.chunks) {
             if (c.is_resident) continue;
             if (c.is_loading) { visible_pending = true; break; }
-            if (c.contribution_visible_count == 0) continue;  // sub-pixel: never fetched
+            if (c.contribution_visible_count == 0 && !prefetch) continue;  // sub-pixel: never fetched
             const bool cooling = c.blocked_cooldown_until_frame_idx > streaming_frame_idx_;
             if (!cooling || growth_may_land) {
                 visible_pending = true;
@@ -4091,12 +4222,12 @@ void ViewportCore::cullModelCpuUpload(ModelGpuData& m) {
         //   [0] total_visible_draws       (opaque + transparent)
         //   [1] total_visible_vertices    (sum across the partition)
         //   [2] opaque_visible_vertices   (firstVertex for transparent pass)
-        //   [3] opaque_visible_draws      (reserved for a future GPU-side filter)
+        //   [3] fade                      (ModelGpuData::fade_bits, setModelFade)
         const std::uint32_t um[4] = {
             c.total_visible_draws,
             c.total_visible_vertices,
             c.opaque_visible_vertices,
-            c.opaque_visible_draws,
+            m.fade_bits,
         };
         if (std::memcmp(c.uniform_uploaded, um, sizeof(um)) != 0) {
             ++cull_writes_this_frame_;
@@ -4626,6 +4757,20 @@ void ViewportCore::uploadStreamedInstance(const StreamedInstance& instance_recor
     staging.instances.push_back(instance);
 }
 
+void ViewportCore::stageModelMetadata(std::uint32_t session_model_id,
+                                      const ModelGeoref& georef,
+                                      std::vector<ElementTableRecord> elements,
+                                      std::string string_table) {
+    IfcViewData& staging = getOrCreateDirectStaging(pending_direct_loads_, session_model_id);
+    staging.has_coordinate_operation = georef.has_coordinate_operation ? 1 : 0;
+    Eigen::Map<Eigen::Matrix4d>(staging.coordinate_operation_meters) =
+        georef.coordinate_operation_meters;
+    staging.project_length_to_meters = georef.units.project_length_to_meters;
+    staging.map_unit_to_meters       = georef.units.map_unit_to_meters;
+    staging.elements     = std::move(elements);
+    staging.string_table = std::move(string_table);
+}
+
 std::uint32_t ViewportCore::loadIfcViewFromPath(const std::string& path) {
     if (!device_ || !queue_) {
         Log::warn() << "loadIfcViewFromPath: wgpu not initialised";
@@ -4816,10 +4961,12 @@ void ViewportCore::pumpWebChunkLoads() {
         auto it = models_gpu_.find(next.session_model_id);
         if (it == models_gpu_.end()) continue;
         ModelGpuData& m = it->second;
-        if (!m.drawable() || next.ci >= m.chunks.size()) continue;
+        // A hidden prefetch model streams all of its chunks (driveStreamingLoads).
+        const bool prefetch = m.prefetch && m.hidden && !m.unloaded;
+        if (!(m.drawable() || prefetch) || next.ci >= m.chunks.size()) continue;
         auto& c = m.chunks[next.ci];
         if (c.is_resident || c.is_loading)     continue;
-        if (c.contribution_visible_count == 0) continue;   // no longer worth drawing
+        if (c.contribution_visible_count == 0 && !prefetch) continue;   // no longer worth drawing
         if (c.blocked_cooldown_until_frame_idx > streaming_frame_idx_) continue;
 
         // Room, or the prospect of room. Eviction is deliberately NOT attempted
@@ -5222,6 +5369,46 @@ void ViewportCore::streamingModelProgress(int idx, int& resident_chunks,
     }
 }
 
+void ViewportCore::modelChunkProgress(std::uint32_t session_model_id, int& resident_chunks,
+                                      int& total_chunks) const {
+    resident_chunks = 0;
+    total_chunks    = 0;
+    auto it = models_gpu_.find(session_model_id);
+    if (it == models_gpu_.end() || it->second.unloaded) return;
+    for (const auto& c : it->second.chunks) {
+        ++total_chunks;
+        if (c.is_resident) ++resident_chunks;
+    }
+}
+
+void ViewportCore::setModelFade(std::uint32_t session_model_id, float share, bool other_half) {
+    auto it = models_gpu_.find(session_model_id);
+    if (it == models_gpu_.end()) return;
+    std::uint32_t bits = 0;
+    if (share >= 0.0f) {
+        const float s = std::clamp(share, 0.0f, 1.0f);
+        // The threshold the shader compares with (fadeHidden): s for the
+        // normal half, 1 - s for the other half, so complementary shares give
+        // the same threshold.
+        const float thr = other_half ? 1.0f - s : s;
+        bits = 0x20000u | (other_half ? 0x10000u : 0u)
+             | std::uint32_t(std::lround(thr * 65535.0f));
+    }
+    if (it->second.fade_bits == bits) return;
+    it->second.fade_bits = bits;
+    // fade_bits reach the GPU with the per-chunk uniforms of the cull, which
+    // is skipped when nothing changed.
+    markCullInputsChanged();
+    host_->requestFrame();
+}
+
+void ViewportCore::setModelPrefetch(std::uint32_t session_model_id, bool on) {
+    auto it = models_gpu_.find(session_model_id);
+    if (it == models_gpu_.end() || it->second.prefetch == on) return;
+    it->second.prefetch = on;
+    if (on) host_->requestFrame();   // the streaming pump runs per frame
+}
+
 namespace {
 
 // Resolve one element record against its model's string table. Offsets that run
@@ -5255,7 +5442,7 @@ std::vector<ViewportCore::ElementRef> ViewportCore::elements() const {
         const ModelGpuData& m = it->second;
         out.reserve(out.size() + m.elements.size());
         for (const ElementTableRecord& e : m.elements)
-            out.push_back(makeElementRef(m, int(model_index), e));
+            if (!visibility_.isRemoved(e.object_id)) out.push_back(makeElementRef(m, int(model_index), e));
     }
     return out;
 }
@@ -5280,6 +5467,7 @@ void ViewportCore::visitModelElements(
         }
     };
     for (const ElementTableRecord& e : m.elements) {
+        if (visibility_.isRemoved(e.object_id)) continue;
         ElementSlices out;
         out.object_id = e.object_id;
         out.source_id = m.federation_source_id >= 0 ? m.federation_source_id : m.web_source_id;
@@ -5291,6 +5479,7 @@ void ViewportCore::visitModelElements(
 }
 
 bool ViewportCore::elementForObject(std::uint32_t object_id, ElementRef& out) const {
+    if (visibility_.isRemoved(object_id)) return false;
     ModelLookup::InstanceLookup lk;
     if (!findInstance(object_id, lk)) return false;
     auto it = models_gpu_.find(lk.session_model_id);
@@ -5330,9 +5519,9 @@ void ViewportCore::streamingByteProgress(std::uint64_t& total_bytes,
     }
 }
 
-// Desktop progressive finalise (P3.3): call this on a new session model every
-// N meshes (or feed web beginStream/appendPart, which is the same grouping).
-// Drawing still waits on this commit, matching docs/viewport_architecture.rst.
+// Called once a stream load has staged every mesh and instance (desktop
+// SceneLoader, web ifcv_stream_end_c). Drawing waits on this commit, matching
+// docs/viewport_architecture.rst.
 void ViewportCore::finalizeModel(std::uint32_t session_model_id) {
     auto it = pending_direct_loads_.find(session_model_id);
     if (it == pending_direct_loads_.end()) {
@@ -5472,14 +5661,16 @@ fn fs_main(in: VsOut) -> @builtin(frag_depth) f32 {
     let sy0 = (dst_y * u_hiz.src_h) / u_hiz.dst_h;
     let sy1 = ((dst_y + 1u) * u_hiz.src_h) / u_hiz.dst_h;
 
-    var max_d: f32 = 0.0;
+    // The farthest depth in the block. Depth is reversed (0 = far), so that
+    // is the minimum.
+    var far_d: f32 = 1.0;
     for (var y: u32 = sy0; y < sy1; y = y + 1u) {
         for (var x: u32 = sx0; x < sx1; x = x + 1u) {
             let d = textureLoad(src_depth, vec2<i32>(i32(x), i32(y)), 0);
-            max_d = max(max_d, d);
+            far_d = min(far_d, d);
         }
     }
-    return max_d;
+    return far_d;
 }
 )";
 
@@ -5816,7 +6007,8 @@ void ViewportCore::drainHizReadbacks() {
                     const float b = src[y0 * prev_w + x1];
                     const float c = src[y1 * prev_w + x0];
                     const float d = src[y1 * prev_w + x1];
-                    dst[y * this_w + x] = std::max(std::max(a, b), std::max(c, d));
+                    // Farthest of the four; depth is reversed (0 = far).
+                    dst[y * this_w + x] = std::min(std::min(a, b), std::min(c, d));
                 }
             }
         }
@@ -5830,9 +6022,9 @@ void ViewportCore::drainHizReadbacks() {
 bool ViewportCore::aabbOccludedByHiz(const float mn[3], const float mx[3]) const {
     if (!hiz_valid_ || hiz_mip_offset_.empty()) return false;
 
-    // Project the 8 corners of the AABB. Track min/max NDC x,y, min
-    // projected z (nearest point to the camera), and whether any
-    // corner has clip.w <= 0 (straddles near plane).
+    // Project the 8 corners of the AABB. Track min/max NDC x,y, the
+    // nearest projected z (the largest: depth is reversed, 1 = near), and
+    // whether any corner has clip.w <= 0 (straddles near plane).
     const float* m = hiz_vp_.data();
     auto applyVp = [m](float x, float y, float z, float out[4]) {
         out[0] = m[0]*x + m[4]*y + m[8] *z + m[12];
@@ -5845,7 +6037,7 @@ bool ViewportCore::aabbOccludedByHiz(const float mn[3], const float mx[3]) const
     float ny_lo =  std::numeric_limits<float>::infinity();
     float nx_hi = -std::numeric_limits<float>::infinity();
     float ny_hi = -std::numeric_limits<float>::infinity();
-    float min_z =  std::numeric_limits<float>::infinity();
+    float near_z = -std::numeric_limits<float>::infinity();
     for (int i = 0; i < 8; ++i) {
         const float x = (i & 1) ? mx[0] : mn[0];
         const float y = (i & 2) ? mx[1] : mn[1];
@@ -5860,11 +6052,11 @@ bool ViewportCore::aabbOccludedByHiz(const float mn[3], const float mx[3]) const
         ny_lo = std::min(ny_lo, ndc_y);
         nx_hi = std::max(nx_hi, ndc_x);
         ny_hi = std::max(ny_hi, ndc_y);
-        min_z = std::min(min_z, ndc_z);
+        near_z = std::max(near_z, ndc_z);
     }
 
     if (nx_hi < -1.0f || nx_lo > 1.0f || ny_hi < -1.0f || ny_lo > 1.0f) return false;
-    if (min_z < 0.0f) return false;
+    if (near_z > 1.0f) return false;   // in front of the near plane
 
     // NDC y is +up; HiZ-texture y is +down (framebuffer-space frag
     // coords). v = 0.5 * (1 - ny) gives the mapping.
@@ -5895,16 +6087,16 @@ bool ViewportCore::aabbOccludedByHiz(const float mn[3], const float mx[3]) const
     if (lx0 > lx1 || ly0 > ly1) return false;
 
     const float* level_data = &hiz_pyramid_[hiz_mip_offset_[level]];
-    float max_d = 0.0f;
+    float far_d = 1.0f;
     for (int y = ly0; y <= ly1; ++y) {
         for (int x = lx0; x <= lx1; ++x) {
-            max_d = std::max(max_d, level_data[y * int(lw) + x]);
+            far_d = std::min(far_d, level_data[y * int(lw) + x]);
         }
     }
 
     // AABB occluded iff its nearest projected z is BEHIND the pyramid's
-    // coverage (greater in WebGPU's [0,1] z, where 0 is near).
-    const bool rejected = (min_z > max_d);
+    // farthest coverage (smaller, as depth is reversed: 0 is far).
+    const bool rejected = (near_z < far_d);
 
     // WGPU_HIZ_TRACE diagnostic. Atomic budget shared across the
     // parallel cull workers — fetch_sub returns the previous value.
@@ -5916,8 +6108,8 @@ bool ViewportCore::aabbOccludedByHiz(const float mn[3], const float mx[3]) const
                 << " aabb_max=(" << mx[0] << "," << mx[1] << "," << mx[2] << ")"
                 << " ndc_x=[" << nx_lo << "," << nx_hi << "]"
                 << " ndc_y=[" << ny_lo << "," << ny_hi << "]"
-                << " min_z=" << min_z << " max_d=" << max_d
-                << " gap=" << (min_z - max_d)
+                << " near_z=" << near_z << " far_d=" << far_d
+                << " gap=" << (far_d - near_z)
                 << " level=" << level
                 << " sample=(" << lx0 << "," << ly0 << ")-(" << lx1 << "," << ly1 << ")"
                 << " mip=" << lw << "x" << lh;
@@ -6038,18 +6230,26 @@ namespace {
 
 const char* EDGE_WGSL = R"(
 @group(0) @binding(0) var src_depth: texture_depth_multisampled_2d;
+// x = near, y = far: the planes of the projection that wrote src_depth
+// (ViewportCore::cameraClipRange; they follow the camera and the scene).
+// z = 1 for the orthographic projection.
+@group(0) @binding(1) var<uniform> clip: vec4<f32>;
 
-const NEAR: f32 = 0.1;
-const FAR:  f32 = 10000.0;
 const EDGE_SCALE:     f32 = 6.0;
 const EDGE_THRESHOLD: f32 = 0.004;
+// Relative spacing of 32-bit float values (2^-23).
+const DEPTH_REL_STEP: f32 = 1.2e-7;
 
-// Depth texture stores [0,1] z (we pre-multiply a z-remap onto Qt's GL-style
-// projection in the main pipeline). Convert back to GL-NDC then reverse-
-// project to view-space distance.
+// The depth is reversed (DepthConvention.h): z = n (f - d) / ((f - n) d) for
+// a point at distance d, 1 at the near plane and 0 at the far plane. This
+// gives d back. The orthographic case keeps the old reading: GL-NDC put
+// through the same formula, which is what the edge pass always used there.
 fn linearise(z: f32) -> f32 {
-    let ndc = z * 2.0 - 1.0;
-    return (2.0 * NEAR * FAR) / (FAR + NEAR - ndc * (FAR - NEAR));
+    if (clip.z > 0.5) {
+        let ndc = 1.0 - 2.0 * z;
+        return (2.0 * clip.x * clip.y) / (clip.y + clip.x - ndc * (clip.y - clip.x));
+    }
+    return (clip.x * clip.y) / (z * (clip.y - clip.x) + clip.x);
 }
 
 @vertex
@@ -6065,9 +6265,9 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let dim = vec2<i32>(textureDimensions(src_depth));
 
     let dc_raw = textureLoad(src_depth, p, 0);
-    // Background pixels: nothing was drawn here. Skip so we don't draw
-    // edges on the void / sky.
-    if (dc_raw >= 0.99999) { discard; }
+    // Background pixels: nothing was drawn here (the clear value is 0, the
+    // far plane). Skip so we don't draw edges on the void / sky.
+    if (dc_raw <= 0.0) { discard; }
 
     let c = linearise(dc_raw);
     let n = linearise(textureLoad(src_depth, vec2<i32>(p.x,                     max(p.y - 1, 0)),     0));
@@ -6076,7 +6276,14 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let w = linearise(textureLoad(src_depth, vec2<i32>(max(p.x - 1, 0),         p.y),                 0));
 
     let lap   = abs(4.0 * c - n - s - e - w);
-    let t     = EDGE_THRESHOLD * c;
+    // The threshold grows with distance, so a step must be 0.4 % of its
+    // distance to draw. One step of the depth buffer is worth
+    // DEPTH_REL_STEP * z * c * c * (far - near) / (near * far) metres (about
+    // 1.2e-7 of the distance with reversed depth); the Laplacian can carry
+    // four of them as noise. Add it, so the lines stay off wherever the
+    // buffer cannot tell a step from its own rounding.
+    let quantum = DEPTH_REL_STEP * dc_raw * c * c * (clip.y - clip.x) / (clip.x * clip.y);
+    let t     = EDGE_THRESHOLD * c + 4.0 * quantum;
     let edge  = clamp((lap - t) * EDGE_SCALE, 0.0, 0.6);
 
     // Black drawn over with coverage `edge` (premultiplied over): the
@@ -6089,15 +6296,25 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
 } // namespace
 
 bool ViewportCore::buildEdgePipeline() {
-    WGPUBindGroupLayoutEntry entries[1] = {};
+    WGPUBindGroupLayoutEntry entries[2] = {};
     entries[0].binding = 0;
     entries[0].visibility = WGPUShaderStage_Fragment;
     entries[0].texture.sampleType    = WGPUTextureSampleType_Depth;
     entries[0].texture.viewDimension = WGPUTextureViewDimension_2D;
     entries[0].texture.multisampled  = 1;
+    entries[1].binding = 1;
+    entries[1].visibility = WGPUShaderStage_Fragment;
+    entries[1].buffer.type           = WGPUBufferBindingType_Uniform;
+    entries[1].buffer.minBindingSize = 4 * sizeof(float);
+
+    WGPUBufferDescriptor ub = {};
+    ub.size  = 4 * sizeof(float);
+    ub.usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst;
+    ub.label = svFromCStr("ifcviewer-wgpu.edge_uniforms");
+    edge_uniform_buffer_ = wgpuDeviceCreateBuffer(device_, &ub);
 
     WGPUBindGroupLayoutDescriptor bgl_desc = {};
-    bgl_desc.entryCount = 1;
+    bgl_desc.entryCount = 2;
     bgl_desc.entries    = entries;
     bgl_desc.label      = svFromCStr("ifcviewer-wgpu.edge_bgl");
     edge_bgl_ = wgpuDeviceCreateBindGroupLayout(device_, &bgl_desc);
@@ -6169,18 +6386,28 @@ bool ViewportCore::buildEdgePipeline() {
 
 void ViewportCore::encodeEdgePass(WGPUCommandEncoder enc,
                                   WGPUTextureView surface_view) {
-    if (!edges_enabled_ || !edge_pipeline_ || !depth_view_ || !surface_view) return;
+    if (!edges_enabled_ || !edge_pipeline_ || !edge_uniform_buffer_ || !depth_view_
+        || !surface_view) return;
+
+    // The planes the depth was written with. The orthographic projection
+    // keeps the fixed pair the shader always had.
+    float clip[4] = { camera_near_, camera_far_, projection_ortho_ ? 1.0f : 0.0f, 0.0f };
+    if (!projection_ortho_) cameraClipRange(clip[0], clip[1]);
+    wgpuQueueWriteBuffer(queue_, edge_uniform_buffer_, 0, clip, sizeof(clip));
 
     // Rebuild lazily when the underlying depth view was replaced (on
     // resize we proactively null this alongside the HiZ bind group).
     if (!edge_bind_group_) {
-        WGPUBindGroupEntry entry = {};
-        entry.binding     = 0;
-        entry.textureView = depth_view_;
+        WGPUBindGroupEntry entry[2] = {};
+        entry[0].binding     = 0;
+        entry[0].textureView = depth_view_;
+        entry[1].binding     = 1;
+        entry[1].buffer      = edge_uniform_buffer_;
+        entry[1].size        = 4 * sizeof(float);
         WGPUBindGroupDescriptor bg = {};
         bg.layout     = edge_bgl_;
-        bg.entryCount = 1;
-        bg.entries    = &entry;
+        bg.entryCount = 2;
+        bg.entries    = entry;
         bg.label      = svFromCStr("ifcviewer-wgpu.edge_bind_group");
         edge_bind_group_ = wgpuDeviceCreateBindGroup(device_, &bg);
     }
@@ -6208,6 +6435,7 @@ void ViewportCore::encodeEdgePass(WGPUCommandEncoder enc,
 void ViewportCore::releaseEdgeResources() {
     releasePostResources();
     if (edge_bind_group_)      { wgpuBindGroupRelease(edge_bind_group_);      edge_bind_group_ = nullptr; }
+    if (edge_uniform_buffer_)  { wgpuBufferRelease(edge_uniform_buffer_);     edge_uniform_buffer_ = nullptr; }
     if (edge_pipeline_)        { wgpuRenderPipelineRelease(edge_pipeline_);   edge_pipeline_ = nullptr; }
     if (edge_shader_module_)   { wgpuShaderModuleRelease(edge_shader_module_);edge_shader_module_ = nullptr; }
     if (edge_pipeline_layout_) { wgpuPipelineLayoutRelease(edge_pipeline_layout_); edge_pipeline_layout_ = nullptr; }
@@ -6349,7 +6577,7 @@ bool ViewportCore::buildSelectionOutlinePipelines() {
         WGPUDepthStencilState depth = {};
         depth.format               = WGPUTextureFormat_Depth32Float;
         depth.depthWriteEnabled    = WGPUOptionalBool_False;
-        depth.depthCompare         = WGPUCompareFunction_LessEqual;
+        depth.depthCompare         = ifcviewer::depth::kNearerOrEqual;
         depth.stencilFront.compare = WGPUCompareFunction_Always;
         depth.stencilBack.compare  = WGPUCompareFunction_Always;
 
@@ -6799,7 +7027,7 @@ bool ViewportCore::buildPickPipeline() {
     WGPUDepthStencilState depth = {};
     depth.format               = WGPUTextureFormat_Depth32Float;
     depth.depthWriteEnabled    = WGPUOptionalBool_True;
-    depth.depthCompare         = WGPUCompareFunction_Less;
+    depth.depthCompare         = ifcviewer::depth::kNearer;
     depth.stencilFront.compare = WGPUCompareFunction_Always;
     depth.stencilBack.compare  = WGPUCompareFunction_Always;
 
@@ -7033,7 +7261,7 @@ void ViewportCore::encodePickReadbackToStaging(int x_pixels, int y_pixels,
     depth.view              = pick_depth_view_;
     depth.depthLoadOp       = WGPULoadOp_Clear;
     depth.depthStoreOp      = WGPUStoreOp_Store;
-    depth.depthClearValue   = 1.0f;
+    depth.depthClearValue   = ifcviewer::depth::kClearFar;
     depth.stencilLoadOp     = WGPULoadOp_Undefined;
     depth.stencilStoreOp    = WGPUStoreOp_Undefined;
     depth.stencilReadOnly   = true;
@@ -7283,56 +7511,15 @@ std::vector<SelectionGroups::Level> ViewportCore::selectionLevels(std::uint32_t 
 
 void ViewportCore::setSelectionGroups(int key, std::vector<SelectionGroups::Group> groups) {
     selection_groups_.set(key, std::move(groups));
-    refreshHover();
 }
 
 void ViewportCore::clearSelectionGroups(int key) {
     selection_groups_.clear(key);
-    refreshHover();
 }
 
 void ViewportCore::setAssemblySelection(bool on) {
     if (assembly_selection_ == on) return;
     assembly_selection_ = on;
-    refreshHover();
-}
-
-void ViewportCore::hoverObject(std::uint32_t object_id, bool deep) {
-    if (object_id == 0) { clearHover(); return; }
-    if (object_id == hover_.object()) {
-        if (!deep || !hover_.deepen()) return;
-    } else if (!hover_.hover(object_id, selectionLevels(object_id), deep)) {
-        // Another object of the same highlighted level: nothing to redraw.
-        return;
-    }
-    selection_.setHover(hover_.current());
-    host_->requestFrame();
-}
-
-void ViewportCore::clearHover() {
-    if (hover_.object() == 0 && selection_.hoverIds().empty()) return;
-    hover_.clear();
-    selection_.setHover({});
-    host_->requestFrame();
-}
-
-void ViewportCore::cycleHover() {
-    if (!hover_.cycle()) return;
-    selection_.setHover(hover_.current());
-    host_->requestFrame();
-}
-
-void ViewportCore::deepenHover() {
-    if (!hover_.deepen()) return;
-    selection_.setHover(hover_.current());
-    host_->requestFrame();
-}
-
-void ViewportCore::refreshHover() {
-    if (hover_.object() == 0) return;
-    if (!hover_.refresh(selectionLevels(hover_.object()))) return;
-    selection_.setHover(hover_.current());
-    host_->requestFrame();
 }
 
 void ViewportCore::selectLevelAt(std::uint32_t object_id, bool deep, SelectMode mode) {
@@ -7341,19 +7528,10 @@ void ViewportCore::selectLevelAt(std::uint32_t object_id, bool deep, SelectMode 
         host_->requestFrame();
         return;
     }
-    // Without Shift a click always takes the outermost level, and the Shift
-    // cycle starts again from the top.
+    // Without Shift a click takes the outermost level; with it, the next one.
     SelectionGroups::Ids ids;
-    if (object_id == hover_.object() && hover_.count() > 0) {
-        if (deep) hover_.deepen();
-        else      hover_.top();
-        selection_.setHover(hover_.current());
-        ids = hover_.current();
-    } else {
-        SelectionCycle fresh;
-        fresh.hover(object_id, selectionLevels(object_id), deep);
-        ids = fresh.current();
-    }
+    if (const auto level = SelectionGroups::clickLevel(selectionLevels(object_id), deep))
+        ids = *level;
     if (ids.empty()) ids.push_back(object_id);
     bool all_in = true;
     for (std::uint32_t id : ids) all_in = all_in && selection_.contains(id);
@@ -7457,6 +7635,40 @@ void ViewportCore::setObjectsVisible(const std::vector<std::uint32_t>& object_id
         else         visibility_.hide(id);
     }
     host_->requestFrame();
+}
+
+std::vector<std::uint32_t> ViewportCore::removeObjects(const std::vector<std::uint32_t>& object_ids) {
+    std::unordered_set<std::uint32_t> wanted;
+    for (std::uint32_t id : object_ids) {
+        if (id != 0 && !visibility_.isRemoved(id)) wanted.insert(id);
+    }
+    if (wanted.empty()) return {};
+    markCullInputsChanged();
+    for (std::uint32_t id : wanted) {
+        visibility_.remove(id);
+        selection_.remove(id);
+    }
+
+    // A model whose every object is now removed leaves the scene. Instances
+    // with object_id 0 cannot be removed, so they keep their model.
+    std::vector<std::uint32_t> emptied;
+    for (const auto& [session_model_id, m] : models_gpu_) {
+        if (m.instances.empty()) continue;
+        bool touched = false;
+        bool all = true;
+        for (const InstanceInfo& inst : m.instances) {
+            if (!visibility_.isRemoved(inst.object_id)) { all = false; continue; }
+            if (wanted.count(inst.object_id) == 0) continue;
+            touched = true;
+            ++removed_instance_count_;
+        }
+        if (all && touched) emptied.push_back(session_model_id);
+    }
+    for (std::uint32_t session_model_id : emptied) removeModel(session_model_id);
+    Log::info().noquote().nospace() << "[wgpu] removed " << wanted.size() << " objects, "
+                                    << emptied.size() << " models";
+    host_->requestFrame();
+    return emptied;
 }
 
 void ViewportCore::setObjectsColor(const std::vector<std::uint32_t>& object_ids,
@@ -7812,7 +8024,7 @@ bool ViewportCore::encodeBoxPickToStaging(int& x, int& y, int& w, int& h,
     depth.view            = pick_depth_view_;
     depth.depthLoadOp     = WGPULoadOp_Clear;
     depth.depthStoreOp    = WGPUStoreOp_Store;
-    depth.depthClearValue = 1.0f;
+    depth.depthClearValue = ifcviewer::depth::kClearFar;
     depth.stencilLoadOp   = WGPULoadOp_Undefined;
     depth.stencilStoreOp  = WGPUStoreOp_Undefined;
     depth.stencilReadOnly = true;
@@ -8120,7 +8332,7 @@ bool ViewportCore::raycastSurfaceForObject(std::uint32_t object_id, int x_pixels
 
     const float ndc_x = (2.0f * float(x_pixels) / float(configured_w_)) - 1.0f;
     const float ndc_y = 1.0f - (2.0f * float(y_pixels) / float(configured_h_));
-    const Eigen::Vector4f far_clip(ndc_x, ndc_y, 1.0f, 1.0f);
+    const Eigen::Vector4f far_clip(ndc_x, ndc_y, ifcviewer::depth::kClearFar, 1.0f);  // far plane (reversed depth)
     const Eigen::Vector4f far_w   = inv_vp * far_clip;
     if (std::abs(far_w.w()) < 1e-6f) return false;
     const Eigen::Vector3f far_world = far_w.head<3>() / far_w.w();
@@ -8139,7 +8351,7 @@ bool ViewportCore::raycastSurfaceForObject(std::uint32_t object_id, int x_pixels
     for (const auto& [session_model_id, m] : models_gpu_) {
         if (!m.drawable()) continue;
         for (const auto& inst : m.instances) {
-            if (inst.object_id != object_id) continue;
+            if (inst.object_id != object_id || visibility_.isRemoved(object_id)) continue;
             float t = 0.0f;
             Eigen::Vector3f n;
             if (!rayAABBHit(eye, ray_dir,
@@ -8337,7 +8549,7 @@ bool ViewportCore::pickMeshLocalAt(int x, int y, MeshLocalPick& out) {
                 if (tryInvert4f(proj * view, inv_vp)) {
                     const float ndc_x = (2.0f * float(x) / float(configured_w_)) - 1.0f;
                     const float ndc_y = 1.0f - (2.0f * float(y) / float(configured_h_));
-                    const Eigen::Vector4f far_clip(ndc_x, ndc_y, 1.0f, 1.0f);
+                    const Eigen::Vector4f far_clip(ndc_x, ndc_y, ifcviewer::depth::kClearFar, 1.0f);  // far plane (reversed depth)
                     const Eigen::Vector4f far_w = inv_vp * far_clip;
                     if (std::abs(far_w.w()) >= 1e-6f) {
                         const Eigen::Vector3f far_world = far_w.head<3>() / far_w.w();
@@ -9061,7 +9273,7 @@ int ViewportCore::encodeScene(WGPUCommandEncoder enc, WGPUTextureView view,
     depth.view              = depth_view_;
     depth.depthLoadOp       = WGPULoadOp_Clear;
     depth.depthStoreOp      = WGPUStoreOp_Store;
-    depth.depthClearValue   = 1.0f;
+    depth.depthClearValue   = ifcviewer::depth::kClearFar;
     depth.stencilLoadOp     = WGPULoadOp_Undefined;
     depth.stencilStoreOp    = WGPUStoreOp_Undefined;
     depth.depthReadOnly     = false;
@@ -9460,7 +9672,7 @@ void ViewportCore::render() {
         FrameStats stats;
         stats.fps               = avg_ms > 0.0 ? float(1000.0 / avg_ms) : 0.0f;
         stats.frame_time_ms     = float(avg_ms);
-        stats.total_objects     = total_obj;
+        stats.total_objects     = total_obj - std::min(total_obj, removed_instance_count_);
         stats.visible_objects   = last_visible_objects_;
         stats.total_triangles   = total_tri;
         stats.visible_triangles = last_visible_triangles_;

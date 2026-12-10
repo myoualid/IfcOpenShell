@@ -161,6 +161,7 @@ if(NOT WASM_BUILD)
             ifcview_serializer.cpp
             ${ifcviewer_src_dir}/IfcViewAssembler.cpp
             ${ifcviewer_src_dir}/StreamedRecords.cpp
+            ${ifcviewer_src_dir}/StreamedRecordsIfcGeom.cpp
             ${ifcviewer_src_dir}/MeshDedup.cpp
             ${ifcviewer_src_dir}/IfcViewWriter.cpp
             ${ifcviewer_src_dir}/IfcViewLayout.cpp

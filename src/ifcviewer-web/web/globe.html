@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>IfcViewer (web) — globe and tiles</title>
+<!-- This file was generated with the assistance of an AI coding tool. -->
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #05070c; color: #d7dbe3;
+    font: 12px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  #viewer-canvas { display: block; width: 100%; height: 100%; outline: none; }
+  #hud { position: fixed; left: 12px; top: 12px; padding: 8px 10px; border-radius: 6px;
+    background: rgba(5, 7, 12, .75); white-space: pre; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  #bar { position: fixed; left: 12px; bottom: 12px; display: flex; gap: 6px; }
+  button { background: #2b6cb0; color: #fff; border: none; padding: 6px 10px; border-radius: 4px; cursor: pointer; }
+</style>
+</head>
+<body>
+<canvas id="viewer-canvas" tabindex="0"></canvas>
+<div id="hud">loading…</div>
+<div id="bar">
+  <button id="b-globe">Globe</button>
+  <button id="b-place">Down to the street</button>
+  <button id="b-tour">Tour</button>
+</div>
+<script src="IfcViewerWeb.js"></script>
+<script src="ifcviewer.js"></script>
+<script>
+// A globe in ECEF metres and tiles placed on it, streamed by the viewer.
+//   globe.html?tileset=<url of tileset.json>&lat=..&lon=..&memory=<MB>   (tour: &tour=1)
+// The tileset format: see IfcViewer loadTileset in ifcviewer.js.
+(async function () {
+  const q = new URLSearchParams(location.search);
+  const tileset = q.get('tileset') || 'tiles/tileset.json';
+  const place = { lat: +(q.get('lat') || 34.0209), lon: +(q.get('lon') || -6.8416) };
+  const hud = document.getElementById('hud');
+
+  const viewer = window.viewer = await IfcViewer.create({
+    canvas: document.getElementById('viewer-canvas'),
+    sidecarFormatVersion: 19,
+  });
+  await viewer.ready;
+  viewer.clearScene();
+  viewer.setEdges(Object.assign(viewer.getEdges(), { enabled: false }));
+  viewer.setGridVisible(false);
+  viewer.setOriginAxesVisible(false);
+  viewer.setCornerAxisVisible(false);
+  viewer.setFogVisible(false);
+  viewer.setBackground('#05070c');
+
+  viewer.setShading({ smoothNormals: true });
+  viewer.globeCamera();
+  // Pins: HTML on top of the canvas, kept on their place by the viewer and
+  // hidden behind the earth and buildings.
+  viewer.addPin({ lat: 34.0240, lon: -6.8228, height: 40, text: 'Hassan Tower' });
+  viewer.addPin({ lat: 33.5731, lon: -7.5898, text: 'Casablanca', color: '#3c8cff' });
+  const globeView = { lat: place.lat, lon: place.lon, distance: 2.2e7, tilt: 89.5 };
+  viewer.flyTo(globeView);
+  const tiles = window.tiles = await viewer.loadTileset(tileset, { memoryMB: +(q.get('memory') || 192) });
+
+  const km = (m) => m >= 10000 ? (m / 1000).toFixed(0) + ' km' : m >= 1000 ? (m / 1000).toFixed(1) + ' km' : m.toFixed(0) + ' m';
+  viewer.onFrame(function () {
+    const c = viewer.getCamera(), g = viewer.geodeticOfViewer(c.target), e = viewer.geodeticOfViewer(c.eye);
+    const s = tiles.stats();
+    hud.textContent =
+      'camera ' + km(c.distance) + '   eye height ' + km(e.h) + '\n' +
+      'target ' + g.lat.toFixed(4) + '°, ' + g.lon.toFixed(4) + '°\n' +
+      'shown  ' + (Object.entries(s.shown).map(([k, n]) => k + ': ' + n).join('  ') || '-') + '\n' +
+      'loaded ' + s.loaded + ' tiles, ' + (s.bytes / 1048576).toFixed(1) + ' MB   loading ' + s.loading + '   fading ' + s.fading;
+  });
+
+  // Down from the globe to street level in one continuous move.
+  let tour = null;
+  function runTour(seconds) {
+    if (tour) cancelAnimationFrame(tour);
+    viewer.flyTo(globeView);
+    const t0 = performance.now(), d0 = 2.2e7, d1 = 350;
+    (function step(now) {
+      const s = Math.min(1, (now - t0) / (seconds * 1000));
+      const k = s * s * (3 - 2 * s);
+      const d = d0 * Math.pow(d1 / d0, k);
+      const tilt = 89.5 - 55 * Math.max(0, (k - 0.75) / 0.25);
+      viewer.flyTo({ lat: place.lat, lon: place.lon, distance: d, tilt: tilt, heading: 20 * k });
+      tour = s < 1 ? requestAnimationFrame(step) : null;
+    })(t0);
+  }
+  document.getElementById('b-globe').onclick = () => viewer.flyTo(globeView);
+  document.getElementById('b-place').onclick = () => viewer.flyTo({ lat: place.lat, lon: place.lon, distance: 600, tilt: 35, heading: 20 });
+  document.getElementById('b-tour').onclick = () => runTour(30);
+  if (q.has('tour')) runTour(+q.get('tour') > 1 ? +q.get('tour') : 30);
+})();
+</script>
+</body>
+</html>

@@ -35,7 +35,7 @@
 class WebViewportHost final : public ViewportHost {
 public:
     // `canvas_selector` is the CSS selector for the host <canvas> (e.g.
-    // "#viewer-canvas" — matches the host page (web/ifcviewer.js)). The string is stored;
+    // "!canvas", which main_web.cpp points at Module.canvas). The string is stored;
     // it must outlive the host.
     explicit WebViewportHost(std::string canvas_selector);
 
@@ -59,9 +59,10 @@ public:
     // instead of being called back every frame across the wasm boundary.
     void onFrameStats(const FrameStats& stats) override { last_stats_ = stats; }
 
-    // No measurement tools on web yet, so nothing reads the CPU triangle
-    // shadow — and at 12 B/vertex it is a large slice of a 4 GB-capped
-    // wasm heap. Flip when the tools are ported.
+    // The web measure tool picks its points on the GPU (pickSurfaceAtAsync),
+    // so nothing reads the CPU triangle shadow — and at 12 B/vertex it is a
+    // large slice of a 4 GB-capped wasm heap. The desktop's coplanar-patch
+    // tools (Area, the 1-point laser) need it and are not on web.
     bool wantsCpuMeshTriangles() const override { return false; }
     const FrameStats& lastFrameStats() const { return last_stats_; }
 
