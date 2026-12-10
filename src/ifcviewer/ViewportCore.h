@@ -2231,6 +2231,18 @@ private:
     std::unordered_map<std::uint32_t, std::unique_ptr<IfcViewData>>
         pending_direct_loads_;
 
+    // Chunks of a direct-load model that the pool could not take at
+    // finalizeModel: on the web the pool grows one frame later. A direct
+    // model has no file to read a chunk back from, so the bytes stay here
+    // and driveStreamingLoads tries them again each frame.
+    struct PendingDirectChunk {
+        std::uint32_t              session_model_id;
+        std::size_t                chunk_idx;
+        std::vector<std::uint8_t>  vbytes;
+        std::vector<std::uint32_t> idx;
+    };
+    std::vector<PendingDirectChunk> pending_direct_chunks_;
+
     // ---- Render-loop state (#84-x) ---------------------------------------
 
     // Contribution-cull thresholds. min_pixel_radius_ is the still-frame

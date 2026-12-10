@@ -155,6 +155,10 @@ std::vector<InstanceGpu> instanceGpuRecords(const std::vector<InstanceInfo>& ins
 void ViewportCore::removeModel(uint32_t session_model_id) {
     markCullInputsChanged();
     pending_direct_loads_.erase(session_model_id);
+    pending_direct_chunks_.erase(
+        std::remove_if(pending_direct_chunks_.begin(), pending_direct_chunks_.end(),
+                       [&](const PendingDirectChunk& p) { return p.session_model_id == session_model_id; }),
+        pending_direct_chunks_.end());
     auto it = models_gpu_.find(session_model_id);
     if (it == models_gpu_.end()) return;
     for (const InstanceInfo& inst : it->second.instances) {
@@ -173,6 +177,7 @@ void ViewportCore::resetScene() {
     for (auto& [session_model_id, m] : models_gpu_) releaseWgpuModelGpuData(m, pool_);
     models_gpu_.clear();
     pending_direct_loads_.clear();
+    pending_direct_chunks_.clear();
     element_groups_.clear();
     visibility_.clearRemoved();
     removed_instance_count_ = 0;
@@ -3385,6 +3390,17 @@ void ViewportCore::driveStreamingLoads() {
     // least-recently-visible non-visible resident chunk.
     ++streaming_frame_idx_;
 
+    // Direct-load chunks that the pool could not take before (finalizeModel).
+    pending_direct_chunks_.erase(
+        std::remove_if(pending_direct_chunks_.begin(), pending_direct_chunks_.end(),
+                       [&](const PendingDirectChunk& p) {
+                           auto it = models_gpu_.find(p.session_model_id);
+                           return it == models_gpu_.end() || p.chunk_idx >= it->second.chunks.size()
+                               || applyStreamedChunk(it->second, p.chunk_idx, p.vbytes, p.idx);
+                       }),
+        pending_direct_chunks_.end());
+    if (!pending_direct_chunks_.empty()) host_->requestFrame();
+
     // Refresh per-chunk frame state. (a) LRU stamp on frustum-visible
     // residents (HiZ flicker can't un-stamp them; cull-with-HiZ would
     // thrash the LRU). (b) EMA-smoothed visibility_history: how often
@@ -5600,10 +5616,13 @@ void ViewportCore::finalizeModel(std::uint32_t session_model_id) {
         }
 
         if (!applyStreamedChunk(model_gpu_data, chunk_index, vbytes, indices)) {
-            Log::warn()
+            Log::info()
                 << "[wgpu direct] finalizeModel(" << session_model_id
-                << "): applyStreamedChunk failed on chunk " << chunk_index
-                << " (pool OOM?)";
+                << "): the pool has no room for chunk " << chunk_index
+                << " yet; it is tried again on the next frames";
+            pending_direct_chunks_.push_back(
+                { session_model_id, chunk_index, std::move(vbytes), std::move(indices) });
+            host_->requestFrame();
             continue;
         }
         ++chunks_uploaded;

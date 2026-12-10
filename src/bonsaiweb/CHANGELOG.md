@@ -15,6 +15,12 @@ Each release of `@aeco-dev/bonsaiweb`, newest first. While the version is `0.x`,
 - `docs/distribution.md` has a table of the files that each use needs.
 - `docs/learn/` holds lessons that run in the browser, cell by cell: show a model, select and colour, read the properties. A browser test runs each cell.
 
+### A plain viewer at start
+
+- The viewer starts empty: no sample model of its own, no grid, no fog, no corner axis and no origin axes. Before, it drew a slab, a wall and a beam that the context did not list (`listModels` gave no row for them), and the engine turned the origin axes on.
+- The ribbon and `setOverlay` turn the grid and the axes on; `setBackground` turns the fog on. The context saves them as before.
+- A model is the first thing that the viewer draws. Its geometry now draws when the GPU memory of the viewer is still empty; before, the sample of the viewer made that memory first.
+
 ### The kernels as an option
 
 - `createEngine( container, { kernels } )` gives the kernels that make the geometry of an `.ifc`, in order. The default stays manifold, then OpenCASCADE. With one kernel, the iterator uses that kernel alone, not a hybrid.

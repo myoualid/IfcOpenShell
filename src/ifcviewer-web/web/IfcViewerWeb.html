@@ -197,13 +197,14 @@
     marquee: document.getElementById('marquee'),
     sidecarFormatVersion: SIDECAR_FORMAT_VERSION,
     exposeAsModuleGlobal: true,          // window.Module — used by the smoke tests
+    // the full demo page: the sample and every overlay
+    showSample: true, grid: true, fog: true, cornerAxis: true, originAxes: true,
     print: function (t) { console.log(t); },
     // The wasm logs (incl. [info]) come through stderr; only redden the status
     // box on actual error/failure lines, not on every info message.
     printErr: function (t) { console.warn(t); routeStatus(t); },
     onReady: function (viewer) {
       statusEl.classList.add('ready');
-      viewer.setOriginAxesVisible(true);
       viewer.bindOriginReadout(document.getElementById('origin-readout'));
 
       // Auto-load ?model= / ?models= .ifcview files as a federation (one-shot).

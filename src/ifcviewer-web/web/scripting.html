@@ -584,10 +584,6 @@
     viewer = window.viewer = v;
     viewer.bindOriginReadout($('origin-readout'));
     await viewer.ready;
-
-    // The wasm boots with a small sample model (a slab, a wall and a beam).
-    // Start empty instead; the Load sample button brings it back.
-    viewer.clearScene();
     await refreshObjects();
 
     // ---- Camera: read (1) and set (2) ---------------------------------------
@@ -728,7 +724,6 @@
     $('origin-axes').onchange = applyOriginAxes;
     $('origin-size').oninput = applyOriginAxes;
     $('origin-size').onchange = applyOriginAxes;
-    viewer.setOriginAxes({ size: 1000, visible: true });
     $('origin-axes').checked = viewer.originAxesVisible();
     $('origin-size').value = viewer.originAxesSize();
 

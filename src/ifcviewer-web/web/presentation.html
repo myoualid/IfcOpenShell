@@ -33,7 +33,7 @@
 (async function () {
   const msg = document.getElementById('msg');
   const canvas = document.getElementById('viewer-canvas');
-  const viewer = await IfcViewer.create({ canvas: canvas, sidecarFormatVersion: 19 });
+  const viewer = await IfcViewer.create({ canvas: canvas, sidecarFormatVersion: 19, showSample: true });
   await viewer.ready;
   const url = new URLSearchParams(location.search).get('model');
   if (url) await viewer.addUrl(url, { replace: true });

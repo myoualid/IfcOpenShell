@@ -40,10 +40,7 @@
     sidecarFormatVersion: 19,
   });
   await viewer.ready;
-  viewer.clearScene();
   viewer.setEdges(Object.assign(viewer.getEdges(), { enabled: false }));
-  viewer.setGridVisible(false);
-  viewer.setOriginAxesVisible(false);
   viewer.setCornerAxisVisible(false);
   viewer.setFogVisible(false);
   viewer.setBackground('#05070c');

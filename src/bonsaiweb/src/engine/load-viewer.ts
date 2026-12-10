@@ -19,7 +19,6 @@ interface IfcViewerApi extends ViewerApi {
 	fogVisible(): boolean;
 	xrayActive(): boolean;
 	selectionOutlineEnabled(): boolean;
-	setOriginAxes( options: { size: number, visible: boolean } ): void;
 	bindOriginReadout( element: HTMLElement ): () => void;
 }
 
@@ -149,7 +148,6 @@ export async function createIfcViewer( container: HTMLElement, onFlags: ( flags:
 	} );
 
 	await api.ready;
-	api.setOriginAxes( { size: 1000, visible: true } );
 	const readout = overlay( container, 'origin-readout' );
 	readout.hidden = true;
 	const unbindReadout = api.bindOriginReadout( readout );

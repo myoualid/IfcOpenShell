@@ -19,7 +19,7 @@
 
 // Web entry point. Wires a WebViewportHost to a ViewportCore, brings up
 // wgpu via emdawnwebgpu (the spec-compatible WebGPU header set that
-// shipped with Dawn), loads the embedded sample .ifcview, and drives
+// shipped with Dawn), and drives
 // render() per requestAnimationFrame from JS (the host page (web/ifcviewer.js)).
 //
 // The RAF loop lives in the host page (web/ifcviewer.js) — NOT here — because any call into
@@ -893,8 +893,8 @@ extern "C" EMSCRIPTEN_KEEPALIVE void load_ifcview_from_source_c(int source_id) {
         });
 }
 
-// Drop all loaded models (used by the host page (web/ifcviewer.js) to replace the embedded sample /
-// a prior federation before loading a fresh set).
+// Drop all loaded models (used by the host page (web/ifcviewer.js) to replace a prior
+// federation before loading a fresh set).
 extern "C" EMSCRIPTEN_KEEPALIVE void clear_scene_c() {
     if (!g_app || !g_app->ready) return;
     // A stream still running loses its model; its later calls find nothing.
@@ -920,8 +920,8 @@ static bool loadEmbeddedSample(AppState* app) {
     return true;
 }
 
-// Append the embedded sample again, for host pages that start empty
-// (clear_scene_c at boot) and offer it on demand.
+// Append the embedded sample. The viewer starts empty: the host page calls
+// this for create({ showSample: true }) or a Load sample button.
 extern "C" EMSCRIPTEN_KEEPALIVE int load_sample_c() {
     if (!g_app || !g_app->ready) return 0;
     const bool ok = loadEmbeddedSample(g_app);
@@ -2078,11 +2078,6 @@ int main(int /*argc*/, char** /*argv*/) {
         g_app->core.buildEdgePipeline();
         g_app->core.buildPickPipeline();
         g_app->core.buildSelectionOutlinePipelines();
-
-        // User-picked files go through the Blob.slice byte-range path
-        // (load_ifcview_from_blob_c) so large .ifcview files never enter
-        // the wasm heap.
-        loadEmbeddedSample(g_app);
 
         g_app->ready = true;
 

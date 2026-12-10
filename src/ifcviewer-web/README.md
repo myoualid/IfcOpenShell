@@ -34,7 +34,7 @@ The file, after the 12-byte header and a `uint64` geometry-section length, is:
 
 At runtime `load_ifcview_from_source_c` never copies the file into the wasm heap. `web/ifcviewer.js` reads ranges from a picked `File` or from a remote URL. Metadata sets up instances, AABBs, and culling immediately. Each frame the camera asks for the chunks it can see; at most six are in flight, so the first ones finish and paint instead of the connection being split across the whole model. A finished chunk is decompressed and uploaded into a GPU buffer pool. Chunks that fall out of view can be evicted and fetched again. `addUrl(url, { cache: true })` writes those same ranges into the origin private file system, so a later visit that already has the bytes issues no geometry requests.
 
-The link step embeds `sample.ifcview` so the example pages draw something before a file is picked. Regenerate that fixture with `python make_sample.py` from this directory. The script writes a small IFC (a slab, a wall, and a beam) and a georeferenced pair, then runs the desktop `sidecar_bake` tool. Point `SIDECAR_BAKE` at that binary when it is not at `build-viewer/ifcviewer/sidecar_bake`. Changing `sample.ifcview` relinks the wasm.
+The link step embeds `sample.ifcview`. The viewer starts empty; `create( { showSample: true } )` or `loadSample()` draws it. Regenerate that fixture with `python make_sample.py` from this directory. The script writes a small IFC (a slab, a wall, and a beam) and a georeferenced pair, then runs the desktop `sidecar_bake` tool. Point `SIDECAR_BAKE` at that binary when it is not at `build-viewer/ifcviewer/sidecar_bake`. Changing `sample.ifcview` relinks the wasm.
 
 ## What you get
 
