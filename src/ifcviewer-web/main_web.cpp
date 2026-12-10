@@ -1382,35 +1382,6 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_rotation_c(const std::uint32_t* id
 extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_clear_rotations_c() {
     if (g_app && g_app->ready) g_app->core.clearObjectRotations();
 }
-// 4D schedule: `count` records of five 32-bit words each:
-//   object id (u32), start (f32), finish (f32), kind | effect << 4 (u32),
-//   colour (rgba8 u32).
-extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_schedule_c(const std::uint32_t* words, int count) {
-    if (!g_app || !g_app->ready) return;
-    std::vector<ViewportCore::ScheduleEntry> entries(std::size_t(std::max(count, 0)));
-    for (int i = 0; i < count; ++i) {
-        const std::uint32_t* w = words + std::size_t(i) * 5;
-        ViewportCore::ScheduleEntry& e = entries[std::size_t(i)];
-        e.object_id = w[0];
-        std::memcpy(&e.start, &w[1], 4);
-        std::memcpy(&e.finish, &w[2], 4);
-        e.kind   = ViewportCore::ScheduleKind(std::min<std::uint32_t>(w[3] & 0xFu, 3u));
-        e.effect = ViewportCore::ScheduleEffect(std::min<std::uint32_t>((w[3] >> 4) & 0xFu, 2u));
-        e.color  = w[4];
-    }
-    g_app->core.setSchedule(entries);
-}
-extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_schedule_time_c(float t) {
-    if (g_app && g_app->ready) g_app->core.setScheduleTime(t);
-}
-// A negative value keeps that option as it is.
-extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_schedule_options_c(float ghost_alpha, float drop_height) {
-    if (!g_app || !g_app->ready) return;
-    ViewportCore::ScheduleOptions o = g_app->core.scheduleOptions();
-    if (ghost_alpha >= 0.0f) o.ghost_alpha = ghost_alpha;
-    if (drop_height >= 0.0f) o.drop_height = drop_height;
-    g_app->core.setScheduleOptions(o);
-}
 
 // ---- Federation ---------------------------------------------------------
 //
