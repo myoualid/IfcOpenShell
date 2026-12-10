@@ -1,0 +1,72 @@
+// This file was generated with the assistance of an AI coding tool.
+import { test, expect } from '@playwright/test';
+
+// The settings groups round-trip through the wasm: a set changes only the
+// fields it names, `true` / `false` set `enabled`, colours come back as hex,
+// and a bad enum name throws.
+test('settings groups round-trip', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/scripting.html');
+  await page.waitForFunction(() => !!(window.viewer && window.viewer.isLive()), null, { timeout: 30_000 });
+
+  const r = await page.evaluate(() => {
+    const v = window.viewer;
+    const out = {};
+    const s0 = v.getShading();
+    v.setShading({ surface: 'clay', baseColor: '#336699', linear: true, exposure: 1.5, toneMap: 'agx',
+                   keyDir: [0, 0, 1], key: 0.75, sky: '#ffffff', smoothNormals: true });
+    out.shading = v.getShading();
+    out.shadingKept = { fillDir: s0.fillDir, fill: s0.fill, ambient: s0.ambient, ground: s0.ground };
+    v.setShading({ keyDir: null });
+    out.keyDirAfterNull = v.getShading().keyDir;
+    try { v.setShading({ toneMap: 'filmic' }); out.badEnum = null; } catch (e) { out.badEnum = e.message; }
+
+    v.setEdges({ mode: 'feature', color: '#ff0000', opacity: 0.5, width: 2, creaseAngle: 40, antialias: false });
+    out.edges = v.getEdges();
+    v.setAmbientOcclusion(true);
+    v.setAmbientOcclusion({ radius: 2, intensity: 0.5 });
+    out.ao = v.getAmbientOcclusion();
+    v.setSky({ enabled: true, zenith: '#0000ff', horizon: '#00ff00', ground: '#ff0000' });
+    out.sky = v.getSky();
+    v.setGround({ enabled: true, height: 3, extent: 2, opacity: 0.4 });
+    out.ground = v.getGround();
+    v.setGround({ height: null });
+    out.groundNull = v.getGround().height;
+    v.setShadows({ enabled: true, resolution: 2048, strength: 0.6, softness: 2, normalBias: 0.1,
+                   viewExtent: 3, viewMin: 50, viewDepth: 500 });
+    out.shadows = v.getShadows();
+    v.setShadows(false);
+    out.shadowsOff = v.getShadows();
+    out.sun = v.setSun({ latitude: 50, longitude: 4, date: '2026-06-21T12:00:00Z', trueNorth: [1, 0] });
+    out.sunKey = v.getShading().keyDir;
+    return out;
+  });
+
+  const near = (a, b) => a.forEach((x, i) => expect(x).toBeCloseTo(b[i], 4));
+  expect(r.shading).toMatchObject({ surface: 'clay', baseColor: '#336699', linear: true, exposure: 1.5,
+                                    toneMap: 'agx', key: 0.75, sky: '#ffffff', smoothNormals: true });
+  near(r.shading.keyDir, [0, 0, 1]);
+  expect(r.shading).toMatchObject(r.shadingKept);
+  near(r.keyDirAfterNull, [0, 0, 1]);
+  expect(r.badEnum).toContain('toneMap');
+  expect(r.edges).toMatchObject({ enabled: true, mode: 'feature', color: '#ff0000', opacity: 0.5,
+                                  width: 2, creaseAngle: 40, antialias: false });
+  expect(r.ao).toMatchObject({ enabled: true, radius: 2, intensity: 0.5 });
+  expect(r.sky).toEqual({ enabled: true, zenith: '#0000ff', horizon: '#00ff00', ground: '#ff0000' });
+  expect(r.ground.enabled).toBe(true);
+  expect(r.ground.height).toBeCloseTo(3);
+  expect(r.ground.extent).toBeCloseTo(2);
+  expect(r.ground.opacity).toBeCloseTo(0.4);
+  expect(r.groundNull).toBeNull();
+  expect(r.shadows.enabled).toBe(true);
+  expect(r.shadows.viewExtent).toBeCloseTo(3);
+  expect(r.shadows.viewMin).toBeCloseTo(50);
+  expect(r.shadows.viewDepth).toBeCloseTo(500);
+  expect(r.shadows.strength).toBeCloseTo(0.6);
+  expect(r.shadowsOff.enabled).toBe(false);
+  expect(r.shadowsOff.strength).toBeCloseTo(0.6);
+  near(r.sunKey, r.sun.direction);
+  expect(r.sun.elevation).toBeGreaterThan(50);
+  expect(errors, errors.join('\n')).toEqual([]);
+});
