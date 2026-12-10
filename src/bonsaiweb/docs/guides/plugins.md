@@ -127,4 +127,4 @@ await showContext( shell, context, { plugins: [ fire ], storage: fileSystemStora
 
 - `drop: { types, handle }` takes drops the shell does not open itself: a drag type and its parser, and `handle( payload, context )`, which returns true when the plugin took the drop.
 - `setup( { context, shell } )` runs once the plugin's panels are up, and returns what undoes it.
-- `tests/browser/ui/pages/counts.js` is a complete small plugin, which a browser test loads into the example app.
+- `tests/browser/ui/pages/counts.js` is a complete small plugin, which a browser test loads into an app.

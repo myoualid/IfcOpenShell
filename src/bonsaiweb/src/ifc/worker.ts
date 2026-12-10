@@ -7,19 +7,18 @@
 // converts one part of the shapes of the file: other workers convert the
 // other parts.
 //
-//   { type: 'warm', id, kernels? }            → { type: 'warmed', ok }
 //   { type: 'stream', id, bytes, filename, part?, kernels? }
 //        → { type: 'shapes', shapes }*  { type: 'progress', ratio }*
 //        → { type: 'result', ok, georef, shapeCount, timings }
 //        or { type: 'result', ok: false, fatal?, bytes?, error }
 
-import { openIfc, warmIfc } from './runtime.js';
+import { openIfc } from './runtime.js';
 import { streamShapes } from './stream.js';
 import type { Part, Shape } from './stream.js';
 
 export interface WorkerRequest {
 	id: number;
-	type: 'warm' | 'stream';
+	type: 'stream';
 	bytes?: Uint8Array;
 	filename?: string;
 	part?: Part;
@@ -123,24 +122,7 @@ export function createHandler( post: Post ): ( request: WorkerRequest ) => Promi
 
 	};
 
-	return async ( { id, type, bytes, filename = 'model.ifc', part, kernels } ) => {
-
-		if ( type === 'warm' ) {
-
-			try {
-
-				await warmIfc( undefined, kernels );
-				post( { id, type: 'warmed', ok: true } );
-
-			} catch ( error ) {
-
-				post( { id, type: 'warmed', ok: false, error: ( error as Error )?.message ?? String( error ) } );
-
-			}
-
-			return;
-
-		}
+	return async ( { id, bytes, filename = 'model.ifc', part, kernels } ) => {
 
 		if ( poisoned || ! bytes ) {
 

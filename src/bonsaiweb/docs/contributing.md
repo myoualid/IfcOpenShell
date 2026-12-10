@@ -25,7 +25,7 @@ The rules of the code, the scripts that check them, and how to build with local 
 | `npm run lint`, `npm run lint:fix` | The code style |
 | `npm run size` | Builds the package and checks what the entry downloads at once: one budget (`BUDGET` in `scripts/size.mjs`), and no dependency, IFC layer or shell at once |
 | `npm run docs` | Writes `docs/reference/` with TypeDoc. It fails on an export with no comment. The reference is not in git: the docs workflow writes it |
-| `npm run test:ui` | The example app, the plugin page and `docs/examples/viewer.html` in Microsoft Edge (Playwright). It builds the package first |
+| `npm run test:ui` | The three apps, the plugin page and `docs/examples/viewer.html` in Microsoft Edge (Playwright). It builds the package first |
 | `npm run check` | All of the above |
 
 A change is ready when `npm run check` passes.

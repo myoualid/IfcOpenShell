@@ -69,7 +69,7 @@ Each part has the same sections: what it is for, its public API, what is interna
 - **Lifecycle.** Nothing loads until a helper is called; then `layer.ts` and ifcopenshell load once for the page.
 - **Desktop.** The convert worker writes the geometry in the `.ifcview` format of the desktop viewer.
 - **Depends on.** context; the `ifcopenshell` package.
-- **Tests.** `tests/ifc/`, on the IFC files of `app/files/ifc/`.
+- **Tests.** `tests/ifc/`, on the IFC files of `apps/files/ifc/`.
 
 ### engine
 
@@ -119,7 +119,7 @@ Each part has the same sections: what it is for, its public API, what is interna
 - **Lifecycle.** `createShell` adds the styles, draws the layout and the progress bar. `showContext` binds the ribbon to operations and to the context, mounts the panels and the plugins' panels, and starts drops, the keyboard and the prompt. A panel's `watch` and `onCleanup` end with it. `destroyShell` undoes it all; the context and the engine stay.
 - **Desktop.** None: the shell is the web's own GUI.
 - **Depends on.** Every folder; `@aeco-dev/gui` through `shell/gui.ts`. The build puts the gui into the package (`dist/gui.js`).
-- **Tests.** `tests/shell/`, and the browser tests (`tests/browser/ui/`) on the example app.
+- **Tests.** `tests/shell/`, and the browser tests (`tests/browser/ui/`) on the three apps.
 
 ## Errors and signals
 

@@ -1,6 +1,6 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// Opens the example app and waits until the context is shown (window.bonsai). Collects
+// Opens an app (Rabbit when no path is given) and waits until the context is shown (window.bonsai). Collects
 // the console errors and page errors, so a test can check that there are
 // none.
 
@@ -37,7 +37,7 @@ export async function openApp( page, path = 'index.html' ) {
 // Loads the sample model of the example app into the context the page shows.
 export async function loadSample( page ) {
 
-	const url = new URL( '/app/files/ifc/window_wall.ifc', page.url() ).href;
+	const url = new URL( '/apps/files/ifc/window_wall.ifc', page.url() ).href;
 	await page.evaluate( ( source ) => window.bonsai.lib.loadModel( window.bonsai.context, source ), url );
 
 }

@@ -1,7 +1,7 @@
 // This file was generated with the assistance of an AI coding tool.
 //
 // The code samples of the guides compile. Each ```ts block of README.md,
-// app/README.md and docs/ (not docs/reference, which TypeDoc writes) is a
+// apps/README.md and docs/ (not docs/reference, which TypeDoc writes) is a
 // module that imports from @aeco-dev/bonsaiweb, type-checked strict against
 // the source. A sample may use the names of CONTEXT without declaring them:
 // a context, an engine, a shell… as the text around it has made them.
@@ -40,7 +40,7 @@ const markdown = ( dir: string ): string[] => readdirSync( `${ ROOT }/${ dir }` 
 
 } );
 
-const guides = [ 'README.md', 'app/README.md', ...markdown( 'docs' ) ].filter( ( path ) => existsSync( `${ ROOT }/${ path }` ) );
+const guides = [ 'README.md', 'apps/README.md', ...markdown( 'docs' ) ].filter( ( path ) => existsSync( `${ ROOT }/${ path }` ) );
 
 interface Sample {
 	guide: string;

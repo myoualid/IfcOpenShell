@@ -2,12 +2,12 @@
 
 # Build an app with the shell
 
-The shell is a complete BIM application around a context: a ribbon, docked panels, a progress bar, drops, keyboard shortcuts and an unsaved-changes prompt. It is optional: it calls the same functions and operations as a script does. Its code and the gui (`@aeco-dev/gui`) load the first time a page calls `createShell`, and each panel loads when it mounts.
+The shell is a complete BIM application around a context: a ribbon, docked panels, a progress bar, drops, keyboard shortcuts and an unsaved-changes prompt. It is optional: it calls the same functions and operations as a script does. Its code and the gui load the first time a page calls `createShell`, and each panel loads when it mounts.
 
 ```ts
 import { attachUndo, createEngine, createContext, createShell, fileSystemStorage, showContext } from '@aeco-dev/bonsaiweb';
 
-const shell = await createShell( document.body, configuration );
+const shell = await createShell( document.body );
 const engine = await createEngine( shell.canvas );
 const app = createContext( engine );
 attachUndo( app );
@@ -18,12 +18,19 @@ await showContext( shell, app, { storage: fileSystemStorage() } );
 
 ## The configuration
 
-`createShell` takes `{ ribbon, layout, logo, title, keyboard, confirmUnload }`. Only `ribbon` is necessary. `app/configuration/` is a complete configuration to copy:
+`createShell` takes `{ ribbon, layout, logo, title, keyboard, confirmUnload }`. Each one has a default: with none, the ribbon is `defaultRibbon` (the work modes Federation, Navigate and View), and a small screen shows the properties first. An app with fewer groups filters `defaultRibbon.buttons`; an app with more appends its own groups:
 
-| File | Export | What it gives |
-| --- | --- | --- |
-| `config.js` | `BonsaiWebConfiguration` | The title, the logo of the footer, and the panel that a small screen shows first |
-| `config.ribbon.js` | `workModes`, `ribbonButtons`, `defaultWorkMode` | The tabs of the header and the buttons of the ribbon |
+```ts
+import { createShell, defaultRibbon } from '@aeco-dev/bonsaiweb';
+
+const viewer = new Set( [ 'RG_File', 'RG_Views', 'RG_Camera', 'RG_Visibility' ] );
+const shell = await createShell( document.body, {
+	title: 'My viewer',
+	ribbon: { ...defaultRibbon, buttons: defaultRibbon.buttons.filter( ( group ) => viewer.has( group.id ) ) },
+} );
+```
+
+The three apps of `apps/` do so ([apps/README.md](../../apps/README.md)).
 
 The page is the workspace of the gui. It has no widget tree to configure:
 
@@ -42,12 +49,14 @@ footer                     the logo, progress and status
 
 A work mode is a tab of the header; a group with a `workMode` shows only in that mode. A button is data:
 
-<!-- docs-check:skip: JavaScript of app/configuration/config.ribbon.js -->
 ```ts
-button( 'RB_ViewFront', 'Front', 'filter_center_focus', { operation: lookFrom, args: [ 'FRONT' ] } )
+import { lookFrom } from '@aeco-dev/bonsaiweb';
+import type { RibbonControl } from '@aeco-dev/bonsaiweb';
+
+const front: RibbonControl = { id: 'RB_ViewFront', type: 'Button', name: 'Front', icon: 'filter_center_focus', operation: lookFrom, args: [ 'FRONT' ] };
 ```
 
-That is the DOM id, the label, a Material icon, and what the button does. It does one of these:
+That is the DOM id, the type, the label, a Material icon, and what the button does. It does one of these:
 
 | Key | Effect |
 | --- | --- |

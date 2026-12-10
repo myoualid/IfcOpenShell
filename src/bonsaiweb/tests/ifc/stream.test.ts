@@ -10,7 +10,7 @@ import { geometryLibrary } from '../../src/ifc/runtime.js';
 import { elementFilter, iteratorThreads, prioritisedContexts, streamShapes } from '../../src/ifc/stream.js';
 import type { Shape, StreamOptions } from '../../src/ifc/stream.js';
 
-const WINDOW_WALL = new URL( '../../app/files/ifc/window_wall.ifc', import.meta.url );
+const WINDOW_WALL = new URL( '../../apps/files/ifc/window_wall.ifc', import.meta.url );
 
 // Two elements, A (#24) and B (#34), with the same mapped box. With an
 // opening in A, the iterator cannot convert the box once for both.

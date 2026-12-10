@@ -35,7 +35,7 @@
 			relativePath: true,
 			auto2top: true,
 			search: { paths: 'auto', depth: 3, placeholder: 'Search', noData: 'No result' },
-			// Source links (src/, app/, tests/) open the file, not a docs route.
+			// Source links (src/, apps/, tests/) open the file, not a docs route.
 			markdown: {
 				renderer: {
 					code( code, lang ) {
@@ -47,7 +47,7 @@
 				},
 			},
 			plugins: [
-				// A link to a file that is not a doc page (../app/README.md,
+				// A link to a file that is not a doc page (../apps/README.md,
 				// ../../README.md) opens that file in a new tab.
 				( hook, vm ) => hook.beforeEach( ( markdown ) => markdown.replace( /\]\((?!https?:|#|mailto:)([^)\s]+)\)/g, ( all, href ) => {
 

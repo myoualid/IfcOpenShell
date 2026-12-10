@@ -13,7 +13,7 @@ import { inlineWorker } from '../helpers/inline-worker.js';
 
 interface Posted { id: number, type: string, filename?: string, bytes?: Uint8Array, part?: { index: number, count: number }, kernels?: string[] }
 
-const WINDOW_WALL = new URL( '../../app/files/ifc/window_wall.ifc', import.meta.url );
+const WINDOW_WALL = new URL( '../../apps/files/ifc/window_wall.ifc', import.meta.url );
 // over the size from which a file is split
 const LARGE = 24 * 1024 * 1024;
 

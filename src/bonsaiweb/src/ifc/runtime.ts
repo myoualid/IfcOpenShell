@@ -32,22 +32,6 @@ export async function loadSchema( schema: string ): Promise<void> {
 
 }
 
-/**
- * The schema, the mapping and the kernels a geometry stream needs, so the
- * first model does not pay for them. Never on several workers at once:
- * parallel plugin loads contend.
- */
-export async function warmIfc( schema = 'ifc4', kernels: readonly string[] = KERNEL_PLUGINS ): Promise<IfcOpenShell> {
-
-	const runtime = await ifcRuntime();
-	const id = schema.toLowerCase();
-	await ensurePlugin( runtime, 'schema', id );
-	await ensurePlugin( runtime, 'mapping', id );
-	for ( const plugin of kernels ) await ensurePlugin( runtime, 'kernel', plugin );
-	return runtime;
-
-}
-
 /** The schema that the FILE_SCHEMA of IFC bytes names, in lower case. */
 export function readSchema( bytes: Uint8Array ): string {
 

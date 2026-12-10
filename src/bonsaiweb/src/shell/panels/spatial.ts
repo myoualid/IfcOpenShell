@@ -229,17 +229,17 @@ export default definePanel( {
 		// Builds again the rows of the models in `modelIds`, or of every model.
 		const rebuild = async ( modelIds: string[] | null ): Promise<void> => {
 
-			state.ifc ??= await loadIfcLayer();
-			const ifc = state.ifc;
-			await readGuids();
 			const models = context.models;
+			// a model with no live file has no tree: the IFC layer loads with the first live file
+			const ifc = models.some( ( model ) => liveFile( context, model.id ) ) ? state.ifc ??= await loadIfcLayer() : null;
+			await readGuids();
 			state.roots = models.map( ( model ) => {
 
 				const kept = state.rootByModelId.get( model.id );
 				if ( kept && modelIds && ! modelIds.includes( model.id ) ) return kept;
 				const file = liveFile( context, model.id );
 				const name = context.federation.models.find( ( entry ) => entry.id === model.id )?.displayName || model.name || `Model ${ model.id }`;
-				const root = modelRow( model.id, name, file ? ifc.spatialTree( file ) : [] );
+				const root = modelRow( model.id, name, file && ifc ? ifc.spatialTree( file ) : [] );
 				assignDrawn( root, state.drawn );
 				state.rootByModelId.set( model.id, root );
 				return root;

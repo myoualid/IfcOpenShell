@@ -28,6 +28,6 @@ Use it for:
 | [Contributing](contributing.md) | The rules of the code, the scripts, local builds |
 | [Distribution](distribution.md) | npm, the peer dependency, the assets folder, a page with no build tool, the browsers |
 | [.ifcfed files](ifcfed.md) | The files of a context, and how Bonsai Web reads and writes them |
-| [Shared zip links](shared-zip.md) | How the example app opens a zip from a Dropbox link |
+| [Shared zip links](shared-zip.md) | How the apps open a zip from a Dropbox link |
 
-The example application is in `app/`; [app/README.md](../app/README.md) describes it.
+The three apps (Zero, Rabbit, Exchange) are in `apps/`; [apps/README.md](../apps/README.md) describes them.

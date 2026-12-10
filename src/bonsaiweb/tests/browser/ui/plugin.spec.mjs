@@ -9,7 +9,7 @@ import { loadSample, openApp } from './helpers.mjs';
 
 test( 'a plugin adds a work mode, a panel and saved data', async ( { page } ) => {
 
-	const app = await openApp( page, '../tests/browser/ui/pages/plugin.html' );
+	const app = await openApp( page, '/tests/browser/ui/pages/plugin.html' );
 	await page.locator( '.RibbonWorkModes > .TabView-tabs > .Tab', { hasText: 'Review' } ).click();
 	await expect( page.locator( '#RB_plugin_counts_0_0' ) ).toBeVisible();
 	await expect( page.locator( '#counts-text' ) ).toHaveText( '0 selected, 0 pinned' );

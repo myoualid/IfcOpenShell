@@ -3,11 +3,11 @@ name: Publish Bonsai Web docs
 # This file was generated with the assistance of an AI coding tool.
 #
 # Puts the docs of src/bonsaiweb on GitHub Pages, with the viewer example
-# and the example app, all on the release build:
+# and the three apps, all on the release build:
 #
 #   <pages>/bonsaiweb/docs/                     the docs and the reference
 #   <pages>/bonsaiweb/docs/examples/viewer.html
-#   <pages>/bonsaiweb/app/                      the example app
+#   <pages>/bonsaiweb/apps/                     Zero, Rabbit and Exchange
 #
 # It is started by hand, from aeco, after the package of the same commit is
 # on npm: the pages load each dependency from jsDelivr, as a user does. The
@@ -98,9 +98,8 @@ jobs:
       - name: Assemble the site
         working-directory: src/bonsaiweb
         run: |
-          mkdir -p _site/node_modules/@aeco-dev _site/node_modules/ifcopenshell/node_modules/@ifcopenshell
-          cp -r docs dist app src README.md CHANGELOG.md _site/
-          cp -rL node_modules/@aeco-dev/gui _site/node_modules/@aeco-dev/
+          mkdir -p _site/node_modules/ifcopenshell/node_modules/@ifcopenshell
+          cp -r docs dist apps src README.md CHANGELOG.md _site/
           cp -rL node_modules/ifcopenshell/package.json node_modules/ifcopenshell/dist _site/node_modules/ifcopenshell/
           cp -rL node_modules/ifcopenshell/node_modules/@ifcopenshell/wasm _site/node_modules/ifcopenshell/node_modules/@ifcopenshell/
           printf '%s\n' '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=docs/"><a href="docs/">Bonsai Web docs</a>' > _site/index.html

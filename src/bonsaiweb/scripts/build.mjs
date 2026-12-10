@@ -18,7 +18,8 @@
 // createShell() puts in a <style>.
 //
 // It also writes the declarations into types/ (tsconfig.build.json), and
-// copies those of the gui into types/gui/.
+// copies those of the gui into types/gui/. Last, it compiles the apps:
+// each .ts file of apps/ becomes the .js file beside it.
 //
 //   node scripts/build.mjs               minified
 //   node scripts/build.mjs --sourcemap   with .map files
@@ -121,6 +122,25 @@ export function codeOptions( { minify = true, sourcemap = false, write = true, o
 
 }
 
+// The apps: each .ts file becomes the .js file beside it, with its imports
+// as they are. The import map of each page gives @aeco-dev/bonsaiweb and
+// ifcopenshell, as a page of an app that uses the package does. The .js
+// files are not in the repository.
+function appOptions( { sourcemap = false } = {} ) {
+
+	return {
+		absWorkingDir: root,
+		entryPoints: [ 'apps/**/*.ts' ],
+		outdir: 'apps',
+		outbase: 'apps',
+		format: 'esm',
+		target: 'es2022',
+		sourcemap,
+		logLevel: 'info',
+	};
+
+}
+
 // The worker: one file with all its code, ifcopenshell and its wasm glue in it.
 function workerOptions( { minify = true, sourcemap = false } = {} ) {
 
@@ -167,6 +187,7 @@ if ( import.meta.url === pathToFileURL( process.argv[ 1 ] ).href ) {
 
 		await ( await esbuild.context( codeOptions( options ) ) ).watch();
 		await ( await esbuild.context( workerOptions( options ) ) ).watch();
+		await ( await esbuild.context( appOptions( options ) ) ).watch();
 
 	} else {
 
@@ -174,6 +195,7 @@ if ( import.meta.url === pathToFileURL( process.argv[ 1 ] ).href ) {
 		await esbuild.build( codeOptions( options ) );
 		await esbuild.build( workerOptions( options ) );
 		await declarations();
+		await esbuild.build( appOptions( options ) );
 
 	}
 
