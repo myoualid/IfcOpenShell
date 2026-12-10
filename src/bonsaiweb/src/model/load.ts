@@ -234,7 +234,7 @@ export function addModel( context: Context, loaded: LoadedFiles, { modelId = nul
 
 	} );
 	const held = trackModel( context, { modelId: id, name, sourceId: loaded.sourceId, file: loaded.file, ifc: loaded.ifc, view: loaded.view } );
-	void loaded.pendingView?.then( ( view ) => {
+	if ( loaded.pendingView ) held.viewWritten = loaded.pendingView.then( ( view ) => {
 
 		if ( view && context.engine?.models.get( id ) === held ) held.view = view;
 

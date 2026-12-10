@@ -11,7 +11,8 @@ This page gives the rules of the code, the scripts that check them, the local de
 - **No side effects on import.** A top-level call is marked `/* @__PURE__ */`, so a bundler can drop the module.
 - **One name for each thing.** The public API speaks of models by `modelId` and of elements by GlobalId. The viewer's numbers stay in `engine/`.
 - **Internals are marked.** A field or a type that a user must not touch has `@internal` in its comment; the build strips it.
-- **Every export has a comment.** TypeDoc writes the reference from it. Say what it does and what it returns. A comment has no code sample: samples are in the guides, where `tests/package/docs.test.ts` compiles them.
+- **Every export has a comment.** TypeDoc writes the reference from it. Say what it does and what it returns.
+- **Every code sample of the docs is a file.** See [Code samples](#code-samples).
 - **The UI follows the data.** A panel watches the context and changes it with operations. A signal is only for an occurrence.
 - **Heavy code loads on use.** Code that needs ifcopenshell goes in `ifc/`; code that needs the gui goes behind `shell/load.ts`. A new optional dependency loads by dynamic import.
 - **A new file** starts with `// This file was generated with the assistance of an AI coding tool.` when a tool wrote it.
@@ -25,7 +26,7 @@ This page gives the rules of the code, the scripts that check them, the local de
 | `npm run lint`, `npm run lint:fix` | The code style |
 | `npm run size` | Builds the package and checks what the entry downloads at once: one budget (`BUDGET` in `scripts/size.mjs`), and no dependency, IFC layer or shell at once |
 | `npm run docs` | Writes `docs/reference/` with TypeDoc. It fails on an export with no comment. The reference is not in git: the publish workflow writes it |
-| `npm run test:ui` | The three apps, the plugin page, the lessons of `docs/learn/` and `docs/examples/viewer.html` in Microsoft Edge (Playwright). It builds the package first |
+| `npm run test:ui` | The three apps, the plugin page, the lessons of `docs/learn/`, `docs/examples/viewer.html` and each code sample in Microsoft Edge (Playwright). It builds the package first |
 | `npm run check` | All of the above |
 
 A change is ready when `npm run check` passes.
@@ -53,3 +54,22 @@ The workflow `Publish @aeco-dev packages` (`.github/workflows/publish-aeco-dev-b
 ## Commits
 
 A commit has a subject of at most 50 characters, in the imperative. Its body says what changed and why, and says when an AI tool wrote the change.
+
+## Code samples
+
+Each ```ts block of `README.md`, `apps/README.md` and `docs/` is a file in `docs/examples/`. The lessons of `docs/learn/` have their own test.
+
+1. Write the sample, for example `docs/examples/concepts/undo.ts`. Put the code that the page shows between `// tag::example` and `// end::example`. Put the checks after the end tag: `check( condition, message )` throws when a result is wrong.
+2. In the page, put this line before an empty block:
+
+   ```md
+   <!-- example: concepts/undo -->
+   ```
+
+3. Run `node scripts/examples.mjs`. It writes the code of each sample into its block.
+
+| Check | What it does |
+| --- | --- |
+| `npm test` | Each block is the code of its file. Each file is in a page. Each export of the package is in a sample. A `*.test.ts` sample runs in Vitest |
+| `npm run typecheck` | Compiles each sample |
+| `npm run test:ui` | Runs each sample in `docs/examples/index.html`, with `/model.ifc` (`apps/files/ifc/window_wall.ifc`) and the assets at `/bonsai/`. A sample of `headless/` runs in Node |

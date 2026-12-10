@@ -6,6 +6,7 @@ A browser library for BIM. It shows IFC models in a WebGPU viewer and changes th
 npm install @aeco-dev/bonsaiweb @aeco-dev/ifcopenshell
 ```
 
+<!-- example: readme -->
 ```ts
 import { createContext, createEngine, loadModel, selectByClass, setColor } from '@aeco-dev/bonsaiweb';
 

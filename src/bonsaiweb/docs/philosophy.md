@@ -21,7 +21,7 @@ These are the rules of the design. When two rules disagree, the first one wins.
 | The UI follows the data | A panel watches the context and changes it with functions. It keeps no copy | Browser tests: a panel is correct after undo and after an open |
 | Signals are for occurrences | A signal tells that something occurred. A value is in the context | Code review |
 | Each export has a comment | The reference comes from the comments | `npm run docs` fails on an export with no comment |
-| The doc samples compile | Each TypeScript sample of the docs is a complete module | `tests/package/docs.test.ts` |
+| The doc samples run | Each TypeScript sample of the docs is a file that a test runs. The samples use each export | `tests/package/docs.test.ts`, `tests/browser/ui/samples.spec.mjs` |
 
 ## What Bonsai Web is not
 

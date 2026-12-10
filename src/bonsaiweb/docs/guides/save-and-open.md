@@ -8,6 +8,7 @@ A save writes the context as files: the `.ifcfed`, a `.bonsaiweb.json` with the 
 
 The first save asks for a file. The next saves write to the same file. A save must start from a click.
 
+<!-- example: save-and-open/save -->
 ```ts
 import { createContext, createEngine, fileSystemStorage, loadModel, writeContext } from '@aeco-dev/bonsaiweb';
 
@@ -30,42 +31,54 @@ A storage is an object with `name`, `write( { filename, blob } )` and `read()`. 
 
 ## Open
 
-`loadModel` opens a file or a URL. A `.zip` or an `.ifcfed` replaces the context. An `.ifc` or an `.ifcview` is added to it.
+`loadModel` opens a file or a URL. A `.zip` or an `.ifcfed` replaces the context. An `.ifc` or an `.ifcview` is added to it. `pickFile` shows the file dialog of the browser. It must start from a click.
 
+<!-- example: save-and-open/open -->
 ```ts
-import { createContext, createEngine, loadModel } from '@aeco-dev/bonsaiweb';
+import { createContext, createEngine, loadModel, pickFile } from '@aeco-dev/bonsaiweb';
 
 const context = createContext( await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } ) );
 
-const input = document.createElement( 'input' );
-input.type = 'file';
-input.accept = '.ifc,.ifcview,.ifcfed,.zip';
-input.onchange = () => {
+const open = document.createElement( 'button' );
+open.textContent = 'Open';
+open.onclick = async () => {
 
-	if ( input.files?.[ 0 ] ) void loadModel( context, input.files[ 0 ] );
+	const file = await pickFile( '.ifc,.ifcview,.ifcfed,.zip' );   // a file dialog; null when the user cancels
+	if ( file ) await loadModel( context, file );
 
 };
-document.body.append( input );
+
+document.body.append( open );
 ```
 
 The open of a context clears the undo history.
 
-## Unsaved changes
+## Save and open with no dialog
 
+`saveContextZip` gives the zip of a save as a `File`. `openContext` opens it again. Use them to send a context to a server.
+
+<!-- example: save-and-open/zip -->
 ```ts
-import { createContext, isDirty, saveContextZip } from '@aeco-dev/bonsaiweb';
+import { createContext, createEngine, isDirty, loadModel, openContext, saveContextZip, setColor, selectByClass } from '@aeco-dev/bonsaiweb';
 
-const context = createContext();
-console.log( isDirty( context ) );                       // true when there are changes after the last save
+const context = createContext( await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } ) );
+await loadModel( context, '/model.ifc' );
+await selectByClass( context, 'IfcWall' );
+await setColor( context, '#d04040' );
+console.log( isDirty( context ) );                         // true: there are changes after the last save
 
 const { file, warnings } = await saveContextZip( context );   // the zip as a File, with no dialog
-console.log( file.name, warnings );                      // a warning tells what the save could not write
+console.log( file.name, warnings );                        // a warning tells what the save could not write
+
+await openContext( context, file );                        // the same models, colours and selection
+console.log( isDirty( context ) );                         // false
 ```
 
 ## Autosave and recovery
 
 `autosave` copies the context to the private storage of the browser some seconds after each change. On the next visit, the page can open the copy:
 
+<!-- example: save-and-open/autosave -->
 ```ts
 import { autosave, createContext, createEngine, loadModel, on, opfsStorage } from '@aeco-dev/bonsaiweb';
 
@@ -75,14 +88,15 @@ const recovery = opfsStorage();
 const copy = await recovery.read();
 if ( copy && confirm( 'Open the unsaved work?' ) ) await loadModel( context, copy );
 
-autosave( context, recovery );
-on( context, 'contextSaved', () => void recovery.clear() );   // a real save removes the copy
+autosave( context, recovery, { delay: 1000 } );                 // a copy 1 s after each change
+on( context, 'contextSaved', () => void recovery.clear() );    // a real save removes the copy
 ```
 
 ## Keep the geometry
 
 The first open of an `.ifc` makes its geometry in a worker. With a view cache, the next open of the same file draws at once:
 
+<!-- example: save-and-open/view-cache -->
 ```ts
 import { createContext, createEngine, loadModel, opfsViewCache } from '@aeco-dev/bonsaiweb';
 

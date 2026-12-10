@@ -35,8 +35,9 @@ export default tseslint.config(
 		ignores: [
 			'**/node_modules/**',
 			'dist/**',
-			// npm run build compiles apps/**/*.ts beside them
+			// npm run build compiles apps/**/*.ts and docs/examples/**/*.ts beside them
 			'apps/**/*.js',
+			'docs/examples/**/*.js',
 			'**/vendor/**',
 			// wasm-bindgen output of ifcview-rs
 			'**/wasm/ifcview_wasm*',
@@ -74,6 +75,17 @@ export default tseslint.config(
 	},
 
 	// Tests: a recipe or a callback may be one line.
+	// The samples of the docs: a comment at the end of a line can align with
+	// the next ones, and the checks after the end tag import their own names.
+	{
+		name: 'docs samples',
+		files: [ 'docs/examples/**/*.ts' ],
+		rules: {
+			'no-multi-spaces': [ 'error', { ignoreEOLComments: true } ],
+			'no-duplicate-imports': 'off',
+		},
+	},
+
 	{
 		name: 'tests',
 		files: [ 'tests/**/*.ts' ],

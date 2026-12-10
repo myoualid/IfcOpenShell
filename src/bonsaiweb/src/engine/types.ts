@@ -26,6 +26,8 @@ export interface EngineModel {
 	ifc: NamedBytes | null;
 	/** the .ifcview bytes, or null */
 	view: NamedBytes | null;
+	/** done when the .ifcview that the viewer writes after the draw is in view (or failed) */
+	viewWritten: Promise<void>;
 	/** the element assemblies the viewer selects as a whole, or null until they are known */
 	assemblies: unknown[] | null;
 }

@@ -325,7 +325,7 @@ export function trackModel( context: Context, { modelId, name, sourceId = null, 
 	const engine = context.engine;
 	if ( ! engine ) throw new Error( 'trackModel: the context has no engine' );
 	if ( engine.models.has( modelId ) ) throw new Error( `trackModel: "${ modelId }" is tracked twice` );
-	const model: EngineModel = { modelId, sourceId, file, ifc, view, assemblies: null };
+	const model: EngineModel = { modelId, sourceId, file, ifc, view, viewWritten: Promise.resolve(), assemblies: null };
 	engine.models.set( modelId, model );
 	const record: LoadedModel = { id: modelId, name, live: !! file, drawn: false, viewStale: false, revision: 0 };
 	update( context, ( draft ) => {

@@ -240,6 +240,8 @@ export const exportModel = /* @__PURE__ */ defineOperation( {
 	run: async ( context: Context, modelId: string, format: ExportFormat ): Promise<File> => {
 
 		if ( ! context.models.some( ( model ) => model.id === modelId ) ) throw bonsaiError( 'NOT_FOUND', `no model "${ modelId }"` );
+		// right after an open, the viewer can still write the .ifcview
+		if ( format !== 'ifc' ) await context.engine?.models.get( modelId )?.viewWritten;
 		const { ifc, view } = modelBytes( context, modelId );
 		if ( format === 'ifc' ) {
 

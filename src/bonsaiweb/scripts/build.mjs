@@ -121,17 +121,18 @@ export function codeOptions( { minify = true, sourcemap = false, write = true, o
 
 }
 
-// The apps: each .ts file becomes the .js file beside it, with its imports
-// as they are. The import map of each page gives @aeco-dev/bonsaiweb and
-// ifcopenshell, as a page of an app that uses the package does. The .js
+// The apps and the samples of the docs: each .ts file becomes the .js file
+// beside it, with its imports as they are. The import map of each page gives
+// @aeco-dev/bonsaiweb and ifcopenshell, as a page of an app that uses the
+// package does; in Node the package imports itself by its name. The .js
 // files are not in the repository.
 function appOptions( { sourcemap = false } = {} ) {
 
 	return {
 		absWorkingDir: root,
-		entryPoints: [ 'apps/**/*.ts' ],
-		outdir: 'apps',
-		outbase: 'apps',
+		entryPoints: [ 'apps/**/*.ts', 'docs/examples/**/*.ts' ],
+		outdir: '.',
+		outbase: '.',
 		format: 'esm',
 		target: 'es2022',
 		sourcemap,

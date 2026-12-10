@@ -25,7 +25,7 @@ npm install @aeco-dev/bonsaiweb @aeco-dev/ifcopenshell
 
 The viewer and the geometry worker are files in `node_modules/@aeco-dev/bonsaiweb/dist/assets/`. The server must give them. Make `scripts/copy-assets.mjs`:
 
-```ts
+```js
 import { cpSync } from 'node:fs';
 
 cpSync( 'node_modules/@aeco-dev/bonsaiweb/dist/assets', 'public/bonsai', { recursive: true } );
@@ -41,9 +41,9 @@ Add it to the scripts of `package.json`, so each install copies the files again:
 }
 ```
 
-Make `vite.config.ts`:
+Make `vite.config.js`:
 
-```ts
+```js
 export default {
 	// the packages find their wasm files beside their code: Vite must not bundle them
 	optimizeDeps: { exclude: [ '@aeco-dev/bonsaiweb', '@aeco-dev/ifcopenshell' ] },
@@ -74,6 +74,7 @@ Replace `index.html`:
 
 Replace `src/main.ts`:
 
+<!-- example: getting-started/show -->
 ```ts
 import { createContext, createEngine, loadModel } from '@aeco-dev/bonsaiweb';
 
@@ -90,6 +91,7 @@ The viewer needs WebGPU: use Edge or Chrome. With no WebGPU, `createEngine` thro
 
 ## 4. Select and colour, with undo
 
+<!-- example: getting-started/select -->
 ```ts
 import { attachUndo, createContext, createEngine, isolate, loadModel, selectByClass, setColor, undo } from '@aeco-dev/bonsaiweb';
 
@@ -110,6 +112,7 @@ A function with no element ids acts on the selection. The selection is a list of
 
 ## 5. Read the properties of a clicked element
 
+<!-- example: getting-started/properties -->
 ```ts
 import { createContext, createEngine, findEntity, loadModel, openLiveFile, psetValues, subscribe } from '@aeco-dev/bonsaiweb';
 
@@ -134,6 +137,7 @@ Click an element. The console shows its name and its property sets.
 
 ## 6. Edit a property, with undo
 
+<!-- example: getting-started/edit -->
 ```ts
 import { attachUndo, createContext, createEngine, editPset, liveFile, loadModel, openLiveFile, psetValues, step, undo } from '@aeco-dev/bonsaiweb';
 
@@ -162,6 +166,7 @@ Add a button to `index.html`, after the `div`:
 <button id="save" style="position: absolute; top: 8px; left: 8px">Save</button>
 ```
 
+<!-- example: getting-started/save -->
 ```ts
 import { createContext, createEngine, downloadStorage, loadModel, writeContext } from '@aeco-dev/bonsaiweb';
 

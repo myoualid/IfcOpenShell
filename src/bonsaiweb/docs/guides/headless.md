@@ -8,6 +8,7 @@ The IFC functions run with no viewer: in Node, in a worker, or in a test. They l
 
 Save this as `read.mjs`, and run `node read.mjs model.ifc`:
 
+<!-- example: headless/read -->
 ```ts
 import { readFile } from 'node:fs/promises';
 import { openIfc, psetValues, spatialTree, summarizeFile } from '@aeco-dev/bonsaiweb';
@@ -26,6 +27,7 @@ The [ifc reference](../reference/ifc.md) lists all IFC functions.
 
 `createEngine( null )` makes an engine with no viewer. It needs no browser and no WebGPU. It opens each model as a live file. Save this as `context.mjs`:
 
+<!-- example: headless/context -->
 ```ts
 import { readFile } from 'node:fs/promises';
 import { createContext, createEngine, describeContext, loadModel } from '@aeco-dev/bonsaiweb';

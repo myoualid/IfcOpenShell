@@ -18,7 +18,7 @@ npm install @aeco-dev/bonsaiweb @aeco-dev/ifcopenshell
 
 1. Copy the assets folder to `public/` after each install. Make `scripts/copy-assets.mjs`:
 
-   ```ts
+   ```js
    import { cpSync } from 'node:fs';
 
    cpSync( 'node_modules/@aeco-dev/bonsaiweb/dist/assets', 'public/bonsai', { recursive: true } );
@@ -30,9 +30,9 @@ npm install @aeco-dev/bonsaiweb @aeco-dev/ifcopenshell
    "scripts": { "postinstall": "node scripts/copy-assets.mjs" }
    ```
 
-3. Make `vite.config.ts`:
+3. Make `vite.config.js`:
 
-   ```ts
+   ```js
    export default {
        // the packages find their wasm files beside their code: Vite must not bundle them
        optimizeDeps: { exclude: [ '@aeco-dev/bonsaiweb', '@aeco-dev/ifcopenshell' ] },
@@ -43,6 +43,7 @@ npm install @aeco-dev/bonsaiweb @aeco-dev/ifcopenshell
 
 4. Give the path of the folder to the engine:
 
+   <!-- example: install/assets -->
    ```ts
    import { createEngine } from '@aeco-dev/bonsaiweb';
 
@@ -105,10 +106,13 @@ A page that opens only `.ifcview` and `.ifcfed` files does not load the worker. 
 
 The worker makes the geometry with manifold. For an element that manifold cannot convert, it uses OpenCASCADE. To set another order:
 
+<!-- example: install/kernels -->
 ```ts
-import { createEngine } from '@aeco-dev/bonsaiweb';
+import { createContext, createEngine, loadModel } from '@aeco-dev/bonsaiweb';
 
+// OpenCASCADE makes the geometry of each element
 const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/', kernels: [ 'opencascade' ] } );
+await loadModel( createContext( engine ), '/model.ifc' );
 ```
 
 `wasm/` has only these two kernels. For another kernel, copy its wasm file from the IfcOpenShell build into `wasm/`.

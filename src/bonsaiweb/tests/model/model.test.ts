@@ -77,8 +77,9 @@ describe( 'loading an .ifc', () => {
 		expect( viewer.objects.length ).toBeGreaterThan( 0 );
 		expect( viewer.objects.every( ( row ) => row.guid ) ).toBe( true );
 		expect( context.models ).toMatchObject( [ { id: modelId, drawn: true, live: false } ] );
-		await vi.waitFor( () => expect( engineModel( engine, modelId! )?.view?.name ).toBe( 'window_wall.ifcview' ) );
+		// the export waits for the .ifcview that the viewer writes after the draw
 		expect( ( await exportModel( context, modelId!, 'view' ) ).name ).toBe( 'window_wall.ifcview' );
+		expect( engineModel( engine, modelId! )?.view?.name ).toBe( 'window_wall.ifcview' );
 		expect( ( await exportModel( context, modelId!, 'zip' ) ).name ).toBe( 'window_wall.zip' );
 
 	} );

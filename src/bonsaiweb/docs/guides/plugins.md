@@ -12,6 +12,7 @@ A plugin adds operations, panels and ribbon buttons to the shell. This guide mak
 
 ## 1. The plugin: `src/fire.ts`
 
+<!-- example: plugins/fire -->
 ```ts
 import { bonsaiError, defineOperation, definePanel, definePlugin, editPset, findEntity, pluginData, setPluginData } from '@aeco-dev/bonsaiweb';
 import type { Context } from '@aeco-dev/bonsaiweb';
@@ -95,7 +96,7 @@ export const fire = definePlugin( {
 
 ## 2. The app: `src/main.ts`
 
-<!-- docs-check:skip: imports the plugin of step 1 from its file -->
+<!-- example: plugins/main -->
 ```ts
 import { attachUndo, createContext, createEngine, createShell, showContext } from '@aeco-dev/bonsaiweb';
 import { fire } from './fire.js';
@@ -112,7 +113,7 @@ Open an IFC file. Open its live file (the button of its row in the Context panel
 
 An operation runs with no browser and no viewer. This test uses Vitest:
 
-<!-- docs-check:skip: imports the plugin of step 1 from its file -->
+<!-- example: plugins/fire.test -->
 ```ts
 import { expect, it } from 'vitest';
 import { createContext, runOperation } from '@aeco-dev/bonsaiweb';

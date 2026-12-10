@@ -6,14 +6,15 @@ The shell is a complete BIM app: a ribbon, docked panels, file drops, keyboard s
 
 ## A complete app
 
+<!-- example: shell/app -->
 ```ts
 import { attachUndo, createContext, createEngine, createShell, fileSystemStorage, showContext } from '@aeco-dev/bonsaiweb';
 
-const shell = await createShell( document.body );                     // the page: ribbon, docks, footer
+const shell = await createShell( document.body );                            // the page: ribbon, docks, footer
 const engine = await createEngine( shell.canvas, { assets: '/bonsai/' } );   // the viewer goes in the middle
 const context = createContext( engine );
 attachUndo( context );
-await showContext( shell, context, { storage: fileSystemStorage() } );   // connect the ribbon and panels to the context
+await showContext( shell, context, { storage: fileSystemStorage() } );       // connect the ribbon and panels to the context
 ```
 
 The user opens files with **Open** or by a drop on the viewer. **Save** writes to a file on the disk. The shell adds its styles to the page: you link no stylesheet.
@@ -48,6 +49,7 @@ The Spatial and Properties panels show IFC data. They fill when the user opens t
 
 The default ribbon is `defaultRibbon`. Keep only some of its groups:
 
+<!-- example: shell/ribbon -->
 ```ts
 import { createContext, createEngine, createShell, defaultRibbon, showContext } from '@aeco-dev/bonsaiweb';
 
@@ -62,6 +64,7 @@ await showContext( shell, context );
 
 Add a group with your own buttons:
 
+<!-- example: shell/buttons -->
 ```ts
 import { createContext, createEngine, createShell, defaultRibbon, lookFrom, showContext } from '@aeco-dev/bonsaiweb';
 import type { RibbonGroup } from '@aeco-dev/bonsaiweb';
@@ -94,14 +97,22 @@ A button does one of these:
 
 ## Show and hide panels from code
 
+<!-- example: shell/panels -->
 ```ts
-import { createContext, createEngine, createShell, panelVisible, showContext, togglePanel } from '@aeco-dev/bonsaiweb';
+import {
+	BUILT_IN_PANELS, createContext, createEngine, createShell, destroyShell, panelVisible, requestPanel, runAction, setWorkMode, showContext, togglePanel,
+} from '@aeco-dev/bonsaiweb';
 
 const shell = await createShell( document.body );
 const context = createContext( await createEngine( shell.canvas, { assets: '/bonsai/' } ) );
-await showContext( shell, context );
+await showContext( shell, context, { panels: BUILT_IN_PANELS } );   // BUILT_IN_PANELS is the default
 
-togglePanel( shell, 'settings' );              // show it, or hide it
-togglePanel( shell, 'properties', true );      // show it
+setWorkMode( shell, 'View' );                   // the ribbon tab: Federation, Navigate or View
+togglePanel( shell, 'settings' );               // show it, or hide it
+togglePanel( shell, 'properties', true );       // show it
 console.log( panelVisible( shell, 'settings' ) );
+requestPanel( shell, 'settings', { show: false } );   // show a panel and give it data; show: false hides it
+await runAction( shell, 'undo' );               // a command of the ribbon: open, save, snapshot, undo, ...
+
+destroyShell( shell );                          // remove the shell from the page
 ```

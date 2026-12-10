@@ -1,95 +1,25 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// The code samples of the docs compile. Each ```ts block of README.md,
-// apps/README.md and docs/ is a complete module: it imports or declares each
-// name it uses. docs/reference (TypeDoc writes it) and docs/learn (its cells
-// share the names of the lesson page; learn.spec.mjs runs them) are not here.
-//
-// A block the line before marks <!-- docs-check:skip --> is not compiled:
-// code that imports a file of the sample app.
+// The code samples of the docs (scripts/examples.mjs). Each ```ts block of
+// README.md, apps/README.md and docs/ is the code of a file in
+// docs/examples/: npm run typecheck compiles the files, and
+// tests/browser/ui/samples.spec.mjs runs them. docs/reference (TypeDoc
+// writes it) and docs/learn (learn.spec.mjs runs its cells) are not here.
 
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
 import { expect, it } from 'vitest';
+import * as library from '../../src/index.js';
+import { samples, syncExamples } from '../../scripts/examples.mjs';
 
-const ROOT = resolve( dirname( fileURLToPath( import.meta.url ) ), '../..' );
+it( 'each ts block of the docs is the code of its sample, and each sample is in a page', () => {
 
-const markdown = ( dir: string ): string[] => readdirSync( `${ ROOT }/${ dir }` ).flatMap( ( name ) => {
-
-	const path = `${ dir }/${ name }`;
-	if ( statSync( `${ ROOT }/${ path }` ).isDirectory() ) return path === 'docs/reference' || path === 'docs/learn' ? [] : markdown( path );
-	return name.endsWith( '.md' ) ? [ path ] : [];
+	expect( syncExamples( { write: false } ) ).toEqual( [] );
 
 } );
 
-const guides = [ 'README.md', 'apps/README.md', ...markdown( 'docs' ) ].filter( ( path ) => existsSync( `${ ROOT }/${ path }` ) );
+it( 'the samples import each export of the package', () => {
 
-interface Sample {
-	guide: string;
-	line: number;
-	code: string;
-}
+	const imports = samples().flatMap( ( { code } ) => [ ...code.matchAll( /^import \{([^}]*)\} from '@aeco-dev\/bonsaiweb'/gm ) ] );
+	const imported = new Set( imports.flatMap( ( found ) => found[ 1 ]!.split( ',' ).map( ( name ) => name.trim() ) ) );
+	expect( Object.keys( library ).filter( ( name ) => ! imported.has( name ) ) ).toEqual( [] );
 
-function samplesOf( guide: string ): Sample[] {
-
-	const lines = readFileSync( `${ ROOT }/${ guide }`, 'utf8' ).split( /\r?\n/ );
-	const samples: Sample[] = [];
-	for ( let index = 0; index < lines.length; index ++ ) {
-
-		if ( lines[ index ]!.trim() !== '```ts' ) continue;
-		const start = index + 1;
-		let end = start;
-		while ( end < lines.length && lines[ end ]!.trim() !== '```' ) end ++;
-		if ( ! lines[ index - 1 ]?.includes( 'docs-check:skip' ) ) samples.push( { guide, line: start + 1, code: lines.slice( start, end ).join( '\n' ) } );
-		index = end;
-
-	}
-
-	return samples;
-
-}
-
-const samples = guides.flatMap( samplesOf );
-// TypeScript names files with forward slashes
-const base = ROOT.replaceAll( '\\', '/' );
-const virtual = new Map<string, string>( [
-	...samples.map( ( sample, index ): [ string, string ] => [ `${ base }/.docs-samples/sample-${ index }.ts`, `${ sample.code }\nexport {};\n` ] ),
-] );
-
-it( 'the code samples of the guides compile', () => {
-
-	const options: ts.CompilerOptions = {
-		strict: true,
-		noEmit: true,
-		skipLibCheck: true,
-		target: ts.ScriptTarget.ES2022,
-		module: ts.ModuleKind.ESNext,
-		moduleResolution: ts.ModuleResolutionKind.Bundler,
-		lib: [ 'lib.es2022.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts' ],
-		types: [ 'node' ],
-		baseUrl: ROOT,
-		paths: { '@aeco-dev/bonsaiweb': [ 'src/index.ts' ], '@aeco-dev/bonsaiweb/gui': [ 'src/shell/gui.ts' ] },
-	};
-	const host = ts.createCompilerHost( options );
-	const getSourceFile = host.getSourceFile;
-	host.getSourceFile = ( name, version, ...rest ) => virtual.has( name ) ? ts.createSourceFile( name, virtual.get( name )!, version ) : getSourceFile( name, version, ...rest );
-	const fileExists = host.fileExists;
-	host.fileExists = ( name ) => virtual.has( name ) || fileExists( name );
-	const program = ts.createProgram( [ ...virtual.keys() ], options, host );
-	const errors = ts.getPreEmitDiagnostics( program ).filter( ( item ) => item.file && virtual.has( item.file.fileName ) ).map( ( item ) => {
-
-		const index = Number( /sample-(\d+)\.ts$/.exec( item.file!.fileName )?.[ 1 ] );
-		const sample = samples[ index ];
-		const line = item.file!.getLineAndCharacterOfPosition( item.start ?? 0 ).line;
-		return `${ sample ? `${ sample.guide }:${ sample.line + line }` : item.file!.fileName }: ${ ts.flattenDiagnosticMessageText( item.messageText, '\n' ) }`;
-
-	} );
-
-	// every sample is in the program, so an error in one cannot hide
-	expect( program.getSourceFiles().filter( ( item ) => virtual.has( item.fileName ) ).length ).toBe( virtual.size );
-	expect( samples.length ).toBeGreaterThan( 10 );
-	expect( errors ).toEqual( [] );
-
-}, 120_000 );
+} );
