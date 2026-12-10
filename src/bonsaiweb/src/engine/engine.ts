@@ -14,7 +14,7 @@ import { createLogger } from '../context/log.js';
 import { emit } from '../context/signals.js';
 import { dataOf, replaceData, same, subscribe, update } from '../context/context.js';
 import type { Context, ContextData, LoadedModel, Pick } from '../context/types.js';
-import { createConvertWorker, stopGeometry, warmGeometry } from './geometry.js';
+import { createConvertWorker, stopGeometry } from './geometry.js';
 import { createIfcViewer } from './load-viewer.js';
 import { syncVolume } from './measurement.js';
 import { applyModel, applyPage, applyRender, reconcile, setOrigin } from './reconcile.js';
@@ -409,6 +409,7 @@ export async function createEngine( container: HTMLElement | null, options: Engi
 		workerCount: options.workerCount ?? 1,
 		streaming: Promise.resolve(),
 		viewCache: options.viewCache ?? null,
+		kernels: options.kernels,
 		cleanups: [],
 		attach: ( context ) => attach( engine, context ),
 	};
@@ -438,7 +439,6 @@ export async function createEngine( container: HTMLElement | null, options: Engi
 		const { api, dispose: disposeViewer } = await createIfcViewer( container, onFlags, assets );
 		engine.viewer = api;
 		engine.disposeViewer = disposeViewer;
-		warmGeometry( engine );
 
 	}
 

@@ -1,14 +1,14 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// The shading control over the viewport: three style buttons, and a menu
-// with more styles, X-ray, the selection outline and Clear colors. It
-// follows render.mode and viewerFlags of the context.
+// The shading control over the viewport: a toolbar of the gui with three
+// style buttons, and a menu with more styles, X-ray, the selection outline
+// and Clear colors. It follows render.mode and viewerFlags of the context.
 
+import { button, el, iconButton, labeled, menu, popover, row, switchInput, tile, toolbar } from '../gui.js';
 import { clearStyle } from '../../object/visibility.js';
 import { setOverlay, setShading } from '../../view/display.js';
 import type { RenderMode } from '../../view/display.js';
 import { definePanel } from '../plugins.js';
-import { Operator } from '../gui.js';
 
 const GLYPHS: Record<string, string> = {
 	technical: '<svg viewBox="0 0 18 18" aria-hidden="true"><rect x="2.7" y="2.7" width="12.6" height="12.6" rx="1.15" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M9 3.05v11.9M3.05 9h11.9" stroke="currentColor" stroke-width="1.2"/></svg>',
@@ -22,20 +22,20 @@ const BAR_MODES = [ { id: 'technical', name: 'Technical' }, { id: 'shaded', name
 
 const MENU_MODES = [ { id: 'shadedEdges', name: 'Shaded + edges' }, { id: 'xray', name: 'X-ray shading' } ];
 
-function element<K extends keyof HTMLElementTagNameMap>( name: K, className: string, text = '' ): HTMLElementTagNameMap[ K ] {
+// The drawing of a style, as an element.
+function glyph( mode: string ): Element {
 
-	const node = document.createElement( name );
-	node.className = className;
-	if ( text ) node.textContent = text;
-	return node;
+	const holder = el( 'span' );
+	holder.innerHTML = GLYPHS[ mode ] ?? '';
+	return holder.firstElementChild!;
 
 }
 
-function glyph( mode: string ): HTMLElement {
+// The element of a style, with the style in its data-mode.
+function ofMode<E extends HTMLElement>( element: E, mode: string ): E {
 
-	const node = element( 'span', 'ViewportShading-glyph' );
-	node.innerHTML = GLYPHS[ mode ] ?? '';
-	return node;
+	element.dataset.mode = mode;
+	return element;
 
 }
 
@@ -44,147 +44,51 @@ export default definePanel( {
 	mount( { shell, run, watch, onCleanup } ) {
 
 		const setMode = ( mode: string ): void => void run( setShading, { mode: mode as RenderMode } );
-		const root = element( 'div', 'ViewportShading' );
-		root.setAttribute( 'role', 'toolbar' );
-		root.setAttribute( 'aria-label', 'Viewport shading' );
+		const buttons = BAR_MODES.map( ( mode ) => ofMode( iconButton( glyph( mode.id ), mode.name, () => setMode( mode.id ) ), mode.id ) );
+		const tiles = MENU_MODES.map( ( mode ) => ofMode( tile( mode.name, glyph( mode.id ), () => {
 
-		const buttons = BAR_MODES.map( ( mode ) => {
-
-			const button = new Operator( '' );
-			const icon = button.dom.querySelector( '.Icon' );
-			icon?.classList.remove( 'material-symbols-outlined' );
-			icon?.replaceChildren( glyph( mode.id ) );
-			Object.assign( button.dom, { title: mode.name, tabIndex: 0 } );
-			button.dom.setAttribute( 'aria-label', mode.name );
-			button.dom.setAttribute( 'role', 'button' );
-			button.dom.dataset.mode = mode.id;
-			button.onClick( () => setMode( mode.id ) );
-			button.dom.addEventListener( 'keydown', ( event ) => {
-
-				if ( event.key !== 'Enter' && event.key !== ' ' ) return;
-				event.preventDefault();
-				setMode( mode.id );
-
-			} );
-			root.append( button.dom );
-			return button.dom;
-
-		} );
-
-		const options = element( 'button', 'ViewportShading-options' );
-		options.type = 'button';
-		options.title = 'More display options';
-		options.setAttribute( 'aria-haspopup', 'menu' );
-		options.setAttribute( 'aria-expanded', 'false' );
-		options.setAttribute( 'aria-label', 'More display options' );
-		options.append( element( 'span', 'material-symbols-outlined', 'tune' ) );
-		const menu = element( 'div', 'ViewportShading-menu' );
-		menu.hidden = true;
-		menu.setAttribute( 'role', 'menu' );
-		const showMenu = ( open: boolean ): void => {
-
-			menu.hidden = ! open;
-			options.setAttribute( 'aria-expanded', String( open ) );
-
-		};
-
-		const tiles = element( 'div', 'ViewportShading-tiles' );
-		const items = MENU_MODES.map( ( mode ) => {
-
-			const item = element( 'button', 'ViewportShading-item' );
-			item.type = 'button';
-			item.dataset.mode = mode.id;
-			item.setAttribute( 'role', 'menuitemradio' );
-			const preview = element( 'span', 'ViewportShading-preview' );
-			preview.append( glyph( mode.id ) );
-			item.append( preview, element( 'span', 'ViewportShading-label', mode.name ) );
-			item.addEventListener( 'click', () => {
-
-				setMode( mode.id );
-				showMenu( false );
-
-			} );
-			tiles.append( item );
-			return item;
-
-		} );
-
-		const check = ( label: string, onChange: ( on: boolean ) => void ): { row: HTMLElement, input: HTMLInputElement } => {
-
-			const row = element( 'label', 'ViewportShading-check' );
-			const input = document.createElement( 'input' );
-			input.type = 'checkbox';
-			input.setAttribute( 'role', 'switch' );
-			row.append( element( 'span', '', label ), input );
-			input.addEventListener( 'change', () => onChange( input.checked ) );
-			return { row, input };
-
-		};
-
-		const xray = check( 'X-ray', ( on ) => void run( setShading, { xray: on } ) );
-		const outline = check( 'Selection outline', ( on ) => void run( setOverlay, { selectionOutline: on } ) );
-		const clear = element( 'button', 'ViewportShading-action' );
-		clear.type = 'button';
-		clear.append( element( 'span', 'material-symbols-outlined', 'format_color_reset' ), document.createTextNode( 'Clear colors' ) );
-		clear.addEventListener( 'click', () => {
-
-			void run( clearStyle );
+			setMode( mode.id );
 			showMenu( false );
 
-		} );
-		menu.append( element( 'div', 'ViewportShading-heading', 'Style' ), tiles, element( 'div', 'ViewportShading-heading', 'Overlays' ), xray.row, outline.row, clear );
-		options.addEventListener( 'click', () => showMenu( menu.hidden ) );
-		root.append( options, menu );
+		} ), mode.id ) );
+		const xray = switchInput( false, ( on ) => void run( setShading, { xray: on } ) );
+		const outline = switchInput( false, ( on ) => void run( setOverlay, { selectionOutline: on } ) );
+		const options = iconButton( 'tune', 'More display options' );
+		const choices = menu(
+			'Style',
+			row( ...tiles ),
+			'Overlays',
+			labeled( xray, 'X-ray' ),
+			labeled( outline, 'Selection outline' ),
+			button( 'Clear colors', () => {
+
+				void run( clearStyle );
+				showMenu( false );
+
+			}, 'format_color_reset' ),
+		);
+		const showMenu = popover( options, choices );
+		const root = toolbar( { label: 'Viewport shading' }, ...buttons, el( 'hr' ), options, choices );
+		root.classList.add( 'ViewportShading' );
 		shell.canvas.append( root );
 
-		const paint = ( mode: string ): void => {
+		watch( ( p ) => p.render.mode ?? 'shaded', ( mode ) => {
 
-			for ( const button of buttons ) {
-
-				const on = button.dataset.mode === mode;
-				button.classList.toggle( 'is-active', on );
-				button.setAttribute( 'aria-pressed', String( on ) );
-
-			}
-
-			for ( const item of items ) {
-
-				const on = item.dataset.mode === mode;
-				item.classList.toggle( 'is-active', on );
-				item.setAttribute( 'aria-checked', String( on ) );
-
-			}
-
-			options.classList.toggle( 'is-active', items.some( ( item ) => item.dataset.mode === mode ) );
-
-		};
-
-		watch( ( p ) => p.render.mode, ( mode ) => paint( mode ?? 'shaded' ), { immediate: true } );
-		watch( ( p ) => p.viewerFlags, ( flags ) => {
-
-			xray.input.checked = Boolean( flags?.xray );
-			outline.input.checked = Boolean( flags?.outline );
+			for ( const item of [ ...buttons, ...tiles ] ) item.classList.toggle( 'is-active', item.dataset.mode === mode );
+			for ( const item of buttons ) item.ariaPressed = String( item.dataset.mode === mode );
+			for ( const item of tiles ) item.ariaChecked = String( item.dataset.mode === mode );
+			options.classList.toggle( 'is-active', tiles.some( ( item ) => item.dataset.mode === mode ) );
 
 		}, { immediate: true } );
+		watch( ( p ) => p.viewerFlags, ( flags ) => {
 
-		const onPointer = ( event: PointerEvent ): void => {
+			xray.checked = Boolean( flags?.xray );
+			outline.checked = Boolean( flags?.outline );
 
-			if ( ! menu.hidden && ! root.contains( event.target as Node ) ) showMenu( false );
-
-		};
-
-		const onKey = ( event: KeyboardEvent ): void => {
-
-			if ( event.key === 'Escape' && ! menu.hidden ) showMenu( false );
-
-		};
-
-		document.addEventListener( 'pointerdown', onPointer );
-		document.addEventListener( 'keydown', onKey );
+		}, { immediate: true } );
 		onCleanup( () => {
 
-			document.removeEventListener( 'pointerdown', onPointer );
-			document.removeEventListener( 'keydown', onKey );
+			showMenu( false );
 			root.remove();
 
 		} );

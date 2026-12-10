@@ -1,9 +1,9 @@
 // This file was generated with the assistance of an AI coding tool.
 //
 // The ribbon as data: the groups and work modes plugins add to the page's
-// configuration. ribbon.ts wires the controls the gui built.
+// configuration. ribbon.ts makes the controls.
 
-import type { PluginDefinition, RibbonConfig, RibbonControl, RibbonGroup, UiConfig, WorkMode, WorldNode } from './types.js';
+import type { PluginDefinition, RibbonConfig, RibbonControl, RibbonGroup, WorkMode } from './types.js';
 
 // A plugin's ribbon as groups of the page's ribbon.
 function pluginRibbon( plugin: PluginDefinition ): { workModes: WorkMode[], groups: RibbonGroup[] } {
@@ -31,25 +31,15 @@ function pluginRibbon( plugin: PluginDefinition ): { workModes: WorkMode[], grou
 
 }
 
-function appendToRibbonBar( node: WorldNode, groups: RibbonGroup[] ): WorldNode {
-
-	if ( node.type === 'RibbonBar' ) return { ...node, children: [ ...( node.children ?? [] ), ...groups ] };
-	if ( ! node.children ) return node;
-	return { ...node, children: node.children.map( ( child ) => ( child.type === 'RibbonGroup' ? child : appendToRibbonBar( child as WorldNode, groups ) ) ) };
-
-}
-
-/** The page's configuration with every plugin's groups and work modes added. */
-export function withPluginRibbons( ui: UiConfig, ribbon: RibbonConfig, plugins: readonly PluginDefinition[] ): { ui: UiConfig, ribbon: RibbonConfig } {
+/**
+ * The page's ribbon with the groups and work modes of each plugin after
+ * its own.
+ */
+export function withPluginRibbons( ribbon: RibbonConfig, plugins: readonly PluginDefinition[] ): RibbonConfig {
 
 	const extra = plugins.map( pluginRibbon );
-	const groups = extra.flatMap( ( item ) => item.groups );
-	if ( ! groups.length ) return { ui, ribbon };
 	const workModes = [ ...ribbon.workModes ];
 	for ( const mode of extra.flatMap( ( item ) => item.workModes ) ) if ( ! workModes.some( ( item ) => item.id === mode.id ) ) workModes.push( mode );
-	return {
-		ui: { ...ui, WorldComponent: appendToRibbonBar( ui.WorldComponent, groups ) },
-		ribbon: { ...ribbon, workModes, buttons: [ ...ribbon.buttons, ...groups ] },
-	};
+	return { ...ribbon, workModes, buttons: [ ...ribbon.buttons, ...extra.flatMap( ( item ) => item.groups ) ] };
 
 }

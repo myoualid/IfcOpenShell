@@ -1,5 +1,5 @@
-/* The example page: the document fills the window. The styles of Bonsai Web
-   are dist/bonsai.css, and those of the gui and layout come with them. */
+/* The pages of the apps: the document fills the window. The styles of the
+   shell and its gui come with createShell(). */
 
 html,
 body {

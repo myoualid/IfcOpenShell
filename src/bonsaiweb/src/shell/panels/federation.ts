@@ -5,16 +5,15 @@
 // it, Download offers its files. The live file button opens or closes the
 // IFC data of a model: properties, the spatial tree and edits need it.
 
+import { badge, column, dialog, field, iconButton, list, listItem, row, text } from '../gui.js';
 import { modelBytes } from '../../engine/access.js';
 import { listModels, setModelHidden, setModelTransform } from '../../model/models.js';
 import { closeLiveFile, openLiveFile } from '../../model/load.js';
 import type { Context } from '../../context/types.js';
 import { runAction } from '../actions.js';
 import { definePanel } from '../plugins.js';
-import { fillOrigin, iconButton, labeled, originFields, readOrigin, row } from './form.js';
+import { fillOrigin, originFields, readOrigin } from './form.js';
 import type { OriginFields } from './form.js';
-import { Badge, FloatingDialog, InputList, LabeledBoxItem, Operator, StackPanel, Text } from '../gui.js';
-import type { Control } from '../gui.js';
 import type { PanelTools } from '../types.js';
 
 export function formatBytes( bytes: number ): string {
@@ -42,13 +41,11 @@ function zipBytes( names: string[], payload: number ): number {
 
 }
 
-const button = ( icon: string, tooltip: string, onClick: () => void ): Control => iconButton( new Operator( icon ), tooltip, onClick );
-
 // The Position dialog of one model: its fields, kept while the model is loaded.
 function positionDialog( { context, run }: PanelTools ) {
 
-	const dialog = new FloatingDialog( { title: 'Position', icon: 'open_with', panelStyles: { width: '22rem' } } );
-	const fields = new Map<string, { fields: OriginFields, body: Control }>();
+	const window = dialog( { title: 'Position', icon: 'open_with' } );
+	const fields = new Map<string, { fields: OriginFields, body: HTMLElement }>();
 	const state = { modelId: null as string | null, applying: false };
 
 	const apply = ( modelId: string, origin: OriginFields ): void => {
@@ -65,13 +62,13 @@ function positionDialog( { context, run }: PanelTools ) {
 		const known = fields.get( modelId );
 		if ( known ) return known;
 		const origin = originFields( ( edited ) => apply( modelId, edited ) );
-		const body = new StackPanel( { isVertical: true } ).gap( '0.5rem' ).add(
+		const body = column(
 			row(
-				labeled( 'X', origin.x, 'World X where this model’s origin is placed.' ),
-				labeled( 'Y', origin.y, 'World Y where this model’s origin is placed.' ),
-				labeled( 'Z', origin.z, 'World Z where this model’s origin is placed.' ),
+				field( 'X', origin.x, 'World X where this model’s origin is placed.' ),
+				field( 'Y', origin.y, 'World Y where this model’s origin is placed.' ),
+				field( 'Z', origin.z, 'World Z where this model’s origin is placed.' ),
 			),
-			labeled( 'Grid °', origin.north, 'Grid north for this model, in degrees, about the survey point.' ),
+			field( 'Grid °', origin.north, 'Grid north for this model, in degrees, about the survey point.' ),
 		);
 		const made = { fields: origin, body };
 		fields.set( modelId, made );
@@ -82,20 +79,14 @@ function positionDialog( { context, run }: PanelTools ) {
 	return {
 		toggle( modelId: string, label: string ): void {
 
-			if ( dialog.isActive && state.modelId === modelId ) {
-
-				dialog.hide();
-				return;
-
-			}
-
+			if ( window.open && state.modelId === modelId ) return window.toggle( false );
 			state.modelId = modelId;
 			const { fields: origin, body } = fieldsOf( modelId );
 			const stored = context.federation.models.find( ( model ) => model.id === modelId )?.transform;
 			if ( stored && ! origin.hold ) fillOrigin( origin, stored.b, stored.rxyzDeg[ 2 ] );
-			dialog.setTitle( label || 'Position' );
-			dialog.content( body );
-			if ( ! dialog.isActive ) dialog.show();
+			window.setTitle( label || 'Position' );
+			window.body.replaceChildren( body );
+			window.toggle( true );
 
 		},
 		reset( modelId: string ): void {
@@ -119,13 +110,13 @@ function positionDialog( { context, run }: PanelTools ) {
 			for ( const id of fields.keys() ) if ( ! ids.has( id ) ) fields.delete( id );
 			if ( state.modelId != null && ! ids.has( state.modelId ) ) {
 
-				dialog.hide();
+				window.toggle( false );
 				state.modelId = null;
 
 			}
 
 		},
-		hide: () => void dialog.hide(),
+		remove: () => window.remove(),
 	};
 
 }
@@ -133,105 +124,90 @@ function positionDialog( { context, run }: PanelTools ) {
 // The Download dialog: the .ifc, the .ifcview, and both in a zip.
 function downloadDialog( context: Context, onExport: ( modelId: string, format: string ) => void ) {
 
-	const dialog = new FloatingDialog( { title: 'Download', icon: 'download', panelStyles: { width: '22rem' } } );
+	const window = dialog( { title: 'Download', icon: 'download' } );
 	const state = { modelId: null as string | null };
-	const fileRow = ( name: string, bytes: number | null, download: () => void ): Control => {
-
-		const line = row( new Text( name ), new Badge( bytes == null ? '—' : formatBytes( bytes ) ) );
-		if ( bytes != null ) line.add( button( 'download', 'Download', download ) );
-		return line;
-
-	};
+	const fileRow = ( name: string, bytes: number | null, download: () => void ): HTMLElement => row(
+		text( name ),
+		badge( bytes == null ? '—' : formatBytes( bytes ) ),
+		bytes == null ? null : iconButton( 'download', 'Download', download ),
+	);
 
 	return {
 		toggle( modelId: string ): void {
 
-			if ( dialog.isActive && state.modelId === modelId ) {
-
-				dialog.hide();
-				return;
-
-			}
-
+			if ( window.open && state.modelId === modelId ) return window.toggle( false );
 			state.modelId = modelId;
 			const { ifc, view } = modelBytes( context, modelId );
 			const stem = ( ifc?.name ?? view?.name ?? 'model' ).replace( /\.(ifc|ifcview)$/i, '' );
 			const zip = ifc && view ? zipBytes( [ ifc.name, view.name ], ifc.data.byteLength + view.data.byteLength ) : null;
-			dialog.content( new StackPanel( { isVertical: true } ).gap( '0.5rem' ).add(
+			window.body.replaceChildren( column(
 				fileRow( ifc?.name ?? `${ stem }.ifc`, ifc?.data.byteLength ?? null, () => onExport( modelId, 'ifc' ) ),
 				fileRow( view?.name ?? `${ stem }.ifcview`, view?.data.byteLength ?? null, () => onExport( modelId, 'view' ) ),
 				fileRow( `${ stem }.zip`, zip, () => onExport( modelId, 'zip' ) ),
 			) );
-			if ( ! dialog.isActive ) dialog.show();
+			window.toggle( true );
 
 		},
-		hide: () => void dialog.hide(),
+		hide: () => window.toggle( false ),
+		remove: () => window.remove(),
 	};
 
 }
 
 export default definePanel( {
 	id: 'federation',
-	spec: { position: 'left', group: 'federation', label: 'Federation', icon: 'folder_open', title: 'Federation' },
+	spec: { position: 'left', label: 'Federation', icon: 'folder_open', title: 'Federation' },
 	mount( tools ) {
 
 		const { context, shell, run, watch, onCleanup } = tools;
-		const count = new Badge( '0 models' );
-		const visible = new Badge( '0 visible' );
-		const list = new InputList();
-		list.dom.setAttribute( 'aria-label', 'models' );
+		const count = badge( '0 models' );
+		const visible = badge( '0 visible' );
+		const models = list();
+		models.ariaLabel = 'models';
 		const position = positionDialog( tools );
 		const download = downloadDialog( context, ( modelId, format ) => void runAction( shell, 'exportModel', { modelId, format } ) );
 		onCleanup( () => {
 
-			position.hide();
-			download.hide();
+			position.remove();
+			download.remove();
 
 		} );
 
 		const paint = (): void => {
 
-			const models = listModels( context );
-			count.setValue( `${ models.length } model${ models.length === 1 ? '' : 's' }` );
-			visible.setValue( `${ models.filter( ( model ) => model.visible ).length } visible` );
-			position.keep( new Set( models.map( ( model ) => model.modelId ) ) );
-			if ( ! models.length ) download.hide();
-			list.clear();
-			for ( const model of models ) {
+			const loaded = listModels( context );
+			count.textContent = `${ loaded.length } model${ loaded.length === 1 ? '' : 's' }`;
+			visible.textContent = `${ loaded.filter( ( model ) => model.visible ).length } visible`;
+			position.keep( new Set( loaded.map( ( model ) => model.modelId ) ) );
+			if ( ! loaded.length ) download.hide();
+			models.replaceChildren( ...loaded.map( ( model ) => {
 
-				const id = `model-${ model.modelId }`;
 				const label = model.name || `Model ${ model.modelId }`;
-				const item = new LabeledBoxItem( { id, label, checked: model.visible }, { [ id ]: 'folder_open', default: 'folder_open' } );
-				const checkbox = item.dom.querySelector<HTMLInputElement>( 'input[type="checkbox"]' );
-				checkbox?.addEventListener( 'change', () => void run( setModelHidden, model.modelId, ! checkbox.checked ) );
-				const actions = item.dom.querySelector( '.LabeledBoxItem-actions' );
-				if ( model.ifc ) {
+				const live = model.live
+					? iconButton( 'data_object', 'Close live file', () => void run( closeLiveFile, model.modelId ) )
+					: iconButton( 'data_object', 'Open live file', () => void run( openLiveFile, model.modelId ) );
+				live.classList.toggle( 'Active', model.live );
+				return listItem( {
+					label,
+					icon: 'folder_open',
+					checked: model.visible,
+					onToggle: ( shown ) => void run( setModelHidden, model.modelId, ! shown ),
+					actions: [
+						...( model.ifc ? [ live ] : [] ),
+						iconButton( 'sync', 'Reset placement', () => position.reset( model.modelId ) ),
+						iconButton( 'open_with', 'Position', () => position.toggle( model.modelId, label ) ),
+						iconButton( 'download', 'Download', () => download.toggle( model.modelId ) ),
+					],
+				} );
 
-					const live = model.live
-						? button( 'data_object', 'Close live file', () => void run( closeLiveFile, model.modelId ) ).dom
-						: button( 'data_object', 'Open live file', () => void run( openLiveFile, model.modelId ) ).dom;
-					live.classList.toggle( 'Active', model.live );
-					actions?.append( live );
-
-				}
-
-				actions?.append(
-					button( 'sync', 'Reset placement', () => position.reset( model.modelId ) ).dom,
-					button( 'open_with', 'Position', () => position.toggle( model.modelId, label ) ).dom,
-					button( 'download', 'Download', () => download.toggle( model.modelId ) ).dom,
-				);
-				list.add( item );
-
-			}
+			} ) );
 
 		};
 
 		watch( ( p ) => [ p.models, p.federation.models ], paint, { immediate: true } );
-		const root = new StackPanel( { isVertical: true } ).gap( '0.75rem' ).add(
-			row( count, visible, button( 'save', 'Save federation', () => void runAction( shell, 'save' ) ) ),
-			list,
-		);
-		return { root: root.dom };
+		const root = column( row( count, visible, iconButton( 'save', 'Save federation', () => void runAction( shell, 'save' ) ) ), models );
+		root.style.gap = '0.75rem';
+		return { root };
 
 	},
 } );

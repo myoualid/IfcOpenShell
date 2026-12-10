@@ -3,7 +3,7 @@
 // A plugin for the browser tests: a panel that counts the selection, an
 // operation that pins it, a ribbon group, and the pins in the context file.
 
-import { defineOperation, definePanel, definePlugin, pluginData, setPluginData } from '../../../../dist/index.js';
+import { defineOperation, definePanel, definePlugin, pluginData, setPluginData } from '@aeco-dev/bonsaiweb';
 
 // Keeps the size of the selection in the context file: one undo step.
 const pin = defineOperation( {

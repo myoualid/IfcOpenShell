@@ -1,8 +1,8 @@
 {
   // This file was generated with the assistance of an AI coding tool.
   //
-  // npm run typecheck: every TypeScript file of the library and its tests,
-  // strict.
+  // npm run typecheck: every TypeScript file of the library, the apps and
+  // the tests, strict.
   "compilerOptions": {
     "target": "ES2022",
     "module": "ESNext",
@@ -22,7 +22,9 @@
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "forceConsistentCasingInFileNames": true
+    "forceConsistentCasingInFileNames": true,
+    // the apps import the package by its name, as an app does
+    "paths": { "@aeco-dev/bonsaiweb": [ "./src/index.ts" ] }
   },
-  "include": [ "src/**/*.ts", "tests/**/*.ts", "vitest.config.ts" ]
+  "include": [ "src/**/*.ts", "apps/**/*.ts", "tests/**/*.ts", "vitest.config.ts" ]
 }

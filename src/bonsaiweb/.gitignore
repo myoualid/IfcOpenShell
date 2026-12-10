@@ -5,3 +5,5 @@ test-results/
 types/
 docs/reference/
 .tmp*/
+apps/**/*.js
+apps/**/*.js.map

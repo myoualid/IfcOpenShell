@@ -4,7 +4,7 @@
 // the name of the file, and what is not a model.
 
 import { expect, it } from 'vitest';
-import { contentUrl, fileNameFromUrl, isHtmlBody, isZipBody, sharedSrc } from '../../app/remote.js';
+import { contentUrl, fileNameFromUrl, isHtmlBody, isZipBody, sharedSrc } from '../../apps/shared/remote.js';
 
 const HOUSE = 'https://raw.githubusercontent.com/aothms/IfcOpenHouse/refs/heads/master/IfcOpenHouse_IFC4.ifc';
 

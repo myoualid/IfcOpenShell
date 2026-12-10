@@ -1,24 +1,12 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// The progress bar in the footer, and what feeds it: the signals of the
-// context. A signal is an occurrence, not data, so this is where signals
-// belong: a load starting, a save done, a failure nobody awaited.
+// What feeds the progress bar in the footer: the signals of the context. A
+// signal is an occurrence, not data, so this is where signals belong: a
+// load starting, a save done, a failure nobody awaited.
 
 import { on } from '../context/signals.js';
 import type { Context } from '../context/types.js';
-import { StatusBar } from './gui.js';
 import type { Progress } from './types.js';
-
-export function createProgress( footer: HTMLElement ): Progress {
-
-	const bar = new StatusBar( { initialText: 'Starting Bonsai Web…' } );
-	bar.parentContainer = footer;
-	return {
-		show: ( message, ratio = null ) => void bar.update( ratio, message ),
-		settle: ( message, delay = 700 ) => void ( message ? bar.settle( message, delay ) : bar.hide() ),
-	};
-
-}
 
 const PHASES: Record<string, string> = {
 	parsing: 'Parsing IFC',

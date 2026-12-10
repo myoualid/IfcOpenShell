@@ -169,7 +169,7 @@ function send( engine: Engine, worker: WorkerLike, message: { type: string, byte
 	return new Promise( ( resolve, reject ) => {
 
 		engine.jobs.set( id, { worker, resolve, reject, ...hooks } );
-		worker.postMessage( { ...message, id }, message.bytes ? [ message.bytes.buffer as ArrayBuffer ] : [] );
+		worker.postMessage( { ...message, id, kernels: engine.kernels }, message.bytes ? [ message.bytes.buffer as ArrayBuffer ] : [] );
 
 	} );
 
@@ -240,22 +240,6 @@ export function streamGeometry( engine: Engine, bytes: Uint8Array, filename: str
 	// the next stream starts when this one ends, also when it fails
 	engine.streaming = stream.then( () => {}, () => {} );
 	return stream;
-
-}
-
-/**
- * Starts the worker and loads its plugins when the page is idle, so the
- * first model does not pay for them. A warm-up that fails changes nothing:
- * the first load does the same work and reports its own error.
- */
-export function warmGeometry( engine: Engine ): void {
-
-	const idle = globalThis.requestIdleCallback ?? ( ( callback: () => void ) => setTimeout( callback, 1 ) );
-	idle( () => {
-
-		spawn( engine ).then( ( worker ) => send( engine, worker, { type: 'warm' } ) ).catch( ( error ) => log.warn( 'warm-up failed:', error ) );
-
-	} );
 
 }
 

@@ -6,11 +6,11 @@
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import { openIfc } from '../../src/ifc/layer.js';
-import { KERNEL, KERNEL_PLUGINS } from '../../src/ifc/runtime.js';
+import { geometryLibrary } from '../../src/ifc/runtime.js';
 import { elementFilter, iteratorThreads, prioritisedContexts, streamShapes } from '../../src/ifc/stream.js';
 import type { Shape, StreamOptions } from '../../src/ifc/stream.js';
 
-const WINDOW_WALL = new URL( '../../app/files/ifc/window_wall.ifc', import.meta.url );
+const WINDOW_WALL = new URL( '../../apps/files/ifc/window_wall.ifc', import.meta.url );
 
 // Two elements, A (#24) and B (#34), with the same mapped box. With an
 // opening in A, the iterator cannot convert the box once for both.
@@ -55,9 +55,10 @@ END-ISO-10303-21;` );
 
 describe( 'the geometry kernel', () => {
 
-	it( 'is the hybrid of its plugins', () => {
+	it( 'is the one kernel, or the hybrid of several in their order', () => {
 
-		expect( KERNEL ).toBe( `hybrid-${ KERNEL_PLUGINS.join( '-' ) }` );
+		expect( geometryLibrary( [ 'opencascade' ] ) ).toBe( 'opencascade' );
+		expect( geometryLibrary( [ 'manifold', 'opencascade' ] ) ).toBe( 'hybrid-manifold-opencascade' );
 
 	} );
 

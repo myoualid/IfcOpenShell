@@ -11,7 +11,7 @@ import { Iterator, Settings } from 'ifcopenshell/geom';
 import type { SettingInput } from 'ifcopenshell/geom';
 import { georefOf } from './georef.js';
 import type { Georef } from './georef.js';
-import { KERNEL, KERNEL_PLUGINS, ensurePlugin, ifcRuntime } from './runtime.js';
+import { KERNEL_PLUGINS, ensurePlugin, geometryLibrary, ifcRuntime } from './runtime.js';
 import { asNumber, asString } from './values.js';
 
 /**
@@ -50,6 +50,8 @@ export interface StreamOptions {
 	/** only this part of the work: the other parts are for other workers */
 	part?: Part | null;
 	numThreads?: number;
+	/** the kernels, in order. The default is KERNEL_PLUGINS */
+	kernels?: readonly string[];
 	onShape: ( shape: Shape ) => void;
 	onProgress?: ( ratio: number ) => void;
 	signal?: AbortSignal;
@@ -218,14 +220,14 @@ export function prioritisedContexts( file: File ): number[] {
 
 // The tasks the iterator plans for these elements, each one as the ids of
 // its elements. Nothing converts.
-function planTasks( file: File, values: Record<string, SettingInput>, ids: Set<number> ): number[][] {
+function planTasks( file: File, library: string, values: Record<string, SettingInput>, ids: Set<number> ): number[][] {
 
 	let settings: Settings | null = null;
 	let iterator: Iterator | null = null;
 	try {
 
 		settings = makeSettings( { ...values, 'defer-processing-first-element': true } );
-		iterator = new Iterator( settings, file, { geometryLibrary: KERNEL, include: [ ...ids ] } );
+		iterator = new Iterator( settings, file, { geometryLibrary: library, include: [ ...ids ] } );
 		return iterator.initialize() ? iterator.getTaskProducts().map( ( products ) => products.map( ( product ) => product.id() ) ) : [];
 
 	} finally {
@@ -240,7 +242,7 @@ function planTasks( file: File, values: Record<string, SettingInput>, ids: Set<n
 // The elements of one part: those of each count-th task. The plan follows
 // the contexts as the stream does, so an element is of the first context
 // that has a task for it. The plan of a file is the same in each worker.
-function partOf( file: File, ids: Set<number>, values: Record<string, SettingInput>, contexts: number[], { index, count }: Part ): Set<number> {
+function partOf( file: File, library: string, ids: Set<number>, values: Record<string, SettingInput>, contexts: number[], { index, count }: Part ): Set<number> {
 
 	const left = new Set( ids );
 	const part = new Set<number>();
@@ -248,7 +250,7 @@ function partOf( file: File, ids: Set<number>, values: Record<string, SettingInp
 	for ( const context of contexts.length ? contexts : [ null ] ) {
 
 		if ( ! left.size ) break;
-		for ( const elements of planTasks( file, context === null ? values : { ...values, 'context-ids': [ context ] }, left ) ) {
+		for ( const elements of planTasks( file, library, context === null ? values : { ...values, 'context-ids': [ context ] }, left ) ) {
 
 			const mine = task ++ % count === index;
 			for ( const id of elements ) if ( left.delete( id ) && mine ) part.add( id );
@@ -262,11 +264,12 @@ function partOf( file: File, ids: Set<number>, values: Record<string, SettingInp
 }
 
 /** Streams the geometry of `file` as the desktop viewer does. */
-export async function streamShapes( file: File, { only = null, part = null, numThreads, onShape, onProgress, signal }: StreamOptions ): Promise<StreamResult> {
+export async function streamShapes( file: File, { only = null, part = null, numThreads, kernels = KERNEL_PLUGINS, onShape, onProgress, signal }: StreamOptions ): Promise<StreamResult> {
 
 	const runtime = await ifcRuntime();
 	await ensurePlugin( runtime, 'mapping', file.schema().toLowerCase() );
-	for ( const plugin of KERNEL_PLUGINS ) await ensurePlugin( runtime, 'kernel', plugin );
+	for ( const plugin of kernels ) await ensurePlugin( runtime, 'kernel', plugin );
+	const library = geometryLibrary( kernels );
 
 	const threads = iteratorThreads( numThreads, globalThis, ( runtime as { threadsSupported?: boolean } ).threadsSupported === true );
 	let { net, gross } = elementFilter( file );
@@ -282,8 +285,8 @@ export async function streamShapes( file: File, { only = null, part = null, numT
 	const settingsOf = ( isGross: boolean ): Record<string, SettingInput> => ( { ...baseSettings(), ...( isGross && { 'disable-opening-subtractions': true } ) } );
 	if ( part ) {
 
-		net = partOf( file, net, settingsOf( false ), contexts, part );
-		gross = partOf( file, gross, settingsOf( true ), contexts, part );
+		net = partOf( file, library, net, settingsOf( false ), contexts, part );
+		gross = partOf( file, library, gross, settingsOf( true ), contexts, part );
 
 	}
 
@@ -308,7 +311,7 @@ export async function streamShapes( file: File, { only = null, part = null, numT
 		try {
 
 			settings = makeSettings( values );
-			iterator = new Iterator( settings, file, { geometryLibrary: KERNEL, include: [ ...remaining ], numThreads: threads } );
+			iterator = new Iterator( settings, file, { geometryLibrary: library, include: [ ...remaining ], numThreads: threads } );
 			// no geometry for the remaining ids in this context: a later one takes them
 			if ( ! iterator.initialize() ) return;
 			do {

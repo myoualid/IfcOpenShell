@@ -4,12 +4,12 @@
 // grid north), its unit, and whether each model has a map conversion.
 // Typing the fields moves the survey marker; models stay where they are.
 
+import { column, dialog, dropdown, field, iconButton, row, text } from '../gui.js';
 import { setGeoreference, setUnits } from '../../view/scene.js';
 import { engineModel, whenSettled } from '../../engine/engine.js';
 import type { Vec3 } from '../../context/types.js';
 import { definePanel } from '../plugins.js';
-import { fillOrigin, hint, iconButton, labeled, originFields, readOrigin, row } from './form.js';
-import { FloatingDialog, InputDropdown, Operator, StackPanel, Text } from '../gui.js';
+import { fillOrigin, originFields, readOrigin } from './form.js';
 
 const UNITS: Record<string, string> = {
 	'METRE|': 'metre',
@@ -42,24 +42,30 @@ const sameOrigin = ( a: { xyz: Vec3, rzDeg: number } | null, b: { xyz: Vec3, rzD
 export default definePanel( {
 	id: 'georeferencing',
 	dialog: { title: 'Survey point', icon: 'my_location', width: '22rem' },
-	mount( { context, run, watch } ) {
+	mount( { context, run, watch, onCleanup } ) {
 
 		const viewer = () => context.engine?.viewer ?? null;
 		const state = { baseline: null as Origin | null, applying: false };
-		const lines = { survey: new Text( 'Survey point  —' ), world: new Text( 'World origin  —' ), marker: new Text( 'False origin  —' ), georef: new Text( 'Load a model to read its map conversion.' ) };
-		for ( const line of Object.values( lines ) ) line.setStyle( 'whiteSpace', [ 'pre-wrap' ] );
-		const unit = hint( new InputDropdown(), 'Federation unit. Changing the unit does not convert the numbers; it changes what a number means.' );
-		unit.setOptions( UNITS );
-		unit.dom.setAttribute( 'aria-label', 'federation unit' );
+		const lines = { survey: text( 'Survey point  —' ), world: text( 'World origin  —' ), marker: text( 'False origin  —' ), georef: text( 'Load a model to read its map conversion.' ) };
+		for ( const line of Object.values( lines ) ) line.style.whiteSpace = 'pre-wrap';
+		const unit = dropdown( UNITS, undefined, ( value ) => {
+
+			const [ name = 'METRE', prefix = '' ] = value.split( '|' );
+			void run( setUnits, { name, prefix } );
+			syncSurvey();
+
+		} );
+		unit.title = 'Federation unit. Changing the unit does not convert the numbers; it changes what a number means.';
+		unit.ariaLabel = 'federation unit';
 
 		const paintSurvey = ( origin: Origin ): void => {
 
 			const symbol = origin.unit || 'm';
 			const magnitude = Math.hypot( ...origin.xyz );
 			const how = origin.explicit ? 'set by you' : magnitude > 1e-4 || Math.abs( origin.rzDeg ) > 1e-3 ? 'guessed from the first model' : 'no shift yet';
-			lines.survey.setValue( `Survey point  ${ ( viewer()?.surveyPoint() ?? [ 0, 0, 0 ] ).map( formatCoordinate ).join( ', ' ) } m` );
-			lines.world.setValue( `World origin  ${ ( viewer()?.worldOrigin() ?? [ 0, 0, 0 ] ).map( formatCoordinate ).join( ', ' ) } m` );
-			lines.marker.setValue( `False origin  ${ origin.xyz.map( formatCoordinate ).join( ', ' ) } ${ symbol }  ·  grid north ${ origin.rzDeg.toFixed( 2 ) }°  ·  ${ how }` );
+			lines.survey.textContent = `Survey point  ${ ( viewer()?.surveyPoint() ?? [ 0, 0, 0 ] ).map( formatCoordinate ).join( ', ' ) } m`;
+			lines.world.textContent = `World origin  ${ ( viewer()?.worldOrigin() ?? [ 0, 0, 0 ] ).map( formatCoordinate ).join( ', ' ) } m`;
+			lines.marker.textContent = `False origin  ${ origin.xyz.map( formatCoordinate ).join( ', ' ) } ${ symbol }  ·  grid north ${ origin.rzDeg.toFixed( 2 ) }°  ·  ${ how }`;
 
 		};
 
@@ -94,7 +100,7 @@ export default definePanel( {
 
 			paintSurvey( origin );
 			const key = UNIT_BY_SYMBOL[ origin.unit ?? '' ];
-			if ( key && ! unit.dom.matches( ':focus' ) ) unit.setValue( key );
+			if ( key && ! unit.matches( ':focus' ) ) unit.value = key;
 
 		};
 
@@ -104,19 +110,19 @@ export default definePanel( {
 			const models = context.models;
 			if ( ! models.length || ! engine ) {
 
-				lines.georef.setValue( 'Load a model to read its map conversion.' );
+				lines.georef.textContent = 'Load a model to read its map conversion.';
 				return;
 
 			}
 
-			lines.georef.setValue( models.map( ( model ) => {
+			lines.georef.textContent = models.map( ( model ) => {
 
 				const sourceId = engineModel( engine, model.id )?.sourceId;
 				const georef = sourceId == null ? null : viewer()?.getModelGeoref( sourceId ) as { hasCoordinateOperation?: boolean } | null;
 				const name = context.federation.models.find( ( entry ) => entry.id === model.id )?.displayName || model.name;
 				return `${ name }: ${ ! georef ? 'still loading' : georef.hasCoordinateOperation ? 'map conversion' : 'no map conversion' }`;
 
-			} ).join( '\n' ) );
+			} ).join( '\n' );
 
 		};
 
@@ -140,16 +146,7 @@ export default definePanel( {
 
 		};
 
-		unit.onChange( () => {
-
-			const [ name = 'METRE', prefix = '' ] = unit.getValue().split( '|' );
-			void run( setUnits, { name, prefix } );
-			syncSurvey();
-
-		} );
-
-		const help = new FloatingDialog( { title: 'Survey point', icon: 'help', panelStyles: { width: '18rem' } } );
-		help.content( new StackPanel( { isVertical: true } ).gap( '0.5rem' ).add( new Text( 'X, Y, Z and grid north are the survey marker in the world. Typing them moves the marker. Models stay where they are. A model’s own X, Y, Z and grid north place that model in the same world, about this survey point. Reset puts the marker back where it was when the model was loaded.' ) ) );
+		const help = dialog( { title: 'Survey point', icon: 'help', width: '18rem' }, text( 'X, Y, Z and grid north are the survey marker in the world. Typing them moves the marker. Models stay where they are. A model’s own X, Y, Z and grid north place that model in the same world, about this survey point. Reset puts the marker back where it was when the model was loaded.' ) );
 
 		// The origin and unit are saved; the viewer draws them and the dialog
 		// reads it once it has. An undo or a context opened replaces the fields.
@@ -160,21 +157,22 @@ export default definePanel( {
 
 		}, { immediate: true } );
 
-		const root = new StackPanel( { isVertical: true } ).gap( '0.5rem' ).add(
-			row( iconButton( new Operator( 'sync' ), 'Reset survey point', reset ), iconButton( new Operator( 'help' ), 'Help', () => void help.toggle() ) ),
+		const root = column(
+			row( iconButton( 'sync', 'Reset survey point', reset ), iconButton( 'help', 'Help', () => help.toggle() ) ),
 			lines.survey,
 			lines.world,
 			lines.marker,
 			lines.georef,
 			unit,
 			row(
-				labeled( 'X', fields.x, 'Survey marker X in the world. Does not move models.' ),
-				labeled( 'Y', fields.y, 'Survey marker Y in the world. Does not move models.' ),
-				labeled( 'Z', fields.z, 'Survey marker Z in the world. Does not move models.' ),
+				field( 'X', fields.x, 'Survey marker X in the world. Does not move models.' ),
+				field( 'Y', fields.y, 'Survey marker Y in the world. Does not move models.' ),
+				field( 'Z', fields.z, 'Survey marker Z in the world. Does not move models.' ),
 			),
-			labeled( 'Grid north °', fields.north, 'Grid north of the survey point, in degrees. Turns the drawing frame, not the models.' ),
+			field( 'Grid north °', fields.north, 'Grid north of the survey point, in degrees. Turns the drawing frame, not the models.' ),
 		);
-		return { root: root.dom, shown: refresh };
+		onCleanup( () => help.remove() );
+		return { root, shown: refresh };
 
 	},
 } );

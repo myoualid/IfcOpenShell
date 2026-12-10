@@ -1,8 +1,8 @@
 // This file was generated with the assistance of an AI coding tool.
 //
 // What a page does with a shell once it is up: show and hide panels, change
-// the work mode, remove the shell. Nothing here needs the gui code, so the
-// main entry gives these at once and loads the gui only in createShell().
+// the work mode, remove the shell. Nothing here imports the gui code, so
+// the main entry gives these at once and loads the gui only in createShell().
 
 import type { Shell } from './types.js';
 
@@ -37,17 +37,7 @@ export function requestPanel( shell: Shell, id: string, data: Record<string, unk
 /** Shows the ribbon groups of the work mode `id` and hides the others. */
 export function setWorkMode( shell: Shell, id: string ): void {
 
-	shell.workMode = id;
-	for ( const group of shell.ribbon.buttons ) {
-
-		for ( const node of [ group, ...group.children ] ) {
-
-			const element = document.getElementById( node.id );
-			if ( element && node.workMode ) element.hidden = node.workMode !== id;
-
-		}
-
-	}
+	shell.workspace.ribbon.select( id );
 
 }
 
@@ -68,8 +58,7 @@ export function destroyShell( shell: Shell ): void {
 
 	for ( const id of [ ...shell.panels.keys() ] ) destroyPanel( shell, id );
 	for ( const cleanup of shell.cleanups.splice( 0 ).reverse() ) cleanup();
-	shell.layout.destroy();
-	shell.world.dom?.remove();
+	shell.workspace.destroy();
 	shell.context = null;
 
 }

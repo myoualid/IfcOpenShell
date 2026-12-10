@@ -25,7 +25,7 @@ it( 'opens an IFC file in Node with the built package', async () => {
 	const script = `
 		import { readFileSync } from 'node:fs';
 		const { openIfc, summarizeFile } = await import( ${ JSON.stringify( pathToFileURL( resolve( OUT, 'index.js' ) ).href ) } );
-		const file = await openIfc( readFileSync( ${ JSON.stringify( resolve( ROOT, 'app/files/ifc/window_wall.ifc' ) ) } ), 'window_wall.ifc' );
+		const file = await openIfc( readFileSync( ${ JSON.stringify( resolve( ROOT, 'apps/files/ifc/window_wall.ifc' ) ) } ), 'window_wall.ifc' );
 		console.log( JSON.stringify( await summarizeFile( file ) ) );
 	`;
 	const output = execFileSync( process.execPath, [ '--input-type=module', '-e', script ], { cwd: ROOT, encoding: 'utf8' } );

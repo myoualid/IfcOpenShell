@@ -13,9 +13,10 @@ const shellModule = (): Promise<typeof ShellModule> => import( './shell.js' );
 /**
  * Draws the layout, the ribbon and the progress bar in `container`, before
  * the viewer loads, so the page shows at once. The viewer goes in
- * shell.canvas: `createEngine( shell.canvas )`.
+ * shell.canvas: `createEngine( shell.canvas )`. With no options, the ribbon
+ * is {@link defaultRibbon}.
  */
-export async function createShell( container: HTMLElement, options: ShellOptions ): Promise<Shell> {
+export async function createShell( container: HTMLElement, options: ShellOptions = {} ): Promise<Shell> {
 
 	return ( await shellModule() ).createShell( container, options );
 

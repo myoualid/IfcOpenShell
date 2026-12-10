@@ -3,19 +3,23 @@
 // Builds Bonsai Web into dist/:
 //
 //   index.js        the package: everything it exports
-//   chunk-*.js      what index.js loads on first use: the IFC layer, the shell, each panel
+//   gui.js          @aeco-dev/gui, built in: `@aeco-dev/bonsaiweb/gui`
+//   chunk-*.js      what index.js loads on first use: the IFC layer, the shell, the GUI, each panel
 //   assets/         the files that are not modules of the page (createEngine's `assets`):
 //     viewer/         the scripts and wasm of @aeco-dev/viewer
 //     ifc-worker.js   the convert worker, with ifcopenshell in it: a worker sees no import map
 //     wasm/           the wasm that the worker loads: the core, the schemas, the mappings, the kernels
 //
-// index.js and the chunks import each dependency by its bare name
-// (ifcopenshell, @aeco-dev/gui, @aeco-dev/layout). The bundler of the app,
-// Node, or an import map in the page gives one copy to the app, to Bonsai
-// Web and to each plugin. The styles (src/shell/css, gui.css, layout.css)
-// go into the shell's chunk as text, which createShell() puts in a <style>.
+// index.js and the chunks import ifcopenshell by its bare name. The bundler
+// of the app, Node, or an import map in the page gives one copy to the app,
+// to Bonsai Web and to each plugin. @aeco-dev/gui and @aeco-dev/viewer are
+// built in: an app does not install them. The styles (src/shell/css, and
+// gui.css and fonts.css of the gui) go into the shell's chunk as text, which
+// createShell() puts in a <style>.
 //
-// It also writes the declarations into types/ (tsconfig.build.json).
+// It also writes the declarations into types/ (tsconfig.build.json), and
+// copies those of the gui into types/gui/. Last, it compiles the apps:
+// each .ts file of apps/ becomes the .js file beside it.
 //
 //   node scripts/build.mjs               minified
 //   node scripts/build.mjs --sourcemap   with .map files
@@ -26,7 +30,7 @@
 
 import * as esbuild from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { cp, readFile, rm } from 'node:fs/promises';
+import { cp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -99,7 +103,7 @@ export function codeOptions( { minify = true, sourcemap = false, write = true, o
 
 	return {
 		absWorkingDir: root,
-		entryPoints: { index: 'src/index.ts' },
+		entryPoints: { index: 'src/index.ts', gui: 'src/shell/gui.ts' },
 		bundle: true,
 		splitting: true,
 		format: 'esm',
@@ -112,8 +116,27 @@ export function codeOptions( { minify = true, sourcemap = false, write = true, o
 		write,
 		metafile: ! write,
 		logLevel: write ? 'info' : 'warning',
-		packages: 'external',
+		external: [ 'ifcopenshell', 'ifcopenshell/*' ],
 		plugins: [ inlineCss( minify ) ],
+	};
+
+}
+
+// The apps: each .ts file becomes the .js file beside it, with its imports
+// as they are. The import map of each page gives @aeco-dev/bonsaiweb and
+// ifcopenshell, as a page of an app that uses the package does. The .js
+// files are not in the repository.
+function appOptions( { sourcemap = false } = {} ) {
+
+	return {
+		absWorkingDir: root,
+		entryPoints: [ 'apps/**/*.ts' ],
+		outdir: 'apps',
+		outbase: 'apps',
+		format: 'esm',
+		target: 'es2022',
+		sourcemap,
+		logLevel: 'info',
 	};
 
 }
@@ -137,10 +160,20 @@ function workerOptions( { minify = true, sourcemap = false } = {} ) {
 
 }
 
-function declarations() {
+// The declarations of the gui go into <dir>/gui/, and <dir>/shell/gui.d.ts
+// points there: an app does not install @aeco-dev/gui.
+export async function guiDeclarations( dir ) {
+
+	await cp( resolve( root, 'node_modules/@aeco-dev/gui/dist/types' ), resolve( dir, 'gui' ), { recursive: true } );
+	await writeFile( resolve( dir, 'shell/gui.d.ts' ), 'export * from \'../gui/index.js\';\n' );
+
+}
+
+async function declarations() {
 
 	const tsc = require.resolve( 'typescript/bin/tsc' );
 	execFileSync( process.execPath, [ tsc, '-p', 'tsconfig.build.json' ], { cwd: root, stdio: 'inherit' } );
+	await guiDeclarations( resolve( root, 'types' ) );
 
 }
 
@@ -154,13 +187,15 @@ if ( import.meta.url === pathToFileURL( process.argv[ 1 ] ).href ) {
 
 		await ( await esbuild.context( codeOptions( options ) ) ).watch();
 		await ( await esbuild.context( workerOptions( options ) ) ).watch();
+		await ( await esbuild.context( appOptions( options ) ) ).watch();
 
 	} else {
 
 		await rm( resolve( root, 'types' ), { recursive: true, force: true } );
 		await esbuild.build( codeOptions( options ) );
 		await esbuild.build( workerOptions( options ) );
-		declarations();
+		await declarations();
+		await esbuild.build( appOptions( options ) );
 
 	}
 

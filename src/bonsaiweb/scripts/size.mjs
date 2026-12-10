@@ -1,15 +1,14 @@
 // This file was generated with the assistance of an AI coding tool.
 //
 // Pay for what you use: the release build of the entry, and what a page
-// downloads at once when it imports it, gzipped. The dependencies
-// (ifcopenshell, @aeco-dev/gui, @aeco-dev/layout) stay imports by name and
-// the assets load by URL: they are not counted.
+// downloads at once when it imports it, gzipped. ifcopenshell stays an
+// import by name and the assets load by URL: they are not counted.
 //
 // Two checks:
 //
 //   - the entry stays within BUDGET;
-//   - nothing heavy loads at once: no dependency above, no IFC layer, no
-//     shell and no panel. They load by dynamic import on first use.
+//   - nothing heavy loads at once: no ifcopenshell, no IFC layer, no
+//     shell, no GUI and no panel. They load by dynamic import on first use.
 //
 // A bundler drops what a page does not import, since no module has a side
 // effect ("sideEffects": false).
@@ -24,8 +23,8 @@ import { codeOptions, root } from './build.mjs';
 const BUDGET = 33_300;
 
 // The sources that load only on use.
-const ON_USE = [ /^src\/ifc\/(?!helpers|index)/, /^src\/shell\/(shell|gui|ribbon|panels\/(?!index))/ ];
-const HEAVY = /@aeco-dev\/(gui|layout)|ifcopenshell/;
+const ON_USE = [ /^src\/ifc\/(?!helpers|index)/, /^src\/shell\/(shell|drop|ribbon|gui|panels\/(?!index))/, /\/dist\/gui\.js$/ ];
+const HEAVY = /ifcopenshell/;
 
 const result = await esbuild.build( codeOptions( { write: false } ) );
 const bytes = new Map( result.outputFiles.map( ( file ) => [ relative( root, file.path ).replaceAll( '\\', '/' ), file.contents ] ) );

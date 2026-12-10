@@ -2,6 +2,7 @@
 
 - [Welcome](/README.md)
 - [Getting started](/getting-started.md)
+- [Lessons: run the code in the browser](learn/index.html ':ignore')
 - [Concepts](/concepts.md)
 - [Features](/features.md)
 - [Philosophy](/philosophy.md)

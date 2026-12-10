@@ -2,57 +2,61 @@
 
 # Build an app with the shell
 
-The shell is a complete BIM application around a context: a ribbon, docked panels, a progress bar, drops, keyboard shortcuts and an unsaved-changes prompt. It is optional: it calls the same functions and operations as a script does. Its code, the gui and the layout load the first time a page calls `createShell`, and each panel loads when it mounts.
+The shell is a complete BIM application around a context: a ribbon, docked panels, a progress bar, drops, keyboard shortcuts and an unsaved-changes prompt. It is optional: it calls the same functions and operations as a script does. Its code and the gui load the first time a page calls `createShell`, and each panel loads when it mounts.
 
 ```ts
 import { attachUndo, createEngine, createContext, createShell, fileSystemStorage, showContext } from '@aeco-dev/bonsaiweb';
 
-const shell = await createShell( document.body, configuration );
+const shell = await createShell( document.body );
 const engine = await createEngine( shell.canvas );
 const app = createContext( engine );
 attachUndo( app );
 await showContext( shell, app, { storage: fileSystemStorage() } );
 ```
 
-`createShell` draws the page before the viewer loads, so the page shows at once, and adds the styles of the gui, the layout and the shell to the page. The engine draws in `shell.canvas`. `showContext` connects the ribbon, the panels, drops, the keyboard and the prompt to the context.
+`createShell` draws the page before the viewer loads, so the page shows at once, and adds the styles of the gui and the shell to the page. The engine draws in `shell.canvas`. `showContext` connects the ribbon, the panels, drops, the keyboard and the prompt to the context.
 
 ## The configuration
 
-`createShell` takes `{ ui, ribbon, title, keyboard, confirmUnload }`. `app/configuration/` is a complete one to copy:
+`createShell` takes `{ ribbon, layout, logo, title, keyboard, confirmUnload }`. Each one has a default: with none, the ribbon is `defaultRibbon` (the work modes Federation, Navigate and View), and a small screen shows the properties first. An app with fewer groups filters `defaultRibbon.buttons`; an app with more appends its own groups:
 
-| File | Export | What it gives |
-| --- | --- | --- |
-| `config.ui.js` | `WorldComponent`, `layoutConfig` | The widget tree of the page and the sizes of its regions |
-| `config.ribbon.js` | `workModes`, `ribbonButtons`, `defaultWorkMode` | The tabs of the header and the buttons of the ribbon |
+```ts
+import { createShell, defaultRibbon } from '@aeco-dev/bonsaiweb';
 
-`WorldComponent` is a widget tree. Its ids are the contract with the layout:
+const viewer = new Set( [ 'RG_File', 'RG_Views', 'RG_Camera', 'RG_Visibility' ] );
+const shell = await createShell( document.body, {
+	title: 'My viewer',
+	ribbon: { ...defaultRibbon, buttons: defaultRibbon.buttons.filter( ( group ) => viewer.has( group.id ) ) },
+} );
+```
+
+The three apps of `apps/` do so ([apps/README.md](../../apps/README.md)).
+
+The page is the workspace of the gui. It has no widget tree to configure:
 
 ```text
-World
-  RibbonMenu
-    HeaderBar
-      Logo
-      WorkModeBar          the work-mode tabs go here
-      HeaderMenu
-        LayoutToggleBar
-    RibbonBar              one node for each ribbon group
-  WorkspaceBottom
-  WorkspaceLeft            context, spatial tree
-  WorkspaceRight           properties
-  Viewport                 shell.canvas goes here
-  Footer                   progress and status
+ribbon                     the work-mode tabs, and the groups of the selected one
+left dock                  federation, spatial tree
+viewport                   shell.canvas is here
+right dock                 properties
+bottom dock                closed until a panel shows there
+footer                     the logo, progress and status
 ```
+
+`layout` is `{ left, right, bottom, compactPanel }`: the sizes of the docks in pixels, and the id of the panel that a phone or a tablet shows first. The user moves a panel to another dock by its header, and undocks it into a dialog. `shell.workspace` is the page: `shell.workspace.footer` is where a page adds its own status.
 
 ## The ribbon
 
 A work mode is a tab of the header; a group with a `workMode` shows only in that mode. A button is data:
 
-<!-- docs-check:skip: JavaScript of app/configuration/config.ribbon.js -->
 ```ts
-button( 'RB_ViewFront', 'Front', 'filter_center_focus', { operation: lookFrom, args: [ 'FRONT' ] } )
+import { lookFrom } from '@aeco-dev/bonsaiweb';
+import type { RibbonControl } from '@aeco-dev/bonsaiweb';
+
+const front: RibbonControl = { id: 'RB_ViewFront', type: 'Button', name: 'Front', icon: 'filter_center_focus', operation: lookFrom, args: [ 'FRONT' ] };
 ```
 
-That is the DOM id, the label, a Material icon, and what the button does. It does one of these:
+That is the DOM id, the type, the label, a Material icon, and what the button does. It does one of these:
 
 | Key | Effect |
 | --- | --- |

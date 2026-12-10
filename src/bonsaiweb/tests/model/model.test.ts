@@ -18,7 +18,7 @@ import { addFakeModel } from '../helpers/scene.js';
 import { attachUndo, step, undo } from '../../src/undo/index.js';
 import { inlineWorker } from '../helpers/inline-worker.js';
 
-const WINDOW_WALL = new URL( '../../app/files/ifc/window_wall.ifc', import.meta.url );
+const WINDOW_WALL = new URL( '../../apps/files/ifc/window_wall.ifc', import.meta.url );
 const windowWall = async (): Promise<File> => new File( [ await readFile( WINDOW_WALL ) ], 'window_wall.ifc' );
 const code = async ( promise: Promise<unknown> ): Promise<string> => promise.then( () => 'resolved', ( error ) => ( isBonsaiError( error ) ? error.code : String( error ) ) );
 

@@ -27,8 +27,6 @@
 	<script type="importmap">
 	{
 		"imports": {
-			"@aeco-dev/gui": "../../node_modules/@aeco-dev/gui/gui.js",
-			"@aeco-dev/layout": "../../node_modules/@aeco-dev/layout/layout.js",
 			"ifcopenshell": "../../node_modules/ifcopenshell/dist/index.js",
 			"ifcopenshell/geom": "../../node_modules/ifcopenshell/dist/geom/index.js",
 			"ifcopenshell/api/pset": "../../node_modules/ifcopenshell/dist/python/api/pset/index.js",
@@ -56,7 +54,7 @@
 			attachUndo( context );
 			window.bonsai = { engine, context, undo: () => undo( context ) };
 
-			const { modelIds } = await loadModel( context, new URL( '../../app/files/ifc/window_wall.ifc', import.meta.url ).href );
+			const { modelIds } = await loadModel( context, new URL( '../../apps/files/ifc/window_wall.ifc', import.meta.url ).href );
 			const { matched } = await selectByClass( context, 'IfcWall' );
 			await setColor( context, '#d04040' );                 // no ids: the selection
 			status.textContent = `${ modelIds.length } model, ${ matched } walls painted. undo( context ) takes it back.`;

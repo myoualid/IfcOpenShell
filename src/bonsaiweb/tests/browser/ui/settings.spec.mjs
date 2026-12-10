@@ -33,13 +33,13 @@ test( 'the shading menu sets the render mode and shows it', async ( { page } ) =
 
 	const app = await openApp( page );
 	const bar = page.locator( '.ViewportShading' );
-	await bar.locator( '.ViewportShading-options' ).click();
-	const item = bar.locator( '.ViewportShading-item' ).first();
+	await bar.getByRole( 'button', { name: 'More display options' } ).click();
+	const item = bar.locator( '.Tile' ).first();
 	const mode = await item.getAttribute( 'data-mode' );
 	await item.click();
 	await page.waitForFunction( ( m ) => window.bonsai.context.render.mode === m, mode );
 	await expect( item ).toHaveAttribute( 'aria-checked', 'true' );
-	await expect( bar.locator( '.ViewportShading-menu' ) ).toBeHidden();
+	await expect( bar.locator( '.Menu' ) ).toBeHidden();
 	expect( app.errors() ).toEqual( [] );
 
 } );

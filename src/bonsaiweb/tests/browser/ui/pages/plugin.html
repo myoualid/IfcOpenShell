@@ -1,16 +1,15 @@
 <!DOCTYPE html>
 <!-- This file was generated with the assistance of an AI coding tool. -->
-<!-- The example app with the counts plugin (counts.js), for plugin.spec.mjs. -->
+<!-- An app with the counts plugin (counts.js), for plugin.spec.mjs. -->
 <html lang="en" data-theme="dark">
 	<head>
 		<title>Bonsai Web plugin test</title>
 		<meta charset="utf-8">
-		<link rel="stylesheet" href="../../../../app/css/main.css">
+		<link rel="stylesheet" href="../../../../apps/css/main.css">
 		<script type="importmap">
 		{
 			"imports": {
-				"@aeco-dev/gui": "../../../../node_modules/@aeco-dev/gui/gui.js",
-				"@aeco-dev/layout": "../../../../node_modules/@aeco-dev/layout/layout.js",
+				"@aeco-dev/bonsaiweb": "../../../../dist/index.js",
 				"ifcopenshell": "../../../../node_modules/ifcopenshell/dist/index.js",
 				"ifcopenshell/geom": "../../../../node_modules/ifcopenshell/dist/geom/index.js",
 				"ifcopenshell/api/pset": "../../../../node_modules/ifcopenshell/dist/python/api/pset/index.js",
@@ -24,10 +23,10 @@
 	</head>
 	<body>
 		<script type="module">
-			import { bootBonsai } from '../../../../app/boot-bonsai.js';
+			import { bootApp } from '../../../../apps/shared/boot.js';
 			import { counts } from './counts.js';
 
-			await bootBonsai( document.body, { plugins: [ counts ] } );
+			await bootApp( document.body, { title: 'Bonsai Web plugin test', plugins: [ counts ] } );
 		</script>
 	</body>
 </html>

@@ -20,7 +20,7 @@ it( 'replaces the objects of the products it draws again, and of those removed',
 	const viewer = fakeViewer();
 	const engine = await createEngine( null, { viewerApi: viewer, createWorker: inlineWorker } );
 	const context = createContext( engine );
-	const file = new File( [ await readFile( new URL( '../../app/files/ifc/window_wall.ifc', import.meta.url ) ) ], 'window_wall.ifc' );
+	const file = new File( [ await readFile( new URL( '../../apps/files/ifc/window_wall.ifc', import.meta.url ) ) ], 'window_wall.ifc' );
 	const [ modelId ] = ( await loadModel( context, file ) ).modelIds;
 	await openLiveFile( context, modelId! );
 	const live = engineModel( engine, modelId! )!.file!;

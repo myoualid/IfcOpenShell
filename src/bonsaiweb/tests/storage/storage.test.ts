@@ -22,7 +22,7 @@ import { fakeViewer } from '../helpers/fake-viewer.js';
 import { inlineWorker } from '../helpers/inline-worker.js';
 import { scene } from '../helpers/scene.js';
 
-const WINDOW_WALL = new URL( '../../app/files/ifc/window_wall.ifc', import.meta.url );
+const WINDOW_WALL = new URL( '../../apps/files/ifc/window_wall.ifc', import.meta.url );
 const windowWall = async (): Promise<File> => new File( [ await readFile( WINDOW_WALL ) ], 'window_wall.ifc' );
 const entries = ( files: Array<{ name: string, data: Uint8Array }> ) => files.map( ( file ) => ( { path: file.name, bytes: file.data } ) );
 

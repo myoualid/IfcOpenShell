@@ -95,6 +95,8 @@ export function createActions( shell: Shell ): Map<string, Action> {
 		// with nothing to undo, or no undo attached, nothing happens
 		[ 'undo', () => undo( contextOf( shell ) ) ],
 		[ 'redo', () => redo( contextOf( shell ) ) ],
+		// the dialog with a checkbox for each docked panel
+		[ 'panels', () => shell.workspace.panelsDialog.toggle() ],
 	] );
 
 }
@@ -115,33 +117,5 @@ export async function runAction( shell: Shell, name: string, args?: Record<strin
 		return undefined;
 
 	}
-
-}
-
-/**
- * Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z, Ctrl+S, Ctrl+Shift+S, Ctrl+O, not while a
- * text field has the focus. Returns the function that unbinds.
- */
-export function bindKeyboard( shell: Shell ): () => void {
-
-	const onKey = ( event: KeyboardEvent ): void => {
-
-		const focused = document.activeElement as HTMLElement | null;
-		if ( focused?.tagName === 'INPUT' || focused?.tagName === 'TEXTAREA' || focused?.isContentEditable ) return;
-		if ( ! ( event.ctrlKey || event.metaKey ) ) return;
-		const key = event.key.toLowerCase();
-		const action = key === 'z' ? ( event.shiftKey ? 'redo' : 'undo' )
-			: key === 'y' ? 'redo'
-				: key === 's' ? ( event.shiftKey ? 'saveAs' : 'save' )
-					: key === 'o' ? 'open'
-						: null;
-		if ( ! action ) return;
-		event.preventDefault();
-		void runAction( shell, action );
-
-	};
-
-	document.addEventListener( 'keydown', onKey );
-	return () => document.removeEventListener( 'keydown', onKey );
 
 }

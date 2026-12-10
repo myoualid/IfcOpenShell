@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { georefOf, openIfc } from '../../src/ifc/layer.js';
 
 const fixture = ( name: string ) => new URL( `../fixtures/${ name }`, import.meta.url );
-const WINDOW_WALL = new URL( '../../app/files/ifc/window_wall.ifc', import.meta.url );
+const WINDOW_WALL = new URL( '../../apps/files/ifc/window_wall.ifc', import.meta.url );
 
 const CASES = [
 	{ file: 'georef_ifc4_feet_wcs.ifc', local: [ 250, - 120, 33 ], map: [ 311554.0231644417, 340256.9103961529, 19.0104 ] },
