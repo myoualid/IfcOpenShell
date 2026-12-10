@@ -4,12 +4,16 @@
 /_deps-vs*-x*-installed/
 /_installed-vs*-x*/
 /build/
+build-web/
 /build.log
 /output/
 /src/examples/build/
 # ifctester docs output
 /src/ifctester/test/build/
-
+docs/autoapi/
+/docs/ifcopenshell/examples/build/
+src/ifcviewer-web/web/IfcViewerWeb.js
+src/ifcviewer-web/web/IfcViewerWeb.wasm
 # output directories
 /cmake/out/
 /src/examples/out/

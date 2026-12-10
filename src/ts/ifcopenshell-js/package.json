@@ -41,9 +41,9 @@
     "docs:check": "typedoc --emit none",
     "lint": "eslint src",
     "prepack": "npm run build",
-    "test": "vitest run",
-    "test:browser": "vitest run --config vitest.browser.config.ts",
-    "test:watch": "vitest"
+    "test": "node --env-file-if-exists=.env ./node_modules/vitest/vitest.mjs run",
+    "test:browser": "node --env-file-if-exists=.env ./node_modules/vitest/vitest.mjs run --config vitest.browser.config.ts",
+    "test:watch": "node --env-file-if-exists=.env ./node_modules/vitest/vitest.mjs"
   },
   "dependencies": {
     "@ifcopenshell/wasm": "^0.1.0"

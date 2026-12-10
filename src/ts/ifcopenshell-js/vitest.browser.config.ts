@@ -17,6 +17,8 @@ export default defineConfig({
   },
   test: {
     include: ['tests/browser/**/*.test.ts'],
+    reporters: ['./tests/category-reporter.ts'],
+    fileParallelism: false,
     testTimeout: 60_000,
     hookTimeout: 60_000,
     browser: {

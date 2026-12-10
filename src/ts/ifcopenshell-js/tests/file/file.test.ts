@@ -1,7 +1,7 @@
 import { beforeAll, expect, it } from 'vitest';
 import * as ifcopenshell from 'ifcopenshell';
 import { IfcOpenshellFile, IfcOpenshellInstance } from '@ifcopenshell/wasm/api';
-import { createInstance, describeOrSkip } from './_helper.js';
+import { createInstance, describeOrSkip } from '../_helper.js';
 
 describeOrSkip('file and EntityInstance', () => {
   let runtime: ifcopenshell.IfcOpenShell;

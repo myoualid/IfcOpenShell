@@ -14,7 +14,7 @@
 
 import { beforeAll, expect, it } from 'vitest';
 import * as ifcopenshell from 'ifcopenshell';
-import { createInstance, describeOrSkip } from './_helper.js';
+import { createInstance, describeOrSkip } from '../_helper.js';
 
 /** Minimal IFC4 sample with a wall, a point and a typed property value. */
 
