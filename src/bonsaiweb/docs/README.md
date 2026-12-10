@@ -16,6 +16,7 @@ Use it for:
 | Doc | What it covers |
 | --- | --- |
 | [Getting started](getting-started.md) | The four ideas of the library, then a page step by step: show, change, read IFC data, follow the user, save, undo |
+| [Lessons](learn/index.html) | Lessons that run in the browser, cell by cell: show a model, select and colour, read the properties |
 | [Concepts](concepts.md) | The words of the library: context, federation, model, element, page facts, operation, plugin |
 | [Features](features.md) | What the library does, the functions for each feature, and where each one is saved |
 | [Philosophy](philosophy.md) | The principles in order, and the test that keeps each one |

@@ -13,6 +13,7 @@ Each release of `@aeco-dev/bonsaiweb`, newest first. While the version is `0.x`,
 - The convert worker starts with the first `.ifc`, not when the page is idle: a page that shows only `.ifcview` files loads no worker and no wasm.
 - The Spatial panel loads the IFC layer only when a model has a live file.
 - `docs/distribution.md` has a table of the files that each use needs.
+- `docs/learn/` holds lessons that run in the browser, cell by cell: show a model, select and colour, read the properties. A browser test runs each cell.
 
 ### The kernels as an option
 
