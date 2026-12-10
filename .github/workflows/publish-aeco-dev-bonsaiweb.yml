@@ -244,7 +244,7 @@ jobs:
         working-directory: IfcOpenShell/src/bonsaiweb
         run: |
           mkdir -p _site/node_modules/@aeco-dev/ifcopenshell
-          # index.html links the three apps (apps/<name>/) and the docs (docs/)
+          # index.html links the apps (apps/<name>/) and the docs (docs/)
           cp -r index.html docs dist apps src README.md CHANGELOG.md _site/
           cp -rL node_modules/@aeco-dev/ifcopenshell/package.json node_modules/@aeco-dev/ifcopenshell/dist node_modules/@aeco-dev/ifcopenshell/wasm _site/node_modules/@aeco-dev/ifcopenshell/
 

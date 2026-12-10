@@ -6,8 +6,6 @@
 //             draws with no worker; the page asks for no file of ifcopenshell
 //   Rabbit    a model draws with no live file; the user opens it, edits it
 //             with ifcopenshell/api in a step, undoes, and closes it
-//   Exchange  the uploader sends the .ifc and its .ifcview to the CDE; a
-//             user who opens the file from the CDE gets that .ifcview
 
 import { expect, test } from '@playwright/test';
 import { loadSample, openApp } from './helpers.mjs';
@@ -82,45 +80,5 @@ test( 'Rabbit opens the live file on request, edits it in a step with ifcopenshe
 	await page.locator( '[title="Close live file"]' ).click();
 	await expect.poll( () => drawn( page ) ).toEqual( [ { drawn: true, live: false } ] );
 	expect( app.errors() ).toEqual( [] );
-
-} );
-
-test( 'Exchange sends the .ifc and its .ifcview to the CDE, and a user opens the file with that .ifcview', async ( { page, context } ) => {
-
-	// the CDE: files by path, in memory
-	const cde = new Map();
-	await context.route( '**/apps/cde/**', ( route ) => {
-
-		const request = route.request();
-		const path = decodeURIComponent( new URL( request.url() ).pathname.replace( /^.*\/apps\/cde\//, '' ) );
-		if ( request.method() === 'PUT' ) {
-
-			cde.set( path, request.postDataBuffer() );
-			return route.fulfill( { status: 200 } );
-
-		}
-
-		return cde.has( path ) ? route.fulfill( { status: 200, body: cde.get( path ) } ) : route.fulfill( { status: 404 } );
-
-	} );
-
-	const uploader = await openApp( page, '/apps/exchange/index.html' );
-	await page.waitForFunction( () => typeof window.bonsai.upload === 'function' );
-	await page.evaluate( async () => {
-
-		const bytes = await ( await fetch( '../files/ifc/window_wall.ifc' ) ).arrayBuffer();
-		await window.bonsai.upload( new File( [ bytes ], 'window_wall.ifc' ) );
-
-	} );
-	await expect.poll( () => [ ...cde.keys() ].map( ( path ) => path.replace( /views\/[0-9a-f]{64}/, 'views/<sha-256>' ) ).sort() ).toEqual( [ 'files/window_wall.ifc', 'views/<sha-256>.ifcview' ] );
-	// a 404 of the CDE for the .ifcview that is not there yet is not an error of the app
-	expect( uploader.errors().filter( ( error ) => ! /404/.test( error ) ) ).toEqual( [] );
-
-	const user = await context.newPage();
-	const asked = requests( user );
-	await openApp( user, '/apps/exchange/index.html?file=window_wall.ifc' );
-	await expect.poll( () => drawn( user ) ).toEqual( [ { drawn: true, live: false } ] );
-	expect( asked.filter( ( path ) => path.includes( '/apps/cde/views/' ) ) ).toHaveLength( 1 );
-	expect( workerFiles( asked ), 'the .ifcview of the uploader needs no worker' ).toEqual( [] );
 
 } );

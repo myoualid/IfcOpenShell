@@ -28,10 +28,10 @@ The peer dependency is `@aeco-dev/ifcopenshell`, not `ifcopenshell`. It is one p
 - Import `@aeco-dev/ifcopenshell`, `@aeco-dev/ifcopenshell/api/<module>` and `@aeco-dev/ifcopenshell/util/<module>`.
 - In an import map, `@ifcopenshell/wasm` and `@ifcopenshell/wasm/api` become `@aeco-dev/ifcopenshell/wasm` (`wasm/browser.js`) and `@aeco-dev/ifcopenshell/wasm/api` (`wasm/wasm/ifcopenshell_api.mjs`).
 
-### A default ribbon, and three apps
+### A default ribbon, and two apps
 
 - `createShell( container )` needs no options. With no ribbon, it is `defaultRibbon` (the work modes Federation, Navigate and View); with no layout, a small screen shows the properties first. An app filters `defaultRibbon.buttons` or appends its own groups.
-- `apps/` replaces `app/`: Zero (a viewer), Rabbit (the user opens the live files to work on) and Exchange (Zero inside a CDE). They are TypeScript, and import the package by its name. One browser test checks the rule of each app. The configuration files of `app/configuration/` are gone: the default ribbon is in the package.
+- `apps/` replaces `app/`: Zero (a viewer) and Rabbit (the user opens the live files to work on). They are TypeScript, and import the package by its name. One browser test checks the rule of each app. The configuration files of `app/configuration/` are gone: the default ribbon is in the package.
 - The convert worker starts with the first `.ifc`, not when the page is idle: a page that shows only `.ifcview` files loads no worker and no wasm.
 - The Spatial panel loads the IFC layer only when a model has a live file.
 - The docs have a table of the files that each use needs.
