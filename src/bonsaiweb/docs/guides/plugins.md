@@ -75,7 +75,7 @@ The plugin gives the first value of its data and a version: `data: { version, in
 A panel is `definePanel( { id, spec, mount } )`. `mount` gets `{ context, shell, run, watch, onCleanup }` and returns `{ root }`, an `HTMLElement` that the shell docks or puts in a dialog. Any DOM code makes it; the sample uses the widgets of `@aeco-dev/gui`, which are functions that return DOM elements. A plugin lists its panels as loaders, so their code loads only when the shell mounts them:
 
 ```ts
-import { button, column, text } from '@aeco-dev/gui';
+import { button, column, text } from '@aeco-dev/bonsaiweb/gui';
 import { defineOperation, definePanel, definePlugin, pluginData, setPluginData } from '@aeco-dev/bonsaiweb';
 import type { Context } from '@aeco-dev/bonsaiweb';
 

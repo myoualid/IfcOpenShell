@@ -5,7 +5,7 @@
 // under the pointer). A click adds a measure point; Backspace removes the
 // last; Esc goes back to select. The ribbon shows which tool is on.
 
-import { isTyping } from '@aeco-dev/gui';
+import { isTyping } from '../gui.js';
 import { addMeasurePoint, undoMeasurePoint } from '../../view/measure.js';
 import { setPointer } from '../../view/pointer.js';
 import { measureReadout } from '../../engine/measurement.js';

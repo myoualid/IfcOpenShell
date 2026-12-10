@@ -6,7 +6,7 @@
 // in a floating dialog; with neither it draws itself. Its watch() and
 // onCleanup() end when it is destroyed.
 
-import { dialog } from '@aeco-dev/gui';
+import { dialog } from '../gui.js';
 import { subscribe } from '../../context/context.js';
 import type { Context } from '../../context/types.js';
 import { runFromUi } from '../report.js';

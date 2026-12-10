@@ -87,7 +87,7 @@ it( 'the code samples of the guides compile', () => {
 		lib: [ 'lib.es2022.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts' ],
 		types: [],
 		baseUrl: ROOT,
-		paths: { '@aeco-dev/bonsaiweb': [ 'src/index.ts' ] },
+		paths: { '@aeco-dev/bonsaiweb': [ 'src/index.ts' ], '@aeco-dev/bonsaiweb/gui': [ 'src/shell/gui.ts' ] },
 	};
 	const host = ts.createCompilerHost( options );
 	const getSourceFile = host.getSourceFile;

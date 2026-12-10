@@ -4,7 +4,7 @@
 // grid north), its unit, and whether each model has a map conversion.
 // Typing the fields moves the survey marker; models stay where they are.
 
-import { column, dialog, dropdown, field, iconButton, row, text } from '@aeco-dev/gui';
+import { column, dialog, dropdown, field, iconButton, row, text } from '../gui.js';
 import { setGeoreference, setUnits } from '../../view/scene.js';
 import { engineModel, whenSettled } from '../../engine/engine.js';
 import type { Vec3 } from '../../context/types.js';

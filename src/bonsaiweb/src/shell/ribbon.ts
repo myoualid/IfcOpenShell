@@ -6,7 +6,7 @@
 // reads the context when it is used; it does nothing while there is none.
 // A pressed state follows the context, as a panel does.
 
-import { button, checkbox, labeled, searchInput } from '@aeco-dev/gui';
+import { button, checkbox, labeled, searchInput } from './gui.js';
 import { runOperation } from '../undo/history.js';
 import { subscribe } from '../context/context.js';
 import type { Context } from '../context/types.js';

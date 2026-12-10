@@ -3,7 +3,7 @@
 // The origin fields (x, y, z and the angle to north) of the Federation
 // panel and the survey point dialog.
 
-import { numberInput } from '@aeco-dev/gui';
+import { numberInput } from '../gui.js';
 
 function numberField( step: number, width: string ): HTMLInputElement {
 

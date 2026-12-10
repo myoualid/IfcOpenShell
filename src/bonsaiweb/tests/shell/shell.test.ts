@@ -5,7 +5,7 @@
 // failure is reported, the actions and what a drop carries. The gui itself is tested in the browser
 // (tests/browser/ui).
 
-import { readDrop } from '@aeco-dev/gui';
+import { readDrop } from '../../src/shell/gui.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { attachUndo } from '../../src/undo/index.js';
 import { bonsaiError, createContext, isDirty, on, update } from '../../src/context/index.js';

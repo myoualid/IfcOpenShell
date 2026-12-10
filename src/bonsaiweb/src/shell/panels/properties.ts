@@ -4,8 +4,8 @@
 // relationships of the active object, read again when a model opens or is
 // edited. A set section has a filter field, toggled from its header.
 
-import { column, iconButton, propertyGrid, searchInput, section, summaryCard } from '@aeco-dev/gui';
-import type { GridRow } from '@aeco-dev/gui';
+import { column, iconButton, propertyGrid, searchInput, section, summaryCard } from '../gui.js';
+import type { GridRow } from '../gui.js';
 import { loadIfcLayer } from '../../engine/access.js';
 import { findEntity } from '../../engine/live.js';
 import type { ElementDescription, Row, RowSet } from '../../ifc/element.js';

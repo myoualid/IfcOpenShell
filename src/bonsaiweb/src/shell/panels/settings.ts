@@ -4,7 +4,7 @@
 // with its controls. It follows render.background, snapshot and navPreset
 // of the context, and changes them with operations.
 
-import { caption, checkbox, colorInput, column, dropdown, field, kbd, labeled, row, section, tabs, text } from '@aeco-dev/gui';
+import { caption, checkbox, colorInput, column, dropdown, field, kbd, labeled, row, section, tabs, text } from '../gui.js';
 import { setPreferences } from '../../view/preferences.js';
 import { setBackground } from '../../view/scene.js';
 import type { NavPreset } from '../../view/preferences.js';

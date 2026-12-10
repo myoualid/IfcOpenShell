@@ -8,8 +8,8 @@
 // adds drag types that carry something else (a row of a cloud file list),
 // and a handler that takes such a payload.
 
-import { fileDrop } from '@aeco-dev/gui';
-import type { Drop } from '@aeco-dev/gui';
+import { fileDrop } from './gui.js';
+import type { Drop } from './gui.js';
 import { loadModel } from '../model/load.js';
 import { openContext } from '../model/open.js';
 import { runOperation } from '../undo/history.js';

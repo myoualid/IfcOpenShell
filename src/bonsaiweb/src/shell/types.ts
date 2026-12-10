@@ -3,7 +3,7 @@
 // The data of the shell: the GUI around a context. A shell is a record, as
 // a context is; the functions of this folder take it.
 
-import type { Dock, Workspace, WorkspaceOptions } from '@aeco-dev/gui';
+import type { Dock, Workspace, WorkspaceOptions } from './gui.js';
 import type { FileEntry } from '../context/files/ifcfed.js';
 import type { Operation, OperationInfo } from '../context/operation.js';
 import type { Context } from '../context/types.js';
@@ -73,7 +73,7 @@ export interface RibbonConfig {
  */
 export interface ShellOptions {
 	ribbon: RibbonConfig;
-	/** the sizes of the docks, and the panel a small screen shows first (workspace() of @aeco-dev/gui) */
+	/** the sizes of the docks, and the panel a small screen shows first (workspace() of the gui, shell/gui.ts) */
 	layout?: WorkspaceOptions;
 	/** the URL of an image for the footer */
 	logo?: string;
@@ -275,7 +275,7 @@ export interface Progress {
  */
 export interface Shell {
 	options: ShellOptions;
-	/** the page: its ribbon, docks, viewport and footer (workspace() of @aeco-dev/gui) */
+	/** the page: its ribbon, docks, viewport and footer (workspace() of the gui, shell/gui.ts) */
 	workspace: Workspace;
 	/** where the viewer draws: createEngine( shell.canvas ) */
 	canvas: HTMLElement;

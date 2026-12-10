@@ -5,8 +5,8 @@
 // properties, as a pick in the viewer does; Shift adds, Ctrl removes.
 // Hide, show and isolate act on every object under the item.
 
-import { column, drillList, iconButton, row, text, tree } from '@aeco-dev/gui';
-import type { HierarchyOptions } from '@aeco-dev/gui';
+import { column, drillList, iconButton, row, text, tree } from '../gui.js';
+import type { HierarchyOptions } from '../gui.js';
 import { isolate, setHidden, showAll } from '../../object/visibility.js';
 import { listObjects, select, setActive } from '../../object/selection.js';
 import { loadIfcLayer } from '../../engine/access.js';

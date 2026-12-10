@@ -10,7 +10,7 @@ Each release of `@aeco-dev/bonsaiweb`, newest first. While the version is `0.x`,
 
 `@aeco-dev/gui` 0.3 replaces `@aeco-dev/gui` 0.2 and `@aeco-dev/layout`. Its widgets are functions that return DOM elements.
 
-- Remove `@aeco-dev/layout` from the import map of your page, and map `@aeco-dev/gui` to `dist/gui.js` of its package.
+- The gui is built into the package, as the viewer is. Remove `@aeco-dev/gui` and `@aeco-dev/layout` from your `package.json` and from the import map of your page. A plugin panel imports the widgets from `@aeco-dev/bonsaiweb/gui`.
 - A panel that uses the gui changes its widgets: `button( 'Save', onClick )` in place of `new Button( 'Save' )`, `column( a, b )` in place of `new StackPanel( … ).add( a, b )`, and `text.textContent = …` in place of `text.setValue( … )`. A panel of plain DOM code does not change.
 - `createShell( container, { ribbon, layout, logo } )`: the `ui` option, with `WorldComponent`, is gone, and so are the types `UiConfig` and `WorldNode`. The page has no widget tree. `layout` is `{ left, right, bottom, compactPanel }`, and `logo` is the URL of an image for the footer.
 - `shell.workspace` is the page. It replaces `shell.world`, `shell.layout` and `shell.footer` (`shell.workspace.footer`). `shell.workMode` is gone: read `shell.workspace.ribbon.selected`.

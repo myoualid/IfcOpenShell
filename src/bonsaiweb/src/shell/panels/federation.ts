@@ -5,7 +5,7 @@
 // it, Download offers its files. The live file button opens or closes the
 // IFC data of a model: properties, the spatial tree and edits need it.
 
-import { badge, column, dialog, field, iconButton, list, listItem, row, text } from '@aeco-dev/gui';
+import { badge, column, dialog, field, iconButton, list, listItem, row, text } from '../gui.js';
 import { modelBytes } from '../../engine/access.js';
 import { listModels, setModelHidden, setModelTransform } from '../../model/models.js';
 import { closeLiveFile, openLiveFile } from '../../model/load.js';

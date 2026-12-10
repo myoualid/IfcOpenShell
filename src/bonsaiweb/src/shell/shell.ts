@@ -8,7 +8,7 @@
 // createShell() draws the page before the viewer loads, so the page shows
 // at once; showContext() wires it to the context.
 
-import { el, shortcuts, statusBar, workspace } from '@aeco-dev/gui';
+import { el, shortcuts, statusBar, workspace } from './gui.js';
 import fontsCss from '@aeco-dev/gui/fonts.css?inline';
 import guiCss from '@aeco-dev/gui/gui.css?inline';
 import shellCss from './css/bonsai.css?inline';

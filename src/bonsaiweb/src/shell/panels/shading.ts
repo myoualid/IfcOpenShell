@@ -4,7 +4,7 @@
 // style buttons, and a menu with more styles, X-ray, the selection outline
 // and Clear colors. It follows render.mode and viewerFlags of the context.
 
-import { button, el, iconButton, labeled, menu, popover, row, switchInput, tile, toolbar } from '@aeco-dev/gui';
+import { button, el, iconButton, labeled, menu, popover, row, switchInput, tile, toolbar } from '../gui.js';
 import { clearStyle } from '../../object/visibility.js';
 import { setOverlay, setShading } from '../../view/display.js';
 import type { RenderMode } from '../../view/display.js';
