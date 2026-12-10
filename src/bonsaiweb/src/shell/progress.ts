@@ -17,8 +17,8 @@ const PHASES: Record<string, string> = {
 };
 
 /**
- * Model loads, saves and failures, as the context reports them. Returns the
- * function that stops.
+ * Shows the model loads, the saves and the failures that the context reports.
+ * Returns a function that stops it.
  */
 export function followProgress( context: Context, progress: Progress ): () => void {
 

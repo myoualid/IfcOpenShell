@@ -4,7 +4,16 @@
 //
 // A cancel is an AbortError, as fetch and showOpenFilePicker give it.
 
-/** The codes of a BonsaiError: what went wrong, for a program to test. */
+/**
+ * The codes of a BonsaiError: what went wrong, for a program to test.
+ *
+ * @example
+ * ```ts
+ * import { ERROR_CODES } from '@aeco-dev/bonsaiweb';
+ *
+ * console.log( ERROR_CODES );   // [ 'ABORTED', 'INVALID_ARGUMENT', 'NOT_FOUND', 'NOT_ALLOWED', 'NOT_SUPPORTED', 'FAILED' ]
+ * ```
+ */
 export const ERROR_CODES = /* @__PURE__ */ Object.freeze( [
 	'ABORTED', // the user cancelled, or the signal aborted
 	'INVALID_ARGUMENT', // an argument is wrong
@@ -28,7 +37,27 @@ export interface BonsaiError extends Error {
 }
 
 /**
- * Makes a BonsaiError. A plugin throws one so the shell shows its message.
+ * Makes a BonsaiError. When a plugin throws one, the shell shows its message to
+ * the user.
+ *
+ * @param code - what went wrong: one of ERROR_CODES
+ * @param message - the text for the user
+ * @param options - `cause`: the original error; `operation`: the operation that failed
+ *
+ * @example
+ * ```ts
+ * import { bonsaiError, isBonsaiError } from '@aeco-dev/bonsaiweb';
+ *
+ * try {
+ *
+ * 	throw bonsaiError( 'NOT_FOUND', 'no wall has this GlobalId', { operation: 'paintWall' } );
+ *
+ * } catch ( error ) {
+ *
+ * 	if ( isBonsaiError( error ) ) console.log( error.code, error.operation, error.message );
+ *
+ * }
+ * ```
  */
 export function bonsaiError( code: ErrorCode, message: string, { cause, operation = null }: { cause?: unknown, operation?: string | null } = {} ): BonsaiError {
 
@@ -37,7 +66,26 @@ export function bonsaiError( code: ErrorCode, message: string, { cause, operatio
 
 }
 
-/** true for a BonsaiError, also one from another copy of the library. */
+/**
+ * Returns true for a BonsaiError, also for one that another copy of the library
+ * made.
+ *
+ * @example
+ * ```ts
+ * import { createEngine, isBonsaiError } from '@aeco-dev/bonsaiweb';
+ *
+ * try {
+ *
+ * 	await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ *
+ * } catch ( error ) {
+ *
+ * 	if ( isBonsaiError( error ) && error.code === 'NOT_SUPPORTED' ) console.log( 'This browser has no WebGPU' );
+ * 	else throw error;
+ *
+ * }
+ * ```
+ */
 export function isBonsaiError( value: unknown ): value is BonsaiError {
 
 	if ( ! ( value instanceof Error ) ) return false;
@@ -47,9 +95,9 @@ export function isBonsaiError( value: unknown ): value is BonsaiError {
 }
 
 /**
- * The error a caller gets: a BonsaiError as it is (with the operation when it
- * has none), an AbortError as ABORTED, anything else as FAILED with the
- * original as `cause`.
+ * Converts an error for the caller. A BonsaiError stays as it is, and gets the
+ * operation when it has none. An AbortError becomes ABORTED. Any other error
+ * becomes FAILED, with the original error as `cause`.
  */
 export function toBonsaiError( value: unknown, operation: string | null = null ): BonsaiError {
 

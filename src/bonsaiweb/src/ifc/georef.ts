@@ -207,8 +207,8 @@ function worldCoordinateSystem( file: File ): EntityInstance | null {
 }
 
 /**
- * Without a coordinate operation the matrix is the identity and the units
- * are still given.
+ * Where an IFC file is on the map. When the file has no coordinate operation,
+ * the matrix is the identity matrix. The units are always given.
  */
 export function georefOf( file: File ): Georef {
 

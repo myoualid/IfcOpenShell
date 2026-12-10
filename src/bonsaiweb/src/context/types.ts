@@ -16,11 +16,16 @@ export type Vec3 = [ number, number, number ];
 // THE FEDERATION
 
 /**
- * The placement of a model in the federation, as the .ifcfed keeps it: it moves
- * point `a` of the model to point `b`, then turns it by `rxyzDeg` about `pivot`.
+ * The placement of a model in the federation, as the .ifcfed stores it. It
+ * turns the model by `rxyzDeg` (degrees, about X, Y and Z) about `pivot`, then
+ * moves it so that point `a` of the model goes to point `b`.
  */
 export interface Transform {
-	/** the frame of `a`: the model's global axes or its local ones */
+	/**
+	 * the coordinates of `a`: 'ModelGlobal' is after the map conversion of the
+	 * model (real-world coordinates); 'ModelLocal' is before it, in the project
+	 * unit of the model
+	 */
 	aFrame: 'ModelGlobal' | 'ModelLocal';
 	a: Vec3;
 	b: Vec3;
@@ -32,7 +37,10 @@ export interface Transform {
 export interface ModelEntry {
 	id: string;
 	displayName: string;
-	/** 'local' for a file beside the .ifcfed; another connector keeps its own data */
+	/**
+	 * 'local' for a file in the folder of the .ifcfed. Another connector stores
+	 * the model in a different place and keeps its own fields.
+	 */
 	connector: string;
 	/** the file, relative to the .ifcfed ('' for another connector) */
 	path: string;
@@ -50,7 +58,11 @@ export interface Group {
 	children: Group[];
 }
 
-/** An orbit camera: what a view and the home view keep. */
+/**
+ * A camera position, as a saved view and the home view store it: the point it
+ * looks at (`target`), its distance from that point, and its angles in degrees:
+ * `yaw` about Z, `pitch` above the XY plane.
+ */
 export interface Camera {
 	target: Vec3;
 	distance: number;
@@ -59,29 +71,38 @@ export interface Camera {
 	[ key: string ]: unknown;
 }
 
-/** The length unit of the federation, as IFC names it: name METRE, prefix MILLI. */
+/**
+ * The length unit of the federation, with IFC names: for example name 'METRE'
+ * and prefix 'MILLI'.
+ */
 export interface Unit {
 	name: string;
 	prefix: string;
 }
 
 /**
- * The false origin of the federation: where its coordinates start, and its
- * turn about Z in degrees.
+ * The false origin of the federation: the point `xyz` where its coordinates
+ * start, and its rotation `rzDeg` about Z, in degrees.
  */
 export interface FalseOrigin {
 	xyz: Vec3;
 	rzDeg: number;
 }
 
-/** The .ifcfed: the part of a context that BonsaiViewer reads and writes. */
+/**
+ * The data of the .ifcfed file: the part of a context that the desktop
+ * BonsaiViewer also reads and writes.
+ */
 export interface Federation {
 	schema: string;
 	name: string;
 	created: string;
 	modified: string;
 	unit: Unit;
-	/** null until one is set: the viewer guesses it from the first model */
+	/**
+	 * the false origin, or null when none is set. With null, the viewer
+	 * calculates one from the first model.
+	 */
 	origin: FalseOrigin | null;
 	groups: Group[];
 	models: ModelEntry[];
@@ -89,8 +110,9 @@ export interface Federation {
 }
 
 /**
- * The visibility and colours of the objects of one model, by GlobalId.
- * base 'shown': `except` lists the hidden objects; base 'hidden': the shown ones.
+ * The visibility and colours of the objects of one model, by GlobalId. When
+ * `base` is 'shown', `except` lists the hidden objects. When `base` is
+ * 'hidden', `except` lists the shown objects.
  */
 export interface ObjectState {
 	base: 'shown' | 'hidden';
@@ -106,8 +128,8 @@ export interface View {
 }
 
 /**
- * How the viewer draws: background, render mode and effects, as the viewer gives
- * them. null keeps the default of the viewer.
+ * How the viewer draws: the background, the render mode and the effects, in the
+ * form the viewer gives them. A null field uses the default of the viewer.
  */
 export interface Render {
 	background: string | null;
@@ -120,7 +142,7 @@ export interface Render {
 
 // THE ELEMENTS AND THE PAGE
 
-/** An element: what a click picked, or the active object. */
+/** An element that a click picked, or the active element. */
 export interface Pick {
 	/** its GlobalId */
 	guid: string;
@@ -142,9 +164,12 @@ export interface LoadedModel {
 	live: boolean;
 	/** true once the viewer has drawn it */
 	drawn: boolean;
-	/** true once an edit redraws objects: the .ifcview is out of date */
+	/**
+	 * true after an edit changed the geometry: the .ifcview no longer matches
+	 * the IFC file
+	 */
 	viewStale: boolean;
-	/** counts the edits of its IFC file */
+	/** increases by 1 at each edit of its IFC file */
 	revision: number;
 }
 
@@ -158,9 +183,9 @@ export interface Measurement {
 }
 
 /**
- * The data of a context. Change it with update(). Each change of a key
- * that is not a page fact counts a revision, is one undo step, and makes
- * the context dirty.
+ * The data of a context. Change it with update(). Each change of a key that is
+ * not a page fact increases `revision`, is one undo step when undo is attached,
+ * and makes the context dirty.
  */
 export interface ContextData {
 	/** the .ifcfed: the models, their groups and placement, the unit, the false origin, the home view */
@@ -177,22 +202,33 @@ export interface ContextData {
 	active: Pick | null;
 	/** what the viewer has on: { fly, section, grid, ortho, … }, or null before it is up */
 	viewerFlags: Record<string, boolean> | null;
-	/** the mouse preset of the viewer */
+	/**
+	 * the mouse controls of the viewer (a NavPreset), or null for the default
+	 */
 	navPreset: string | null;
-	/** the size and background of a snapshot */
+	/**
+	 * what snapshot() uses with no options: the size name, and if the
+	 * background is transparent
+	 */
 	snapshot: { size: string, transparent: boolean };
 	measure: Measurement | null;
 	/** per plugin id: its data, with the version of the plugin that wrote it */
 	plugins: Record<string, unknown>;
 	/** page fact: the models loaded in this page */
 	models: LoadedModel[];
-	/** page fact: the number of steps on each undo stack (undo/) */
+	/** page fact: how many steps undo() and redo() can do now */
 	undo: { undo: number, redo: number };
-	/** page fact: what the last save or open wrote: the context revision and each model's */
+	/**
+	 * page fact: the revision of the context and of each model at the last save
+	 * or open
+	 */
 	lastSave: { revision: number, models: Record<string, number> };
 }
 
-/** The keys of ContextData that this page computes. A save does not write them, an open starts them again, and undo keeps them. */
+/**
+ * The keys of ContextData that the page sets itself, not the user. A save does
+ * not write them, an open sets them again, and undo does not change them.
+ */
 export type PageFact = 'models' | 'undo' | 'lastSave';
 
 /** @internal */
@@ -203,7 +239,7 @@ export type Listener = ( payload: never ) => void;
  * makes one. A panel or a plugin watches it with subscribe() and on().
  */
 export interface Context extends ContextData {
-	/** counts the changes of the data that are not page facts */
+	/** increases by 1 at each change of a key that is not a page fact */
 	revision: number;
 	/** the engine that draws this context, or null for a headless one */
 	engine: Engine | null;

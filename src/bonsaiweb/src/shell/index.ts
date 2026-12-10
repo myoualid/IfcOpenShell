@@ -1,7 +1,8 @@
 // This file was generated with the assistance of an AI coding tool.
 
 /**
- * The shell: the GUI around a context, and what a plugin defines.
+ * The optional app around the viewer: the ribbon and the panels. Make your
+ * own panels and plugins.
  *
  * Import it from `@aeco-dev/bonsaiweb`. The gui code loads in the first
  * createShell(), each panel when it mounts.

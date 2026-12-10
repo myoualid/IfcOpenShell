@@ -13,16 +13,16 @@ import type { Storage } from '../storage/storages.js';
 // THE RIBBON
 
 /**
- * A ribbon control does one thing:
+ * A ribbon control does one of these:
  *
  * - `operation: fitAll, args: [ … ]` runs an operation with these arguments
  * - `action: 'save'` runs a shell action
  * - `panel: 'settings'` shows or hides a panel
  *
- * A Checkbox or Search gives its value to `value`, which returns the
- * arguments of the operation. A control with `pressed` shows what it
- * returns, and a button gives `value` its opposite. A failure goes to the
- * footer.
+ * A Checkbox or a Search gives its value to `value()`, which returns the
+ * arguments of the operation. A control with `pressed()` shows pressed when it
+ * returns true. When the user clicks such a button, `value()` gets the opposite
+ * of `pressed()`. A failure shows in the footer.
  */
 export interface RibbonControl {
 	id: string;
@@ -32,9 +32,12 @@ export interface RibbonControl {
 	operation?: Operation;
 	/** the arguments of the operation (a list), or of the action */
 	args?: unknown;
-	/** the arguments of the operation (a list) from the value of the control */
+	/**
+	 * makes the arguments of the operation (a list) from the value of the
+	 * control
+	 */
 	value?: ( value: unknown ) => unknown[];
-	/** whether the control shows pressed, from the context */
+	/** returns true when the control shows pressed */
 	pressed?: ( context: Context ) => boolean;
 	action?: string;
 	panel?: string;
@@ -43,8 +46,8 @@ export interface RibbonControl {
 }
 
 /**
- * A category of the ribbon; `name` is the label under it. It shows in the
- * work mode `workMode`, or in each work mode with none.
+ * A group of controls in the ribbon; `name` is the label under it. It shows in
+ * the work mode `workMode`, or in all work modes when `workMode` is not given.
  */
 export interface RibbonGroup {
 	id: string;
@@ -54,7 +57,10 @@ export interface RibbonGroup {
 	children: RibbonControl[];
 }
 
-/** A tab of the ribbon: its groups show when it is the work mode. */
+/**
+ * A tab of the ribbon. When the user selects it, the ribbon shows the groups of
+ * this work mode.
+ */
 export interface WorkMode {
 	id: string;
 	name: string;
@@ -74,7 +80,10 @@ export interface RibbonConfig {
 export interface ShellOptions {
 	/** the default is defaultRibbon */
 	ribbon?: RibbonConfig;
-	/** the sizes of the docks, and the panel a small screen shows first (workspace() of the gui, shell/gui.ts). The default shows the properties first */
+	/**
+	 * the sizes of the docks, and the panel that a small screen shows first.
+	 * The default shows the properties first.
+	 */
 	layout?: WorkspaceOptions;
 	/** the URL of an image for the footer */
 	logo?: string;
@@ -94,13 +103,16 @@ export interface PanelSpec {
 	label: string;
 	icon: string;
 	title?: string;
-	/** false: mounted hidden, shown from the Panels dialog */
+	/**
+	 * false: the panel starts hidden, and the user shows it from the Panels
+	 * dialog
+	 */
 	autoShow?: boolean;
 }
 
 /**
- * A panel in a floating dialog. A ribbon button with `panel: id` shows
- * whether it is open.
+ * A panel in a floating dialog. A ribbon button with `panel: id` opens and
+ * closes the dialog, and shows pressed while it is open.
  */
 export interface DialogSpec {
 	title: string;
@@ -113,38 +125,50 @@ export interface DialogSpec {
 export interface PanelTools {
 	context: Context;
 	shell: Shell;
-	/** calls fn with the context; a failure is reported and resolves undefined */
+	/**
+	 * runs an operation on the context. A failure shows in the footer, and the
+	 * promise resolves with undefined.
+	 */
 	run<A extends unknown[], R>( operation: ( ( context: Context, ...args: A ) => R ) & OperationInfo, ...args: A ): Promise<Awaited<R> | undefined>;
-	/** subscribe() for the life of the panel: calls fn when what selector picks changes */
+	/**
+	 * subscribe() for the life of the panel: calls `fn` when the value that
+	 * `selector` returns changes
+	 */
 	watch<T>( selector: ( context: Context ) => T, fn: ( next: T, previous: T | undefined ) => void, options?: SubscribeOptions<T> ): void;
 	/** runs fn when the panel is destroyed */
 	onCleanup( fn: () => void ): void;
 }
 
 /**
- * What mount() returns. `root` is the element the shell docks or puts in a
- * dialog. With no root, the panel draws itself (over the viewport, in the
- * footer).
+ * What mount() returns. `root` is the element that the shell docks or puts in a
+ * dialog. With no root, the panel adds its own elements to the page, for
+ * example over the viewport or in the footer.
  */
 export interface MountedPanel {
 	root?: HTMLElement | null;
-	/** shell.panels request( id, data ) hands it data */
+	/** requestPanel( shell, id, data ) calls it with the data */
 	request?( data: Record<string, unknown> ): void;
-	/** the dialog opened */
+	/** called when its dialog opens */
 	shown?(): void;
-	/** the panel is removed; what it made outside its root goes */
+	/**
+	 * called when the panel is removed: remove here what the panel added
+	 * outside its root
+	 */
 	destroy?(): void;
 }
 
 /**
  * A panel: its id, where it shows, and mount(), which draws it. definePanel()
- * checks one.
+ * gives it its type.
  */
 export interface PanelDefinition {
 	id: string;
 	spec?: PanelSpec;
 	dialog?: DialogSpec;
-	/** draws the panel; watch() and onCleanup() end with it */
+	/**
+	 * draws the panel. The watches and the cleanups of `tools` end with the
+	 * panel.
+	 */
 	mount( tools: PanelTools ): MountedPanel | void;
 }
 
@@ -181,7 +205,10 @@ export interface PanelEntry {
 
 // THE PLUGINS
 
-/** A drop that carries something other than files: [ drag type, parse( text ) ]. */
+/**
+ * A drop that is not a file: the drag data type, and a function that parses its
+ * text.
+ */
 export type DropType = [ string, ( text: string ) => DropPayload | null ];
 
 /**
@@ -197,8 +224,9 @@ export interface DropPayload {
 }
 
 /**
- * A button a plugin adds to the ribbon. It runs `operation` with `args`,
- * shows or hides `panel`, or runs the shell's `action`.
+ * The ribbon buttons of a plugin. `{ tab, group, buttons }` adds one group to
+ * the work mode `tab`. `{ tab, tabName, groups }` adds several groups; a group
+ * can give its own `tab`. `tabName` is the name of the work mode `tab`.
  */
 export interface PluginRibbonButton {
 	operation?: Operation;
@@ -225,12 +253,15 @@ export interface PluginRibbon {
 
 /**
  * A plugin: what it saves, its panels, its ribbon buttons, the drops it takes,
- * and setup(). definePlugin() checks one; showContext() mounts it.
+ * and setup(). definePlugin() gives it its type; showContext() mounts it.
  */
 export interface PluginDefinition<S = unknown> {
 	id: string;
 	name?: string;
-	/** the data the plugin keeps in the context: plugins[ id ], with this version */
+	/**
+	 * the data that the plugin keeps in context.plugins[ id ]: the version of
+	 * its format, and the data to start with
+	 */
 	data?: { version: number, initial: S };
 	panels?: PanelLoader[];
 	ribbon?: PluginRibbon;
@@ -241,7 +272,10 @@ export interface PluginDefinition<S = unknown> {
 		/** takes a drop; true when it did, so the shell does not open it */
 		handle?( payload: DropPayload, context: Context ): boolean,
 	};
-	/** once its panels are up; returns what undoes it */
+	/**
+	 * called after its panels are mounted. It can return a function that undoes
+	 * what it did.
+	 */
 	setup?( args: { context: Context, shell: Shell } ): ( () => void ) | void;
 }
 
@@ -266,7 +300,7 @@ export type Action = ( args?: Record<string, unknown> ) => unknown;
 export interface Progress {
 	/** ratio 0 to 1, or null while the end is not known */
 	show( message: string, ratio?: number | null ): void;
-	/** a last message, then the bar hides */
+	/** shows a last message, then hides the bar after `delay` ms */
 	settle( message: string, delay?: number ): void;
 }
 
@@ -276,7 +310,7 @@ export interface Progress {
  */
 export interface Shell {
 	options: ShellOptions;
-	/** the page: its ribbon, docks, viewport and footer (workspace() of the gui, shell/gui.ts) */
+	/** the page: its ribbon, docks, viewport and footer */
 	workspace: Workspace;
 	/** where the viewer draws: createEngine( shell.canvas ) */
 	canvas: HTMLElement;

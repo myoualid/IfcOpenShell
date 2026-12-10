@@ -18,7 +18,9 @@ export interface SpatialNode {
 	type: string;
 	name: string;
 	guid: string;
-	/** a spatial element: its elements come from spatialElements() */
+	/**
+	 * true for a spatial element: spatialElements() gives the elements it holds
+	 */
 	isContainer: boolean;
 	children: SpatialNode[];
 }
@@ -29,7 +31,10 @@ const nameOf = ( entity: EntityInstance ): string => asString( entity.get( 'Name
 
 const childrenOf = ( entity: EntityInstance ): EntityInstance[] => [ ...getDecomposition( entity, { isRecursive: false } ) ];
 
-/** bonsai.tool.Root.get_spatial_element_class */
+/**
+ * Returns true when the entity is a spatial element: an IfcSpatialElement, or
+ * an IfcSpatialStructureElement in IFC2X3.
+ */
 export function isSpatial( entity: EntityInstance ): boolean {
 
 	return entity.isA( entity.file()?.schema() === 'IFC2X3' ? 'IfcSpatialStructureElement' : 'IfcSpatialElement' );
@@ -66,7 +71,10 @@ function containerNode( container: EntityInstance ): SpatialNode {
 
 }
 
-/** The project and its spatial parts; no elements yet. */
+/**
+ * The project and its spatial elements (sites, buildings, storeys, spaces),
+ * without the elements they hold. spatialElements() gives those.
+ */
 export function spatialTree( file: File ): SpatialNode[] {
 
 	const [ project ] = file.byType( 'IfcProject' );
@@ -74,7 +82,10 @@ export function spatialTree( file: File ): SpatialNode[] {
 
 }
 
-/** The elements a container holds, for its row once it opens. */
+/**
+ * The elements that a spatial container holds. The spatial tree panel reads
+ * them when the user opens the row of the container.
+ */
 export function spatialElements( file: File, containerId: number ): SpatialNode[] {
 
 	const container = byIdOrNull( file, containerId );

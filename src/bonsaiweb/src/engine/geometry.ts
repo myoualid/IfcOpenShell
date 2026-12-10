@@ -27,7 +27,7 @@ export interface GeometryResult {
 }
 
 export interface GeometryError extends Error {
-	/** the wasm trapped */
+	/** true when the wasm stopped with a trap */
 	fatal?: boolean;
 	/** the IFC bytes back, for a retry on a new worker */
 	bytes?: Uint8Array;

@@ -39,7 +39,10 @@ export function setMeasurement( context: Context, measurement: Measurement ): vo
 
 }
 
-/** In volume mode, the volume of these viewer objects (the selection when not given). */
+/**
+ * In volume mode, calculates the volume of these viewer objects, or of the
+ * selection when none are given.
+ */
 export function syncVolume( context: Context, given?: number[] ): void {
 
 	const api = context.engine?.viewer;
@@ -51,8 +54,8 @@ export function syncVolume( context: Context, given?: number[] ): void {
 }
 
 /**
- * A blank measurement in this mode; null turns measuring off. The same mode
- * keeps the points.
+ * Starts an empty measurement in this mode; null stops measuring. When the mode
+ * is the same as now, the points stay.
  */
 export function setMeasureMode( context: Context, mode: MeasureMode | null ): void {
 
@@ -65,6 +68,19 @@ export function setMeasureMode( context: Context, mode: MeasureMode | null ): vo
 /**
  * The measurement as the viewport shows it: its lines with their labels,
  * and the total.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, measureReadout, setPointer } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * setPointer( context, 'measure.volume' );
+ * const { mode, lines } = measureReadout( context );   // 'volume', and the volume of the selection as text
+ * console.log( mode, lines );
+ * ```
  */
 export function measureReadout( context: Context ): MeasureReadout {
 

@@ -14,13 +14,37 @@ export type NavPreset = 'blender' | 'rhino' | 'revit' | 'web';
 
 /** The preferences: the mouse preset and the snapshot settings. */
 export interface Preferences {
-	/** which mouse buttons orbit, pan and select: the program whose controls to copy */
+	/**
+	 * the program whose mouse controls the viewer copies: which buttons orbit,
+	 * pan and select
+	 */
 	navPreset?: NavPreset;
-	/** what snapshot() uses without options: viewport is the size on screen */
+	/**
+	 * what snapshot() uses with no options. The size 'viewport' is the size on
+	 * screen.
+	 */
 	snapshot?: { size?: string, transparent?: boolean };
 }
 
-/** Changes the keys given. Returns the preferences now. */
+/**
+ * Changes the preferences that are given; the others stay. Returns the
+ * preferences now.
+ *
+ * @param preferences - the mouse preset and the snapshot settings: only the keys given change
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, setPreferences } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ *
+ * // the mouse works as in Revit; snapshot() makes 4K images on a transparent background
+ * setPreferences( context, { navPreset: 'revit', snapshot: { size: 'uhd', transparent: true } } );
+ * ```
+ *
+ * @function
+ */
 export const setPreferences = /* @__PURE__ */ defineOperation( {
 	id: 'setPreferences',
 	label: 'Set Preferences',

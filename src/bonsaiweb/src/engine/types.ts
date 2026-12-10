@@ -50,8 +50,9 @@ export interface Job {
 }
 
 /**
- * The .ifcview of IFC bytes, kept from one open to the next, as the desktop
- * viewer keeps <stem>.ifcview beside an IFC. storage/ gives one.
+ * A store of .ifcview files, by the IFC bytes they come from. With it, the next
+ * open of the same IFC draws the stored .ifcview and does not convert the
+ * geometry again. opfsViewCache() makes one.
  */
 export interface ViewCache {
 	/** the .ifcview kept for these IFC bytes, or null */
@@ -154,7 +155,23 @@ export const SIDECAR_FORMAT_VERSION = 19;
 
 export const NAV_PRESET = 'blender';
 
-/** The snapshot sizes, in the options the viewer's snapshot takes. */
+/**
+ * The size names that snapshot() accepts, with the scale or the pixel size of
+ * each. 'viewport' is the size on screen.
+ *
+ * @example
+ * ```ts
+ * import { SNAPSHOT_SIZES, createContext, createEngine, loadModel, setPreferences, snapshot } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * console.log( Object.keys( SNAPSHOT_SIZES ) );   // [ 'viewport', 'viewport2x', 'hd', 'uhd', 'uhd8k' ]
+ * setPreferences( context, { snapshot: { size: 'hd' } } );
+ * const image = await snapshot( context );         // 1920 x 1080
+ * ```
+ */
 export const SNAPSHOT_SIZES: Readonly<Record<string, { scale?: number, width?: number, height?: number }>> = /* @__PURE__ */ Object.freeze( {
 	viewport: {},
 	viewport2x: { scale: 2 },

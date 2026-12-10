@@ -76,9 +76,30 @@ export interface OpenOptions {
 }
 
 /**
- * Opens a context: the files of a dropped folder as [ { path, bytes } ], a
- * zip, or an .ifcfed. Replaces the data and every model: the selection, the
+ * Opens a context from the files of a dropped folder ([ { path, bytes } ]), a
+ * zip, or an .ifcfed. It replaces the data and every model. The selection, the
  * views and the plugin data come back as they were saved.
+ *
+ * @param source - a context .zip or .ifcfed File, or a list of files as { path, bytes }
+ * @param options - `label`: the context name when the files have none
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, openContext, pickFile } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ *
+ * const file = await pickFile( '.zip,.ifcfed' );
+ * if ( file ) {
+ *
+ * 	const opened = await openContext( context, file, { label: 'Site review' } );   // replaces all models
+ * 	console.log( opened.name, opened.warnings );
+ *
+ * }
+ * ```
+ *
+ * @function
  */
 export const openContext = /* @__PURE__ */ defineOperation( {
 	id: 'openContext',
@@ -148,7 +169,22 @@ export async function openZip( context: Context, file: Blob & { name: string } )
 
 }
 
-/** Removes every model and starts an empty, untitled context. */
+/**
+ * Removes every model and starts an empty, untitled context.
+ *
+ * @example
+ * ```ts
+ * import { clearContext, createContext, createEngine, loadModel } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * clearContext( context );   // no models, no views: a new context
+ * ```
+ *
+ * @function
+ */
 export const clearContext = /* @__PURE__ */ defineOperation( {
 	id: 'clearContext',
 	label: 'New Federation',
@@ -197,6 +233,18 @@ export interface ContextDescription {
 /**
  * What is loaded, in names and counts: each model with its schema, IfcProject
  * name and product classes, the views, the selection and the active element.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, describeContext, loadModel } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * const { name, models, selected } = await describeContext( context );
+ * console.log( name, models.length, 'models', selected, 'selected' );
+ * ```
  */
 export async function describeContext( context: Context ): Promise<ContextDescription> {
 

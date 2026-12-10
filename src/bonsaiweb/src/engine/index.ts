@@ -1,7 +1,8 @@
 // This file was generated with the assistance of an AI coding tool.
 
 /**
- * The engine: the resources of a page that are not data.
+ * Make and stop the engine: the viewer and the convert worker of a page.
+ * Get the live IFC file of a model.
  *
  * Import it from `@aeco-dev/bonsaiweb`.
  *

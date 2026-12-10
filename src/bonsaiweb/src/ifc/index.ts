@@ -1,8 +1,8 @@
 // This file was generated with the assistance of an AI coding tool.
 
 /**
- * Read and write the IFC data of a live file: elements, property sets, the
- * spatial tree, georeferencing. The only code that imports ifcopenshell.
+ * Read and edit IFC data: elements, property sets, the spatial tree,
+ * georeferencing. It works on any IFC file, also in Node, with no engine.
  *
  * Import it from `@aeco-dev/bonsaiweb`.
  *

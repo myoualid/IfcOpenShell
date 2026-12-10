@@ -18,7 +18,24 @@ function cameraOf( context: Context ): Camera {
 
 }
 
-/** Remembers the camera as a named view. Returns the view. */
+/**
+ * Remembers the camera as a named view. Returns the view.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, lookFrom, restoreViewpoint, saveViewpoint } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * const view = saveViewpoint( context, 'Entrance' );   // the camera and the visibility of now
+ * lookFrom( context, 'TOP' );
+ * restoreViewpoint( context, view.id );
+ * ```
+ *
+ * @function
+ */
 export const saveViewpoint = /* @__PURE__ */ defineOperation( {
 	id: 'saveViewpoint',
 	label: 'Save View',
@@ -40,7 +57,23 @@ export const saveViewpoint = /* @__PURE__ */ defineOperation( {
 	},
 } );
 
-/** Moves the camera to a named view, or to the home view with 'home'. */
+/**
+ * Moves the camera to a named view, or to the home view with 'home'.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, restoreViewpoint } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * for ( const view of context.views ) console.log( view.id, view.name );
+ * if ( context.views.length ) restoreViewpoint( context, context.views[ 0 ].id );
+ * ```
+ *
+ * @function
+ */
 export const restoreViewpoint = /* @__PURE__ */ defineOperation( {
 	id: 'restoreViewpoint',
 	label: 'Restore View',
@@ -55,7 +88,23 @@ export const restoreViewpoint = /* @__PURE__ */ defineOperation( {
 	},
 } );
 
-/** Removes the saved view `id`. One revision. */
+/**
+ * Removes the saved view `id`. It is one undo step.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, removeViewpoint, saveViewpoint } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * const view = saveViewpoint( context );
+ * removeViewpoint( context, view.id );
+ * ```
+ *
+ * @function
+ */
 export const removeViewpoint = /* @__PURE__ */ defineOperation( {
 	id: 'removeViewpoint',
 	label: 'Remove View',
@@ -72,7 +121,23 @@ export const removeViewpoint = /* @__PURE__ */ defineOperation( {
 	},
 } );
 
-/** Makes the camera the home view, the one the context opens with. */
+/**
+ * Makes the camera the home view, the one the context opens with.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, setCamera, setHomeViewpoint } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * setCamera( context, { yaw: 30, pitch: 20 } );
+ * setHomeViewpoint( context );   // the next open of this context starts here
+ * ```
+ *
+ * @function
+ */
 export const setHomeViewpoint = /* @__PURE__ */ defineOperation( {
 	id: 'setHomeViewpoint',
 	label: 'Set Home View',

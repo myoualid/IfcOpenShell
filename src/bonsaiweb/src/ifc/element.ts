@@ -31,7 +31,7 @@ export interface ElementDescription {
 	quantity_sets: RowSet[];
 }
 
-/** What summarizeElement() gives: an element in names only. */
+/** What summarizeElement() gives: an element as text only. */
 export interface ElementSummary {
 	class: string;
 	step: number;
@@ -105,8 +105,9 @@ function formatValues( values: Record<string, unknown> ): Record<string, string>
 }
 
 /**
- * The property or quantity sets of an element, with the values of its type
- * under those of the occurrence (util.element.get_psets).
+ * The property sets or the quantity sets of an element, as
+ * util.element.get_psets gives them: the values of its type, with the values of
+ * the occurrence in place of them where both have the property.
  */
 export function psetsOf( element: EntityInstance, { psetsOnly = false, qtosOnly = false, shouldInherit = true } = {} ): Record<string, Record<string, string>> {
 
@@ -120,8 +121,9 @@ const rowsOf = ( sets: Record<string, Record<string, string>> ): RowSet[] => Obj
 	.filter( ( set ) => set.rows.length );
 
 /**
- * Everything the properties panel shows of an element. Its type and storey
- * only: a full inverse walk stalls the panel on large models.
+ * Everything the properties panel shows of an element. Of its relations, it
+ * reads only the type and the storey: to read all of them is too slow on large
+ * models.
  */
 export function describeElement( element: EntityInstance ): ElementDescription {
 
@@ -143,8 +145,8 @@ export function describeElement( element: EntityInstance ): ElementDescription {
 const definitionsOf = ( element: EntityInstance ): EntityInstance[] => element.attributes().includes( 'GlobalId' ) ? element.inverse( 'IsDefinedBy' ) : [];
 
 /**
- * An element in names only: its class, STEP id, a few attributes, and the
- * names of its first property sets.
+ * An element as text: its class, its STEP id, some attributes, and the names of
+ * its first property sets.
  */
 export function summarizeElement( element: EntityInstance ): ElementSummary {
 
@@ -230,17 +232,19 @@ function measureFor( value: unknown ): string {
 /** A property to write with editPset(): its value, and the measure of a new one. */
 export interface PropertySpec {
 	value: unknown;
-	/** the measure of a new property, as 'IfcIdentifier' */
+	/**
+	 * the IFC type of the value of a new property, for example 'IfcIdentifier'
+	 */
 	type?: string;
 	kind?: PropertyKind;
 }
 
 /**
- * Writes properties of one property set of an occurrence; the set is added
- * when it is missing. A value is the value, or { value, type, kind } to
- * choose the measure and the kind of a new property. An existing property
- * keeps its kind and measure. null removes the property. Edit in a step:
- * it records the change and marks the file edited.
+ * Writes properties to one property set of an occurrence. When the set does not
+ * exist, it adds it. Give each property its value, or { value, type, kind } to
+ * choose the IFC type and the kind of a new property. An existing property
+ * keeps its kind and its type. The value null removes the property. Call it in
+ * a step(): the step records the change and marks the file edited.
  */
 export function editPset( element: EntityInstance, name: string, properties: Record<string, unknown> ): EntityInstance {
 

@@ -15,8 +15,9 @@ import { KERNEL_PLUGINS, ensurePlugin, geometryLibrary, ifcRuntime } from './run
 import { asNumber, asString } from './values.js';
 
 /**
- * One shape in the form the viewer's streamShapes takes. A shape whose
- * geometry id came before carries empty arrays.
+ * One shape in the form that streamShapes of the viewer takes. When an earlier
+ * shape had the same geometry id, the arrays are empty: the viewer uses the
+ * earlier geometry.
  */
 export interface Shape {
 	geometryId: string;

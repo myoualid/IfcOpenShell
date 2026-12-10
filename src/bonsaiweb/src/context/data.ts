@@ -52,7 +52,10 @@ export function blankData(): ContextData {
 
 }
 
-/** Three numbers, or [ 0, 0, 0 ]. */
+/**
+ * Returns the value as three numbers, or [ 0, 0, 0 ] when it is not a list of
+ * three items.
+ */
 export function vec3( value: unknown ): Vec3 {
 
 	if ( ! Array.isArray( value ) || value.length !== 3 ) return [ 0, 0, 0 ];
@@ -115,14 +118,20 @@ export function isModelVisible( federation: Federation, model: ModelEntry | null
 
 // OBJECTS
 
-/** The object state of a model: every object shown when it has none. */
+/**
+ * The object state of a model. When the model has no state, all its objects are
+ * shown.
+ */
 export function objectState( data: ContextData, modelId: string ): ObjectState {
 
 	return data.objects[ modelId ] ?? { base: 'shown', except: [], colors: {} };
 
 }
 
-/** Tells, for a GlobalId, whether the object is visible. One call reads `except` once. */
+/**
+ * Returns a function that tells if the object with a GlobalId is visible. It
+ * reads `except` one time, not at each call.
+ */
 export function visibilityOf( entry: ObjectState ): ( guid: string ) => boolean {
 
 	const listed = new Set( entry.except );
@@ -134,9 +143,10 @@ export function visibilityOf( entry: ObjectState ): ( guid: string ) => boolean 
 // UNDO
 
 /**
- * Undo puts back earlier data, but models load and close outside the undo
- * history: keep the models that are in `current`, in its order, and take the
- * rest of each model entry from `target`. The page facts stay as they are.
+ * Undo puts back earlier data, but the undo history does not record the load
+ * and the close of models. Thus the result has the models of `current`, in the
+ * order of `current`; the other fields of each model come from `target`. The
+ * page facts do not change.
  */
 export function keepModels( target: ContextData, current: ContextData ): ContextData {
 

@@ -19,7 +19,7 @@
  * downloadStorage() and opfsStorage() make one; a page can give its own.
  */
 export interface Storage {
-	/** what it is, for a log: download, file-system, opfs */
+	/** the kind of storage, for log messages: download, file-system or opfs */
 	name: string;
 	/** writes the context zip; false when the user cancelled */
 	write( file: { filename: string, blob: Blob } ): Promise<boolean>;
@@ -46,7 +46,20 @@ interface Pickers {
 
 const aborted = ( error: unknown ): boolean => ( error as Error | null )?.name === 'AbortError';
 
-/** Downloads a blob as a file. */
+/**
+ * Downloads a blob as a file.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, download, loadModel, snapshot } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * download( await snapshot( context ), 'view.png' );   // the browser saves the file
+ * ```
+ */
 export function download( blob: Blob, filename: string ): void {
 
 	const anchor = document.createElement( 'a' );
@@ -61,6 +74,21 @@ export function download( blob: Blob, filename: string ): void {
 /**
  * The browser's file picker: a File, or null when cancelled. Call it from a
  * click: browsers refuse a picker that no gesture asked for.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, pickFile } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ *
+ * document.getElementById( 'open' )!.onclick = async () => {
+ *
+ * 	const file = await pickFile( '.ifc' );   // null when the user cancels
+ * 	if ( file ) await loadModel( context, file );
+ *
+ * };
+ * ```
  */
 export function pickFile( accept = '.ifc,.ifcview,.ifcfed,.zip,application/zip' ): Promise<File | null> {
 
@@ -97,7 +125,21 @@ export function pickFile( accept = '.ifc,.ifcview,.ifcfed,.zip,application/zip' 
 
 }
 
-/** A storage that downloads each save and opens with a file picker. */
+/**
+ * A storage that downloads each save and opens with a file picker.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, downloadStorage, loadModel, writeContext } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * const storage = downloadStorage();   // write: a download; read: a file dialog
+ * await writeContext( context, storage );
+ * ```
+ */
 export function downloadStorage(): Storage {
 
 	return {
@@ -117,7 +159,7 @@ export function downloadStorage(): Storage {
 export interface FileSystemStorage extends Storage {
 	/** the file a save writes back to, or null */
 	filename(): string | null;
-	/** the next save asks for a place: Save As */
+	/** makes the next save ask for a file again, as Save As does */
 	forget(): void;
 }
 
@@ -125,6 +167,21 @@ export interface FileSystemStorage extends Storage {
  * A storage on the user's files, through the File System Access API: Save writes
  * back to the file of the last Save As or Open. Where the browser has no such
  * API, it downloads.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, fileSystemStorage, loadModel, writeContext } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * const storage = fileSystemStorage();
+ * await writeContext( context, storage );   // the first save asks for a place
+ * await writeContext( context, storage );   // the next ones write to the same file
+ * console.log( storage.filename() );
+ * storage.forget();                         // the next save asks again: Save As
+ * ```
  */
 export function fileSystemStorage(): FileSystemStorage {
 
@@ -196,8 +253,23 @@ export interface OpfsStorage extends Storage {
 }
 
 /**
- * The origin-private file system: no dialog, and it survives a reload. Keeps
- * one context zip under `name`.
+ * A storage in the origin-private file system of the browser: no dialog opens,
+ * and the data stays after a reload. It keeps one context zip with the name
+ * `name`.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, opfsStorage, writeContext } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * const storage = opfsStorage( 'draft' );   // no dialog; the zip stays after a reload
+ * if ( storage.supported ) await writeContext( context, storage );
+ * const file = await storage.read();         // the zip, or null
+ * await storage.clear();
+ * ```
  */
 export function opfsStorage( name = 'autosave' ): OpfsStorage {
 

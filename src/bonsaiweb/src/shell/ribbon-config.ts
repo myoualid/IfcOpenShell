@@ -32,8 +32,8 @@ function pluginRibbon( plugin: PluginDefinition ): { workModes: WorkMode[], grou
 }
 
 /**
- * The page's ribbon with the groups and work modes of each plugin after
- * its own.
+ * The ribbon of the page, with the groups and the work modes of each plugin
+ * after its own.
  */
 export function withPluginRibbons( ribbon: RibbonConfig, plugins: readonly PluginDefinition[] ): RibbonConfig {
 

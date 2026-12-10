@@ -29,7 +29,21 @@ const pointer = ( mode: string ): Partial<RibbonControl> => ( { operation: setPo
 
 const checkbox = ( id: string, name: string, operation: RibbonControl[ 'operation' ], state: string, value: RibbonControl[ 'value' ] ): RibbonControl => ( { id, name, type: 'Checkbox', operation, pressed: flag( state ), value } );
 
-/** The ribbon of createShell() when its options give none. */
+/**
+ * The ribbon of createShell() when its options give none.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, createShell, defaultRibbon, showContext } from '@aeco-dev/bonsaiweb';
+ *
+ * // keep only some groups of the default ribbon
+ * const groups = new Set( [ 'RG_File', 'RG_Views', 'RG_Camera', 'RG_Visibility' ] );
+ * const ribbon = { ...defaultRibbon, buttons: defaultRibbon.buttons.filter( ( group ) => groups.has( group.id ) ) };
+ *
+ * const shell = await createShell( document.body, { ribbon } );
+ * await showContext( shell, createContext( await createEngine( shell.canvas, { assets: '/bonsai/' } ) ) );
+ * ```
+ */
 export const defaultRibbon: RibbonConfig = {
 	workModes: [
 		{ id: 'Federation', name: 'Federation' },

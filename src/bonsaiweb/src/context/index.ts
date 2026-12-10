@@ -1,9 +1,8 @@
 // This file was generated with the assistance of an AI coding tool.
 
 /**
- * The context: plain data and the functions over it. It needs no engine,
- * no DOM and no ifcopenshell, so it runs in Node, a worker or a page.
- * Other folders import its modules; this file is its public part.
+ * Make a context, change its data and watch it. Also the errors and the
+ * operations. It needs no engine: it runs in Node, a worker or a page.
  *
  * Import it from `@aeco-dev/bonsaiweb`.
  *

@@ -79,7 +79,10 @@ export interface LoadedFiles {
 	pendingView: Promise<NamedBytes | null> | null;
 }
 
-/** What an open gives. */
+/**
+ * What an open gives: the context name, the ids of the models it added, and the
+ * warnings.
+ */
 export interface Opened {
 	name: string;
 	modelIds: string[];
@@ -88,7 +91,10 @@ export interface Opened {
 
 /** What loadIfc() takes besides the file. */
 export interface LoadIfcOptions {
-	/** an .ifcview of these bytes (a context's, a cache's): drawn in place of a stream */
+	/**
+	 * an .ifcview made from these bytes, for example from a context or a cache.
+	 * The viewer draws it and does not stream the geometry.
+	 */
 	view?: NamedBytes | null;
 	/** called as the viewer streams the geometry, from 0 to 1 */
 	onProgress?: ( ratio: number ) => void;
@@ -129,7 +135,20 @@ async function openLive( engine: Engine, bytes: Uint8Array, name: string ): Prom
 
 }
 
-/** Fetches a URL as a File. */
+/**
+ * Fetches a URL as a File.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, fetchFile, loadModel } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ *
+ * const file = await fetchFile( '/files/model.ifc' );   // a File named model.ifc
+ * await loadModel( context, file );
+ * ```
+ */
 export async function fetchFile( url: string, name?: string ): Promise<File> {
 
 	const response = await fetch( url );
@@ -140,8 +159,26 @@ export async function fetchFile( url: string, name?: string ): Promise<File> {
 }
 
 /**
- * Draws an .ifc: the viewer draws the .ifcview given, or streams the geometry
- * from the worker. With no viewer, opens the live file.
+ * Draws an .ifc. When `view` is given, the viewer draws that .ifcview. Else the
+ * worker converts the geometry, and the viewer draws it as it comes. With no
+ * viewer, loadIfc() only opens the live file.
+ *
+ * @param source - the .ifc File
+ * @param options - `view`: an .ifcview of these bytes, drawn in place of a new conversion; `onProgress`: called from 0 to 1
+ *
+ * @example
+ * ```ts
+ * import { addModel, createContext, createEngine, fetchFile, loadIfc } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ *
+ * // the steps of loadModel(), for a progress bar of your own
+ * const loaded = await loadIfc( engine, await fetchFile( '/model.ifc' ), {
+ * 	onProgress: ( ratio ) => console.log( Math.round( ratio * 100 ), '%' ),
+ * } );
+ * const modelId = addModel( context, loaded );
+ * ```
  */
 export async function loadIfc( engine: Engine, source: Blob & { name: string }, { view: given = null, onProgress }: LoadIfcOptions = {} ): Promise<LoadedFiles> {
 
@@ -199,7 +236,21 @@ export async function loadIfc( engine: Engine, source: Blob & { name: string }, 
 
 }
 
-/** Draws an .ifcview. It has no live file. */
+/**
+ * Draws an .ifcview. It has no live file.
+ *
+ * @example
+ * ```ts
+ * import { addModel, createContext, createEngine, fetchFile, loadView } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ *
+ * // an .ifcview draws at once: it has the geometry, not the IFC data
+ * const loaded = await loadView( engine, await fetchFile( '/model.ifcview' ) );
+ * addModel( context, loaded );
+ * ```
+ */
 export async function loadView( engine: Engine, source: Blob & { name: string } ): Promise<LoadedFiles> {
 
 	const api = engine.viewer;
@@ -223,6 +274,21 @@ async function useAssemblies( context: Context, modelId: string ): Promise<void>
  * Adds a loaded model to the context: its entry in the federation (a new
  * one, or the entry `modelId` of an opening context), its record in
  * context.models. Returns the model id.
+ *
+ * @param loaded - what loadIfc() or loadView() returned
+ * @param options - `modelId`: the id to give the model; a new one when not given
+ *
+ * @example
+ * ```ts
+ * import { addModel, createContext, createEngine, fetchFile, loadIfc } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ *
+ * const loaded = await loadIfc( engine, await fetchFile( '/model.ifc' ) );
+ * const modelId = addModel( context, loaded );     // the model is in context.federation.models
+ * console.log( modelId );
+ * ```
  */
 export function addModel( context: Context, loaded: LoadedFiles, { modelId = null }: { modelId?: string | null } = {} ): string {
 
@@ -263,9 +329,22 @@ function setLive( context: Context, modelId: string, live: boolean ): void {
 }
 
 /**
- * Opens the live file of a model from its .ifc: property sets, the spatial
- * tree, element assemblies and edits need it. Returns false when
- * ifcopenshell cannot open the file; the error signal says why.
+ * Opens the live file of a model from its .ifc. Property sets, the spatial
+ * tree, element assemblies and edits need the live file. Returns false when
+ * IfcOpenShell cannot open the file; the `error` signal gives the reason.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, liveFile, loadModel, openLiveFile } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * const modelId = ( await loadModel( context, '/model.ifc' ) ).modelIds[ 0 ];
+ *
+ * if ( await openLiveFile( context, modelId ) ) console.log( liveFile( context, modelId )?.schema );
+ * ```
+ *
+ * @function
  */
 export const openLiveFile = /* @__PURE__ */ defineOperation( {
 	id: 'openLiveFile',
@@ -296,8 +375,23 @@ export const openLiveFile = /* @__PURE__ */ defineOperation( {
 } );
 
 /**
- * Closes the live file of a model; the model stays drawn. Its edits stay:
- * the .ifc the model keeps becomes the file as it is now.
+ * Closes the live file of a model; the model stays drawn. The edits are not
+ * lost: the model keeps the edited file as its .ifc.
+ *
+ * @example
+ * ```ts
+ * import { closeLiveFile, createContext, createEngine, liveFile, loadModel, openLiveFile } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * const modelId = ( await loadModel( context, '/model.ifc' ) ).modelIds[ 0 ];
+ * await openLiveFile( context, modelId );
+ *
+ * closeLiveFile( context, modelId );               // frees its memory; the geometry stays
+ * console.log( liveFile( context, modelId ) );     // null
+ * ```
+ *
+ * @function
  */
 export const closeLiveFile = /* @__PURE__ */ defineOperation( {
 	id: 'closeLiveFile',
@@ -318,6 +412,20 @@ export const closeLiveFile = /* @__PURE__ */ defineOperation( {
 /**
  * Loads a model or a context from a File or a URL: .ifc, .ifcview, .ifcfed
  * or .zip. A model is added; a context replaces what is there.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ *
+ * // a URL, or a File: .ifc, .ifcview, .ifcfed or a context .zip
+ * const opened = await loadModel( context, '/model.ifc' );
+ * console.log( opened.name, opened.modelIds, opened.warnings );
+ * ```
+ *
+ * @function
  */
 export const loadModel = /* @__PURE__ */ defineOperation( {
 	id: 'loadModel',
@@ -341,7 +449,22 @@ export const loadModel = /* @__PURE__ */ defineOperation( {
 	},
 } );
 
-/** Adds an empty IFC4 model (context, site, building, storey). */
+/**
+ * Adds an empty IFC4 model (context, site, building, storey).
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, newModel } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ *
+ * const { modelId, name } = await newModel( context );   // an empty IFC4 model: site, building, storey
+ * console.log( modelId, name );
+ * ```
+ *
+ * @function
+ */
 export const newModel = /* @__PURE__ */ defineOperation( {
 	id: 'newModel',
 	label: 'New Model',

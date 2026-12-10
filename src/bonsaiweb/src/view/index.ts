@@ -1,9 +1,8 @@
 // This file was generated with the assistance of an AI coding tool.
 
 /**
- * The view domain: the camera, what the viewport draws, the named views,
- * the scene settings (background, unit, false origin), what a click does,
- * the measurement and the preferences of the page.
+ * The camera, the display (shading, clipping, overlays, snapshots), saved
+ * views, measurement, units and the false origin.
  *
  * Import it from `@aeco-dev/bonsaiweb`.
  *

@@ -46,7 +46,10 @@ export async function rowsOf( context: Context ): Promise<Array<Omit<ObjectRow, 
 
 }
 
-/** objectIds or GlobalIds → model id → GlobalIds. */
+/**
+ * Sorts objectIds or GlobalIds by model: returns a map from model id to
+ * GlobalIds.
+ */
 export async function guidsByModelOf( context: Context, ids: Iterable<ObjectRef> ): Promise<Map<string, string[]>> {
 
 	const engine = context.engine;

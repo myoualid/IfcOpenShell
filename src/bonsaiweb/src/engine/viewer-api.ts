@@ -35,7 +35,10 @@ export interface ViewerTransform {
 	pivot: Vec3;
 }
 
-/** The orbit camera of the viewer: where it looks, how far, and from which angle. */
+/**
+ * The camera of the viewer: the point it looks at, its distance from that
+ * point, and its angles in degrees (`yaw` about Z, `pitch` above the XY plane).
+ */
 export interface ViewerCamera {
 	target: Vec3;
 	distance: number;
@@ -51,7 +54,10 @@ export interface SurfaceHit {
 	normal: Vec3;
 }
 
-/** A measure line, its label at its middle. */
+/**
+ * A line of a measurement, with the position of its label at the middle of the
+ * line.
+ */
 export interface MeasureSegment {
 	a: Vec3;
 	b: Vec3;

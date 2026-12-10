@@ -49,8 +49,8 @@ export async function dropPayload( drop: Drop, types: readonly DropType[] = [] )
 }
 
 /**
- * Opens what is dropped on `target`: a context with context.open, each
- * model with loadModel. Returns the function that stops.
+ * Opens what the user drops on `target`: a context with openContext(), each
+ * model with loadModel(). Returns a function that stops it.
  */
 export function enableDrop( context: Context, target: HTMLElement, plugins: readonly PluginDefinition[] = [] ): () => void {
 

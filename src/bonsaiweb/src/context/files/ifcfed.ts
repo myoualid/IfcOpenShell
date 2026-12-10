@@ -23,8 +23,9 @@ const objectOr = ( value: unknown ): Json => ( isObject( value ) ? value : {} );
 const str = ( value: unknown, fallback = '' ): string => ( typeof value === 'string' && value ? value : fallback );
 
 /**
- * One shared first folder (`Site/Site.ifcfed`) is the folder someone zipped.
- * Paths inside the .ifcfed do not include it.
+ * Removes the first folder when all paths start with the same folder, for
+ * example `Site/` in `Site/Site.ifcfed`. That folder is the folder that was
+ * zipped: the paths in the .ifcfed do not include it.
  */
 export function stripSharedRoot( paths: string[] ): { root: string, paths: string[] } {
 
@@ -286,9 +287,9 @@ export interface FileEntry {
 }
 
 export interface Bag {
-	/** relative path to bytes, without the shared root folder */
+	/** the bytes of each file, by its path without the shared first folder */
 	files: Map<string, Uint8Array>;
-	/** the .ifcfed paths of the bag */
+	/** the paths of the .ifcfed files in the bag */
 	projects: string[];
 	root: string;
 }
@@ -300,7 +301,10 @@ const ignoredPath = ( path: string ): boolean => {
 
 };
 
-/** The bag of a zip's entries or a dropped folder's files. */
+/**
+ * Sorts the entries of a zip, or the files of a dropped folder, into a bag: the
+ * files by path, and the paths of the .ifcfed files.
+ */
 export function bagFromEntries( entries: Iterable<FileEntry> ): Bag {
 
 	const raw: FileEntry[] = [];

@@ -14,7 +14,26 @@ import { defineOperation, needsViewer } from '../context/operation.js';
 export { measureReadout };
 export type { MeasureReadout };
 
-/** Adds the surface point under a click on the canvas. */
+/**
+ * Adds the surface point under a click on the canvas.
+ *
+ * @example
+ * ```ts
+ * import { addMeasurePoint, createContext, createEngine, loadModel, setPointer } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * setPointer( context, 'measure.length' );
+ * // x and y: pixels from the top-left corner of the viewer
+ * await addMeasurePoint( context, { x: 300, y: 200 } );
+ * const readout = await addMeasurePoint( context, { x: 500, y: 200 } );
+ * console.log( readout.lines );   // the length, as text
+ * ```
+ *
+ * @function
+ */
 export const addMeasurePoint = /* @__PURE__ */ defineOperation( {
 	id: 'addMeasurePoint',
 	label: 'Add Measure Point',
@@ -40,7 +59,24 @@ function measuring( context: Context ) {
 
 }
 
-/** Removes the last point. */
+/**
+ * Removes the last point.
+ *
+ * @example
+ * ```ts
+ * import { addMeasurePoint, createContext, createEngine, loadModel, setPointer, undoMeasurePoint } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * setPointer( context, 'measure.length' );
+ * await addMeasurePoint( context, { x: 300, y: 200 } );
+ * console.log( undoMeasurePoint( context ).points.length );   // 0
+ * ```
+ *
+ * @function
+ */
 export const undoMeasurePoint = /* @__PURE__ */ defineOperation( {
 	id: 'undoMeasurePoint',
 	label: 'Undo Measure Point',
@@ -54,7 +90,23 @@ export const undoMeasurePoint = /* @__PURE__ */ defineOperation( {
 	},
 } );
 
-/** Removes every point. */
+/**
+ * Removes every point.
+ *
+ * @example
+ * ```ts
+ * import { clearMeasure, createContext, createEngine, loadModel, setPointer } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * setPointer( context, 'measure.length' );
+ * clearMeasure( context );   // the mode stays; the points go
+ * ```
+ *
+ * @function
+ */
 export const clearMeasure = /* @__PURE__ */ defineOperation( {
 	id: 'clearMeasure',
 	label: 'Clear Measure',

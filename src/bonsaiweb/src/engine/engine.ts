@@ -54,8 +54,26 @@ export async function objectRows( engine: Engine ): Promise<ObjectRow[]> {
 }
 
 /**
- * Resolves once every change so far is on screen. It reads the queue a turn
- * later, so a caller in a subscriber waits for the change it was told about.
+ * Resolves when the viewer shows every change made so far. It waits one task
+ * before it reads the queue. Thus a subscriber that calls it also waits for the
+ * change that started the subscriber.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, snapshot, update, whenSettled } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * update( context, ( draft ) => {
+ *
+ * 	draft.render.background = '#ffffff';
+ *
+ * } );
+ * await whenSettled( engine );    // the viewer shows the change
+ * const image = await snapshot( context );
+ * ```
  */
 export async function whenSettled( engine: Engine ): Promise<void> {
 
@@ -187,7 +205,7 @@ function onSelection( engine: Engine, ids: number[] | null ): void {
 
 }
 
-/** The unit and the false origin of the context, applied now. */
+/** Applies the unit and the false origin of the context to the viewer now. */
 export function applyPlacement( engine: Engine ): void {
 
 	const api = engine.viewer;
@@ -279,7 +297,10 @@ function attach( engine: Engine, context: Context ): void {
 
 }
 
-/** Everything the context says, applied from scratch: an open calls it. */
+/**
+ * Applies all the data of the context to the viewer, from the start. Open calls
+ * it.
+ */
 export async function applyContext( engine: Engine ): Promise<void> {
 
 	await whenSettled( engine );
@@ -317,8 +338,8 @@ export interface TrackedModel {
 }
 
 /**
- * Records a loaded model: its resources in the engine, its record in
- * context.models. The model is already in context.
+ * Records a loaded model: its resources in the engine, and its record in
+ * context.models. The federation must already have the model.
  */
 export function trackModel( context: Context, { modelId, name, sourceId = null, file = null, ifc = null, view = null }: TrackedModel ): EngineModel {
 
@@ -368,7 +389,10 @@ async function applyAssemblies( api: ViewerApi, model: EngineModel ): Promise<vo
 
 }
 
-/** The assemblies of a model: the viewer gets them when the model is drawn, or now if it is. */
+/**
+ * Sets the assemblies of a model. When the viewer has drawn the model, it gets
+ * them now; else it gets them when it draws the model.
+ */
 export function setModelAssemblies( context: Context, modelId: string, assemblies: unknown[] ): void {
 
 	const engine = context.engine;
@@ -382,8 +406,21 @@ export function setModelAssemblies( context: Context, modelId: string, assemblie
 // LIFECYCLE
 
 /**
- * Makes the engine. `container` is where the viewer draws; null makes a
- * headless engine, unless options.viewerApi gives a viewer.
+ * Makes the engine. `container` is the element where the viewer draws. With
+ * null, the engine has no viewer: it only opens IFC files.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel } from '@aeco-dev/bonsaiweb';
+ *
+ * // in a page: the viewer fills the element; the assets are in public/bonsai/
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * // in Node or a worker: null gives an engine with no viewer
+ * const headless = await createEngine( null );
+ * ```
  */
 export async function createEngine( container: HTMLElement | null, options: EngineOptions = {} ): Promise<Engine> {
 
@@ -448,8 +485,20 @@ export async function createEngine( container: HTMLElement | null, options: Engi
 }
 
 /**
- * Ends the viewer, the worker and the open files, and stops following the
- * context. The context stays as it is: plain data.
+ * Ends the viewer, the workers and the open files. The engine no longer draws
+ * the context. The context data does not change.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, destroyEngine, loadModel } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * destroyEngine( engine );        // the viewer and the worker stop
+ * console.log( engine.alive );    // false
+ * ```
  */
 export function destroyEngine( engine: Engine ): void {
 

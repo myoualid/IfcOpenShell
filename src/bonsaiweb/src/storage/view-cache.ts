@@ -49,8 +49,18 @@ async function keyOf( ifc: Uint8Array ): Promise<string> {
 const directory = async (): Promise<FileSystemDirectoryHandle> => ( await navigator.storage.getDirectory() ).getDirectoryHandle( DIR, { create: true } );
 
 /**
- * A file written by another format version is deleted, as the desktop
- * rebuilds a cache it cannot read.
+ * A .ifcview cache in the origin-private file system. It deletes the files of
+ * another format version, because it cannot read them.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, opfsViewCache } from '@aeco-dev/bonsaiweb';
+ *
+ * // the first open of an .ifc makes its geometry; the next opens read it from the cache
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/', viewCache: opfsViewCache() } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ * ```
  */
 export function opfsViewCache( formatVersion = SIDECAR_FORMAT_VERSION ): ViewCache {
 

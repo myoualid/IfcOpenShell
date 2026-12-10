@@ -91,7 +91,23 @@ export async function saveContext( context: Context, now = new Date().toISOStrin
 
 const zipOf = ( name: string, files: ZipFile[] ): File => new File( [ writeStoredZip( files ) as BlobPart ], `${ name }.zip`, { type: 'application/zip' } );
 
-/** The context as one zip File. Marks it saved. */
+/**
+ * The context as one zip File. Marks it saved.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, download, loadModel, saveContextZip } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * // the .ifcfed, each .ifcview, and each edited .ifc, in one zip
+ * const { file, warnings } = await saveContextZip( context );
+ * download( file, file.name );
+ * console.log( warnings );
+ * ```
+ */
 export async function saveContextZip( context: Context ): Promise<{ file: File, warnings: string[] }> {
 
 	const { name, files, warnings } = await saveContext( context );
@@ -107,7 +123,21 @@ export function copyContextZip( context: Context ): File {
 
 }
 
-/** Saves to a storage. Resolves with what it wrote, or null when the user cancelled. */
+/**
+ * Saves to a storage. Resolves with what it wrote, or null when the user cancelled.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, fileSystemStorage, isDirty, loadModel, writeContext } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * const saved = await writeContext( context, fileSystemStorage() );   // null when the user cancels
+ * if ( saved ) console.log( saved.filename, isDirty( context ) );     // isDirty is now false
+ * ```
+ */
 export async function writeContext( context: Context, storage: Storage ): Promise<{ filename: string, warnings: string[] } | null> {
 
 	const { file, warnings } = await saveContextZip( context );

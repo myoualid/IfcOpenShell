@@ -42,8 +42,8 @@ export function sidecarPath( path: unknown ): string {
 }
 
 /**
- * The live file is the model path. A sidecar name is only the path when
- * there is no `.ifc`.
+ * The path of the IFC file of a model: an `.ifcview` path becomes the `.ifc`
+ * path beside it. Any other path stays the same.
  */
 export function ifcPathFor( path: unknown ): string {
 
@@ -60,7 +60,10 @@ export function isContextPath( path: unknown ): boolean {
 
 }
 
-/** Case-sensitive, then one case-insensitive match. */
+/**
+ * Finds the file at a path: first the exact path, then the first path that is
+ * different only in letter case.
+ */
 export function lookupFile<T>( files: Map<string, T>, path: unknown ): { path: string, bytes: T } | null {
 
 	const name = normalizeRelativePath( path );

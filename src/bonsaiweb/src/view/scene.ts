@@ -22,13 +22,28 @@ export interface Background {
 /**
  * Sets the background and the fog; the fog changes only the keys given.
  * Returns them as they are now.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, setBackground } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * await setBackground( context, { background: '#202830' } );
+ * await setBackground( context, { fog: { enabled: true, near: 10, far: 200 } } );   // the colour stays
+ * ```
+ *
+ * @function
  */
 export const setBackground = /* @__PURE__ */ defineOperation( {
 	id: 'setBackground',
 	label: 'Set Background',
 	undoable: true,
-	run: async ( context: Context, { background, fog }: Background ): Promise<{ background: string | null, fog: Record<string, unknown> | null }> => {
+	run: async ( context: Context, change: Background ): Promise<{ background: string | null, fog: Record<string, unknown> | null }> => {
 
+		const { background, fog } = change;
 		const render = context.render;
 		const api = context.engine?.viewer;
 		const savedFog = render.fog as Record<string, unknown> | null;
@@ -46,7 +61,23 @@ export const setBackground = /* @__PURE__ */ defineOperation( {
 	},
 } );
 
-/** The IFC length unit of the federation: { name: 'METRE', prefix: 'MILLI' }. */
+/**
+ * Sets the length unit of the federation, with IFC names: { name: 'METRE',
+ * prefix: 'MILLI' }.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, setUnits } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * await setUnits( context, { name: 'METRE', prefix: 'MILLI' } );   // lengths show in millimetres
+ * ```
+ *
+ * @function
+ */
 export const setUnits = /* @__PURE__ */ defineOperation( {
 	id: 'setUnits',
 	label: 'Set Units',
@@ -63,7 +94,24 @@ export const setUnits = /* @__PURE__ */ defineOperation( {
 	},
 } );
 
-/** The false origin that large coordinates are drawn relative to. */
+/**
+ * Sets the false origin of the federation. The viewer draws coordinates
+ * relative to this point, so that large coordinates stay precise.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, setGeoreference } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * // the false origin: map coordinates in metres, and a rotation about z
+ * await setGeoreference( context, { xyz: [ 2600000, 1200000, 400 ], rzDeg: 12 } );
+ * ```
+ *
+ * @function
+ */
 export const setGeoreference = /* @__PURE__ */ defineOperation( {
 	id: 'setGeoreference',
 	label: 'Set False Origin',

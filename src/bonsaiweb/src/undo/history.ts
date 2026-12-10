@@ -13,7 +13,10 @@ import { bonsaiError, toBonsaiError } from '../context/errors.js';
 import type { OperationInfo } from '../context/operation.js';
 import type { Context, ContextData, PageFact } from '../context/types.js';
 
-/** A change outside the context data and the IFC files: a plugin's own objects. */
+/**
+ * A change to something that is not the context data or an IFC file, for
+ * example the objects of a plugin. addUndo() records it.
+ */
 export interface UndoChange {
 	/** puts the data back as it was before the change */
 	undo: () => void;
@@ -135,8 +138,25 @@ function endIfc( owned: Edited[], keep: boolean, remember: boolean ): Edited[] {
 }
 
 /**
- * Records the steps of a context from now on. Returns the function that
- * stops; attaching again returns the same one.
+ * Records the steps of a context from now on. Returns a function that stops the
+ * recording. A second call returns the same function.
+ *
+ * @param options - `limit`: the most undo steps it keeps (50)
+ *
+ * @example
+ * ```ts
+ * import { attachUndo, createContext, createEngine, loadModel, redo, setColor, undo } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * const detach = attachUndo( context, { limit: 100 } );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * await setColor( context, '#d04040', '2O2Fr$t4X7Zf8NOew3FLOH' );
+ * console.log( undo( context ) );   // 'Set Color'
+ * console.log( redo( context ) );   // 'Set Color'
+ * detach();
+ * ```
  */
 export function attachUndo( context: Context, { limit = 50 }: { limit?: number } = {} ): () => void {
 
@@ -194,6 +214,22 @@ export function attachUndo( context: Context, { limit = 50 }: { limit?: number }
  * it again. If `fn` throws, the IFC changes are reverted. With undo
  * attached, the step is one undo step. A step inside a step joins the outer
  * one.
+ *
+ * @example
+ * ```ts
+ * import { attachUndo, createContext, createEngine, editPset, liveFile, loadModel, openLiveFile, step, undo } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * attachUndo( context );
+ * const modelId = ( await loadModel( context, '/model.ifc' ) ).modelIds[ 0 ];
+ * await openLiveFile( context, modelId );
+ *
+ * // each IFC edit goes in a step: one undo step, and the file is marked edited
+ * const wall = liveFile( context, modelId )!.byType( 'IfcWall' )[ 0 ];
+ * await step( context, 'Set fire rating', () => editPset( wall, 'Pset_WallCommon', { FireRating: 'REI60' } ) );
+ * undo( context );   // the property is as before
+ * ```
  */
 export async function step<T>( context: Context, label: string, fn: () => T | Promise<T> ): Promise<T> {
 
@@ -231,11 +267,31 @@ export async function step<T>( context: Context, label: string, fn: () => T | Pr
 }
 
 /**
- * Runs an operation: asks whether it can run, and runs it. An undoable one
- * is one step.
+ * Runs an operation: it calls `available` first, then runs it. An undoable
+ * operation is one step.
  *
- * @throws a `BonsaiError`: `NOT_ALLOWED` with the reason when it cannot run
- * now, or what the operation threw, with the operation's id
+ * @throws a `BonsaiError`: `NOT_ALLOWED` with the reason when it cannot run now, or what the operation threw, with the operation's id
+ *
+ * @example
+ * ```ts
+ * import { attachUndo, createContext, createEngine, isBonsaiError, loadModel, runOperation, setColor } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * attachUndo( context );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * try {
+ *
+ * 	// checks available() first, then runs as one undo step
+ * 	await runOperation( context, setColor, '#d04040', '2O2Fr$t4X7Zf8NOew3FLOH' );
+ *
+ * } catch ( error ) {
+ *
+ * 	if ( isBonsaiError( error ) && error.code === 'NOT_ALLOWED' ) console.log( error.message );
+ *
+ * }
+ * ```
  */
 export async function runOperation<A extends unknown[], R>( context: Context, operation: ( ( context: Context, ...args: A ) => R ) & OperationInfo, ...args: A ): Promise<Awaited<R>> {
 
@@ -256,7 +312,26 @@ export async function runOperation<A extends unknown[], R>( context: Context, op
 
 /**
  * Adds a change made outside the context data and the IFC files to the step
- * that runs. Outside a step it cannot be undone.
+ * that runs now. Outside a step, the change cannot be undone.
+ *
+ * @example
+ * ```ts
+ * import { addUndo, attachUndo, createContext, step, undo } from '@aeco-dev/bonsaiweb';
+ *
+ * const context = createContext();
+ * attachUndo( context );
+ *
+ * // a change outside the context, in a step: undo calls undo(), redo calls redo()
+ * const markers: string[] = [];
+ * await step( context, 'Add a marker', () => {
+ *
+ * 	markers.push( 'A' );
+ * 	addUndo( context, { undo: () => markers.pop(), redo: () => markers.push( 'A' ) } );
+ *
+ * } );
+ * undo( context );
+ * console.log( markers );   // []
+ * ```
  */
 export function addUndo( context: Context, change: UndoChange ): void {
 
@@ -313,18 +388,60 @@ function move( context: Context, direction: 'undo' | 'redo' ): string | null {
 }
 
 /**
- * Undoes the last step. Returns its label, or null when there is none or a
- * step runs.
+ * Undoes the last step. Returns its label, or null when there is no step or
+ * when a step is running.
+ *
+ * @example
+ * ```ts
+ * import { attachUndo, createContext, createEngine, hideAll, loadModel, undo } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * attachUndo( context );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * await hideAll( context );
+ * console.log( undo( context ) );   // 'Hide All'; null when there is nothing to undo
+ * ```
  */
 export const undo = ( context: Context ): string | null => move( context, 'undo' );
 
 /**
- * Redoes the last undone step. Returns its label, or null when there is none or
- * a step runs.
+ * Redoes the last undone step. Returns its label, or null when there is no step
+ * or when a step is running.
+ *
+ * @example
+ * ```ts
+ * import { attachUndo, createContext, createEngine, hideAll, loadModel, redo, undo } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * attachUndo( context );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * await hideAll( context );
+ * undo( context );
+ * console.log( redo( context ) );   // 'Hide All'; null when there is nothing to redo
+ * ```
  */
 export const redo = ( context: Context ): string | null => move( context, 'redo' );
 
-/** Forgets every step. */
+/**
+ * Forgets every step.
+ *
+ * @example
+ * ```ts
+ * import { attachUndo, clearUndo, createContext, createEngine, loadModel } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * attachUndo( context );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * clearUndo( context );
+ * console.log( context.undo );   // { undo: 0, redo: 0 }
+ * ```
+ */
 export function clearUndo( context: Context ): void {
 
 	const history = historyOf( context );

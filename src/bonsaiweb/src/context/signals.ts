@@ -21,11 +21,11 @@ export interface Signals {
 	modelLoaded: { modelId: string };
 	/** the IFC file of a model is open */
 	liveIfcReady: { modelId: string, name: string };
-	/** a context replaced the models */
+	/** an opened context replaced the models */
 	contextOpened: { name: string, warnings: string[] };
 	/** the context was written */
 	contextSaved: { name: string, warnings: string[] };
-	/** something failed with no caller to throw to */
+	/** an error occurred in work that no caller waits for */
 	error: { source: string, message: string };
 	/** something asks the shell, if there is one, to show a panel */
 	panelRequested: { panel: string, show?: boolean, [ key: string ]: unknown };
@@ -37,6 +37,18 @@ export type SignalName = keyof Signals & string;
 /**
  * Calls `fn` with the payload of each signal `name`. Returns the function
  * that stops it.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, on } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ *
+ * const stop = on( context, 'modelLoaded', ( { modelId } ) => console.log( 'drawn:', modelId ) );
+ * await loadModel( context, '/model.ifc' );
+ * stop();
+ * ```
  */
 export function on<K extends SignalName>( context: Context, name: K, fn: ( payload: Signals[ K ] ) => void ): () => void {
 

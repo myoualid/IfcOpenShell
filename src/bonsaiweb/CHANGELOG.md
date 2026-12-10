@@ -11,6 +11,8 @@ Each release of `@aeco-dev/bonsaiweb`, newest first. While the version is `0.x`,
 - The docs are shorter. [Getting started](docs/getting-started.md) makes a Vite app step by step.
 - Each code sample of the docs is a file in `docs/examples/`, and a test runs it. Together, the samples use each export. [Concepts](docs/concepts.md) has one sample for each group of functions.
 - [Install](docs/guides/install.md) replaces `distribution.md`. [File formats](docs/formats.md) replaces `ifcfed.md` and `shared-zip.md`. [Concepts](docs/concepts.md) has the functions of `features.md`.
+- The [reference](docs/reference/README.md) shows the functions first. Each function has a complete example, and each parameter has a name. The operations (`setColor`, `loadModel`, …) show as functions, not as variables. A test compiles each example.
+- The summary of each function says what it does, in plain words.
 - `createEngine( container, { assets: '/bonsai/' } )` takes a path from the page. Before, only a full URL worked.
 - `exportModel( context, modelId, 'view' )` waits for the `.ifcview` that the viewer writes after it draws an `.ifc`. Before, an export directly after an open threw `NOT_FOUND`.
 

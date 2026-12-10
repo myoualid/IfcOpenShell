@@ -29,6 +29,17 @@
 	"parametersFormat": "table",
 	"interfacePropertiesFormat": "table",
 	"typeDeclarationFormat": "table",
+	"groupOrder": [
+		"Functions",
+		"Variables",
+		"Interfaces",
+		"Type Aliases",
+		"*"
+	],
+	"indexFormat": "table",
+	"tableColumnSettings": {
+		"hideInherited": true
+	},
 	"sort": [
 		"kind",
 		"alphabetical"

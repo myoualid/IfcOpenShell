@@ -15,7 +15,25 @@ import { defineOperation, needsViewer } from '../context/operation.js';
 /** How select() changes the selection: it sets it, adds to it, or removes from it. */
 export type SelectMode = 'set' | 'add' | 'remove';
 
-/** set replaces the selection (an empty list clears it), add adds, remove takes out. */
+/**
+ * Changes the selection. Mode 'set' replaces it (an empty list clears it),
+ * 'add' adds the elements, and 'remove' removes them.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, select } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * select( context, [ '2O2Fr$t4X7Zf8NOew3FLOH', '1hOSvn6df7F8_7GcBWlRGQ' ] );   // replace
+ * select( context, '0wVwSZ4ab4$ec6LsPzQTDF', 'add' );                          // add one
+ * select( context, [] );                                                         // clear
+ * ```
+ *
+ * @function
+ */
 export const select = /* @__PURE__ */ defineOperation( {
 	id: 'select',
 	label: 'Select',
@@ -31,7 +49,23 @@ export const select = /* @__PURE__ */ defineOperation( {
 	},
 } );
 
-/** Selects every object, or none with `on` false. */
+/**
+ * Selects every object, or none with `on` false.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, selectAll } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * await selectAll( context );          // every element
+ * await selectAll( context, false );   // nothing
+ * ```
+ *
+ * @function
+ */
 export const selectAll = /* @__PURE__ */ defineOperation( {
 	id: 'selectAll',
 	label: 'Select All',
@@ -45,7 +79,25 @@ export const selectAll = /* @__PURE__ */ defineOperation( {
 	},
 } );
 
-/** Selects every element of one IFC class of the live files: 'IfcWindow' or 'window'. */
+/**
+ * Selects every element of an IFC class and of its subclasses. It reads the
+ * classes from the element table of the viewer: no live file is necessary. The
+ * class can be 'IfcWindow' or 'window'.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, selectByClass } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * const result = await selectByClass( context, 'IfcWall' );   // also its subclasses
+ * console.log( result.selected, 'walls are selected' );
+ * ```
+ *
+ * @function
+ */
 export const selectByClass = /* @__PURE__ */ defineOperation( {
 	id: 'selectByClass',
 	label: 'Select By Class',
@@ -67,7 +119,22 @@ export const selectByClass = /* @__PURE__ */ defineOperation( {
 	},
 } );
 
-/** Shows, selects and frames the element with this GlobalId. */
+/**
+ * Shows, selects and frames the element with this GlobalId.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, reveal } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * await reveal( context, '2O2Fr$t4X7Zf8NOew3FLOH' );   // show, select and fit the element
+ * ```
+ *
+ * @function
+ */
 export const reveal = /* @__PURE__ */ defineOperation( {
 	id: 'reveal',
 	label: 'Reveal GlobalId',
@@ -96,6 +163,20 @@ export const reveal = /* @__PURE__ */ defineOperation( {
 /**
  * Makes an element active, as a click would, without changing the
  * selection. The viewer fills in its name and class when the pick has none.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, setActive } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * await setActive( context, { guid: '2O2Fr$t4X7Zf8NOew3FLOH' } );
+ * console.log( context.active );   // { guid, modelId, name, type }: the properties panel shows it
+ * ```
+ *
+ * @function
  */
 export const setActive = /* @__PURE__ */ defineOperation( {
 	id: 'setActive',
@@ -117,13 +198,28 @@ export interface ObjectListRow {
 	name?: string;
 	/** its IFC class */
 	type?: string;
-	/** the model it belongs to, or null for a mesh of no model */
+	/** the model it belongs to, or null for a mesh that belongs to no model */
 	modelId: string | null;
 }
 
 /**
- * The elements the viewer draws, once each; with hidden, only those hidden
- * now. Empty until a model is drawn, and with no viewer.
+ * The elements the viewer draws, once each. With `hidden: true`, only the
+ * elements that are hidden now. Empty until a model is drawn, and with no
+ * viewer.
+ *
+ * @param options - `hidden`: true gives only the hidden elements
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, listObjects, loadModel } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * for ( const row of await listObjects( context ) ) console.log( row.guid, row.type, row.name );
+ * const hidden = await listObjects( context, { hidden: true } );   // only the hidden ones
+ * ```
  */
 export async function listObjects( context: Context, { hidden = false }: { hidden?: boolean } = {} ): Promise<ObjectListRow[]> {
 

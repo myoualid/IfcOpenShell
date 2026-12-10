@@ -1,8 +1,8 @@
 // This file was generated with the assistance of an AI coding tool.
 
 /**
- * Storage, for a page that saves: the context as files, where they go,
- * autosave, and the .ifcview cache.
+ * Save the context, pick files, autosave, and keep the converted geometry
+ * in a cache.
  *
  * Import it from `@aeco-dev/bonsaiweb`.
  *

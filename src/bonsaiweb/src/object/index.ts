@@ -1,8 +1,7 @@
 // This file was generated with the assistance of an AI coding tool.
 
 /**
- * The object domain: the visibility, colour and selection of the elements
- * of a context.
+ * Select, hide, show, isolate and colour elements.
  *
  * Import it from `@aeco-dev/bonsaiweb`.
  *

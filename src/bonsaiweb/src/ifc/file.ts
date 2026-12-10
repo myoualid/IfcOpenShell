@@ -67,8 +67,8 @@ export async function classesOf( ifcClass: string, types: Iterable<string> ): Pr
 }
 
 /**
- * A blank IFC4 file: project, site, building and storey, with metric units
- * and a model context, so later geometry has somewhere to live.
+ * A blank IFC4 file: a project, a site, a building and a storey, with metric
+ * units and a model context, so that you can add geometry to it.
  */
 export async function blankIfc( name = 'Project' ): Promise<File> {
 

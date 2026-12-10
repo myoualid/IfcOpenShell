@@ -34,8 +34,9 @@ export function guidsOf( rows: readonly Row[], sourceId: number | null | undefin
 }
 
 /**
- * objectIds or GlobalIds → model id → GlobalIds. modelIdOf( sourceId )
- * gives the model of a row; a row of a source with no model (meshes) is left out.
+ * Sorts objectIds or GlobalIds by model: returns a map from model id to
+ * GlobalIds. `modelIdOf( sourceId )` gives the model of a row. A row of a
+ * source with no model (a mesh) is left out.
  */
 export function guidsByModel( rows: readonly Row[], ids: Iterable<ObjectRef> | null | undefined, modelIdOf: ( sourceId: number | null | undefined ) => string | null ): Map<string, string[]> {
 

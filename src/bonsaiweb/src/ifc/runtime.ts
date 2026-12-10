@@ -43,9 +43,9 @@ export function readSchema( bytes: Uint8Array ): string {
 }
 
 /**
- * Opens IFC bytes and loads their schema. `lazy` is a live file: one index
- * pass, then each instance parses when it is first read. streamShapes loads
- * the mapping and the kernels.
+ * Opens IFC bytes and loads their schema. With `lazy`, the file is read in one
+ * fast index pass, and each instance is parsed when it is first read.
+ * streamShapes() loads the mapping and the kernels.
  */
 export async function openIfc( bytes: Uint8Array, filename: string, { lazy = false }: { lazy?: boolean } = {} ): Promise<File> {
 

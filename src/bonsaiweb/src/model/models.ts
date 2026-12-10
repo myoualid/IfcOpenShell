@@ -42,7 +42,7 @@ function changeModel( context: Context, modelId: string, change: ( model: ModelE
 export interface ModelListRow {
 	modelId: string;
 	name: string;
-	/** the context setting */
+	/** false when the model is hidden in the context */
 	visible: boolean;
 	/** its live file is open */
 	live: boolean;
@@ -52,7 +52,20 @@ export interface ModelListRow {
 	edited: boolean;
 }
 
-/** The loaded models. */
+/**
+ * The loaded models.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, listModels, loadModel } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * for ( const row of listModels( context ) ) console.log( row.name, row.visible ? 'shown' : 'hidden', row.live ? 'live' : '' );
+ * ```
+ */
 export function listModels( context: Context ): ModelListRow[] {
 
 	return context.models.map( ( model ) => {
@@ -64,7 +77,23 @@ export function listModels( context: Context ): ModelListRow[] {
 
 }
 
-/** Hides a whole model, or shows it with hidden false. */
+/**
+ * Hides a whole model, or shows it with hidden false.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, setModelHidden } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * const modelId = ( await loadModel( context, '/model.ifc' ) ).modelIds[ 0 ];
+ *
+ * await setModelHidden( context, modelId );          // hide
+ * await setModelHidden( context, modelId, false );   // show
+ * ```
+ *
+ * @function
+ */
 export const setModelHidden = /* @__PURE__ */ defineOperation( {
 	id: 'setModelHidden',
 	label: 'Hide Model',
@@ -82,8 +111,24 @@ export const setModelHidden = /* @__PURE__ */ defineOperation( {
 } );
 
 /**
- * Moves, rotates or re-pivots a model: rotate about pivot, then slide so
- * point a lands on b. null puts it back where its file puts it.
+ * Moves or rotates a model: it turns the model about `pivot`, then moves it so
+ * that point `a` goes to point `b`. null puts the model back at the position in
+ * its file.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, setModelTransform } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * const modelId = ( await loadModel( context, '/model.ifc' ) ).modelIds[ 0 ];
+ *
+ * // turn 90 degrees about the origin, then move 10 m along x
+ * await setModelTransform( context, modelId, { rotationDeg: [ 0, 0, 90 ], a: [ 0, 0, 0 ], b: [ 10, 0, 0 ] } );
+ * await setModelTransform( context, modelId, null );   // back to where the file puts it
+ * ```
+ *
+ * @function
  */
 export const setModelTransform = /* @__PURE__ */ defineOperation( {
 	id: 'setModelTransform',
@@ -102,7 +147,22 @@ export const setModelTransform = /* @__PURE__ */ defineOperation( {
 	},
 } );
 
-/** Renames a model in the federation. One revision. */
+/**
+ * Renames a model in the federation. It is one undo step.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, renameModel } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * const modelId = ( await loadModel( context, '/model.ifc' ) ).modelIds[ 0 ];
+ *
+ * renameModel( context, modelId, 'Structure' );
+ * ```
+ *
+ * @function
+ */
 export const renameModel = /* @__PURE__ */ defineOperation( {
 	id: 'renameModel',
 	label: 'Rename Model',
@@ -120,7 +180,23 @@ export const renameModel = /* @__PURE__ */ defineOperation( {
 	},
 } );
 
-/** Takes a model out of the context and the viewer, and closes its live file. */
+/**
+ * Takes a model out of the context and the viewer, and closes its live file.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, removeModel } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * const modelId = ( await loadModel( context, '/model.ifc' ) ).modelIds[ 0 ];
+ *
+ * await removeModel( context, modelId );
+ * console.log( context.federation.models.length );   // 0
+ * ```
+ *
+ * @function
+ */
 export const removeModel = /* @__PURE__ */ defineOperation( {
 	id: 'removeModel',
 	label: 'Remove Model',
@@ -171,7 +247,22 @@ function groupIds( group: Group ): string[] {
 
 }
 
-/** A new group, at the top or in the group `parentId`. Returns its id. */
+/**
+ * A new group, at the top or in the group `parentId`. Returns its id.
+ *
+ * @example
+ * ```ts
+ * import { addGroup, createContext, createEngine, loadModel, setModelGroup } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * const modelId = ( await loadModel( context, '/model.ifc' ) ).modelIds[ 0 ];
+ *
+ * const building = addGroup( context, 'Building A' );
+ * const floors = addGroup( context, 'Floors', building );   // a group in a group
+ * setModelGroup( context, modelId, floors );
+ * ```
+ */
 export function addGroup( context: Context, name: string, parentId = '' ): string {
 
 	if ( parentId && ! findGroup( context.federation.groups, parentId ) ) throw bonsaiError( 'NOT_FOUND', `no group "${ parentId }"` );
@@ -186,7 +277,18 @@ export function addGroup( context: Context, name: string, parentId = '' ): strin
 
 }
 
-/** Removes a group and the groups in it; their models belong to no group. */
+/**
+ * Removes a group and the groups in it; their models belong to no group.
+ *
+ * @example
+ * ```ts
+ * import { addGroup, createContext, removeGroup } from '@aeco-dev/bonsaiweb';
+ *
+ * const context = createContext();
+ * const groupId = addGroup( context, 'Old' );
+ * removeGroup( context, groupId );   // its models then belong to no group
+ * ```
+ */
 export function removeGroup( context: Context, groupId: string ): void {
 
 	const group = findGroup( context.federation.groups, groupId );
@@ -203,7 +305,23 @@ export function removeGroup( context: Context, groupId: string ): void {
 
 }
 
-/** Hides a group and every model in it, or shows it with hidden false. */
+/**
+ * Hides a group and every model in it, or shows it with hidden false.
+ *
+ * @example
+ * ```ts
+ * import { addGroup, createContext, createEngine, loadModel, setGroupHidden, setModelGroup } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * const modelId = ( await loadModel( context, '/model.ifc' ) ).modelIds[ 0 ];
+ * const groupId = addGroup( context, 'Structure' );
+ * setModelGroup( context, modelId, groupId );
+ *
+ * await setGroupHidden( context, groupId );          // hides each model in the group
+ * await setGroupHidden( context, groupId, false );
+ * ```
+ */
 export async function setGroupHidden( context: Context, groupId: string, hidden = true ): Promise<void> {
 
 	if ( ! findGroup( context.federation.groups, groupId ) ) throw bonsaiError( 'NOT_FOUND', `no group "${ groupId }"` );
@@ -216,7 +334,21 @@ export async function setGroupHidden( context: Context, groupId: string, hidden 
 
 }
 
-/** Puts a model in a group; '' takes it out of any. */
+/**
+ * Puts a model in a group; '' takes it out of any.
+ *
+ * @example
+ * ```ts
+ * import { addGroup, createContext, createEngine, loadModel, setModelGroup } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * const modelId = ( await loadModel( context, '/model.ifc' ) ).modelIds[ 0 ];
+ *
+ * setModelGroup( context, modelId, addGroup( context, 'Architecture' ) );
+ * setModelGroup( context, modelId, '' );   // '' is the top level
+ * ```
+ */
 export function setModelGroup( context: Context, modelId: string, groupId: string ): void {
 
 	if ( groupId && ! findGroup( context.federation.groups, groupId ) ) throw bonsaiError( 'NOT_FOUND', `no group "${ groupId }"` );
@@ -233,7 +365,23 @@ export function setModelGroup( context: Context, modelId: string, groupId: strin
 /** What exportModel() writes: the IFC, the .ifcview, or both in a zip. */
 export type ExportFormat = 'ifc' | 'view' | 'zip';
 
-/** One model as a File: its .ifc (with every edit), its .ifcview, or both in one zip. */
+/**
+ * One model as a File: its .ifc (with every edit), its .ifcview, or both in one zip.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, download, exportModel, loadModel } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * const modelId = ( await loadModel( context, '/model.ifc' ) ).modelIds[ 0 ];
+ *
+ * const file = await exportModel( context, modelId, 'ifc' );   // 'ifc', 'view' or 'zip'
+ * download( file, file.name );
+ * ```
+ *
+ * @function
+ */
 export const exportModel = /* @__PURE__ */ defineOperation( {
 	id: 'exportModel',
 	label: 'Export Model',

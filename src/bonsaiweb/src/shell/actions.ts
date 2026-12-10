@@ -101,7 +101,21 @@ export function createActions( shell: Shell ): Map<string, Action> {
 
 }
 
-/** Runs an action. A failure is reported, not thrown; an unknown name rejects. */
+/**
+ * Runs a shell action by name. When the action fails, the shell shows the error
+ * and the promise does not reject. An unknown name rejects.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, createShell, runAction, showContext } from '@aeco-dev/bonsaiweb';
+ *
+ * const shell = await createShell( document.body );
+ * await showContext( shell, createContext( await createEngine( shell.canvas, { assets: '/bonsai/' } ) ) );
+ *
+ * // the commands of the ribbon: open, save, saveAs, new, snapshot, exportModel, undo, redo, panels
+ * await runAction( shell, 'snapshot' );
+ * ```
+ */
 export async function runAction( shell: Shell, name: string, args?: Record<string, unknown> ): Promise<unknown> {
 
 	const action = shell.actions.get( name );

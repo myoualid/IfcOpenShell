@@ -14,7 +14,22 @@ export type Side = 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT' | 'TOP' | 'BOTTOM';
 const SIDES: Readonly<Record<Side, number>> = /* @__PURE__ */ Object.freeze( { FRONT: 0, BACK: 1, LEFT: 2, RIGHT: 3, TOP: 4, BOTTOM: 5 } );
 
 
-/** Fits every model. */
+/**
+ * Moves the camera so that all models fill the view.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, fitAll, loadModel } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * fitAll( context );   // the camera shows every model
+ * ```
+ *
+ * @function
+ */
 export const fitAll = /* @__PURE__ */ defineOperation( {
 	id: 'fitAll',
 	label: 'Fit All',
@@ -26,7 +41,23 @@ export const fitAll = /* @__PURE__ */ defineOperation( {
 	},
 } );
 
-/** Fits the selection. */
+/**
+ * Moves the camera so that the selected elements fill the view.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, fitSelection, loadModel, selectByClass } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * await selectByClass( context, 'IfcStair' );
+ * fitSelection( context );   // the camera shows the selected elements
+ * ```
+ *
+ * @function
+ */
 export const fitSelection = /* @__PURE__ */ defineOperation( {
 	id: 'fitSelection',
 	label: 'Fit Selection',
@@ -38,7 +69,22 @@ export const fitSelection = /* @__PURE__ */ defineOperation( {
 	},
 } );
 
-/** Looks at the models from one side. */
+/**
+ * Looks at the models from one side.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, lookFrom } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * lookFrom( context, 'TOP' );   // FRONT, BACK, LEFT, RIGHT, TOP or BOTTOM
+ * ```
+ *
+ * @function
+ */
 export const lookFrom = /* @__PURE__ */ defineOperation( {
 	id: 'lookFrom',
 	label: 'Look From Side',
@@ -60,7 +106,23 @@ export interface CameraChange {
 	ortho?: boolean;
 }
 
-/** Moves the camera, or switches its projection. Only the keys given change. */
+/**
+ * Moves the camera, or switches its projection. Only the keys given change.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, setCamera } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * setCamera( context, { target: [ 0, 0, 3 ], distance: 40, yaw: 45, pitch: 30 } );
+ * setCamera( context, { ortho: true } );   // only the keys given change
+ * ```
+ *
+ * @function
+ */
 export const setCamera = /* @__PURE__ */ defineOperation( {
 	id: 'setCamera',
 	label: 'Set Camera',
@@ -74,7 +136,21 @@ export const setCamera = /* @__PURE__ */ defineOperation( {
 	},
 } );
 
-/** The camera now: { target, distance, yaw, pitch, eye, ortho }. */
+/**
+ * The camera now: { target, distance, yaw, pitch, eye, ortho }.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, getCamera, loadModel, setCamera } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * const camera = getCamera( context );
+ * setCamera( context, { distance: camera.distance / 2 } );   // move two times nearer
+ * ```
+ */
 export function getCamera( context: Context ): ViewerCamera {
 
 	return viewerOf( context ).getCamera();

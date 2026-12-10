@@ -24,7 +24,24 @@ export interface Overlays {
 	selectionOutline?: boolean;
 }
 
-/** Shows or hides what the viewport draws over the models. Only the keys given change. */
+/**
+ * Shows or hides what the viewport draws over the models. Only the keys given change.
+ *
+ * @param overlays - the grid, the origin axes and the selection outline: only the keys given change
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, setOverlay } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * setOverlay( context, { grid: false, originAxes: true } );   // only the keys given change
+ * ```
+ *
+ * @function
+ */
 export const setOverlay = /* @__PURE__ */ defineOperation( {
 	id: 'setOverlay',
 	label: 'Set Overlays',
@@ -43,11 +60,32 @@ export const setOverlay = /* @__PURE__ */ defineOperation( {
 export interface Clipping {
 	/** the section tool on or off */
 	enabled?: boolean;
-	/** the cuts, as the viewer gives them; [] removes every cut */
+	/**
+	 * the section planes, in the form the viewer gives them; [] removes every
+	 * plane
+	 */
 	planes?: unknown[];
 }
 
-/** Turns the section tool on or off, and sets or removes the cuts. Only the keys given change. */
+/**
+ * Turns the section tool on or off, and sets or removes the cuts. Only the keys given change.
+ *
+ * @param clipping - the section tool and the cuts: only the keys given change
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, setClipping } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * setClipping( context, { enabled: true } );   // the user can now drag a section plane
+ * setClipping( context, { planes: [] } );      // remove every cut
+ * ```
+ *
+ * @function
+ */
 export const setClipping = /* @__PURE__ */ defineOperation( {
 	id: 'setClipping',
 	label: 'Set Clipping',
@@ -74,8 +112,24 @@ export interface Shading {
 }
 
 /**
- * Chooses how surfaces are drawn and changes their settings. Only the keys
- * given change. The context keeps all but x-ray.
+ * Sets the render mode and changes its settings. Only the keys given change.
+ * The context saves all the settings except x-ray.
+ *
+ * @param shading - the render mode and its settings: only the keys given change
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, setShading } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * await setShading( context, { mode: 'technical' } );   // shaded, shadedEdges, technical, clay or xray
+ * await setShading( context, { xray: true } );          // for this page only: not saved
+ * ```
+ *
+ * @function
  */
 export const setShading = /* @__PURE__ */ defineOperation( {
 	id: 'setShading',
@@ -104,7 +158,10 @@ export const setShading = /* @__PURE__ */ defineOperation( {
 	},
 } );
 
-/** The size and background of a snapshot. Without them, the preferences say. */
+/**
+ * The size and the background of a snapshot. A key that is not given comes from
+ * the preferences.
+ */
 export interface SnapshotOptions {
 	width?: number;
 	height?: number;
@@ -118,8 +175,22 @@ export interface SnapshotOptions {
 }
 
 /**
- * Renders the view offscreen. Without options, the size and background of
- * the preferences.
+ * Renders the current view to an image, offscreen. With no options, it uses the
+ * size and the background of the preferences.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, download, loadModel, snapshot } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * const image = await snapshot( context, { width: 1920, height: 1080, transparent: true } );
+ * download( image, 'view.png' );
+ * ```
+ *
+ * @function
  */
 export const snapshot = /* @__PURE__ */ defineOperation( {
 	id: 'snapshot',

@@ -34,7 +34,10 @@ const RENDER_SETTERS = {
 	ambientOcclusion: 'setAmbientOcclusion',
 } as const satisfies Record<keyof Render, keyof ViewerApi>;
 
-/** A stored transform in the form the viewer takes; null is the identity. */
+/**
+ * Converts a stored transform to the form the viewer takes. null gives the
+ * identity transform.
+ */
 export function viewerTransform( xf: Transform | null | undefined ): ViewerTransform | null {
 
 	if ( ! xf || isDefaultTransform( xf ) ) return null;
@@ -42,7 +45,10 @@ export function viewerTransform( xf: Transform | null | undefined ): ViewerTrans
 
 }
 
-/** A transform as the viewer gives it, as the context keeps it. */
+/**
+ * Converts a transform from the form the viewer gives to the form the context
+ * stores.
+ */
 export function fromViewerTransform( xf: Partial<ViewerTransform> | null | undefined ): Transform | null {
 
 	if ( ! xf ) return null;
@@ -57,7 +63,10 @@ export function fromViewerTransform( xf: Partial<ViewerTransform> | null | undef
 
 }
 
-/** The viewer guesses a false origin from the first model until one is set. */
+/**
+ * Sets the false origin of the viewer. With null, the viewer calculates one
+ * from the first model.
+ */
 export function setOrigin( api: ViewerApi, origin: FalseOrigin | null ): void {
 
 	if ( origin ) api.setFalseOrigin( origin );
@@ -130,8 +139,8 @@ export function applyRender( api: ViewerApi, before: Render | null | undefined, 
 }
 
 /**
- * Applies what changed from `previous` to `next`. `rows` reads the element
- * rows, only when visibility or colours changed.
+ * Applies to the viewer what changed from `previous` to `next`. It reads the
+ * element rows with `rows` only when the visibility or the colours changed.
  */
 export async function reconcile( api: ViewerApi, drawn: Iterable<Drawn>, rows: Rows, previous: ContextData | undefined, next: ContextData ): Promise<void> {
 
@@ -160,7 +169,9 @@ export async function reconcile( api: ViewerApi, drawn: Iterable<Drawn>, rows: R
 
 }
 
-/** Everything the data says about one model that has just been drawn. */
+/**
+ * Applies the data of one model to the viewer, after the viewer has drawn it.
+ */
 export async function applyModel( api: ViewerApi, rows: Rows, { modelId, sourceId }: Drawn, saved: ContextData ): Promise<void> {
 
 	const model = modelOf( saved, modelId );
@@ -171,7 +182,10 @@ export async function applyModel( api: ViewerApi, rows: Rows, { modelId, sourceI
 
 }
 
-/** Sets a flag that the viewer can only flip: flips it when it differs. */
+/**
+ * Sets a viewer flag that has only a toggle function: calls the toggle when the
+ * value is different.
+ */
 export function setFlag( value: boolean | undefined, read: () => boolean, flip: () => void ): void {
 
 	if ( typeof value === 'boolean' && value !== Boolean( read() ) ) flip();
@@ -179,10 +193,10 @@ export function setFlag( value: boolean | undefined, read: () => boolean, flip: 
 }
 
 /**
- * The selection, the tool flags and the mouse preset of the data, applied
- * where the viewer differs: a value that came from the viewer changes
- * nothing. Undo and open give the viewer what the data holds. With no
- * selection, the selection of the viewer does not change.
+ * Applies the selection, the tool flags and the mouse preset of the data where
+ * the viewer has a different value. A value that came from the viewer thus
+ * changes nothing, and undo and open give the viewer the values of the data.
+ * When the data has no selection, the selection of the viewer does not change.
  */
 export function applyPage( api: ViewerApi, { selection, viewerFlags: flags, navPreset }: Pick<ContextData, 'viewerFlags' | 'navPreset'> & { selection?: string[] } ): void {
 

@@ -26,7 +26,25 @@ async function guidsOf( context: Context, ids: Ids ): Promise<Map<string, string
 
 }
 
-/** Hides objects, or shows them with hidden false. Without ids, the selection. */
+/**
+ * Hides objects, or shows them with `hidden` false. With no ids, it acts on the
+ * selection.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, selectByClass, setHidden } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * await selectByClass( context, 'IfcSlab' );
+ * await setHidden( context );                                      // hide the selection
+ * await setHidden( context, '2O2Fr$t4X7Zf8NOew3FLOH', false );     // show one element
+ * ```
+ *
+ * @function
+ */
 export const setHidden = /* @__PURE__ */ defineOperation( {
 	id: 'setHidden',
 	label: 'Hide Objects',
@@ -41,7 +59,23 @@ export const setHidden = /* @__PURE__ */ defineOperation( {
 	},
 } );
 
-/** Every object visible again. Models hidden in the context stay hidden. */
+/**
+ * Shows every object again. Models that are hidden in the context stay hidden.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, hideAll, loadModel, showAll } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * await hideAll( context );
+ * await showAll( context );   // every element of every model
+ * ```
+ *
+ * @function
+ */
 export const showAll = /* @__PURE__ */ defineOperation( {
 	id: 'showAll',
 	label: 'Show All',
@@ -55,7 +89,23 @@ export const showAll = /* @__PURE__ */ defineOperation( {
 	},
 } );
 
-/** Hides every element of every model. One revision. */
+/**
+ * Hides every element of every model. It is one undo step.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, hideAll, loadModel, setHidden } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * await hideAll( context );
+ * await setHidden( context, '2O2Fr$t4X7Zf8NOew3FLOH', false );   // then show only this element
+ * ```
+ *
+ * @function
+ */
 export const hideAll = /* @__PURE__ */ defineOperation( {
 	id: 'hideAll',
 	label: 'Hide All',
@@ -69,7 +119,23 @@ export const hideAll = /* @__PURE__ */ defineOperation( {
 	},
 } );
 
-/** Hides everything except these objects. Without ids, the selection. */
+/**
+ * Hides everything except these objects. With no ids, it acts on the selection.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, isolate, loadModel, selectByClass } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * await selectByClass( context, 'IfcDoor' );
+ * await isolate( context );   // show the selection, hide all other elements
+ * ```
+ *
+ * @function
+ */
 export const isolate = /* @__PURE__ */ defineOperation( {
 	id: 'isolate',
 	label: 'Isolate',
@@ -84,7 +150,25 @@ export const isolate = /* @__PURE__ */ defineOperation( {
 	},
 } );
 
-/** Paints objects with one colour (#rrggbb). Without ids, the selection. */
+/**
+ * Paints objects with one colour (#rrggbb). With no ids, it acts on the
+ * selection.
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, selectByClass, setColor } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * await selectByClass( context, 'IfcWall' );
+ * await setColor( context, '#d04040' );                              // the selection
+ * await setColor( context, '#40a040', '2O2Fr$t4X7Zf8NOew3FLOH' );    // one element
+ * ```
+ *
+ * @function
+ */
 export const setColor = /* @__PURE__ */ defineOperation( {
 	id: 'setColor',
 	label: 'Set Color',
@@ -99,7 +183,23 @@ export const setColor = /* @__PURE__ */ defineOperation( {
 	},
 } );
 
-/** Removes every colour setColor gave. */
+/**
+ * Removes every colour that setColor() gave.
+ *
+ * @example
+ * ```ts
+ * import { clearStyle, createContext, createEngine, loadModel, setColor } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * await setColor( context, '#d04040', '2O2Fr$t4X7Zf8NOew3FLOH' );
+ * await clearStyle( context );   // every element has the colour of its file again
+ * ```
+ *
+ * @function
+ */
 export const clearStyle = /* @__PURE__ */ defineOperation( {
 	id: 'clearStyle',
 	label: 'Clear Colors',
