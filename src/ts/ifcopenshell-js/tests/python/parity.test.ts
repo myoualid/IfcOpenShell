@@ -82,7 +82,8 @@ const schemaPlugins: Record<string, string> = { IFC2X3: 'ifc2x3', IFC4: 'ifc4', 
 
 if (!goldens.length) describe.skip('parity with Python (no recordings; run npm run record)', () => {});
 
-describeOrSkip('parity with Python', () => {
+// the goldens come from npm run record (Python); a checkout without them skips
+(goldens.length ? describeOrSkip : describe.skip)('parity with Python', () => {
   let runtime: ifcopenshell.IfcOpenShell;
   const loaded = new Set<string>();
   beforeAll(async () => {
