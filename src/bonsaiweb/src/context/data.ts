@@ -122,10 +122,12 @@ export function objectState( data: ContextData, modelId: string ): ObjectState {
 
 }
 
-export function isObjectVisible( entry: ObjectState, guid: string ): boolean {
+/** Tells, for a GlobalId, whether the object is visible. One call reads `except` once. */
+export function visibilityOf( entry: ObjectState ): ( guid: string ) => boolean {
 
-	const listed = entry.except.includes( guid );
-	return entry.base === 'shown' ? ! listed : listed;
+	const listed = new Set( entry.except );
+	const shown = entry.base === 'shown';
+	return ( guid ) => listed.has( guid ) !== shown;
 
 }
 

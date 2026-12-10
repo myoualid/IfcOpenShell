@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { createContext, update } from '../../src/context/index.js';
-import { isObjectVisible, objectState } from '../../src/context/data.js';
+import { objectState, visibilityOf } from '../../src/context/data.js';
 import { clearColors, isolateObjects, setAllObjectsVisible, setObjectsColor, setObjectsVisible } from '../../src/object/state.js';
 
 const byModel = ( entries: Record<string, string[]> ) => new Map( Object.entries( entries ) );
@@ -16,7 +16,7 @@ describe( 'objects', () => {
 		const context = createContext();
 		update( context, ( draft ) => setObjectsVisible( draft, byModel( { a: [ 'y', 'x' ] } ), false ) );
 		expect( objectState( context, 'a' ) ).toEqual( { base: 'shown', except: [ 'x', 'y' ], colors: {} } );
-		expect( isObjectVisible( objectState( context, 'a' ), 'x' ) ).toBe( false );
+		expect( visibilityOf( objectState( context, 'a' ) )( 'x' ) ).toBe( false );
 		update( context, ( draft ) => setObjectsVisible( draft, byModel( { a: [ 'x' ] } ), true ) );
 		expect( objectState( context, 'a' ).except ).toEqual( [ 'y' ] );
 		expect( objectState( context, 'none' ) ).toEqual( { base: 'shown', except: [], colors: {} } );
@@ -30,10 +30,10 @@ describe( 'objects', () => {
 		expect( objectState( context, 'b' ).base ).toBe( 'hidden' );
 		update( context, ( draft ) => isolateObjects( draft, [ 'a', 'b' ], byModel( { a: [ 'k', 'k' ] } ) ) );
 		expect( objectState( context, 'a' ) ).toEqual( { base: 'hidden', except: [ 'k' ], colors: {} } );
-		expect( isObjectVisible( objectState( context, 'a' ), 'k' ) ).toBe( true );
+		expect( visibilityOf( objectState( context, 'a' ) )( 'k' ) ).toBe( true );
 		expect( objectState( context, 'b' ).except ).toEqual( [] );
 		update( context, ( draft ) => setAllObjectsVisible( draft, [ 'a', 'b' ], true ) );
-		expect( isObjectVisible( objectState( context, 'a' ), 'z' ) ).toBe( true );
+		expect( visibilityOf( objectState( context, 'a' ) )( 'z' ) ).toBe( true );
 
 	} );
 

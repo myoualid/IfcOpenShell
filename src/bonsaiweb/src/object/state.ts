@@ -2,7 +2,7 @@
 //
 // The changes of context.objects: which elements are visible, and their
 // colours, by GlobalId. Each function takes a draft (src/context/draft.ts).
-// The engine reads the result with objectState and isObjectVisible
+// The engine reads the result with objectState and visibilityOf
 // (src/context/data.ts). The package does not export this file.
 
 import type { ContextData, ObjectState } from '../context/types.js';

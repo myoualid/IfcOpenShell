@@ -40,6 +40,16 @@ export function guidsOf( rows: readonly Row[], sourceId: number | null | undefin
 export function guidsByModel( rows: readonly Row[], ids: Iterable<ObjectRef> | null | undefined, modelIdOf: ( sourceId: number | null | undefined ) => string | null ): Map<string, string[]> {
 
 	const byId = new Map( rows.map( ( row ) => [ row.objectId, row ] ) );
+	// an element can have several objects: one row each
+	const byGuid = new Map<string, Row[]>();
+	for ( const row of rows ) {
+
+		const list = byGuid.get( row.guid );
+		if ( list ) list.push( row );
+		else byGuid.set( row.guid, [ row ] );
+
+	}
+
 	const out = new Map<string, Set<string>>();
 	const add = ( row: Row | undefined ): void => {
 
@@ -58,7 +68,7 @@ export function guidsByModel( rows: readonly Row[], ids: Iterable<ObjectRef> | n
 
 		} else if ( typeof id === 'string' ) {
 
-			for ( const row of rows ) if ( row.guid === id ) add( row );
+			for ( const row of byGuid.get( id ) ?? [] ) add( row );
 
 		}
 

@@ -7,7 +7,7 @@
 // been drawn. applyPage() applies the selection, the tool flags and the
 // mouse preset. Each takes the viewer and reads nothing else.
 
-import { isDefaultTransform, isModelVisible, isObjectVisible, objectState, vec3 } from '../context/data.js';
+import { isDefaultTransform, isModelVisible, objectState, visibilityOf, vec3 } from '../context/data.js';
 import { same } from '../context/context.js';
 import type { ContextData, FalseOrigin, ModelEntry, Render, Transform } from '../context/types.js';
 import { objectIdsOf } from './objects.js';
@@ -90,9 +90,10 @@ function applyVisibility( api: ViewerApi, rows: Row[], sourceId: number, modelId
 
 	}
 
+	const visible = visibilityOf( entry );
 	const on: number[] = [];
 	const off: number[] = [];
-	for ( const row of rows ) if ( row.sourceId === sourceId && row.objectId > 0 ) ( isObjectVisible( entry, row.guid ) ? on : off ).push( row.objectId );
+	for ( const row of rows ) if ( row.sourceId === sourceId && row.objectId > 0 ) ( visible( row.guid ) ? on : off ).push( row.objectId );
 	if ( on.length ) api.setVisible( on, true );
 	if ( off.length ) api.setVisible( off, false );
 
