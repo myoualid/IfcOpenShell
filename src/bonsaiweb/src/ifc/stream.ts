@@ -50,7 +50,6 @@ export interface StreamOptions {
 	only?: Iterable<number> | null;
 	/** only this part of the work: the other parts are for other workers */
 	part?: Part | null;
-	numThreads?: number;
 	/** the kernels, in order. The default is KERNEL_PLUGINS */
 	kernels?: readonly string[];
 	onShape: ( shape: Shape ) => void;
@@ -155,21 +154,6 @@ function materialColours( geometry: Triangulation ): Float32Array {
 }
 
 /**
- * Native iterator threads. They need a pthreads build of the wasm and
- * cross-origin isolation; without both the count is 1, and a request is
- * clamped the same way.
- */
-export function iteratorThreads( requested: number | undefined, env: { crossOriginIsolated?: boolean, navigator?: { hardwareConcurrency?: number } } = globalThis, threadsSupported = false ): number {
-
-	if ( ! threadsSupported || ! env.crossOriginIsolated ) return 1;
-	const cores = Math.max( 1, Math.min( env.navigator?.hardwareConcurrency || 1, 8 ) );
-	const count = Number( requested );
-	if ( Number.isInteger( count ) && count > 0 ) return Math.min( count, cores );
-	return cores;
-
-}
-
-/**
  * Bonsai's IfcImporter.process_element_filter, as the desktop runs it: every
  * IfcElement (and IfcProxy on IFC2X3 and IFC4) and spatial element, without
  * IfcFeatureElement except IfcSurfaceFeature. An element with more openings
@@ -265,14 +249,13 @@ function partOf( file: File, library: string, ids: Set<number>, values: Record<s
 }
 
 /** Streams the geometry of `file` as the desktop viewer does. */
-export async function streamShapes( file: File, { only = null, part = null, numThreads, kernels = KERNEL_PLUGINS, onShape, onProgress, signal }: StreamOptions ): Promise<StreamResult> {
+export async function streamShapes( file: File, { only = null, part = null, kernels = KERNEL_PLUGINS, onShape, onProgress, signal }: StreamOptions ): Promise<StreamResult> {
 
 	const runtime = await ifcRuntime();
 	await ensurePlugin( runtime, 'mapping', file.schema().toLowerCase() );
 	for ( const plugin of kernels ) await ensurePlugin( runtime, 'kernel', plugin );
 	const library = geometryLibrary( kernels );
 
-	const threads = iteratorThreads( numThreads, globalThis, ( runtime as { threadsSupported?: boolean } ).threadsSupported === true );
 	let { net, gross } = elementFilter( file );
 	if ( only ) {
 
@@ -312,7 +295,7 @@ export async function streamShapes( file: File, { only = null, part = null, numT
 		try {
 
 			settings = makeSettings( values );
-			iterator = new Iterator( settings, file, { geometryLibrary: library, include: [ ...remaining ], numThreads: threads } );
+			iterator = new Iterator( settings, file, { geometryLibrary: library, include: [ ...remaining ] } );
 			// no geometry for the remaining ids in this context: a later one takes them
 			if ( ! iterator.initialize() ) return;
 			do {

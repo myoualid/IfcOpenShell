@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import { openIfc } from '../../src/ifc/layer.js';
 import { geometryLibrary } from '../../src/ifc/runtime.js';
-import { elementFilter, iteratorThreads, prioritisedContexts, streamShapes } from '../../src/ifc/stream.js';
+import { elementFilter, prioritisedContexts, streamShapes } from '../../src/ifc/stream.js';
 import type { Shape, StreamOptions } from '../../src/ifc/stream.js';
 
 const WINDOW_WALL = new URL( '../../apps/files/ifc/window_wall.ifc', import.meta.url );
@@ -59,25 +59,6 @@ describe( 'the geometry kernel', () => {
 
 		expect( geometryLibrary( [ 'opencascade' ] ) ).toBe( 'opencascade' );
 		expect( geometryLibrary( [ 'manifold', 'opencascade' ] ) ).toBe( 'hybrid-manifold-opencascade' );
-
-	} );
-
-	it( 'uses one iterator thread when the runtime has no thread support', () => {
-
-		const isolated = { crossOriginIsolated: true, navigator: { hardwareConcurrency: 16 } };
-		expect( iteratorThreads( undefined, {} ) ).toBe( 1 );
-		expect( iteratorThreads( undefined, isolated ) ).toBe( 1 );
-		expect( iteratorThreads( 4, isolated ) ).toBe( 1 );
-		expect( iteratorThreads( 4, {}, true ) ).toBe( 1 );
-
-	} );
-
-	it( 'follows the cores, up to 8, with thread support and isolation', () => {
-
-		const isolated = { crossOriginIsolated: true, navigator: { hardwareConcurrency: 16 } };
-		expect( iteratorThreads( undefined, isolated, true ) ).toBe( 8 );
-		expect( iteratorThreads( 4, isolated, true ) ).toBe( 4 );
-		expect( iteratorThreads( 64, isolated, true ) ).toBe( 8 );
 
 	} );
 
