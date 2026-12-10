@@ -1200,138 +1200,52 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_render_mode_c(int mode) {
 extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_get_render_mode_c() {
     return (g_app && g_app->ready) ? int(g_app->core.renderMode()) : 0;
 }
-extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_get_shading_c(float* out) {
-    if (!g_app || !g_app->ready) return;
-    const ViewportCore::ShadingSettings& s = g_app->core.shading();
-    const float v[23] = {
-        float(int(s.surface)), s.base_color[0], s.base_color[1], s.base_color[2],
-        s.linear ? 1.0f : 0.0f, s.exposure, float(int(s.tone_map)),
-        s.key_dir[0], s.key_dir[1], s.key_dir[2],
-        s.fill_dir[0], s.fill_dir[1], s.fill_dir[2],
-        s.key_intensity, s.fill_intensity, s.ambient_intensity,
-        s.sky_color[0], s.sky_color[1], s.sky_color[2],
-        s.ground_color[0], s.ground_color[1], s.ground_color[2],
-        s.smooth_normals ? 1.0f : 0.0f,
-    };
-    std::memcpy(out, v, sizeof(v));
-}
-extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_shading_c(const float* v) {
-    if (!g_app || !g_app->ready) return;
-    ViewportCore::ShadingSettings s;
-    s.surface = ViewportCore::SurfaceStyle(std::clamp(int(v[0]), 0, 2));
-    for (int i = 0; i < 3; ++i) {
-        s.base_color[i]   = v[1 + i];
-        s.key_dir[i]      = v[7 + i];
-        s.fill_dir[i]     = v[10 + i];
-        s.sky_color[i]    = v[16 + i];
-        s.ground_color[i] = v[19 + i];
-    }
-    s.linear   = v[4] != 0.0f;
-    s.exposure = v[5];
-    s.tone_map = ViewportCore::ToneMap(std::clamp(int(v[6]), 0, 2));
-    s.key_intensity     = v[13];
-    s.fill_intensity    = v[14];
-    s.ambient_intensity = v[15];
-    s.smooth_normals    = v[22] != 0.0f;
-    g_app->core.setShading(s);
-}
-extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_get_edges_c(float* out) {
-    if (!g_app || !g_app->ready) return;
-    const ViewportCore::EdgeSettings& e = g_app->core.edges();
-    const float v[9] = { e.enabled ? 1.0f : 0.0f, float(int(e.mode)),
-                         e.color[0], e.color[1], e.color[2],
-                         e.opacity, e.width_px, e.crease_deg,
-                         e.antialias ? 1.0f : 0.0f };
-    std::memcpy(out, v, sizeof(v));
-}
-extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_edges_c(const float* v) {
-    if (!g_app || !g_app->ready) return;
-    ViewportCore::EdgeSettings e;
-    e.enabled = v[0] != 0.0f;
-    e.mode    = ViewportCore::EdgeMode(std::clamp(int(v[1]), 0, 1));
-    for (int i = 0; i < 3; ++i) e.color[i] = v[2 + i];
-    e.opacity    = v[5];
-    e.width_px   = v[6];
-    e.crease_deg = v[7];
-    e.antialias  = v[8] != 0.0f;
-    g_app->core.setEdges(e);
-}
-extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_get_ao_c(float* out) {
-    if (!g_app || !g_app->ready) return;
-    const ViewportCore::AoSettings& a = g_app->core.ambientOcclusion();
-    const float v[4] = { a.enabled ? 1.0f : 0.0f, a.radius, a.intensity, a.bias };
-    std::memcpy(out, v, sizeof(v));
-}
-extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_ao_c(const float* v) {
-    if (!g_app || !g_app->ready) return;
-    ViewportCore::AoSettings a;
-    a.enabled   = v[0] != 0.0f;
-    a.radius    = v[1];
-    a.intensity = v[2];
-    a.bias      = v[3];
-    g_app->core.setAmbientOcclusion(a);
-}
-extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_get_shadows_c(float* out) {
-    if (!g_app || !g_app->ready) return;
-    const ViewportCore::ShadowSettings& sh = g_app->core.shadows();
-    const float v[8] = { sh.enabled ? 1.0f : 0.0f, float(sh.resolution), sh.strength,
-                         sh.softness, sh.normal_bias, sh.view_extent, sh.view_min, sh.view_depth };
-    std::memcpy(out, v, sizeof(v));
-}
 extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_oit_c(int on) {
     if (g_app && g_app->ready) g_app->core.setOrderIndependentTransparency(on != 0);
 }
 extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_get_oit_c() {
     return (g_app && g_app->ready && g_app->core.orderIndependentTransparency()) ? 1 : 0;
 }
-extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_get_sky_c(float* out) {
-    if (!g_app || !g_app->ready) return;
-    const ViewportCore::SkySettings& s = g_app->core.sky();
-    const float v[10] = { s.enabled ? 1.0f : 0.0f,
-                          s.zenith[0], s.zenith[1], s.zenith[2],
-                          s.horizon[0], s.horizon[1], s.horizon[2],
-                          s.nadir[0], s.nadir[1], s.nadir[2] };
-    std::memcpy(out, v, sizeof(v));
-}
-extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_sky_c(const float* v) {
-    if (!g_app || !g_app->ready) return;
-    ViewportCore::SkySettings s;
-    s.enabled = v[0] != 0.0f;
-    for (int i = 0; i < 3; ++i) {
-        s.zenith[i]  = v[1 + i];
-        s.horizon[i] = v[4 + i];
-        s.nadir[i]   = v[7 + i];
+// A settings struct as a run of floats, in the field order of the JS
+// floatGroup tables: read = false copies the fields out, true copies in.
+struct FloatFields {
+    float* v;
+    bool read;
+    int i = 0;
+    FloatFields& operator()(float& x) { if (read) x = v[i]; else v[i] = x; ++i; return *this; }
+    FloatFields& operator()(bool& x) { float f = x ? 1.0f : 0.0f; (*this)(f); x = f != 0.0f; return *this; }
+    FloatFields& operator()(int& x) { float f = float(x); (*this)(f); x = int(f); return *this; }
+    FloatFields& operator()(float (&x)[3]) { return (*this)(x[0])(x[1])(x[2]); }
+    template <class E> FloatFields& e(E& x, int last) {
+        int n = int(x); (*this)(n); x = E(std::clamp(n, 0, last)); return *this;
     }
-    g_app->core.setSky(s);
-}
-extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_get_ground_c(float* out) {
-    if (!g_app || !g_app->ready) return;
-    const ViewportCore::GroundSettings& g = g_app->core.ground();
-    const float v[4] = { g.enabled ? 1.0f : 0.0f, g.height, g.extent, g.opacity };
-    std::memcpy(out, v, sizeof(v));
-}
-extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_ground_c(const float* v) {
-    if (!g_app || !g_app->ready) return;
-    ViewportCore::GroundSettings g;
-    g.enabled = v[0] != 0.0f;
-    g.height  = v[1];
-    g.extent  = v[2];
-    g.opacity = v[3];
-    g_app->core.setGround(g);
-}
-extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_shadows_c(const float* v) {
-    if (!g_app || !g_app->ready) return;
-    ViewportCore::ShadowSettings sh;
-    sh.enabled     = v[0] != 0.0f;
-    sh.resolution  = int(v[1]);
-    sh.strength    = v[2];
-    sh.softness    = v[3];
-    sh.normal_bias = v[4];
-    sh.view_extent = v[5];
-    sh.view_min    = v[6];
-    sh.view_depth  = v[7];
-    g_app->core.setShadows(sh);
-}
+};
+// ifcv_get_<name>_c(float* out) and ifcv_set_<name>_c(const float* v); a set
+// starts from the defaults, so it takes every field.
+#define IFCV_FLOAT_SETTINGS(name, Type, get, set, ...)                                   \
+    static void name##_fields(ViewportCore::Type& s, FloatFields f) { f __VA_ARGS__; }  \
+    extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_get_##name##_c(float* out) {               \
+        if (!g_app || !g_app->ready) return;                                             \
+        ViewportCore::Type s = g_app->core.get();                                         \
+        name##_fields(s, { out, false });                                                 \
+    }                                                                                     \
+    extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_##name##_c(const float* v) {           \
+        if (!g_app || !g_app->ready) return;                                             \
+        ViewportCore::Type s;                                                             \
+        name##_fields(s, { const_cast<float*>(v), true });                                \
+        g_app->core.set(s);                                                               \
+    }
+IFCV_FLOAT_SETTINGS(shading, ShadingSettings, shading, setShading,
+    .e(s.surface, 2)(s.base_color)(s.linear)(s.exposure).e(s.tone_map, 2)(s.key_dir)(s.fill_dir)
+    (s.key_intensity)(s.fill_intensity)(s.ambient_intensity)(s.sky_color)(s.ground_color)(s.smooth_normals))
+IFCV_FLOAT_SETTINGS(edges, EdgeSettings, edges, setEdges,
+    (s.enabled).e(s.mode, 1)(s.color)(s.opacity)(s.width_px)(s.crease_deg)(s.antialias))
+IFCV_FLOAT_SETTINGS(ao, AoSettings, ambientOcclusion, setAmbientOcclusion,
+    (s.enabled)(s.radius)(s.intensity)(s.bias))
+IFCV_FLOAT_SETTINGS(sky, SkySettings, sky, setSky, (s.enabled)(s.zenith)(s.horizon)(s.nadir))
+IFCV_FLOAT_SETTINGS(ground, GroundSettings, ground, setGround, (s.enabled)(s.height)(s.extent)(s.opacity))
+IFCV_FLOAT_SETTINGS(shadows, ShadowSettings, shadows, setShadows,
+    (s.enabled)(s.resolution)(s.strength)(s.softness)(s.normal_bias)(s.view_extent)(s.view_min)(s.view_depth))
 
 // Offscreen snapshot at width × height device pixels. use_view_background 0
 // clears with (r, g, b, a) instead (sRGB in [0..1]; a = 0 is transparent).
