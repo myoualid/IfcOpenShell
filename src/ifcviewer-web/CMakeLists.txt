@@ -163,7 +163,6 @@ set(IFCVIEWERWEB_STATIC
     "${CMAKE_CURRENT_SOURCE_DIR}/web/IfcViewerWeb.html"
     "${CMAKE_CURRENT_SOURCE_DIR}/web/embedded.html"
     "${CMAKE_CURRENT_SOURCE_DIR}/web/scripting.html"
-    "${CMAKE_CURRENT_SOURCE_DIR}/web/globe.html"
     "${CMAKE_CURRENT_SOURCE_DIR}/web/index.html"
 )
 # One copy rule per page, each DEPENDing on its own source, so editing a page or

@@ -39,7 +39,6 @@ const AREAS = [
   [/^src\/ifcviewer-web\/WebFederation\./, ['federation', 'model-order']],
   [/^src\/ifcviewer-web\/WebViewportHost\./, ['redraw', 'destroy']],
   // No spec covers these yet: smoke only.
-  [/^src\/ifcviewer-web\/web\/globe/, []],
   [/\.(md|txt)$|^src\/ifcviewer-web\/npm\//, []],
 ];
 const SHARED = /^src\/ifcviewer\/ViewportCore\.(cpp|h)$|^src\/ifcviewer-web\/(main_web\.cpp|web\/ifcviewer\.js)$/;
