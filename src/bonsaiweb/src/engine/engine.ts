@@ -409,6 +409,7 @@ export async function createEngine( container: HTMLElement | null, options: Engi
 		workerCount: options.workerCount ?? 1,
 		streaming: Promise.resolve(),
 		viewCache: options.viewCache ?? null,
+		kernels: options.kernels,
 		cleanups: [],
 		attach: ( context ) => attach( engine, context ),
 	};

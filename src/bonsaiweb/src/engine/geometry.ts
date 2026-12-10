@@ -169,7 +169,7 @@ function send( engine: Engine, worker: WorkerLike, message: { type: string, byte
 	return new Promise( ( resolve, reject ) => {
 
 		engine.jobs.set( id, { worker, resolve, reject, ...hooks } );
-		worker.postMessage( { ...message, id }, message.bytes ? [ message.bytes.buffer as ArrayBuffer ] : [] );
+		worker.postMessage( { ...message, id, kernels: engine.kernels }, message.bytes ? [ message.bytes.buffer as ArrayBuffer ] : [] );
 
 	} );
 

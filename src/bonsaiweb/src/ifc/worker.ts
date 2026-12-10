@@ -7,8 +7,8 @@
 // converts one part of the shapes of the file: other workers convert the
 // other parts.
 //
-//   { type: 'warm', id }                      → { type: 'warmed', ok }
-//   { type: 'stream', id, bytes, filename, part? }
+//   { type: 'warm', id, kernels? }            → { type: 'warmed', ok }
+//   { type: 'stream', id, bytes, filename, part?, kernels? }
 //        → { type: 'shapes', shapes }*  { type: 'progress', ratio }*
 //        → { type: 'result', ok, georef, shapeCount, timings }
 //        or { type: 'result', ok: false, fatal?, bytes?, error }
@@ -23,6 +23,8 @@ export interface WorkerRequest {
 	bytes?: Uint8Array;
 	filename?: string;
 	part?: Part;
+	/** the kernels of the engine option; the default is KERNEL_PLUGINS */
+	kernels?: string[];
 }
 
 type Post = ( message: object, transfer?: Transferable[] ) => void;
@@ -83,7 +85,7 @@ function batcher( id: number, post: Post ) {
 
 }
 
-async function stream( id: number, bytes: Uint8Array, filename: string, part: Part | undefined, post: Post ) {
+async function stream( id: number, bytes: Uint8Array, filename: string, part: Part | undefined, kernels: string[] | undefined, post: Post ) {
 
 	const started = performance.now();
 	const file = await openIfc( bytes, filename );
@@ -93,6 +95,7 @@ async function stream( id: number, bytes: Uint8Array, filename: string, part: Pa
 		const batch = batcher( id, post );
 		const result = await streamShapes( file, {
 			part,
+			kernels,
 			onShape: batch.add,
 			onProgress: ( ratio ) => post( { id, type: 'progress', ratio } ),
 		} );
@@ -120,13 +123,13 @@ export function createHandler( post: Post ): ( request: WorkerRequest ) => Promi
 
 	};
 
-	return async ( { id, type, bytes, filename = 'model.ifc', part } ) => {
+	return async ( { id, type, bytes, filename = 'model.ifc', part, kernels } ) => {
 
 		if ( type === 'warm' ) {
 
 			try {
 
-				await warmIfc();
+				await warmIfc( undefined, kernels );
 				post( { id, type: 'warmed', ok: true } );
 
 			} catch ( error ) {
@@ -148,7 +151,7 @@ export function createHandler( post: Post ): ( request: WorkerRequest ) => Promi
 
 		try {
 
-			post( { id, type: 'result', ok: true, ...( await stream( id, bytes, filename, part, post ) ) } );
+			post( { id, type: 'result', ok: true, ...( await stream( id, bytes, filename, part, kernels, post ) ) } );
 
 		} catch ( error ) {
 

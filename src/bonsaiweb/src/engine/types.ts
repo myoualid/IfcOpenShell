@@ -80,6 +80,14 @@ export interface EngineOptions {
 	workerCount?: number;
 	/** where loadIfc finds and keeps the .ifcview of each IFC */
 	viewCache?: ViewCache;
+	/**
+	 * The kernels that make the geometry of an .ifc, in order: each element
+	 * goes to the first kernel that converts it. The default is
+	 * `[ 'manifold', 'opencascade' ]`, the kernels that the build copies to
+	 * `dist/assets/wasm/`. A kernel that is not in that folder fails to load:
+	 * copy its wasm there from the wasm build.
+	 */
+	kernels?: string[];
 }
 
 /**
@@ -125,6 +133,8 @@ export interface Engine {
 	streaming: Promise<void>;
 	/** @internal */
 	viewCache: ViewCache | null;
+	/** @internal the kernels option: the worker and the redraw use it */
+	kernels: string[] | undefined;
 	/** @internal what destroyEngine() and the next attach undo */
 	cleanups: Array<() => void>;
 	/** @internal createContext( engine ) calls it: the viewer follows that context */

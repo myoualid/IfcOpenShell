@@ -6,6 +6,10 @@ Each release of `@aeco-dev/bonsaiweb`, newest first. While the version is `0.x`,
 
 ## Unreleased
 
+### The kernels as an option
+
+- `createEngine( container, { kernels } )` gives the kernels that make the geometry of an `.ifc`, in order. The default stays manifold, then OpenCASCADE. With one kernel, the iterator uses that kernel alone, not a hybrid.
+
 ### One GUI package, with functions
 
 `@aeco-dev/gui` 0.3 replaces `@aeco-dev/gui` 0.2 and `@aeco-dev/layout`. Its widgets are functions that return DOM elements.

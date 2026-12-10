@@ -11,7 +11,7 @@ import { streamGeometry } from '../../src/engine/geometry.js';
 import type { WorkerLike } from '../../src/engine/types.js';
 import { inlineWorker } from '../helpers/inline-worker.js';
 
-interface Posted { id: number, type: string, filename?: string, bytes?: Uint8Array, part?: { index: number, count: number } }
+interface Posted { id: number, type: string, filename?: string, bytes?: Uint8Array, part?: { index: number, count: number }, kernels?: string[] }
 
 const WINDOW_WALL = new URL( '../../app/files/ifc/window_wall.ifc', import.meta.url );
 // over the size from which a file is split
@@ -53,6 +53,17 @@ function fakeWorkers() {
 }
 
 describe( 'streamGeometry', () => {
+
+	it( 'gives the kernels option of the engine to the worker with each job', async () => {
+
+		const { made, createWorker } = fakeWorkers();
+		const engine = await createEngine( null, { createWorker, kernels: [ 'opencascade' ] } );
+		void streamGeometry( engine, new Uint8Array( [ 1 ] ), 'a.ifc' );
+		await vi.waitFor( () => expect( made[ 0 ]?.posted ).toHaveLength( 1 ) );
+		expect( made[ 0 ]!.posted[ 0 ] ).toMatchObject( { type: 'stream', kernels: [ 'opencascade' ] } );
+		destroyEngine( engine );
+
+	} );
 
 	it( 'passes the shapes and the progress, and resolves with the result', async () => {
 

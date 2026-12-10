@@ -23,7 +23,7 @@ The package has one entry, `@aeco-dev/bonsaiweb`, and the gui at `@aeco-dev/bons
 | `chunk-*.js` | What `index.js` loads by dynamic import on first use: the IFC layer, the shell and the gui, each built-in panel, zip code |
 | `assets/viewer/` | The scripts and the wasm of the viewer (`@aeco-dev/viewer`) |
 | `assets/ifc-worker.js` | The worker that makes the geometry of an `.ifc`. It holds its own copy of the ifcopenshell code, because a worker does not see the import map of its page |
-| `assets/wasm/` | The wasm that the worker loads: the core, each schema and its mapping, and the kernels of `KERNEL_PLUGINS` |
+| `assets/wasm/` | The wasm that the worker loads: the core, each schema and its mapping, and the kernels manifold and OpenCASCADE |
 
 `index.js` and the chunks import `ifcopenshell` by its name. The package carries only its own code and the files of `assets/`, which only it has. The declarations are in `types/`; `types/index.d.ts` is the entry, and `types/gui/` holds those of the gui. The styles of the shell and the gui are in the shell's chunk as text, and `createShell` adds them to the page: there is no stylesheet to link.
 
@@ -38,6 +38,18 @@ const engine = await createEngine( document.body, { assets: '/bonsaiweb-assets/'
 ```
 
 A page that reads only `.ifcview` files never loads the worker or its wasm.
+
+## The kernels
+
+The worker makes the geometry of an `.ifc` with manifold, and with OpenCASCADE for each element that manifold cannot convert. The `kernels` option of `createEngine` gives another list, in order:
+
+```ts
+import { createEngine } from '@aeco-dev/bonsaiweb';
+
+const engine = await createEngine( document.body, { kernels: [ 'opencascade' ] } );
+```
+
+The build copies only the default kernels to `assets/wasm/`. For another kernel, copy its wasm file from the wasm build into that folder: `ifcopenshell_plugins.json` of the build gives the name of the file.
 
 ## What loads when
 

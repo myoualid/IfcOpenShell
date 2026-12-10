@@ -42,7 +42,7 @@ export async function redrawObjects( context: Context, modelId: string, ids: num
 		const shapes: Shape[] = [];
 		try {
 
-			const result = await ( await loadIfcLayer() ).streamShapes( file, { only: ids, onShape: ( shape ) => void shapes.push( shape ) } );
+			const result = await ( await loadIfcLayer() ).streamShapes( file, { only: ids, kernels: engine.kernels, onShape: ( shape ) => void shapes.push( shape ) } );
 			if ( shapes.length ) api.streamShapes( sessionModelId, shapes );
 			// the viewer reports the source drawn: the context applies to the new objects
 			await api.streamEnd( sessionModelId, { georef: result.georef } );
