@@ -3,8 +3,10 @@ import { test, expect } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 // Large-scene benchmark. Opt-in: set BENCH_IFCVIEW to an .ifcview on disk.
-// The model is placed BENCH_COPIES times (default 25) in a square grid, so
-// one real file gives a federation of many models and many chunks.
+// The model is loaded BENCH_COPIES times (default 25) in the same place, and
+// the camera looks at it from 60 m: one real file gives N times the geometry
+// in one view. Page memory sets the limit (50 copies of File 1 work).
+// Files over 100 MB do not pass page.route; use smaller files.
 //   BENCH_OUT  writes the result as JSON to this path.
 // Measured: time until every chunk is resident, then 5 s of orbiting:
 // frame intervals (rAF), the viewer's own frame time, draw calls, GPU cache
