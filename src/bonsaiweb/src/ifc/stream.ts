@@ -6,9 +6,9 @@
 // mesh per distinct representation, one instance per placement, and the
 // .ifcview for the next open.
 
-import type { File } from 'ifcopenshell';
-import { Iterator, Settings } from 'ifcopenshell/geom';
-import type { SettingInput } from 'ifcopenshell/geom';
+import type { File } from '@aeco-dev/ifcopenshell';
+import { Iterator, Settings } from '@aeco-dev/ifcopenshell/geom';
+import type { SettingInput } from '@aeco-dev/ifcopenshell/geom';
 import { georefOf } from './georef.js';
 import type { Georef } from './georef.js';
 import { KERNEL_PLUGINS, ensurePlugin, geometryLibrary, ifcRuntime } from './runtime.js';
@@ -330,7 +330,7 @@ export async function streamShapes( file: File, { only = null, part = null, numT
 					// shape are not in the stream: the second time is not drawn
 					if ( ! remaining.delete( id ) ) continue;
 					// the representation id: a geometry that was sent comes again with no
-					// arrays. @ifcopenshell/wasm 0.9 on npm has no id: there every shape
+					// arrays. The upstream wasm 0.9 has no id: there every shape
 					// carries its arrays and the viewer's MeshDedup folds the copies
 					const geometryId = ( geometry as { id?: () => string } ).id?.() ?? '';
 					const known = geometryId !== '' && sent.has( geometryId );

@@ -4,7 +4,7 @@
 // data. A step records the IFC changes and marks the files edited, with or
 // without undo.
 
-import type { File as IfcFile } from 'ifcopenshell';
+import type { File as IfcFile } from '@aeco-dev/ifcopenshell';
 import { markFileEdited } from '../engine/access.js';
 import { keepModels } from '../context/data.js';
 import { on } from '../context/signals.js';

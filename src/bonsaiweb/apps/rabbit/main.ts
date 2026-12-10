@@ -8,7 +8,7 @@
 
 import { bonsaiError, defaultRibbon, defineOperation, findEntity } from '@aeco-dev/bonsaiweb';
 import type { Context } from '@aeco-dev/bonsaiweb';
-import { editAttributes } from 'ifcopenshell/api/attribute';
+import { editAttributes } from '@aeco-dev/ifcopenshell/api/attribute';
 import { bootApp, sampleGroup } from '../shared/boot.js';
 
 /**

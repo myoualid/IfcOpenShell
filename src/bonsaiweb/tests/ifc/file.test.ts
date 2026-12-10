@@ -3,7 +3,7 @@
 // A whole IFC file: its assemblies, its spatial tree, its summary, and a
 // blank one.
 
-import * as ifcopenshell from 'ifcopenshell';
+import * as ifcopenshell from '@aeco-dev/ifcopenshell';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { assemblyTree, blankIfc, className, spatialElements, spatialTree, summarizeFile } from '../../src/ifc/layer.js';
 import { loadSchema } from '../../src/ifc/runtime.js';

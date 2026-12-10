@@ -3,7 +3,7 @@
 // The live IFC files of a context, for a plugin or a page that reads IFC
 // data. ./access.ts has what only the package uses.
 
-import type { EntityInstance, File as IfcFile } from 'ifcopenshell';
+import type { EntityInstance, File as IfcFile } from '@aeco-dev/ifcopenshell';
 import type { Context } from '../context/types.js';
 
 /** The live file of a model, or null. */

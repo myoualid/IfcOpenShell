@@ -36,11 +36,11 @@ Three dependencies are local folders (`file:` in `package.json`), so `npm instal
 
 | Package | Folder | Build it there with |
 | --- | --- | --- |
-| `ifcopenshell` | `../ts/ifcopenshell-js` | `npm run build` |
+| `@aeco-dev/ifcopenshell` | `../ts/aeco-ifcopenshell/package` | `npm run build` in `../ts/ifcopenshell-js`, `npm run stage` in `../ts/ifcopenshell-wasm`, then `npm run assemble` in `../ts/aeco-ifcopenshell` |
 | `@aeco-dev/viewer` | `../ifcviewer-web/npm` | `ninja -C build-web` from the repository root ([README](../../ifcviewer-web/README.md)) |
 | `@aeco-dev/gui` | `../../../drawUI-functions`, a checkout of the drawUI repository beside this one | `npm run build` |
 
-`ifcopenshell` has its own `@ifcopenshell/wasm`, so the import maps of the pages point into `node_modules/ifcopenshell/node_modules/`. `npm run build` puts the gui into `dist/gui.js` and copies the viewer files into `dist/assets/viewer/`: an app installs neither of them.
+`@aeco-dev/ifcopenshell` holds its wasm in `wasm/`: the import maps of the pages point into `node_modules/@aeco-dev/ifcopenshell/`. `npm run build` puts the gui into `dist/gui.js` and copies the viewer files into `dist/assets/viewer/`: an app installs neither of them.
 
 ## Commits
 

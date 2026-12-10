@@ -15,7 +15,7 @@ import { engineModel, reportFailure, setModelAssemblies, trackModel } from '../e
 import { loadIfcLayer, modelBytes } from '../engine/access.js';
 import { streamGeometry } from '../engine/geometry.js';
 import type { Engine, NamedBytes } from '../engine/types.js';
-import type { File as IfcFile } from 'ifcopenshell';
+import type { File as IfcFile } from '@aeco-dev/ifcopenshell';
 import { findModel } from '../context/data.js';
 import { bonsaiError } from '../context/errors.js';
 import { createLogger } from '../context/log.js';

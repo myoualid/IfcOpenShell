@@ -21,7 +21,7 @@ function requests( page ) {
 
 }
 
-const ifcopenshellFiles = ( paths ) => paths.filter( ( path ) => /\/node_modules\/(ifcopenshell|@ifcopenshell)\//.test( path ) );
+const ifcopenshellFiles = ( paths ) => paths.filter( ( path ) => /\/node_modules\/(ifcopenshell|@ifcopenshell|@aeco-dev\/ifcopenshell)\//.test( path ) );
 const workerFiles = ( paths ) => paths.filter( ( path ) => /\/assets\/(ifc-worker\.js|wasm\/)/.test( path ) );
 const drawn = ( page ) => page.evaluate( () => window.bonsai.context.models.map( ( model ) => ( { drawn: model.drawn, live: model.live } ) ) );
 
@@ -47,7 +47,8 @@ test( 'Zero draws an .ifc and an .ifcview, and the page asks for no file of ifco
 	const askedAgain = requests( second );
 	await openApp( second, '/apps/zero/index.html' );
 	await second.evaluate( ( bytes ) => window.bonsai.lib.loadModel( window.bonsai.context, new File( [ new Uint8Array( bytes ) ], 'window_wall.ifcview' ) ), view );
-	expect( await drawn( second ) ).toEqual( [ { drawn: true, live: false } ] );
+	// drawn comes from the viewer when it has read the .ifcview, after loadModel returns
+	await expect.poll( () => drawn( second ) ).toEqual( [ { drawn: true, live: false } ] );
 	expect( workerFiles( askedAgain ), 'an .ifcview needs no worker' ).toEqual( [] );
 	expect( ifcopenshellFiles( askedAgain ) ).toEqual( [] );
 

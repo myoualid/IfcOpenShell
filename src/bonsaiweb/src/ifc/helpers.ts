@@ -4,7 +4,7 @@
 // and ifcopenshell with it, the first time a page calls one. A page that
 // reads no IFC data never downloads ifcopenshell.
 
-import type { EntityInstance, File } from 'ifcopenshell';
+import type { EntityInstance, File } from '@aeco-dev/ifcopenshell';
 import type * as Layer from './layer.js';
 import type { Assembly, FileSummary } from './file.js';
 import type { ElementDescription, ElementSummary, Row } from './element.js';

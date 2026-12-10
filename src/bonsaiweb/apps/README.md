@@ -7,14 +7,14 @@ Three apps use the package as an app does: they import `@aeco-dev/bonsaiweb` by 
 | App | Folder | Rule |
 | --- | --- | --- |
 | Zero | `zero/` | A viewer. It opens an `.ifcview` or an `.ifcfed`, and the page asks for no file of ifcopenshell. For an `.ifc`, the worker makes the geometry, and no live file opens. Its ribbon is the small ribbon of a viewer |
-| Rabbit | `rabbit/` | Each model draws with no live file. The user opens the live file of the models to work on (the button of each row in the Federation panel), and closes it after. The app edits IFC data with `ifcopenshell/api` in a step: the Review group writes the description of the selected elements |
+| Rabbit | `rabbit/` | Each model draws with no live file. The user opens the live file of the models to work on (the button of each row in the Federation panel), and closes it after. The app edits IFC data with `@aeco-dev/ifcopenshell/api` in a step: the Review group writes the description of the selected elements |
 | Exchange | `exchange/` | Zero inside a CDE: each file comes from the server of the CDE. The uploader sends the `.ifc` and the `.ifcview` that its browser makes. A user who opens the file gets that `.ifcview`; for an `.ifc` with none, the browser of the user makes it and keeps it for that user only |
 
 `docs/examples/viewer.html` is a page with no shell: the engine and a script only.
 
 ## Run them
 
-1. Build the local `ifcopenshell` package: `npm run generate` and `npm run build` in `src/ts/ifcopenshell-js`.
+1. Make the local `@aeco-dev/ifcopenshell` package: `npm run generate` and `npm run build` in `src/ts/ifcopenshell-js`, then `npm run assemble` in `src/ts/aeco-ifcopenshell`.
 2. In `src/bonsaiweb`: `npm run build` (or `npm run dev`, which rebuilds on each change), then `npm run serve`.
 3. Open `/apps/zero/`, `/apps/rabbit/` or `/apps/exchange/` on that server.
 
@@ -24,7 +24,7 @@ Each app is TypeScript. `npm run build` compiles each `.ts` file of `apps/` into
 
 | File | What it does |
 | --- | --- |
-| `*/index.html` | Links `css/main.css`, maps `@aeco-dev/bonsaiweb` and `ifcopenshell` by name, and loads `main.js` |
+| `*/index.html` | Links `css/main.css`, maps `@aeco-dev/bonsaiweb` and `@aeco-dev/ifcopenshell` by name, and loads `main.js` |
 | `*/main.ts` | The app: its title, its ribbon, where it keeps files |
 | `shared/boot.ts` | `bootApp( container, options )`: the shell, the engine and the context, and what a library leaves to its page (below). The small ribbon of a viewer, and the Load sample button |
 | `shared/remote.ts` | Fetches a shared file for `?src=` |

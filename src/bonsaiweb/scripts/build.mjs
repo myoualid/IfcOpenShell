@@ -41,8 +41,8 @@ const assets = resolve( outdir, 'assets' );
 const require = createRequire( resolve( root, 'package.json' ) );
 
 // The wasm that the worker loads: ./wasm/ beside ifc-worker.js, as the asset
-// manifest of @ifcopenshell/wasm says. The copy is the one that ifcopenshell
-// uses, which the worker bundles. Its plugin manifest names the files: the
+// manifest of @aeco-dev/ifcopenshell/wasm says. The worker bundles that
+// package. Its plugin manifest names the files: the
 // core, each schema and its mapping, and the kernels of KERNEL_PLUGINS
 // (src/ifc/runtime.ts).
 async function copyWasm() {
@@ -51,8 +51,7 @@ async function copyWasm() {
 	const list = source.match( /^export const KERNEL_PLUGINS\b[^[]*\[([^\]]*)\]/m );
 	if ( ! list ) throw new Error( 'build: no KERNEL_PLUGINS in src/ifc/runtime.ts' );
 	const kernels = [ ...list[ 1 ].matchAll( /'([^']+)'/g ) ].map( ( match ) => match[ 1 ] );
-	const ifcopenshell = fileURLToPath( import.meta.resolve( 'ifcopenshell' ) );
-	const wasm = dirname( createRequire( ifcopenshell ).resolve( '@ifcopenshell/wasm/wasm/ifcopenshell_wasm.wasm' ) );
+	const wasm = dirname( require.resolve( '@aeco-dev/ifcopenshell/wasm/wasm/ifcopenshell_wasm.wasm' ) );
 	const plugins = JSON.parse( await readFile( resolve( wasm, 'ifcopenshell_plugins.json' ), 'utf8' ) );
 	const missing = kernels.filter( ( kernel ) => ! plugins.kernel[ kernel ] );
 	if ( missing.length ) throw new Error( `build: the wasm has no kernel ${ missing.join( ', ' ) } (it has ${ Object.keys( plugins.kernel ).join( ', ' ) })` );
@@ -116,7 +115,7 @@ export function codeOptions( { minify = true, sourcemap = false, write = true, o
 		write,
 		metafile: ! write,
 		logLevel: write ? 'info' : 'warning',
-		external: [ 'ifcopenshell', 'ifcopenshell/*' ],
+		external: [ '@aeco-dev/ifcopenshell', '@aeco-dev/ifcopenshell/*' ],
 		plugins: [ inlineCss( minify ) ],
 	};
 

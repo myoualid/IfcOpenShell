@@ -6,6 +6,14 @@ Each release of `@aeco-dev/bonsaiweb`, newest first. While the version is `0.x`,
 
 ## Unreleased
 
+### IfcOpenShell from @aeco-dev/ifcopenshell
+
+The peer dependency is `@aeco-dev/ifcopenshell`, not `ifcopenshell`. It is one package with the IfcOpenShell JS and its wasm, and it has the lazy open, the split schema and the triangulation id that the upstream `ifcopenshell` 0.9 does not have.
+
+- Install `@aeco-dev/ifcopenshell` beside the package, in place of `ifcopenshell` and `@ifcopenshell/wasm`.
+- Import `@aeco-dev/ifcopenshell`, `@aeco-dev/ifcopenshell/api/<module>` and `@aeco-dev/ifcopenshell/util/<module>`.
+- In an import map, `@ifcopenshell/wasm` and `@ifcopenshell/wasm/api` become `@aeco-dev/ifcopenshell/wasm` (`wasm/browser.js`) and `@aeco-dev/ifcopenshell/wasm/api` (`wasm/wasm/ifcopenshell_api.mjs`).
+
 ### A default ribbon, and three apps
 
 - `createShell( container )` needs no options. With no ribbon, it is `defaultRibbon` (the work modes Federation, Navigate and View); with no layout, a small screen shows the properties first. An app filters `defaultRibbon.buttons` or appends its own groups.

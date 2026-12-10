@@ -40,10 +40,11 @@
     "docs": "typedoc"
   },
   "peerDependencies": {
-    "ifcopenshell": "^0.1.0"
+    "@aeco-dev/ifcopenshell": "^0.1.0"
   },
   "devDependencies": {
     "@aeco-dev/gui": "file:../../../drawUI-functions",
+    "@aeco-dev/ifcopenshell": "file:../ts/aeco-ifcopenshell/package",
     "@aeco-dev/viewer": "file:../ifcviewer-web/npm",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.64.1",
@@ -52,7 +53,6 @@
     "eslint": "^10.12.0",
     "eslint-config-mdcs": "^5.0.0",
     "globals": "^17.13.0",
-    "ifcopenshell": "file:../ts/ifcopenshell-js",
     "typedoc": "^0.28.20",
     "typedoc-plugin-markdown": "^4.14.1",
     "typescript": "^5.9.3",

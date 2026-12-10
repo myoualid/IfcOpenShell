@@ -7,9 +7,9 @@
 //
 //   node: { id, type, name, guid, isContainer, children }
 
-import type { EntityInstance, File } from 'ifcopenshell';
-import { getDecomposition, getParts } from 'ifcopenshell/util/element';
-import { getStoreyElevation } from 'ifcopenshell/util/placement';
+import type { EntityInstance, File } from '@aeco-dev/ifcopenshell';
+import { getDecomposition, getParts } from '@aeco-dev/ifcopenshell/util/element';
+import { getStoreyElevation } from '@aeco-dev/ifcopenshell/util/placement';
 import { asString, byIdOrNull } from './values.js';
 
 /** A node of the spatial tree: a site, building, storey, space, or element. */

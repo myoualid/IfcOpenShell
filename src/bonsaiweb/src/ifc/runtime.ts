@@ -3,8 +3,8 @@
 // The ifcopenshell runtime: its wasm starts once for the page (or the
 // worker) on the first call, and its plugins load as a file needs them.
 
-import * as ifcopenshell from 'ifcopenshell';
-import type { File, IfcOpenShell, PluginKind } from 'ifcopenshell';
+import * as ifcopenshell from '@aeco-dev/ifcopenshell';
+import type { File, IfcOpenShell, PluginKind } from '@aeco-dev/ifcopenshell';
 
 /**
  * The kernels of a geometry stream, in order: each element goes to the first

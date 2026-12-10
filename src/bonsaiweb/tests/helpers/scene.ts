@@ -5,8 +5,8 @@
 //   const { context, viewer, modelId } = await scene( [ 'a', 'b' ] );
 //   const { context, file, walls } = await liveScene();   // with a live IFC4 file
 
-import * as ifcopenshell from 'ifcopenshell';
-import type { File as IfcFile } from 'ifcopenshell';
+import * as ifcopenshell from '@aeco-dev/ifcopenshell';
+import type { File as IfcFile } from '@aeco-dev/ifcopenshell';
 import { createEngine, trackModel, whenSettled } from '../../src/engine/engine.js';
 import { loadSchema } from '../../src/ifc/runtime.js';
 import { createContext, update } from '../../src/context/context.js';

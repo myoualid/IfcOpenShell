@@ -3,7 +3,7 @@
 // Reading an element of a real IFC4 file: the attributes its class has, its
 // description and its summary.
 
-import * as ifcopenshell from 'ifcopenshell';
+import * as ifcopenshell from '@aeco-dev/ifcopenshell';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { describeElement, editPset, psetValues, summarizeElement } from '../../src/ifc/layer.js';
 import { hasAttribute } from '../../src/ifc/values.js';

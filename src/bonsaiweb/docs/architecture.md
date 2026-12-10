@@ -68,7 +68,7 @@ Each part has the same sections: what it is for, its public API, what is interna
 - **Internal.** `layer.ts`, the module the helpers and the engine load; the sync implementations in `element.ts`, `file.ts`, `spatial.ts`, `georef.ts`, `stream.ts`.
 - **Lifecycle.** Nothing loads until a helper is called; then `layer.ts` and ifcopenshell load once for the page.
 - **Desktop.** The convert worker writes the geometry in the `.ifcview` format of the desktop viewer.
-- **Depends on.** context; the `ifcopenshell` package.
+- **Depends on.** context; the `@aeco-dev/ifcopenshell` package.
 - **Tests.** `tests/ifc/`, on the IFC files of `apps/files/ifc/`.
 
 ### engine

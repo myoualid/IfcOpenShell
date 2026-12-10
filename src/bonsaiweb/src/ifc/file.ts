@@ -3,8 +3,8 @@
 // A whole IFC file: a blank one, what one holds, and its element
 // assemblies.
 
-import * as ifcopenshell from 'ifcopenshell';
-import type { EntityInstance, File } from 'ifcopenshell';
+import * as ifcopenshell from '@aeco-dev/ifcopenshell';
+import type { EntityInstance, File } from '@aeco-dev/ifcopenshell';
 import { loadSchema } from './runtime.js';
 import { asEntities, asEntity, asString } from './values.js';
 

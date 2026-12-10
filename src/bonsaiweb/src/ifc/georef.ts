@@ -3,7 +3,7 @@
 // Where the georeferencing of a file places it, as the desktop's
 // ModelGeoref and the viewer's streamEnd take it.
 
-import type { EntityInstance, File } from 'ifcopenshell';
+import type { EntityInstance, File } from '@aeco-dev/ifcopenshell';
 import { asEntities, asEntity, asNumber, asNumbers, asString, hasAttribute } from './values.js';
 
 /** Where an IFC file is on the map: its map conversion as a matrix, and its units. */

@@ -4,8 +4,8 @@
 // ifcopenshell raises for an id that is not in the file, as in Python; here
 // "not in the file" is null.
 
-import { EntityInstance } from 'ifcopenshell';
-import type { AttributeValueType, File } from 'ifcopenshell';
+import { EntityInstance } from '@aeco-dev/ifcopenshell';
+import type { AttributeValueType, File } from '@aeco-dev/ifcopenshell';
 
 export const asEntity = ( value: AttributeValueType | undefined ): EntityInstance | null => ( value instanceof EntityInstance ? value : null );
 

@@ -5,7 +5,7 @@
 // model by its id; the engine keeps what that model holds outside the
 // context, keyed by the same id.
 
-import type { File as IfcFile } from 'ifcopenshell';
+import type { File as IfcFile } from '@aeco-dev/ifcopenshell';
 import type { Camera, Context } from '../context/types.js';
 import type { ViewerApi } from './viewer-api.js';
 

@@ -4,9 +4,9 @@
 // the entity they read; the relationship walks are ifcopenshell's
 // (ifcopenshell.util.element).
 
-import { addPset } from 'ifcopenshell/api/pset';
-import type { AttributeValueType, EntityInstance } from 'ifcopenshell';
-import { getContainer, getPredefinedType, getPsets, getType } from 'ifcopenshell/util/element';
+import { addPset } from '@aeco-dev/ifcopenshell/api/pset';
+import type { AttributeValueType, EntityInstance } from '@aeco-dev/ifcopenshell';
+import { getContainer, getPredefinedType, getPsets, getType } from '@aeco-dev/ifcopenshell/util/element';
 import { bonsaiError } from '../context/errors.js';
 import { asEntities, asEntity, asString } from './values.js';
 
