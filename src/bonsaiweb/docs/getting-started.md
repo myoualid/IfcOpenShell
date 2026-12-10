@@ -151,7 +151,7 @@ When the operation cannot run now, `runOperation` rejects with `NOT_ALLOWED` and
 ```ts
 import { attachUndo, createEngine, createContext, createShell, fileSystemStorage, showContext } from '@aeco-dev/bonsaiweb';
 
-const shell = await createShell( document.body, configuration );   // copy app/configuration/
+const shell = await createShell( document.body );                  // the default ribbon
 const engine = await createEngine( shell.canvas );
 const app = createContext( engine );
 attachUndo( app );

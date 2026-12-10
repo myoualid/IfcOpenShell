@@ -16,6 +16,7 @@ import { isDirty, subscribe } from '../context/context.js';
 import { on } from '../context/signals.js';
 import type { Context } from '../context/types.js';
 import { createActions, runAction } from './actions.js';
+import { defaultRibbon } from './default-ribbon.js';
 import { enableDrop } from './drop.js';
 import { mountPanel } from './panels/host.js';
 import { BUILT_IN_PANELS } from './panels/index.js';
@@ -45,11 +46,16 @@ function addStylesheets(): void {
 
 }
 
-/** Draws the page in `container`. The viewer goes in shell.canvas. */
-export function createShell( container: HTMLElement, options: ShellOptions ): Shell {
+/**
+ * Draws the page in `container`. The viewer goes in shell.canvas. With no
+ * ribbon, it is defaultRibbon; with no layout, a small screen shows the
+ * properties first.
+ */
+export function createShell( container: HTMLElement, options: ShellOptions = {} ): Shell {
 
 	addStylesheets();
-	const page = workspace( options.layout );
+	const ribbon = options.ribbon ?? defaultRibbon;
+	const page = workspace( options.layout ?? { compactPanel: 'properties' } );
 	const canvas = el( 'div', { class: 'bonsai-viewport' } );
 	const progress = statusBar();
 	page.viewport.append( canvas );
@@ -61,7 +67,7 @@ export function createShell( container: HTMLElement, options: ShellOptions ): Sh
 		workspace: page,
 		canvas,
 		progress,
-		ribbon: options.ribbon,
+		ribbon,
 		controls: new Map(),
 		panels: new Map(),
 		actions: new Map(),
@@ -71,9 +77,9 @@ export function createShell( container: HTMLElement, options: ShellOptions ): Sh
 		cleanups: [],
 	};
 	shell.actions = createActions( shell );
-	for ( const mode of options.ribbon.workModes ) page.ribbon.addTab( mode.id, mode.name );
-	addRibbonGroups( shell, options.ribbon.buttons );
-	page.ribbon.select( options.ribbon.defaultWorkMode );
+	for ( const mode of ribbon.workModes ) page.ribbon.addTab( mode.id, mode.name );
+	addRibbonGroups( shell, ribbon.buttons );
+	page.ribbon.select( ribbon.defaultWorkMode );
 	return shell;
 
 }
@@ -125,7 +131,7 @@ export async function showContext( shell: Shell, context: Context, { plugins = [
 	shell.storage = storage;
 	shell.plugins = plugins;
 	// the work modes and groups of the plugins, after those of the page
-	const page = shell.options.ribbon;
+	const page = shell.ribbon;
 	shell.ribbon = withPluginRibbons( page, plugins );
 	for ( const mode of shell.ribbon.workModes.slice( page.workModes.length ) ) shell.workspace.ribbon.addTab( mode.id, mode.name );
 	addRibbonGroups( shell, shell.ribbon.buttons.slice( page.buttons.length ) );

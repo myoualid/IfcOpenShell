@@ -69,11 +69,12 @@ export interface RibbonConfig {
 
 /**
  * What createShell() takes: the ribbon, the sizes of the docks, and the
- * behaviour of the page.
+ * behaviour of the page. Each one has a default.
  */
 export interface ShellOptions {
-	ribbon: RibbonConfig;
-	/** the sizes of the docks, and the panel a small screen shows first (workspace() of the gui, shell/gui.ts) */
+	/** the default is defaultRibbon */
+	ribbon?: RibbonConfig;
+	/** the sizes of the docks, and the panel a small screen shows first (workspace() of the gui, shell/gui.ts). The default shows the properties first */
 	layout?: WorkspaceOptions;
 	/** the URL of an image for the footer */
 	logo?: string;
