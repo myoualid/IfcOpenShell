@@ -9,7 +9,7 @@ import { createEngine, whenSettled } from '../../src/engine/index.js';
 import { engineModel } from '../../src/engine/engine.js';
 import { writeContextFiles } from '../../src/context/files/context-files.js';
 import { writeStoredZip } from '../../src/context/files/zip.js';
-import { addGroup, clearContext, describeContext, exportModel, listModels, loadModel, newModel, openContext, removeGroup, removeModel, renameModel, setGroupHidden, setModelGroup, setModelHidden, setModelTransform } from '../../src/model/index.js';
+import { addGroup, clearContext, closeLiveFile, describeContext, exportModel, listModels, loadModel, newModel, openContext, openLiveFile, removeGroup, removeModel, renameModel, setGroupHidden, setModelGroup, setModelHidden, setModelTransform } from '../../src/model/index.js';
 import { addLocalModel, addModel, loadIfc } from '../../src/model/load.js';
 import { createContext, isBonsaiError, isDirty, on, update } from '../../src/context/index.js';
 import type { Context } from '../../src/context/index.js';
@@ -64,7 +64,7 @@ describe( 'loading an .ifc', () => {
 		expect( context.federation.models ).toMatchObject( [ { id: modelId, path: 'window_wall.ifc', displayName: 'window_wall.ifc' } ] );
 		expect( context.models ).toMatchObject( [ { id: modelId, name: 'window_wall.ifc', live: true } ] );
 		expect( ready ).toHaveBeenCalledWith( { modelId, name: 'window_wall.ifc' } );
-		expect( listModels( context ) ).toEqual( [ { modelId, name: 'window_wall.ifc', visible: true, live: true, edited: false } ] );
+		expect( listModels( context ) ).toEqual( [ { modelId, name: 'window_wall.ifc', visible: true, live: true, ifc: true, edited: false } ] );
 
 	} );
 
@@ -76,7 +76,7 @@ describe( 'loading an .ifc', () => {
 		expect( opened ).toMatchObject( { name: 'window_wall.ifc', warnings: [] } );
 		expect( viewer.objects.length ).toBeGreaterThan( 0 );
 		expect( viewer.objects.every( ( row ) => row.guid ) ).toBe( true );
-		expect( context.models ).toMatchObject( [ { id: modelId, drawn: true, live: true } ] );
+		expect( context.models ).toMatchObject( [ { id: modelId, drawn: true, live: false } ] );
 		await vi.waitFor( () => expect( engineModel( engine, modelId! )?.view?.name ).toBe( 'window_wall.ifcview' ) );
 		expect( ( await exportModel( context, modelId!, 'view' ) ).name ).toBe( 'window_wall.ifcview' );
 		expect( ( await exportModel( context, modelId!, 'zip' ) ).name ).toBe( 'window_wall.zip' );
@@ -93,8 +93,28 @@ describe( 'loading an .ifc', () => {
 		expect( opened ).toMatchObject( { name: 'window_wall.zip', warnings: [] } );
 		expect( opened.modelIds ).toHaveLength( 1 );
 		expect( context.models.map( ( model ) => model.id ) ).toEqual( [ first, opened.modelIds[ 0 ] ] );
-		expect( context.models[ 1 ] ).toMatchObject( { name: 'window_wall.ifc', live: true } );
+		expect( context.models[ 1 ] ).toMatchObject( { name: 'window_wall.ifc', live: false } );
 		expect( await code( loadModel( context, new File( [ writeStoredZip( [ { name: 'notes.txt', data: new Uint8Array( 1 ) } ] ) as BlobPart ], 'notes.zip' ) ) ) ).toBe( 'INVALID_ARGUMENT' );
+
+	} );
+
+	it( 'opens and closes the live file of a drawn model, and keeps its edits on close', async () => {
+
+		const { engine, context } = await drawn();
+		const [ modelId ] = ( await loadModel( context, await windowWall() ) ).modelIds;
+		const ready = vi.fn();
+		on( context, 'liveIfcReady', ready );
+		expect( await openLiveFile( context, modelId! ) ).toBe( true );
+		expect( context.models[ 0 ] ).toMatchObject( { live: true } );
+		expect( ready ).toHaveBeenCalledWith( { modelId, name: 'window_wall.ifc' } );
+		await step( context, 'Rename', () => engineModel( engine, modelId! )!.file!.byType( 'IfcWall' )[ 0 ]!.set( 'Name', 'Edited wall' ) );
+		closeLiveFile( context, modelId! );
+		expect( context.models[ 0 ] ).toMatchObject( { live: false } );
+		expect( engineModel( engine, modelId! )!.file ).toBe( null );
+		expect( await ( await exportModel( context, modelId!, 'ifc' ) ).text() ).toContain( 'Edited wall' );
+		expect( await openLiveFile( context, modelId! ) ).toBe( true );
+		expect( engineModel( engine, modelId! )!.file!.byType( 'IfcWall' )[ 0 ]!.get( 'Name' ) ).toBe( 'Edited wall' );
+		expect( await code( openLiveFile( context, 'nope' ) ) ).toBe( 'NOT_FOUND' );
 
 	} );
 

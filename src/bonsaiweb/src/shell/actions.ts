@@ -7,7 +7,7 @@
 import type { ExportFormat } from '../model/models.js';
 import { exportModel } from '../model/models.js';
 import { loadModel } from '../model/load.js';
-import { clearContext } from '../model/context.js';
+import { clearContext } from '../model/open.js';
 import { redo, runOperation, undo } from '../undo/history.js';
 import { snapshot } from '../view/display.js';
 import { isDirty } from '../context/context.js';

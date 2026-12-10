@@ -116,7 +116,7 @@ structure/STR.ifcview
 
 `source.path` names the model, usually the `.ifc`. The `.ifcview` with the same stem is the sidecar, the pair the per-model download already writes. A directory in the path (`structure/STR.ifc`) keeps two models from sharing a filename.
 
-`src/context/files/ifcfed.ts` holds the format, `src/context/paths.ts` the path rules, and `src/context/files/context-files.ts` reads and writes the files of a whole context. `openContext( context, source )` (`src/model/context.ts`) is the only opener. A zip, a dropped folder, and a future connector all hand it `{ path, bytes }` entries.
+`src/context/files/ifcfed.ts` holds the format, `src/context/paths.ts` the path rules, and `src/context/files/context-files.ts` reads and writes the files of a whole context. `openContext( context, source )` (`src/model/open.ts`) is the only opener. A zip, a dropped folder, and a future connector all hand it `{ path, bytes }` entries.
 
 | How the bytes arrive | Code | What it does |
 |----------------------|------|----------------|

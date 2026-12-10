@@ -32,7 +32,7 @@ What Bonsai Web does, the functions for each feature, and where the result is ke
 
 | Feature | Functions | Kept in |
 | --- | --- | --- |
-| The live ifcopenshell file of a model | `liveFile`, `findEntity` | The `.ifc` of the model |
+| The live ifcopenshell file of a model: open, close, read | `openLiveFile`, `closeLiveFile`, `liveFile`, `findEntity` | The `.ifc` of the model |
 | Attributes, property sets, quantity sets | `describeElement`, `summarizeElement`, `attributesOf`, `psetsOf`, `psetValues` | |
 | Write a property set, with undo | `step` + `editPset` | The `.ifc` of the model |
 | The spatial tree and the storey of an element | `spatialTree`, `spatialElements`, `storeyOf`, `isSpatial` | |

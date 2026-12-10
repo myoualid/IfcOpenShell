@@ -152,18 +152,17 @@ function selectedGuids( api: ViewerApi, ids: readonly number[] ): string[] {
 function onSelection( engine: Engine, ids: number[] | null ): void {
 
 	const context = engine.context;
-	if ( context && engine.viewer ) {
+	if ( ! context || ! engine.viewer ) return;
+	const guids = selectedGuids( engine.viewer, ids ?? [] );
+	// the viewer reports back the selection the context gave it (an open, an undo): no change
+	if ( same( guids, context.selection ) ) return;
+	update( context, ( draft ) => {
 
-		const guids = selectedGuids( engine.viewer, ids ?? [] );
-		if ( ! same( guids, context.selection ) ) update( context, ( draft ) => {
+		draft.selection = guids;
 
-			draft.selection = guids;
-
-		} );
-		// in volume mode, the measurement follows the selection
-		syncVolume( context, ids ?? [] );
-
-	}
+	} );
+	// in volume mode, the measurement follows the selection
+	syncVolume( context, ids ?? [] );
 
 	// A click runs this, then publishPick, in the same turn. A box selection runs
 	// only this: its active object is published here.

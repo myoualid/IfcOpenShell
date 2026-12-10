@@ -9,7 +9,7 @@
 // and a handler that takes such a payload.
 
 import { loadModel } from '../model/load.js';
-import { openContext } from '../model/context.js';
+import { openContext } from '../model/open.js';
 import { runOperation } from '../undo/history.js';
 import type { FileEntry } from '../context/files/ifcfed.js';
 import { basename, isContextPath } from '../context/paths.js';

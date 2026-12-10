@@ -73,12 +73,13 @@ const image = await snapshot( context );           // a Blob
 
 ## 3. Read the IFC data
 
-Each model that came from an `.ifc` has a live ifcopenshell file. The IFC helpers load ifcopenshell the first time a page calls one.
+A model that came from an `.ifc` can have a live ifcopenshell file. With a viewer, a load only draws the model: `openLiveFile( context, modelId )` opens its live file, and `closeLiveFile` closes it again. A headless engine opens the live file when it loads the model. The IFC helpers load ifcopenshell the first time a page calls one.
 
 ```ts
-import { describeElement, findEntity, liveFile, psetValues } from '@aeco-dev/bonsaiweb';
+import { describeElement, findEntity, liveFile, openLiveFile, psetValues } from '@aeco-dev/bonsaiweb';
 
 const [ model ] = context.models;
+if ( model ) await openLiveFile( context, model.id );
 const ifc = model ? liveFile( context, model.id ) : null;
 for ( const door of ifc?.byType( 'IfcDoor' ) ?? [] ) console.log( door.get( 'Name' ) );
 

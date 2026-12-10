@@ -9,7 +9,7 @@ import { createEngine } from '../../src/engine/index.js';
 import { engineModel } from '../../src/engine/engine.js';
 import { modelBytes, rowsOf } from '../../src/engine/access.js';
 import { redrawObjects } from '../../src/engine/redraw.js';
-import { loadModel } from '../../src/model/index.js';
+import { loadModel, openLiveFile } from '../../src/model/index.js';
 import { setColor } from '../../src/object/index.js';
 import { createContext } from '../../src/context/index.js';
 import { fakeViewer } from '../helpers/fake-viewer.js';
@@ -22,6 +22,7 @@ it( 'replaces the objects of the products it draws again, and of those removed',
 	const context = createContext( engine );
 	const file = new File( [ await readFile( new URL( '../../app/files/ifc/window_wall.ifc', import.meta.url ) ) ], 'window_wall.ifc' );
 	const [ modelId ] = ( await loadModel( context, file ) ).modelIds;
+	await openLiveFile( context, modelId! );
 	const live = engineModel( engine, modelId! )!.file!;
 	const wall = live.byType( 'IfcWall' )[ 0 ]!;
 	const guid = String( wall.get( 'GlobalId' ) );

@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createEngine, destroyEngine, whenSettled } from '../../src/engine/index.js';
 import { engineModel, setModelAssemblies, trackModel } from '../../src/engine/engine.js';
 import { createContext, isDirty, on, update } from '../../src/context/index.js';
+import { dataOf, markSaved, replaceData } from '../../src/context/context.js';
 import { addLocalModel } from '../../src/model/load.js';
 import { setObjectsColor, setObjectsVisible } from '../../src/object/state.js';
 import { fakeViewer } from '../helpers/fake-viewer.js';
@@ -80,6 +81,37 @@ describe( 'the viewer follows context', () => {
 		update( context, ( draft ) => setObjectsColor( draft, new Map( [[ modelId, [ 'a' ]]] ), null ) );
 		await whenSettled( engine );
 		expect( viewer.state() ).toEqual( { hidden: [], colors: {} } );
+		destroyEngine( engine );
+
+	} );
+
+	it( 'counts no change when the viewer reports back the selection the context gave it', async () => {
+
+		const { viewer, engine, context } = await scene();
+		// an open: the saved selection, no active element, nothing to save
+		replaceData( context, { ...dataOf( context ), selection: [ 'b' ] }, { revision: 0 } );
+		markSaved( context );
+		await whenSettled( engine );
+		await tick();
+		expect( viewer.getSelection() ).toEqual( [ 2 ] );
+		expect( context.active ).toBe( null );
+		expect( isDirty( context ) ).toBe( false );
+		destroyEngine( engine );
+
+	} );
+
+	it( 'sends nothing for a part of the data that keeps its reference', async () => {
+
+		const { viewer, engine, context, modelId } = await scene();
+		update( context, ( draft ) => setObjectsVisible( draft, new Map( [[ modelId, [ 'b' ]]] ), false ) );
+		update( context, ( draft ) => setObjectsColor( draft, new Map( [[ modelId, [ 'a' ]]] ), '#ff0000' ) );
+		await whenSettled( engine );
+		const setVisible = vi.spyOn( viewer, 'setVisible' );
+		const setColor = vi.spyOn( viewer, 'setColor' );
+		update( context, ( draft ) => { draft.render.background = '#abcdef'; } );
+		await whenSettled( engine );
+		expect( setVisible ).not.toHaveBeenCalled();
+		expect( setColor ).not.toHaveBeenCalled();
 		destroyEngine( engine );
 
 	} );

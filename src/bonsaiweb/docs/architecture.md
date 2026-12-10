@@ -42,7 +42,7 @@ Each folder of `src/` imports only the folders above it in this table. A domain 
 | ifcopenshell and the IFC layer | A page first reads IFC data, or an `.ifc` opens | `ifc/helpers.ts`, `engine/access.ts` (`loadIfcLayer`) |
 | The shell, the gui and the layout | The first `createShell()` | `shell/load.ts` |
 | Each built-in panel | The shell mounts it | `shell/panels/index.ts` (`BUILT_IN_PANELS`) |
-| Zip code | A zip opens, or a save writes one | `model/context.ts`, `storage/save.ts` |
+| Zip code | A zip opens, or a save writes one | `model/open.ts`, `storage/save.ts` |
 | The viewer scripts and wasm | `createEngine()` with a container | `engine/load-viewer.ts` |
 
 `scripts/size.mjs` builds the package and checks the entry: what a page downloads at once stays within one budget, and holds no dependency, no IFC layer, no shell and no panel.
@@ -76,17 +76,17 @@ Each part has the same sections: what it is for, its public API, what is interna
 - **Purpose.** What draws a context and opens its files: the viewer, the live IFC files and their bytes, the convert worker.
 - **Public API.** `createEngine`, `destroyEngine`, `whenSettled`; `liveFile`, `findEntity` (`live.ts`); `Engine` (`alive`, `container`), `EngineOptions`, `Ids`, `ViewCache`.
 - **Internal.** `access.ts`, what the domains share: the viewer of a context, ids to GlobalIds by model, the IFC layer (`loadIfcLayer`), the bytes and the edits of a model. Every other field of `Engine`, `EngineModel`, the viewer API (`viewer-api.ts`) and the viewer's numbers: `sourceId` for a model, `objectId` for an element. They do not leave the engine; the build strips them from the declarations.
-- **Lifecycle.** `createEngine( container, { assets } )` loads the viewer scripts from the assets folder (`dist/assets/`), makes the viewer and starts the worker from the same folder; it rejects with `NOT_SUPPORTED` with no WebGPU. `createEngine( null )` is headless. With `workerCount` above 1, an `.ifc` of 16 MB or more converts on that number of workers: each worker takes a part of the shapes, the elements that share a shape stay on one worker, and the workers that the file started end with it. Each change of the federation, the objects or the render goes, in order, to `reconcile( previous, next )`, which draws the difference: unit, false origin, model placement, visible models and elements, colours, render settings. A change of the selection, the tool flags or the mouse preset goes to the viewer at once (`applyPage`), so undo and open give the viewer what the context holds. A click, a box selection or a finished draw changes the context and may emit a signal.
+- **Lifecycle.** `createEngine( container, { assets } )` loads the viewer scripts from the assets folder (`dist/assets/`), makes the viewer and starts the worker from the same folder; it rejects with `NOT_SUPPORTED` with no WebGPU. `createEngine( null )` is headless. With `workerCount` above 1, an `.ifc` of 16 MB or more converts on that number of workers: each worker takes a part of the shapes, the elements that share a shape stay on one worker, and the workers that the file started end with it. Each change of the federation, the objects or the render goes, in order, to `reconcile( previous, next )`, which draws the difference: unit, false origin, model placement, visible models and elements, colours, render settings. A change of the selection, the tool flags or the mouse preset goes to the viewer at once (`applyPage`), so undo and open give the viewer what the context holds. A click, a box selection or a finished draw changes the context and may emit a signal. When the viewer reports the selection that the context gave it (an open, an undo), the context does not change.
 - **Desktop.** The viewer is the C++ viewer core of BonsaiViewer compiled to WebAssembly (`@aeco-dev/viewer`). `SIDECAR_FORMAT_VERSION` matches `IFCVIEW_VERSION` of the core, so an `.ifcview` is the same file on both.
 - **Depends on.** context; ifc by dynamic import; `@aeco-dev/viewer`.
 - **Tests.** `tests/engine/`, on the fake viewer of `tests/helpers/`.
 
 ### model, object, view: the domains
 
-- **Purpose.** Plain functions over the context. `model`: load, create, place, hide, group and export models; open and clear a context. `object`: select, hide and colour elements. `view`: the camera, overlays, shading, sections, snapshots, saved views, units and false origin, the pointer mode, the measurement, the preferences.
+- **Purpose.** Plain functions over the context. `model`: load, create, place, hide, group and export models; open and close the live file of a model; open and clear a context. `object`: select, hide and colour elements. `view`: the camera, overlays, shading, sections, snapshots, saved views, units and false origin, the pointer mode, the measurement, the preferences.
 - **Public API.** The functions of each `index.ts`; [features.md](features.md) maps them to features.
 - **Internal.** What the `index.ts` does not give: `object/state.ts` changes `context.objects`; `model/load.ts` adds a model entry (`addLocalModel`) and loads the bytes (`addModel`, `loadIfc`).
-- **Lifecycle.** A function checks its arguments, then calls `update()`. With no ids, a function acts on the selection. A function that reads IFC data awaits the IFC layer.
+- **Lifecycle.** A function checks its arguments, then calls `update()`. With no ids, a function acts on the selection. A function that reads IFC data awaits the IFC layer. With a viewer, `loadModel` and `openContext` only draw each model: `openLiveFile` opens the live file of a model from the `.ifc` bytes that the engine keeps, and `closeLiveFile` writes the edits into those bytes, then disposes the file. With no viewer, the load opens the live file.
 - **Desktop.** The changes land in the context: what the `.ifcfed` holds opens in BonsaiViewer.
 - **Depends on.** context, ifc, engine.
 - **Tests.** `tests/model/`, `tests/object/`, `tests/view/`.

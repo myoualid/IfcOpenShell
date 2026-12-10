@@ -3,7 +3,7 @@
 // The selection and the active object: context.current, which the viewer
 // fills. These functions ask the viewer; the context follows.
 
-import { asList, guidsByModelOf, loadIfcLayer, objectIdsOfModel, rowsOf, viewerOf } from '../engine/access.js';
+import { asList, guidsByModelOf, loadIfcLayer, rowsOf, viewerOf } from '../engine/access.js';
 import { publishPick, whenSettled } from '../engine/engine.js';
 import type { Ids } from '../engine/types.js';
 import { bonsaiError } from '../context/errors.js';
@@ -53,22 +53,16 @@ export const selectByClass = /* @__PURE__ */ defineOperation( {
 	run: async ( context: Context, ifcClass: string ): Promise<{ class: string, matched: number, selected: number }> => {
 
 		const api = viewerOf( context );
-		const { className } = await loadIfcLayer();
+		const { classesOf, className } = await loadIfcLayer();
 		const name = className( ifcClass );
 		if ( ! name ) throw bonsaiError( 'INVALID_ARGUMENT', 'an IFC class is required' );
-		const ids: number[] = [];
-		let matched = 0;
-		for ( const model of context.engine!.models.values() ) {
-
-			if ( ! model.file ) continue;
-			const guids = model.file.byType( name ).map( ( entity ) => entity.get( 'GlobalId' ) ).filter( ( guid ): guid is string => typeof guid === 'string' && !! guid );
-			matched += guids.length;
-			ids.push( ...await objectIdsOfModel( context, model.modelId, guids ) );
-
-		}
-
+		// the element table of the viewer has the class of each element: no live file is needed
+		const rows = await api.getObjects();
+		const classes = await classesOf( name, rows.flatMap( ( row ) => row.type ? [ row.type ] : [] ) );
+		const found = rows.filter( ( row ) => row.objectId > 0 && row.type && classes.has( row.type ) );
+		const ids = found.map( ( row ) => row.objectId );
 		if ( ids.length ) api.setSelection( ids );
-		return { class: name, matched, selected: ids.length };
+		return { class: name, matched: new Set( found.map( ( row ) => row.guid ) ).size, selected: ids.length };
 
 	},
 } );

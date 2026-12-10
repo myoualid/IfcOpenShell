@@ -8,6 +8,7 @@
 // mouse preset. Each takes the viewer and reads nothing else.
 
 import { isDefaultTransform, isModelVisible, isObjectVisible, objectState, vec3 } from '../context/data.js';
+import { same } from '../context/context.js';
 import type { ContextData, FalseOrigin, ModelEntry, Render, Transform } from '../context/types.js';
 import { objectIdsOf } from './objects.js';
 import type { Row } from './objects.js';
@@ -21,10 +22,8 @@ export interface Drawn {
 
 type Rows = () => Promise<Row[]>;
 
-// The data shares each part that did not change, so most comparisons end
-// at ===.
-const json = ( value: unknown ): string => JSON.stringify( value ?? null );
-const same = ( a: unknown, b: unknown ): boolean => a === b || json( a ) === json( b );
+// update() keeps the reference of each part that did not change, so a part
+// changed when its reference changed: === is the whole comparison.
 
 const RENDER_SETTERS = {
 	background: 'setBackground',
@@ -109,7 +108,7 @@ function applyColors( api: ViewerApi, rows: Row[], sourceId: number, before: Rec
 	if ( ids.length ) api.setColor( ids, null );
 	for ( const [ color, guids ] of Object.entries( after ?? {} ) ) {
 
-		if ( same( before?.[ color ], guids ) ) continue;
+		if ( before?.[ color ] === guids ) continue;
 		const painted = objectIdsOf( rows, sourceId, guids );
 		if ( painted.length ) api.setColor( painted, color );
 
@@ -122,7 +121,7 @@ export function applyRender( api: ViewerApi, before: Render | null | undefined, 
 	for ( const [ key, method ] of Object.entries( RENDER_SETTERS ) as Array<[ keyof Render, ( typeof RENDER_SETTERS )[ keyof Render ] ]> ) {
 
 		const value = after[ key ];
-		if ( value == null || same( before?.[ key ], value ) ) continue;
+		if ( value == null || before?.[ key ] === value ) continue;
 		api[ method ]( value );
 
 	}
@@ -137,22 +136,22 @@ export async function reconcile( api: ViewerApi, drawn: Iterable<Drawn>, rows: R
 
 	const before = previous?.federation;
 	const after = next.federation;
-	if ( ! same( before?.unit, after.unit ) ) api.setFederationUnit( after.unit );
-	if ( ! same( before?.origin, after.origin ) ) setOrigin( api, after.origin );
+	if ( before?.unit !== after.unit ) api.setFederationUnit( after.unit );
+	if ( before?.origin !== after.origin ) setOrigin( api, after.origin );
 
 	let table: Row[] | null = null;
 	const visibilityChanged = ( modelId: string ): boolean => ( previous ? modelShown( previous, modelId ) : true ) !== modelShown( next, modelId )
-		|| ! same( previous?.objects[ modelId ]?.base, next.objects[ modelId ]?.base )
-		|| ! same( previous?.objects[ modelId ]?.except, next.objects[ modelId ]?.except );
+		|| previous?.objects[ modelId ]?.base !== next.objects[ modelId ]?.base
+		|| previous?.objects[ modelId ]?.except !== next.objects[ modelId ]?.except;
 	for ( const { modelId, sourceId } of drawn ) {
 
 		const now = modelOf( next, modelId );
 		if ( ! now ) continue;
-		if ( ! same( modelOf( previous, modelId )?.transform, now.transform ) ) applyTransform( api, sourceId, now );
+		if ( modelOf( previous, modelId )?.transform !== now.transform ) applyTransform( api, sourceId, now );
 		if ( visibilityChanged( modelId ) ) applyVisibility( api, table ??= await rows(), sourceId, modelId, next );
 		const colorsWere = previous?.objects[ modelId ]?.colors;
 		const colorsNow = next.objects[ modelId ]?.colors;
-		if ( ! same( colorsWere, colorsNow ) ) applyColors( api, table ??= await rows(), sourceId, colorsWere, colorsNow );
+		if ( colorsWere !== colorsNow ) applyColors( api, table ??= await rows(), sourceId, colorsWere, colorsNow );
 
 	}
 
@@ -200,6 +199,6 @@ export function applyPage( api: ViewerApi, { selection, viewerFlags: flags, navP
 
 	if ( navPreset && navPreset !== api.navPreset() ) api.setNavPreset( navPreset );
 	const selected = [ ...new Set( api.getSelectedObjects().map( ( row ) => row.guid ).filter( Boolean ) ) ];
-	if ( selection && json( selected ) !== json( selection ) ) api.setSelection( selection );
+	if ( selection && ! same( selected, selection ) ) api.setSelection( selection );
 
 }

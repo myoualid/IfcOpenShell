@@ -36,6 +36,37 @@ export function className( value: unknown ): string {
 }
 
 /**
+ * The classes among `types` that are `ifcClass` or a subclass of it, by the
+ * IFC4 class tree. A class that IFC4 does not have matches by its name only.
+ */
+export async function classesOf( ifcClass: string, types: Iterable<string> ): Promise<Set<string>> {
+
+	await loadSchema( 'ifc4' );
+	const schema = ifcopenshell.schemaByName( 'IFC4' )!;
+	const name = className( ifcClass );
+	const found = new Set<string>();
+	for ( const type of new Set( types ) ) {
+
+		let match = type.toLowerCase() === name.toLowerCase();
+		try {
+
+			match ||= Boolean( schema.declarationByName( type )?.isA( name ) );
+
+		} catch {
+
+			// not an IFC4 class
+
+		}
+
+		if ( match ) found.add( type );
+
+	}
+
+	return found;
+
+}
+
+/**
  * A blank IFC4 file: project, site, building and storey, with metric units
  * and a model context, so later geometry has somewhere to live.
  */

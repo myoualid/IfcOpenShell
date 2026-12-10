@@ -2,10 +2,12 @@
 //
 // The Context panel: the models of the federation. A checkbox shows or
 // hides a model, Position places it, Reset puts it back where its file puts
-// it, Download offers its files.
+// it, Download offers its files. The live file button opens or closes the
+// IFC data of a model: properties, the spatial tree and edits need it.
 
 import { modelBytes } from '../../engine/access.js';
 import { listModels, setModelHidden, setModelTransform } from '../../model/models.js';
+import { closeLiveFile, openLiveFile } from '../../model/load.js';
 import type { Context } from '../../context/types.js';
 import { runAction } from '../actions.js';
 import { definePanel } from '../plugins.js';
@@ -202,7 +204,18 @@ export default definePanel( {
 				const item = new LabeledBoxItem( { id, label, checked: model.visible }, { [ id ]: 'folder_open', default: 'folder_open' } );
 				const checkbox = item.dom.querySelector<HTMLInputElement>( 'input[type="checkbox"]' );
 				checkbox?.addEventListener( 'change', () => void run( setModelHidden, model.modelId, ! checkbox.checked ) );
-				item.dom.querySelector( '.LabeledBoxItem-actions' )?.append(
+				const actions = item.dom.querySelector( '.LabeledBoxItem-actions' );
+				if ( model.ifc ) {
+
+					const live = model.live
+						? button( 'data_object', 'Close live file', () => void run( closeLiveFile, model.modelId ) ).dom
+						: button( 'data_object', 'Open live file', () => void run( openLiveFile, model.modelId ) ).dom;
+					live.classList.toggle( 'Active', model.live );
+					actions?.append( live );
+
+				}
+
+				actions?.append(
 					button( 'sync', 'Reset placement', () => position.reset( model.modelId ) ).dom,
 					button( 'open_with', 'Position', () => position.toggle( model.modelId, label ) ).dom,
 					button( 'download', 'Download', () => download.toggle( model.modelId ) ).dom,

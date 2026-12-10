@@ -67,6 +67,8 @@ The page shows "Federation": the ribbon tab, the panel (id `federation`), the de
 ### Loading
 
 - `loadIfc`, `loadView`, `addModel` and `fetchFile` are public: open a file, then add it to a project.
+- With a viewer, `loadModel` and `openContext` only draw an `.ifc`: the live file does not open. `openLiveFile( context, modelId )` opens it from the `.ifc` bytes that the engine keeps, and `closeLiveFile( context, modelId )` closes it; the model stays drawn and its edits stay. Code that reads `liveFile` or `findEntity` after a load calls `openLiveFile` first. A headless engine opens the live file at load, as before. A row of `listModels` has `ifc`: the model has an `.ifc`, so its live file can open. The Federation panel has a live file button in each such row.
+- `selectByClass` reads the class of each element from the element table of the viewer and the IFC4 class tree, not from the live files: it selects in a model with no live file, and in an `.ifcview`. `matched` counts the GlobalIds of the class that the viewer draws.
 - `createEngine( container, { workerCount: 4 } )` converts an `.ifc` of 16 MB or more on 4 workers. The iterator plans one task for each shape, with each element that has it, and each worker takes a part of the tasks: a shape that many elements share converts once. One file converts at a time. Each worker opens the whole file, so memory grows with the number. The default is 1.
 
 ### Types
@@ -97,6 +99,8 @@ The page shows "Federation": the ribbon tab, the panel (id `federation`), the de
 - An id is `crypto.randomUUID()`: the page must be a secure context (https or localhost), as the viewer needs.
 - `npm run size` checks one budget, the entry at once. `scripts/size-budget.json` and the four sample pages are gone.
 - `npm run serve` listens on `127.0.0.1` only.
+- The geometry converts with two kernels, manifold then OpenCASCADE (`hybrid-manifold-opencascade`), not four: `dist/assets/` carries two kernel plugins less.
+- The engine compares the parts of the context by reference: `reconcile` no longer writes `except` and colour lists as JSON to compare them.
 
 ### Corrections
 
@@ -104,6 +108,7 @@ The page shows "Federation": the ribbon tab, the panel (id `federation`), the de
 - A recipe that put a record in front of a record with the same data, then changed one of the two, changed both. Each record now changes alone.
 - An element was drawn twice when it streamed without the other elements of its mapped shape, for example after an edit of that element. It is now drawn once.
 - The Properties panel read an element of a closed file when the context was cleared during its read: an unhandled error. It now finds the element after the read starts.
+- An open with a saved selection made the context dirty: the viewer reported the selection back, and the engine made its first element active. A report of the selection that the context already has now changes nothing.
 
 ## 0.1.0
 
