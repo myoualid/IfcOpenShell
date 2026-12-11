@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<!-- This file was generated with the assistance of an AI coding tool. -->
+<!-- Bonsai Web Rabbit: open the live file of the models to work on. main.ts is the app; npm run build writes main.js beside it. -->
+<html lang="en" data-theme="dark">
+	<head>
+		<title>Bonsai Web Rabbit</title>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0">
+		<link rel="apple-touch-icon" href="../files/favicon.png">
+		<link rel="manifest" href="../manifest.json">
+		<link rel="shortcut icon" href="../files/favicon.ico">
+		<link rel="stylesheet" href="../css/main.css">
+		<!-- The package and its peer dependency, by their names (docs/guides/install.md).
+		     In this checkout @aeco-dev/ifcopenshell is linked to src/ts/aeco-ifcopenshell/package. -->
+		<script type="importmap">
+		{
+			"imports": {
+				"@aeco-dev/bonsaiweb": "../../dist/index.js",
+				"@aeco-dev/ifcopenshell": "../../node_modules/@aeco-dev/ifcopenshell/dist/index.js",
+				"@aeco-dev/ifcopenshell/geom": "../../node_modules/@aeco-dev/ifcopenshell/dist/geom/index.js",
+				"@aeco-dev/ifcopenshell/api/attribute": "../../node_modules/@aeco-dev/ifcopenshell/dist/api/attribute/index.js",
+				"@aeco-dev/ifcopenshell/api/pset": "../../node_modules/@aeco-dev/ifcopenshell/dist/api/pset/index.js",
+				"@aeco-dev/ifcopenshell/util/element": "../../node_modules/@aeco-dev/ifcopenshell/dist/util/element.js",
+				"@aeco-dev/ifcopenshell/util/placement": "../../node_modules/@aeco-dev/ifcopenshell/dist/util/placement.js",
+				"temporal-polyfill": "../../node_modules/@aeco-dev/ifcopenshell/node_modules/temporal-polyfill/index.js",
+				"temporal-utils": "../../node_modules/@aeco-dev/ifcopenshell/node_modules/temporal-utils/dist/index.js",
+				"temporal-utils/protected": "../../node_modules/@aeco-dev/ifcopenshell/node_modules/temporal-utils/dist/protected.js",
+				"temporal-utils/protected-error-messages": "../../node_modules/@aeco-dev/ifcopenshell/node_modules/temporal-utils/dist/protected-error-messages.js",
+				"@aeco-dev/ifcopenshell/wasm": "../../node_modules/@aeco-dev/ifcopenshell/wasm/browser.js",
+				"@aeco-dev/ifcopenshell/wasm/api": "../../node_modules/@aeco-dev/ifcopenshell/wasm/wasm/ifcopenshell_api.mjs"
+			}
+		}
+		</script>
+		<script>
+			// a start that fails ends the wait of the browser tests
+			window.addEventListener( "error", ( event ) => {
+				window.__bootError = event.message + " @ " + event.filename + ":" + event.lineno;
+			} );
+			window.addEventListener( "unhandledrejection", ( event ) => {
+				const reason = event.reason;
+				window.__bootError = reason && ( reason.stack || reason.message ) || String( reason );
+			} );
+		</script>
+		<script type="module" src="./main.js"></script>
+	</head>
+	<body></body>
+</html>

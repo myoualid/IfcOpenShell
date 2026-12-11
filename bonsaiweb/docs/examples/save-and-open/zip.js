@@ -1,0 +1,13 @@
+import { createContext, createEngine, isDirty, loadModel, openContext, saveContextZip, setColor, selectByClass } from "@aeco-dev/bonsaiweb";
+const context = createContext(await createEngine(document.getElementById("viewer"), { assets: "/bonsai/" }));
+await loadModel(context, "/model.ifc");
+await selectByClass(context, "IfcWall");
+await setColor(context, "#d04040");
+console.log(isDirty(context));
+const { file, warnings } = await saveContextZip(context);
+console.log(file.name, warnings);
+await openContext(context, file);
+console.log(isDirty(context));
+import { check } from "../check.js";
+check(!isDirty(context), "an open is not a change");
+check(context.models.length === 1 && context.selection.length === 2, "the zip gives the model and the selection again");

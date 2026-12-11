@@ -1,0 +1,1 @@
+function i({id:e,label:n,undoable:t=!1,available:r=()=>!0,run:o}){return Object.assign(o,{id:e,label:n,undoable:t,available:r})}var a=e=>e.engine?.alive&&e.engine.viewer?!0:"the viewer is not ready",p=e=>e.engine?.alive?!0:"the context has no engine";export{i as a,a as b,p as c};

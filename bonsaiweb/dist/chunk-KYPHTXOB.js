@@ -1,0 +1,1 @@
+var i=(n,t)=>n.engine?.models.get(t)?.file??null;function o(n,t,l=null){if(!t||!n.engine)return null;for(let e of n.engine.models.values())if(!(!e.file||l&&e.modelId!==l))try{return{modelId:e.modelId,file:e.file,entity:e.file.byGuid(t)}}catch{}return null}export{i as a,o as b};

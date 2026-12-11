@@ -1,0 +1,13 @@
+import { attachUndo, createContext, createEngine, isolate, loadModel, selectByClass, setColor, undo } from "@aeco-dev/bonsaiweb";
+const engine = await createEngine(document.getElementById("viewer"), { assets: "/bonsai/" });
+const context = createContext(engine);
+attachUndo(context);
+await loadModel(context, "/model.ifc");
+await selectByClass(context, "IfcWall");
+await setColor(context, "#d04040");
+await isolate(context);
+undo(context);
+console.log(context.selection.length, "walls are selected");
+import { check } from "../check.js";
+check(context.selection.length === 2, "the two walls are selected");
+check(Object.values(context.objects).every((entry) => entry.base === "shown" && entry.except.length === 0), "undo shows all elements again");

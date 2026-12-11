@@ -1,0 +1,12 @@
+import { autosave, createContext, createEngine, loadModel, on, opfsStorage } from "@aeco-dev/bonsaiweb";
+const context = createContext(await createEngine(document.getElementById("viewer"), { assets: "/bonsai/" }));
+const recovery = opfsStorage();
+const copy = await recovery.read();
+if (copy && confirm("Open the unsaved work?")) await loadModel(context, copy);
+autosave(context, recovery, { delay: 1e3 });
+on(context, "contextSaved", () => void recovery.clear());
+import { check } from "../check.js";
+await loadModel(context, "/model.ifc");
+await new Promise((resolve) => setTimeout(resolve, 3e3));
+check(await recovery.read(), "autosave writes a copy");
+await recovery.clear();

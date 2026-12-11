@@ -1,0 +1,25 @@
+/* This file was generated with the assistance of an AI coding tool. */
+/* The page of the lessons: the list and the text at the left, the viewer at the right. */
+
+html, body { height: 100%; margin: 0; }
+body { display: grid; grid-template-columns: 14rem minmax( 0, 1fr ) minmax( 0, 1fr ); font: 15px/1.5 system-ui, sans-serif; color: #1c1f24; background: #fafafa; }
+body.NoViewer { grid-template-columns: 14rem minmax( 0, 1fr ); }
+body.NoViewer #viewer { display: none; }
+
+nav { padding: 1rem; border-right: 1px solid #ddd; overflow: auto; }
+nav h1 { font-size: 1rem; margin: 0 0 1rem; }
+nav ol { padding-left: 1.2rem; margin: 0; }
+nav li.Active a { font-weight: 700; }
+nav a { color: inherit; }
+
+#lesson { padding: 1rem 2rem; overflow: auto; }
+#viewer { position: relative; min-height: 0; background: #1c1f24; }
+
+code { font: 13px ui-monospace, monospace; background: #eceef1; padding: 0 0.2em; border-radius: 3px; }
+.Cell { margin: 0.75rem 0 1.25rem; }
+.Code { box-sizing: border-box; width: 100%; resize: vertical; padding: 0.6rem; font: 13px/1.45 ui-monospace, monospace; border: 1px solid #ccd; border-radius: 4px; background: #fff; }
+.Run, .Reset { margin-top: 0.3rem; padding: 0.2rem 0.9rem; border: 1px solid #889; border-radius: 4px; background: #fff; cursor: pointer; }
+.Reset { float: right; }
+.Output:empty { display: none; }
+.Output { margin: 0.4rem 0 0; padding: 0.5rem; max-height: 16rem; overflow: auto; font: 12px/1.4 ui-monospace, monospace; background: #eef3ee; border-radius: 4px; white-space: pre-wrap; }
+.Cell[data-state="error"] .Output { background: #f8e8e8; color: #8a1c1c; }

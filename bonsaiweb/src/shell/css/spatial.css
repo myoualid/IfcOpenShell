@@ -1,0 +1,74 @@
+/* This file was generated with the assistance of an AI coding tool. */
+
+/* The spatial tree panel (ui.js). */
+
+/* The view switcher stays put; the active tree or drill-down list scrolls. */
+.SpatialNavigator {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.SpatialNavigator-viewbar {
+	flex-shrink: 0;
+	gap: 0.15rem;
+	padding: 0 var(--dui-space-3);
+}
+
+.SpatialNavigator-viewbar .Operator {
+	border-radius: var(--dui-radius);
+	color: var(--dui-color-text-muted);
+	cursor: pointer;
+	padding: 0.15rem;
+}
+
+.SpatialNavigator-viewbar .Operator:hover,
+.SpatialNavigator-viewbar .Operator.is-active {
+	background: var(--dui-color-surface-selected);
+	color: var(--dui-color-accent);
+}
+
+.SpatialNavigator-views {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.SpatialNavigator-views > .TreeView,
+.SpatialNavigator-views > .NavigationList {
+	flex: 1 1 auto;
+	min-height: 0;
+}
+
+.SpatialNavigator .TreeView,
+.SpatialNavigator .NavigationList {
+	min-height: 0;
+}
+
+.SpatialNavigator .TreeView-content,
+.SpatialNavigator .NavigationList-content {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow: auto;
+}
+
+/* A row that hides its objects is dim; a row that hides some of them has a
+   dim eye. The gui shows the row actions and keeps the eye on screen. */
+.TreeView-item.is-hidden > .TreeView-label,
+.TreeView-item.is-hidden > .TreeView-subtitle,
+.NavigationList-item.is-hidden > .NavigationList-label,
+.NavigationList-item.is-hidden > .NavigationList-subtitle {
+	opacity: 0.4;
+}
+
+.TreeView-item.is-partially-hidden .Operator.is-active,
+.NavigationList-item.is-partially-hidden .Operator.is-active {
+	opacity: 0.55;
+}
+
+.SpatialTree-summary {
+	color: var(--dui-color-text-muted);
+	font-size: var(--dui-font-size-sm);
+	justify-content: space-between;
+	padding: 0 var(--dui-space-3);
+}

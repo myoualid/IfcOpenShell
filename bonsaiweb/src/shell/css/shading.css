@@ -1,0 +1,24 @@
+/* This file was generated with the assistance of an AI coding tool. */
+
+/* The shading control: a toolbar of the gui in the top right corner of the
+   viewport, and the drawings of its styles. */
+
+.ViewportShading {
+	position: absolute;
+	right: 12px;
+	top: 12px;
+	z-index: 7;
+}
+
+/* The disc of a style drawing is an outline, and is filled when its style
+   is the one in use. */
+.ViewportShading .disc {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.5;
+}
+
+.ViewportShading .is-active .disc {
+	fill: currentColor;
+	stroke: none;
+}

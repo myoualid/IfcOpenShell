@@ -1,0 +1,75 @@
+<!doctype html>
+<!-- This file was generated with the assistance of an AI coding tool. -->
+<!--
+	The docs site: docsify renders the Markdown of this folder in the browser,
+	with a sidebar (_sidebar.md), search and mermaid diagrams. No build step.
+
+	Serve the package folder (src/bonsaiweb) over HTTP and open /docs/, so
+	the source links (../src/…) resolve:
+
+	  python -m http.server 8798      then open http://localhost:8798/docs/
+-->
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Bonsai Web docs</title>
+	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/docsify@4.13.1/lib/themes/vue.css">
+	<style>
+		:root { --theme-color: #2f7d4f; --content-max-width: 960px; }
+		.markdown-section table { display: table; width: 100%; }
+		.markdown-section td code, .markdown-section th code { white-space: nowrap; }
+		.markdown-section h3 code { font-size: 0.95em; }
+		.sidebar-nav li > p { font-weight: 700; margin-top: 1em; }
+	</style>
+</head>
+<body>
+	<div id="app">Loading…</div>
+	<script>
+
+		window.$docsify = {
+			name: 'Bonsai Web',
+			homepage: 'README.md',
+			loadSidebar: true,
+			subMaxLevel: 2,
+			relativePath: true,
+			auto2top: true,
+			search: { paths: 'auto', depth: 3, placeholder: 'Search', noData: 'No result' },
+			// Source links (src/, apps/, tests/) open the file, not a docs route.
+			markdown: {
+				renderer: {
+					code( code, lang ) {
+
+						if ( lang === 'mermaid' ) return `<div class="mermaid">${ code.replace( /</g, '&lt;' ) }</div>`;
+						return this.origin.code.apply( this, arguments );
+
+					},
+				},
+			},
+			plugins: [
+				// A link to a file that is not a doc page (../apps/README.md,
+				// ../../README.md) opens that file in a new tab.
+				( hook, vm ) => hook.beforeEach( ( markdown ) => markdown.replace( /\]\((?!https?:|#|mailto:)([^)\s]+)\)/g, ( all, href ) => {
+
+					const url = new URL( href, new URL( vm.route.file, location.origin + location.pathname ) );
+					const page = url.pathname.slice( location.pathname.length );
+					if ( url.pathname.startsWith( location.pathname ) && /\.md$/.test( page ) ) return all;
+					return `](${ url.pathname }${ url.hash } ':ignore :target=_blank')`;
+
+				} ) ),
+				( hook ) => hook.doneEach( () => {
+
+					if ( window.mermaid ) window.mermaid.run( { querySelector: '.mermaid' } );
+
+				} ),
+			],
+		};
+
+	</script>
+	<script src="https://cdn.jsdelivr.net/npm/docsify@4.13.1/lib/docsify.min.js"></script>
+	<script src="https://cdn.jsdelivr.net/npm/docsify@4.13.1/lib/plugins/search.min.js"></script>
+	<script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-typescript.min.js"></script>
+	<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+	<script>window.mermaid.initialize( { startOnLoad: false } );</script>
+</body>
+</html>

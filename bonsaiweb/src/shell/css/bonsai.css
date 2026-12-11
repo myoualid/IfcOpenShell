@@ -1,0 +1,12 @@
+/* This file was generated with the assistance of an AI coding tool. */
+
+/* The styles of the shell: the viewport, the viewer overlays and the
+   built-in panels. The build bundles them into the shell's code as text,
+   and createShell() puts them in a <style> after the gui and layout
+   stylesheets. */
+
+@import "./shell.css";
+@import "./viewer.css";
+@import "./settings.css";
+@import "./spatial.css";
+@import "./shading.css";
