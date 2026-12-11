@@ -123,6 +123,37 @@ describe( 'streamShapes', () => {
 
 	} );
 
+	// A window is a frame and a glass, a door a frame and a panel: two styled
+	// items of one representation. The hybrid kernel converts the items one
+	// by one, and each one adds to the shape (it once kept only the last).
+	it( 'keeps every styled item of a shape, with each kernel and their hybrid', async () => {
+
+		const file = await openIfc( new Uint8Array( await readFile( WINDOW_WALL ) ), 'window_wall.ifc' );
+		try {
+
+			for ( const kernels of [[ 'opencascade' ], [ 'manifold' ], [ 'manifold', 'opencascade' ]] ) {
+
+				const triangles: Record<string, number[]> = {};
+				await streamShapes( file, { kernels, onShape: ( shape ) => {
+
+					if ( ! shape.faces.length || ! /^Ifc(Door|Window)$/.test( shape.type ) ) return;
+					const perMaterial: number[] = [];
+					for ( const m of shape.materialIds ) perMaterial[ m ] = ( perMaterial[ m ] ?? 0 ) + 1;
+					triangles[ shape.type ] = perMaterial;
+
+				} } );
+				expect( triangles, kernels.join( '+' ) ).toEqual( { IfcDoor: [ 44, 12 ], IfcWindow: [ 32, 12 ] } );
+
+			}
+
+		} finally {
+
+			file.dispose();
+
+		}
+
+	} );
+
 	it( 'gives each element to one part, so several workers share a file', async () => {
 
 		const file = await openIfc( new Uint8Array( await readFile( WINDOW_WALL ) ), 'window_wall.ifc' );
