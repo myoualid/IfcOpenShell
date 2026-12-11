@@ -1112,8 +1112,6 @@ struct FrameUniforms {
     sky_zenith:    vec4<f32>,
     sky_horizon:   vec4<f32>,
     sky_nadir:     vec4<f32>,
-    // 4D schedule: x = time, y = on, z = ghost alpha, w = drop height.
-    schedule:      vec4<f32>,
     // Planet rim glow and surface haze (setAtmosphere): xyz = centre,
     // w = radius (0 = off); colour rgb linear, w = thickness (m);
     // background rgb linear (when the sky is off), w = strength.
@@ -1172,37 +1170,8 @@ struct ObjectState {
     // angle in radians; then xyz = the unit axis.
     pivot:  vec4<f32>,
     axis:   vec4<f32>,
-    // 4D schedule: x = start, y = finish, z/w = the object's bounds in z.
-    times:  vec4<f32>,
-    // x = kind (bits 0-3: 0 none, 1 construct, 2 demolish, 3 temporary)
-    //     | effect << 4 (0 none, 1 grow, 2 drop),
-    // y = active colour (rgba8, alpha = tint strength).
-    info:   vec4<u32>,
 };
 @group(0) @binding(5) var<storage, read> object_state: array<ObjectState>;
-
-// Schedule phase at the current time: 0 normal, 1 hidden, 2 ghost, 3 active.
-// Mirrors ViewportCore::schedulePhaseOf, which the cull uses.
-fn schedulePhase(object_id: u32) -> u32 {
-    if (u_frame.schedule.y < 0.5 || object_id >= arrayLength(&object_state)) { return 0u; }
-    let s = object_state[object_id];
-    let kind = s.info.x & 0xFu;
-    if (kind == 0u) { return 0u; }
-    let t = u_frame.schedule.x;
-    if (t < s.times.x) {
-        if (kind == 1u) { return select(1u, 2u, u_frame.schedule.z > 0.0); }
-        if (kind == 3u) { return 1u; }
-        return 0u;
-    }
-    if (t < s.times.y) { return 3u; }
-    if (kind == 1u) { return 0u; }
-    return 1u;
-}
-
-// How far an active task has run, 0 .. 1.
-fn scheduleProgress(s: ObjectState) -> f32 {
-    return clamp((u_frame.schedule.x - s.times.x) / max(s.times.y - s.times.x, 1e-6), 0.0, 1.0);
-}
 
 // `v` turned by `angle` about the unit axis `k` (Rodrigues).
 fn rotateAbout(v: vec3<f32>, k: vec3<f32>, angle: f32) -> vec3<f32> {
@@ -1218,8 +1187,7 @@ fn animatedNormal(object_id: u32, n: vec3<f32>) -> vec3<f32> {
     return rotateAbout(n, s.axis.xyz, s.pivot.w);
 }
 
-// World position after the object's rotation, its animation offset and, for
-// an active Drop task, its descent (ease-out from schedule.w above its place).
+// World position after the object's rotation and its animation offset.
 fn animatedWorld(object_id: u32, world: vec3<f32>) -> vec3<f32> {
     if (object_id >= arrayLength(&object_state)) { return world; }
     let s = object_state[object_id];
@@ -1227,25 +1195,7 @@ fn animatedWorld(object_id: u32, world: vec3<f32>) -> vec3<f32> {
     if (s.pivot.w != 0.0) {
         p = rotateAbout(world - s.pivot.xyz, s.axis.xyz, s.pivot.w) + s.pivot.xyz;
     }
-    p = p + s.offset.xyz;
-    if (((s.info.x >> 4u) & 0xFu) == 2u && schedulePhase(object_id) == 3u) {
-        let r = 1.0 - scheduleProgress(s);
-        p.z = p.z + u_frame.schedule.w * r * r;
-    }
-    return p;
-}
-
-// An active Grow task shows only the part of the object below its rising
-// (construction) or falling (demolition) cut height.
-fn scheduleClipped(object_id: u32, world: vec3<f32>) -> bool {
-    if (object_id >= arrayLength(&object_state)) { return false; }
-    let s = object_state[object_id];
-    if (((s.info.x >> 4u) & 0xFu) != 1u || schedulePhase(object_id) != 3u) { return false; }
-    let u = scheduleProgress(s);
-    let z = world.z - s.offset.z;
-    let h = s.times.w - s.times.z;
-    if ((s.info.x & 0xFu) == 2u) { return z > s.times.w - u * h; }
-    return z > s.times.z + u * h;
+    return p + s.offset.xyz;
 }
 
 // Sun shadow map (a 1x1 placeholder while shadows are off) and its
@@ -1548,7 +1498,6 @@ fn selectionTint(base: vec3<f32>, object_id: u32) -> vec3<f32> {
 // fs_main returns it; fs_oit accumulates it.
 fn shadeSurface(in: VsOut, front_facing: bool) -> vec4<f32> {
     if (is_section_clipped(in.world_pos)) { discard; }
-    if (scheduleClipped(in.object_id, in.world_pos)) { discard; }
     if (fadeHidden(in.fade, in.clip_pos.xy)) { discard; }
 
     var n = flatNormal(in.world_pos, front_facing);
@@ -1575,16 +1524,6 @@ fn shadeSurface(in: VsOut, front_facing: bool) -> vec4<f32> {
     let style = u32(u_frame.shading.x + 0.5);
     var albedo = in.color.xyz;
     if (style != 0u && in.has_override == 0u) { albedo = u_frame.base_color.xyz; }
-
-    // 4D schedule: active work takes its task colour (alpha = strength).
-    let phase = schedulePhase(in.object_id);
-    if (phase == 1u) { discard; }
-    if (phase == 3u) {
-        let c = object_state[in.object_id].info.y;
-        let tint = vec4<f32>(f32(c & 0xFFu), f32((c >> 8u) & 0xFFu),
-                             f32((c >> 16u) & 0xFFu), f32((c >> 24u) & 0xFFu)) / 255.0;
-        albedo = mix(albedo, tint.rgb, tint.a);
-    }
 
     // Surface finish. `fres` is the share of the sky reflected (Schlick, so
     // it climbs at grazing angles); `spec` a Blinn-Phong highlight of the key
@@ -1652,9 +1591,7 @@ fn shadeSurface(in: VsOut, front_facing: bool) -> vec4<f32> {
         let hc = u_frame.atmosphere_color.xyz;
         color = mix(color, select(pow(hc, vec3<f32>(1.0 / 2.2)), hc, encoded_out), haze);
     }
-    var alpha_out = min(in.color.a + (1.0 - in.color.a) * fres, u_frame.xray_alpha_cap);
-    // Construction not yet started, shown as a ghost.
-    if (phase == 2u) { alpha_out = min(alpha_out, u_frame.schedule.z); }
+    let alpha_out = min(in.color.a + (1.0 - in.color.a) * fres, u_frame.xray_alpha_cap);
     return vec4<f32>(select(srgbToLinear(color), color, encoded_out), alpha_out);
 }
 
@@ -1687,7 +1624,6 @@ fn fs_oit(in: VsOut, @builtin(front_facing) front_facing: bool) -> OitOut {
 @fragment
 fn fs_depth_only(in: VsOut) -> @location(0) vec4<f32> {
     if (is_section_clipped(in.world_pos)) { discard; }
-    if (scheduleClipped(in.object_id, in.world_pos)) { discard; }
     if (fadeHidden(in.fade, in.clip_pos.xy)) { discard; }
     return vec4<f32>(0.0);
 }
@@ -1700,7 +1636,6 @@ fn fs_depth_only(in: VsOut) -> @location(0) vec4<f32> {
 @fragment
 fn fs_mask(in: VsOut) -> @location(0) f32 {
     if (is_section_clipped(in.world_pos)) { discard; }
-    if (scheduleClipped(in.object_id, in.world_pos)) { discard; }
     if (fadeHidden(in.fade, in.clip_pos.xy)) { discard; }
     if (in.object_id >= arrayLength(&sel_flags)) { discard; }
     if ((sel_flags[in.object_id] & 1u) == 0u) { discard; }
@@ -1791,7 +1726,6 @@ fn vs_cappick(@builtin(vertex_index) vid: u32) -> VsOutPick {
 @fragment
 fn fs_pick(in: VsOutPick, @builtin(front_facing) front_facing: bool) -> FsOutPick {
     if (is_section_clipped(in.world_pos)) { discard; }
-    if (scheduleClipped(in.object_id, in.world_pos)) { discard; }
     if (fadeHidden(in.fade, in.clip_pos.xy)) { discard; }
     var out: FsOutPick;
     out.object_id = in.object_id;
@@ -1860,7 +1794,6 @@ fn vs_shadow(@builtin(vertex_index) vid: u32) -> VsOutShadow {
 @fragment
 fn fs_shadow(in: VsOutShadow) {
     if (is_section_clipped(in.world_pos)) { discard; }
-    if (scheduleClipped(in.object_id, in.world_pos)) { discard; }
 }
 
 // --------------------------- Shadow-catching ground ------------------------
@@ -2181,8 +2114,6 @@ bool ViewportCore::buildPipelines() {
     // grid, not a dead viewport. init installs the default base grid.
     grid_helper_.init(device_, queue_, surface_view_format_, kViewportSampleCount);
 
-    // 2D tile world (idle until enabled). Optional, like the helpers above.
-    tile_renderer_.init(device_, queue_, surface_view_format_);
     return true;
 }
 
@@ -2241,7 +2172,6 @@ void ViewportCore::ensureSelectionFlagsBuffer() {
             object_state_buffer_ = nullptr;
         }
         object_state_.resize(new_cap, ObjectStateGpu{});
-        schedule_phase_.resize(new_cap, kPhaseNormal);
         WGPUBufferDescriptor ob = {};
         ob.size  = uint64_t(new_cap) * sizeof(ObjectStateGpu);
         ob.usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst;
@@ -2424,10 +2354,6 @@ void ViewportCore::updateFrameUniforms() {
         u.atmosphere_color[3] = std::max(at.thickness, 1.0f);
         u.atmosphere_bg[3]    = std::clamp(at.strength, 0.0f, 1.0f);
     }
-    u.schedule[0] = schedule_time_;
-    u.schedule[1] = schedule_on_ ? 1.0f : 0.0f;
-    u.schedule[2] = std::clamp(schedule_options_.ghost_alpha, 0.0f, 1.0f);
-    u.schedule[3] = schedule_options_.drop_height;
     {
         const float* mn = shadow_scene_min_;
         const float* mx = shadow_scene_max_;
@@ -3120,7 +3046,6 @@ void ViewportCore::shutdown() {
     if (section_cap_accum_pipeline_) { wgpuRenderPipelineRelease(section_cap_accum_pipeline_); section_cap_accum_pipeline_ = nullptr; }
     axis_indicator_.destroy();
     grid_helper_.destroy();
-    tile_renderer_.destroy();
     if (main_shader_module_)   { wgpuShaderModuleRelease(main_shader_module_);    main_shader_module_ = nullptr; }
     releaseShadowResources();
     releaseSkyResources();
@@ -4142,8 +4067,6 @@ std::uint32_t ViewportCore::cullModelCpuCompute(
         const ModelGpuData::CullInstance& inst = m.cull_instances[i];
         if (inst.mesh_id >= m.meshes.size()) return;
         if (visibility_.isHidden(inst.object_id)) return;
-        const std::uint8_t phase = schedulePhase(inst.object_id);
-        if (phase == kPhaseHidden) return;
         // Per-instance frustum still needed: a partially-covered subtree
         // descended this far means *some* leaves are visible, but not
         // necessarily this one.
@@ -4243,7 +4166,7 @@ std::uint32_t ViewportCore::cullModelCpuCompute(
         // (or the mesh's baked has-alpha flag) decides.
         const bool xray_active     = (xray_alpha_cap_ < 1.0f);
         const bool override_active = (inst.color_override_rgba8 != 0u);
-        const bool is_transparent  = xray_active || phase == kPhaseGhost
+        const bool is_transparent  = xray_active
             ? true
             : (override_active
                ? (((inst.color_override_rgba8 >> 24) & 0xFFu) < 255u)
@@ -8022,81 +7945,6 @@ void ViewportCore::clearObjectRotations() {
     host_->requestFrame();
 }
 
-std::uint8_t ViewportCore::schedulePhaseOf(const ObjectStateGpu& s) const {
-    const std::uint32_t kind = s.info[0] & 0xFu;
-    if (!schedule_on_ || kind == 0u) return kPhaseNormal;
-    const float t = schedule_time_;
-    if (t < s.times[0]) {
-        if (kind == 1u) return schedule_options_.ghost_alpha > 0.0f ? kPhaseGhost : kPhaseHidden;
-        if (kind == 3u) return kPhaseHidden;
-        return kPhaseNormal;
-    }
-    if (t < s.times[1]) return kPhaseActive;
-    return kind == 1u ? kPhaseNormal : kPhaseHidden;
-}
-
-bool ViewportCore::updateSchedulePhases() {
-    bool changed = false;
-    const std::size_t n = std::min(object_state_.size(), schedule_phase_.size());
-    for (std::size_t i = 0; i < n; ++i) {
-        const std::uint8_t p = schedulePhaseOf(object_state_[i]);
-        if (p != schedule_phase_[i]) { schedule_phase_[i] = p; changed = true; }
-    }
-    return changed;
-}
-
-void ViewportCore::setSchedule(const std::vector<ScheduleEntry>& entries) {
-    schedule_moves_ = false;
-    for (ObjectStateGpu& s : object_state_) {
-        std::memset(s.times, 0, sizeof(s.times));
-        std::memset(s.info, 0, sizeof(s.info));
-    }
-    for (const ScheduleEntry& e : entries) {
-        if (e.object_id >= object_state_.size()) continue;
-        ObjectStateGpu& s = object_state_[e.object_id];
-        float mn[3] = { 0, 0, 0 }, mx[3] = { 0, 0, 0 };
-        computeObjectAabb(e.object_id, mn, mx);
-        s.times[0] = e.start;
-        s.times[1] = std::max(e.finish, e.start);
-        s.times[2] = mn[2];
-        s.times[3] = mx[2];
-        s.info[0]  = std::uint32_t(e.kind) | (std::uint32_t(e.effect) << 4);
-        s.info[1]  = e.color;
-        if (e.effect != ScheduleEffect::None) schedule_moves_ = true;
-    }
-    schedule_on_ = !entries.empty();
-    shadow_dirty_ = true;
-    object_state_dirty_ = true;
-    updateSchedulePhases();
-    markCullInputsChanged();
-    line_accum_count_ = 0;
-    host_->requestFrame();
-}
-
-void ViewportCore::clearSchedule() {
-    setSchedule({});
-}
-
-void ViewportCore::setScheduleTime(float t) {
-    if (t == schedule_time_) return;
-    schedule_time_ = t;
-    if (!schedule_on_) return;
-    if (updateSchedulePhases()) markCullInputsChanged();
-    // Growing and dropping objects change shape with time, and so do their
-    // shadows.
-    if (schedule_moves_) shadow_dirty_ = true;
-    line_accum_count_ = 0;
-    host_->requestFrame();
-}
-
-void ViewportCore::setScheduleOptions(const ScheduleOptions& o) {
-    schedule_options_ = o;
-    shadow_dirty_ = true;
-    if (schedule_on_ && updateSchedulePhases()) markCullInputsChanged();
-    line_accum_count_ = 0;
-    host_->requestFrame();
-}
-
 void ViewportCore::clearObjectMaterials() {
     for (auto& [session_model_id, m] : models_gpu_) {
         bool touched = false;
@@ -9760,36 +9608,6 @@ int ViewportCore::encodeScene(WGPUCommandEncoder enc, WGPUTextureView view,
 }
 
 
-// The tile world owns the whole frame: advance the 60 Hz simulation by the
-// real time since the last frame, draw it, present, and keep the loop ticking.
-bool ViewportCore::renderTileWorld(WGPUTextureView view, WGPUTexture texture) {
-    if (!tile_renderer_.ready()) return false;
-    const double now_ms = double(std::chrono::duration_cast<std::chrono::microseconds>(
-        std::chrono::steady_clock::now().time_since_epoch()).count()) / 1000.0;
-    if (tile_last_ms_ >= 0.0) tile_world_.advance(now_ms - tile_last_ms_);
-    tile_last_ms_ = now_ms;
-
-    // Fixed zoom: the native screen grows to cover the canvas at that scale.
-    if (const int z = tile_renderer_.fixedScale(); z > 0 && configured_w_ > 0 && configured_h_ > 0) {
-        const int sw = (configured_w_ + z - 1) / z, sh = (configured_h_ + z - 1) / z;
-        if (sw != tile_world_.screenW() || sh != tile_world_.screenH()) tile_world_.setScreen(sw, sh);
-    }
-
-    WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(device_, nullptr);
-    tile_renderer_.encode(enc, view, configured_w_, configured_h_, tile_world_);
-    WGPUCommandBuffer cmd = wgpuCommandEncoderFinish(enc, nullptr);
-    wgpuQueueSubmit(queue_, 1, &cmd);
-    wgpuCommandBufferRelease(cmd);
-    wgpuCommandEncoderRelease(enc);
-    wgpuTextureViewRelease(view);
-#if !defined(__EMSCRIPTEN__)
-    wgpuSurfacePresent(surface_);
-#endif
-    wgpuTextureRelease(texture);
-    host_->requestFrame();
-    return true;
-}
-
 void ViewportCore::render() {
     if (!device_ || !queue_ || !surface_) return;
     // Device lost (e.g. GPU memory reclaimed by another client). Stop here so
@@ -9867,7 +9685,6 @@ void ViewportCore::render() {
     view_desc.aspect          = WGPUTextureAspect_All;
     WGPUTextureView view = wgpuTextureCreateView(surf_tex.texture, &view_desc);
 
-    if (tile_world_.enabled() && renderTileWorld(view, surf_tex.texture)) return;
 
     updateFrameUniforms();
 

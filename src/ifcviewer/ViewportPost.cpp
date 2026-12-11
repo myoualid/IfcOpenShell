@@ -25,6 +25,7 @@
 
 #include "ViewportCore.h"
 
+#include "GpuKit.h"
 #include "Log.h"
 
 #include <algorithm>
@@ -33,9 +34,7 @@
 
 namespace {
 
-WGPUStringView postLabel(const char* s) {
-    return WGPUStringView{ s, std::strlen(s) };
-}
+namespace gpu = ifcviewer::gpu;
 
 inline float srgbToLinear(float c) {
     return (c <= 0.04045f) ? (c * (1.0f / 12.92f))
@@ -441,145 +440,56 @@ void ViewportCore::setRenderMode(RenderMode mode) {
 // ---------------------------------------------------------------------------
 
 bool ViewportCore::buildPostPipelines() {
-    WGPUBindGroupLayoutEntry e[6] = {};
-    e[0].binding = 0;
-    e[0].visibility = WGPUShaderStage_Fragment;
-    e[0].buffer.type = WGPUBufferBindingType_Uniform;
-    e[0].buffer.minBindingSize = sizeof(PostUniforms);
-    const WGPUTextureSampleType sample_types[4] = {
-        WGPUTextureSampleType_Uint,               // id
-        WGPUTextureSampleType_UnfilterableFloat,  // normal
-        WGPUTextureSampleType_UnfilterableFloat,  // position (RGBA32F)
-        WGPUTextureSampleType_Float,              // AO, sampled bilinearly
-    };
-    for (int i = 0; i < 4; ++i) {
-        e[1 + i].binding = std::uint32_t(1 + i);
-        e[1 + i].visibility = WGPUShaderStage_Fragment;
-        e[1 + i].texture.sampleType    = sample_types[i];
-        e[1 + i].texture.viewDimension = WGPUTextureViewDimension_2D;
-    }
-    e[5].binding = 5;
-    e[5].visibility = WGPUShaderStage_Fragment;
-    e[5].sampler.type = WGPUSamplerBindingType_Filtering;
-
-    WGPUBindGroupLayoutDescriptor bgl_desc = {};
-    bgl_desc.entryCount = 6;
-    bgl_desc.entries    = e;
-    bgl_desc.label      = postLabel("ifcviewer-wgpu.post_bgl");
-    post_bgl_ = wgpuDeviceCreateBindGroupLayout(device_, &bgl_desc);
-
-    WGPUPipelineLayoutDescriptor pl_desc = {};
-    pl_desc.bindGroupLayoutCount = 1;
-    pl_desc.bindGroupLayouts     = &post_bgl_;
-    pl_desc.label                = postLabel("ifcviewer-wgpu.post_pipeline_layout");
-    post_pipeline_layout_ = wgpuDeviceCreatePipelineLayout(device_, &pl_desc);
-
-    WGPUShaderSourceWGSL wgsl_src = {};
-    wgsl_src.chain.sType = WGPUSType_ShaderSourceWGSL;
-    wgsl_src.code        = postLabel(POST_WGSL);
-    WGPUShaderModuleDescriptor sm_desc = {};
-    sm_desc.nextInChain = &wgsl_src.chain;
-    sm_desc.label       = postLabel("ifcviewer-wgpu.post_wgsl");
-    post_shader_module_ = wgpuDeviceCreateShaderModule(device_, &sm_desc);
+    post_bgl_ = gpu::groupLayout(device_, {
+        gpu::bufferSlot(0, WGPUShaderStage_Fragment, WGPUBufferBindingType_Uniform, sizeof(PostUniforms)),
+        gpu::textureSlot(1, WGPUTextureSampleType_Uint),               // id
+        gpu::textureSlot(2, WGPUTextureSampleType_UnfilterableFloat),  // normal
+        gpu::textureSlot(3, WGPUTextureSampleType_UnfilterableFloat),  // position (RGBA32F)
+        gpu::textureSlot(4, WGPUTextureSampleType_Float),              // AO, sampled bilinearly
+        gpu::samplerSlot(5, WGPUSamplerBindingType_Filtering),
+    }, "ifcviewer-wgpu.post_bgl");
+    post_pipeline_layout_ = gpu::pipelineLayout(device_, { post_bgl_ }, "ifcviewer-wgpu.post_pipeline_layout");
+    post_shader_module_ = gpu::wgslModule(device_, POST_WGSL, "ifcviewer-wgpu.post_wgsl");
 
     // Premultiplied over, as the depth-edge pass: identical darkening on an
     // opaque target, and coverage that survives a transparent clear.
-    WGPUBlendState over = {};
-    over.color.srcFactor = WGPUBlendFactor_One;
-    over.color.dstFactor = WGPUBlendFactor_OneMinusSrcAlpha;
-    over.color.operation = WGPUBlendOperation_Add;
-    over.alpha = over.color;
+    const WGPUBlendState over = gpu::blend(WGPUBlendFactor_One, WGPUBlendFactor_OneMinusSrcAlpha);
+    // Additive into the float accumulator.
+    const WGPUBlendState add = gpu::blend(WGPUBlendFactor_One, WGPUBlendFactor_One);
 
-    auto make = [&](const char* entry, WGPUTextureFormat format, bool blend,
+    auto make = [&](const char* entry, WGPUTextureFormat format, const WGPUBlendState* blend,
                     const char* label) -> WGPURenderPipeline {
-        WGPUColorTargetState target = {};
-        target.format    = format;
-        target.blend     = blend ? &over : nullptr;
-        target.writeMask = WGPUColorWriteMask_All;
-        WGPUFragmentState frag = {};
-        frag.module      = post_shader_module_;
-        frag.entryPoint  = postLabel(entry);
-        frag.targetCount = 1;
-        frag.targets     = &target;
-        WGPURenderPipelineDescriptor rp = {};
-        rp.layout             = post_pipeline_layout_;
-        rp.label              = postLabel(label);
-        rp.vertex.module      = post_shader_module_;
-        rp.vertex.entryPoint  = postLabel("vs_full");
-        rp.fragment           = &frag;
-        rp.primitive.topology = WGPUPrimitiveTopology_TriangleList;
-        rp.primitive.cullMode = WGPUCullMode_None;
-        rp.multisample.count  = 1;
-        rp.multisample.mask   = 0xFFFFFFFFu;
-        return wgpuDeviceCreateRenderPipeline(device_, &rp);
+        gpu::Pipeline p;
+        p.layout  = post_pipeline_layout_;
+        p.module  = post_shader_module_;
+        p.vs      = "vs_full";
+        p.fs      = entry;
+        p.targets = { { format, blend } };
+        return p.build(device_, label);
     };
-    feature_edge_pipeline_ = make("fs_edges", surface_view_format_, true,
+    feature_edge_pipeline_ = make("fs_edges", surface_view_format_, &over,
                                   "ifcviewer-wgpu.feature_edge_pipeline");
-    edge_mask_pipeline_    = make("fs_edge_mask", kAoFormat, false, "ifcviewer-wgpu.edge_mask_pipeline");
-    edge_aa_pipeline_      = make("fs_edge_aa", surface_view_format_, true,
+    edge_mask_pipeline_    = make("fs_edge_mask", kAoFormat, nullptr, "ifcviewer-wgpu.edge_mask_pipeline");
+    edge_aa_pipeline_      = make("fs_edge_aa", surface_view_format_, &over,
                                   "ifcviewer-wgpu.edge_aa_pipeline");
-    edge_resolve_pipeline_ = make("fs_edge_resolve", surface_view_format_, true,
+    edge_resolve_pipeline_ = make("fs_edge_resolve", surface_view_format_, &over,
                                   "ifcviewer-wgpu.edge_resolve_pipeline");
-    {
-        // Additive into the float accumulator.
-        WGPUBlendState add = {};
-        add.color.srcFactor = WGPUBlendFactor_One;
-        add.color.dstFactor = WGPUBlendFactor_One;
-        add.color.operation = WGPUBlendOperation_Add;
-        add.alpha = add.color;
-        WGPUColorTargetState target = {};
-        target.format    = kLineAccumFormat;
-        target.blend     = &add;
-        target.writeMask = WGPUColorWriteMask_All;
-        WGPUFragmentState frag = {};
-        frag.module      = post_shader_module_;
-        frag.entryPoint  = postLabel("fs_edge_accum");
-        frag.targetCount = 1;
-        frag.targets     = &target;
-        WGPURenderPipelineDescriptor rp = {};
-        rp.layout             = post_pipeline_layout_;
-        rp.label              = postLabel("ifcviewer-wgpu.edge_accum_pipeline");
-        rp.vertex.module      = post_shader_module_;
-        rp.vertex.entryPoint  = postLabel("vs_full");
-        rp.fragment           = &frag;
-        rp.primitive.topology = WGPUPrimitiveTopology_TriangleList;
-        rp.primitive.cullMode = WGPUCullMode_None;
-        rp.multisample.count  = 1;
-        rp.multisample.mask   = 0xFFFFFFFFu;
-        edge_accum_pipeline_ = wgpuDeviceCreateRenderPipeline(device_, &rp);
-    }
+    edge_accum_pipeline_   = make("fs_edge_accum", kLineAccumFormat, &add, "ifcviewer-wgpu.edge_accum_pipeline");
     // One frame-uniform copy per line sample: the G-buffer pass binds the
     // jittered copy, so the main pass and the sample share an encoder.
     for (int i = 0; i < kLineSamples; ++i) {
-        WGPUBufferDescriptor jb = {};
-        jb.size  = sizeof(FrameUniforms);
-        jb.usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst;
-        jb.label = postLabel("ifcviewer-wgpu.line_sample_uniforms");
-        line_sample_uniforms_[i] = wgpuDeviceCreateBuffer(device_, &jb);
+        line_sample_uniforms_[i] = gpu::buffer(device_, sizeof(FrameUniforms),
+                                               WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
+                                               "ifcviewer-wgpu.line_sample_uniforms");
     }
-    ao_pipeline_           = make("fs_ao", kAoFormat, false, "ifcviewer-wgpu.ao_pipeline");
-    ao_blur_pipeline_      = make("fs_ao_blur", kAoFormat, false, "ifcviewer-wgpu.ao_blur_pipeline");
-    ao_composite_pipeline_ = make("fs_ao_composite", surface_view_format_, true,
+    ao_pipeline_           = make("fs_ao", kAoFormat, nullptr, "ifcviewer-wgpu.ao_pipeline");
+    ao_blur_pipeline_      = make("fs_ao_blur", kAoFormat, nullptr, "ifcviewer-wgpu.ao_blur_pipeline");
+    ao_composite_pipeline_ = make("fs_ao_composite", surface_view_format_, &over,
                                   "ifcviewer-wgpu.ao_composite_pipeline");
 
-    WGPUBufferDescriptor ub = {};
-    ub.size  = sizeof(PostUniforms);
-    ub.usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst;
-    ub.label = postLabel("ifcviewer-wgpu.post_uniforms");
-    post_uniform_buffer_ = wgpuDeviceCreateBuffer(device_, &ub);
-
-    WGPUSamplerDescriptor sd = {};
-    sd.minFilter     = WGPUFilterMode_Linear;
-    sd.magFilter     = WGPUFilterMode_Linear;
-    sd.mipmapFilter  = WGPUMipmapFilterMode_Nearest;
-    sd.addressModeU  = WGPUAddressMode_ClampToEdge;
-    sd.addressModeV  = WGPUAddressMode_ClampToEdge;
-    sd.addressModeW  = WGPUAddressMode_ClampToEdge;
-    sd.lodMinClamp   = 0.0f;
-    sd.lodMaxClamp   = 0.0f;
-    sd.maxAnisotropy = 1;
-    sd.label         = postLabel("ifcviewer-wgpu.post_sampler");
-    post_sampler_ = wgpuDeviceCreateSampler(device_, &sd);
+    post_uniform_buffer_ = gpu::buffer(device_, sizeof(PostUniforms), WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
+                                       "ifcviewer-wgpu.post_uniforms");
+    post_sampler_ = gpu::sampler(device_, 0.0f, WGPUCompareFunction_Undefined, "ifcviewer-wgpu.post_sampler");
 
     return feature_edge_pipeline_ && edge_mask_pipeline_ && edge_aa_pipeline_
         && edge_accum_pipeline_ && edge_resolve_pipeline_ && line_sample_uniforms_[0]
@@ -588,21 +498,10 @@ bool ViewportCore::buildPostPipelines() {
 }
 
 void ViewportCore::releasePostResources() {
-    WGPURenderPipeline* pipelines[8] = { &feature_edge_pipeline_, &edge_mask_pipeline_,
-                                         &edge_aa_pipeline_, &edge_accum_pipeline_,
-                                         &edge_resolve_pipeline_, &ao_pipeline_,
-                                         &ao_blur_pipeline_, &ao_composite_pipeline_ };
-    for (WGPURenderPipeline* p : pipelines) {
-        if (*p) { wgpuRenderPipelineRelease(*p); *p = nullptr; }
-    }
-    if (post_uniform_buffer_)  { wgpuBufferRelease(post_uniform_buffer_);            post_uniform_buffer_ = nullptr; }
-    for (WGPUBuffer& b : line_sample_uniforms_) {
-        if (b) { wgpuBufferRelease(b); b = nullptr; }
-    }
-    if (post_sampler_)         { wgpuSamplerRelease(post_sampler_);                  post_sampler_ = nullptr; }
-    if (post_shader_module_)   { wgpuShaderModuleRelease(post_shader_module_);       post_shader_module_ = nullptr; }
-    if (post_pipeline_layout_) { wgpuPipelineLayoutRelease(post_pipeline_layout_);   post_pipeline_layout_ = nullptr; }
-    if (post_bgl_)             { wgpuBindGroupLayoutRelease(post_bgl_);              post_bgl_ = nullptr; }
+    gpu::drop(feature_edge_pipeline_, edge_mask_pipeline_, edge_aa_pipeline_, edge_accum_pipeline_,
+              edge_resolve_pipeline_, ao_pipeline_, ao_blur_pipeline_, ao_composite_pipeline_, post_uniform_buffer_);
+    for (WGPUBuffer& b : line_sample_uniforms_) gpu::drop(b);
+    gpu::drop(post_sampler_, post_shader_module_, post_pipeline_layout_, post_bgl_);
 }
 
 void ViewportCore::ensureAoTextures(int w, int h) {
@@ -612,54 +511,27 @@ void ViewportCore::ensureAoTextures(int w, int h) {
         && wgpuTextureGetWidth(edge_mask_texture_) == std::uint32_t(std::max(1, w))
         && wgpuTextureGetHeight(edge_mask_texture_) == std::uint32_t(std::max(1, h))) return;
     releaseAoTextures();
+    const auto att_bind = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding;
     for (int i = 0; i < 2; ++i) {
-        WGPUTextureDescriptor desc = {};
-        desc.usage         = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding;
-        desc.dimension     = WGPUTextureDimension_2D;
-        desc.size.width    = std::uint32_t(aw);
-        desc.size.height   = std::uint32_t(ah);
-        desc.size.depthOrArrayLayers = 1;
-        desc.format        = kAoFormat;
-        desc.mipLevelCount = 1;
-        desc.sampleCount   = 1;
-        desc.label         = postLabel(i == 0 ? "ifcviewer-wgpu.ao_raw" : "ifcviewer-wgpu.ao_blurred");
-        ao_texture_[i] = wgpuDeviceCreateTexture(device_, &desc);
-        ao_view_[i]    = wgpuTextureCreateView(ao_texture_[i], nullptr);
+        gpu::makeTexture(device_, std::uint32_t(aw), std::uint32_t(ah), kAoFormat, att_bind, 1,
+                         i == 0 ? "ifcviewer-wgpu.ao_raw" : "ifcviewer-wgpu.ao_blurred", ao_texture_[i], ao_view_[i]);
     }
     ao_w_ = aw;
     ao_h_ = ah;
 
-    // Full-size line coverage mask for the antialiased feature edges.
-    WGPUTextureDescriptor desc = {};
-    desc.usage         = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding;
-    desc.dimension     = WGPUTextureDimension_2D;
-    desc.size.width    = std::uint32_t(std::max(1, w));
-    desc.size.height   = std::uint32_t(std::max(1, h));
-    desc.size.depthOrArrayLayers = 1;
-    desc.format        = kAoFormat;
-    desc.mipLevelCount = 1;
-    desc.sampleCount   = 1;
-    desc.label         = postLabel("ifcviewer-wgpu.edge_mask");
-    edge_mask_texture_ = wgpuDeviceCreateTexture(device_, &desc);
-    edge_mask_view_    = wgpuTextureCreateView(edge_mask_texture_, nullptr);
-
-    // Sum of the jittered samples' masks.
-    desc.format = kLineAccumFormat;
-    desc.label  = postLabel("ifcviewer-wgpu.line_accum");
-    line_accum_texture_ = wgpuDeviceCreateTexture(device_, &desc);
-    line_accum_view_    = wgpuTextureCreateView(line_accum_texture_, nullptr);
+    // Full-size line coverage mask for the antialiased feature edges, and
+    // the sum of the jittered samples' masks.
+    const std::uint32_t fw = std::uint32_t(std::max(1, w)), fh = std::uint32_t(std::max(1, h));
+    gpu::makeTexture(device_, fw, fh, kAoFormat, att_bind, 1, "ifcviewer-wgpu.edge_mask",
+                     edge_mask_texture_, edge_mask_view_);
+    gpu::makeTexture(device_, fw, fh, kLineAccumFormat, att_bind, 1, "ifcviewer-wgpu.line_accum",
+                     line_accum_texture_, line_accum_view_);
     line_accum_count_   = 0;
 }
 
 void ViewportCore::releaseAoTextures() {
-    for (int i = 0; i < 2; ++i) {
-        if (ao_view_[i])    { wgpuTextureViewRelease(ao_view_[i]); ao_view_[i] = nullptr; }
-        if (ao_texture_[i]) { wgpuTextureRelease(ao_texture_[i]);  ao_texture_[i] = nullptr; }
-    }
-    if (edge_mask_view_)    { wgpuTextureViewRelease(edge_mask_view_); edge_mask_view_ = nullptr; }
-    if (edge_mask_texture_) { wgpuTextureRelease(edge_mask_texture_);  edge_mask_texture_ = nullptr; }
-    if (line_accum_view_)    { wgpuTextureViewRelease(line_accum_view_); line_accum_view_ = nullptr; }
-    if (line_accum_texture_) { wgpuTextureRelease(line_accum_texture_);  line_accum_texture_ = nullptr; }
+    gpu::drop(ao_view_[0], ao_texture_[0], ao_view_[1], ao_texture_[1], edge_mask_view_, edge_mask_texture_,
+              line_accum_view_, line_accum_texture_);
     line_accum_count_ = 0;
     ao_w_ = ao_h_ = 0;
 }
@@ -704,7 +576,7 @@ void ViewportCore::encodeGBufferPass(WGPUCommandEncoder enc, WGPUBindGroup frame
     pass_desc.colorAttachmentCount   = 3;
     pass_desc.colorAttachments       = color;
     pass_desc.depthStencilAttachment = &depth;
-    pass_desc.label                  = postLabel("ifcviewer-wgpu.gbuffer_pass");
+    pass_desc.label                  = gpu::label("ifcviewer-wgpu.gbuffer_pass");
 
     WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &pass_desc);
     wgpuRenderPassEncoderSetPipeline(pass, pick_pipeline_);
@@ -762,19 +634,14 @@ void ViewportCore::encodePostPasses(WGPUCommandEncoder enc, WGPUTextureView view
         const Eigen::Matrix4f jvp = jitter * vp;
         std::memcpy(fu.view_proj, jvp.data(), sizeof(fu.view_proj));
         wgpuQueueWriteBuffer(queue_, line_sample_uniforms_[i], 0, &fu, sizeof(fu));
-        WGPUBindGroupEntry e[6] = {};
-        e[0].binding = 0; e[0].buffer = line_sample_uniforms_[i]; e[0].size = sizeof(FrameUniforms);
-        e[1].binding = 1; e[1].buffer = selection_flags_buffer_;  e[1].size = WGPU_WHOLE_SIZE;
-        e[2].binding = 2; e[2].buffer = hit_flags_buffer_;        e[2].size = WGPU_WHOLE_SIZE;
-        e[3].binding = 3; e[3].textureView = shadow_view_;
-        e[4].binding = 4; e[4].sampler     = shadow_sampler_;
-        e[5].binding = 5; e[5].buffer = object_state_buffer_; e[5].size = WGPU_WHOLE_SIZE;
-        WGPUBindGroupDescriptor bg = {};
-        bg.layout     = frame_bgl_;
-        bg.entryCount = 6;
-        bg.entries    = e;
-        bg.label      = postLabel("ifcviewer-wgpu.line_sample_frame_group");
-        return wgpuDeviceCreateBindGroup(device_, &bg);
+        return gpu::group(device_, frame_bgl_, {
+            gpu::bufferAt(0, line_sample_uniforms_[i], sizeof(FrameUniforms)),
+            gpu::bufferAt(1, selection_flags_buffer_),
+            gpu::bufferAt(2, hit_flags_buffer_),
+            gpu::viewAt(3, shadow_view_),
+            gpu::samplerAt(4, shadow_sampler_),
+            gpu::bufferAt(5, object_state_buffer_),
+        }, "ifcviewer-wgpu.line_sample_frame_group");
     };
 
     // Camera from the view matrix, so a snapshot tile's swapped-in camera
@@ -819,39 +686,21 @@ void ViewportCore::encodePostPasses(WGPUCommandEncoder enc, WGPUTextureView view
     // they are made per frame. The AO slot always holds the texture the pass
     // is not rendering to.
     auto makeGroup = [&](WGPUTextureView ao_view) -> WGPUBindGroup {
-        WGPUBindGroupEntry be[6] = {};
-        be[0].binding = 0; be[0].buffer = post_uniform_buffer_; be[0].size = sizeof(PostUniforms);
-        be[1].binding = 1; be[1].textureView = pick_color_view_;
-        be[2].binding = 2; be[2].textureView = pick_normal_view_;
-        be[3].binding = 3; be[3].textureView = pick_position_view_;
-        be[4].binding = 4; be[4].textureView = ao_view;
-        be[5].binding = 5; be[5].sampler = post_sampler_;
-        WGPUBindGroupDescriptor bg = {};
-        bg.layout     = post_bgl_;
-        bg.entryCount = 6;
-        bg.entries    = be;
-        bg.label      = postLabel("ifcviewer-wgpu.post_bind_group");
-        return wgpuDeviceCreateBindGroup(device_, &bg);
+        return gpu::group(device_, post_bgl_, {
+            gpu::bufferAt(0, post_uniform_buffer_, sizeof(PostUniforms)),
+            gpu::viewAt(1, pick_color_view_),
+            gpu::viewAt(2, pick_normal_view_),
+            gpu::viewAt(3, pick_position_view_),
+            gpu::viewAt(4, ao_view),
+            gpu::samplerAt(5, post_sampler_),
+        }, "ifcviewer-wgpu.post_bind_group");
     };
     // A cleared target clears to `clear` (AO: 1 = unoccluded; mask: 0).
     auto fullscreen = [&](WGPUTextureView target, bool load, WGPURenderPipeline pipeline,
                           WGPUBindGroup group, const char* label, double clear = 1.0) {
-        WGPURenderPassColorAttachment color = {};
-        color.view       = target;
-        color.loadOp     = load ? WGPULoadOp_Load : WGPULoadOp_Clear;
-        color.storeOp    = WGPUStoreOp_Store;
-        color.clearValue = { clear, clear, clear, clear };
-        color.depthSlice = WGPU_DEPTH_SLICE_UNDEFINED;
-        WGPURenderPassDescriptor pd = {};
-        pd.colorAttachmentCount = 1;
-        pd.colorAttachments     = &color;
-        pd.label                = postLabel(label);
-        WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &pd);
-        wgpuRenderPassEncoderSetPipeline(pass, pipeline);
-        wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 0, nullptr);
-        wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
-        wgpuRenderPassEncoderEnd(pass);
-        wgpuRenderPassEncoderRelease(pass);
+        gpu::drawFullscreen(gpu::colorPass(enc, target, load ? WGPULoadOp_Load : WGPULoadOp_Clear,
+                                           { clear, clear, clear, clear }, label),
+                            pipeline, group);
     };
 
     WGPUBindGroup reads_raw     = makeGroup(ao_view_[0]);
@@ -877,22 +726,9 @@ void ViewportCore::encodePostPasses(WGPUCommandEncoder enc, WGPUTextureView view
             if (i == first && ao.enabled) encodeAo();
             fullscreen(edge_mask_view_, false, edge_mask_pipeline_, reads_blurred,
                        "ifcviewer-wgpu.edge_mask_pass", 0.0);
-            WGPURenderPassColorAttachment acc = {};
-            acc.view       = line_accum_view_;
-            acc.loadOp     = (i == 0) ? WGPULoadOp_Clear : WGPULoadOp_Load;
-            acc.storeOp    = WGPUStoreOp_Store;
-            acc.clearValue = { 0.0, 0.0, 0.0, 0.0 };
-            acc.depthSlice = WGPU_DEPTH_SLICE_UNDEFINED;
-            WGPURenderPassDescriptor pd = {};
-            pd.colorAttachmentCount = 1;
-            pd.colorAttachments     = &acc;
-            pd.label                = postLabel("ifcviewer-wgpu.line_accum_pass");
-            WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &pd);
-            wgpuRenderPassEncoderSetPipeline(pass, edge_accum_pipeline_);
-            wgpuRenderPassEncoderSetBindGroup(pass, 0, reads_mask, 0, nullptr);
-            wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
-            wgpuRenderPassEncoderEnd(pass);
-            wgpuRenderPassEncoderRelease(pass);
+            gpu::drawFullscreen(gpu::colorPass(enc, line_accum_view_, (i == 0) ? WGPULoadOp_Clear : WGPULoadOp_Load,
+                                               { 0.0, 0.0, 0.0, 0.0 }, "ifcviewer-wgpu.line_accum_pass"),
+                                edge_accum_pipeline_, reads_mask);
         }
         // Converged with AO on: the G-buffer still has to be current for it.
         if (count == 0 && ao.enabled) {
@@ -914,8 +750,5 @@ void ViewportCore::encodePostPasses(WGPUCommandEncoder enc, WGPUTextureView view
             fullscreen(view, true, feature_edge_pipeline_, reads_blurred, "ifcviewer-wgpu.feature_edge_pass");
         }
     }
-    wgpuBindGroupRelease(reads_raw);
-    wgpuBindGroupRelease(reads_blurred);
-    wgpuBindGroupRelease(reads_mask);
-    wgpuBindGroupRelease(reads_accum);
+    gpu::drop(reads_raw, reads_blurred, reads_mask, reads_accum);
 }

@@ -818,43 +818,28 @@
     // helpers own the malloc/free pair so no call site can leak one.
 
     // Copy `ids` into a scratch u32 buffer and hand (ptr, count) to `fn`.
+    // Call fn(ptr) with n elements of a wasm heap ('F32' | 'F64' | 'U32'),
+    // filled from `input` when given. Returns [fn's result, the elements].
+    function heapCall(type, n, fn, input) {
+      const sh = type === 'F64' ? 3 : 2, ptr = Module._malloc(Math.max(1, n) << sh);
+      try {
+        if (input) Module['HEAP' + type].set(input, ptr >>> sh);
+        const r = fn(ptr);
+        return [r, Array.from(Module['HEAP' + type].subarray(ptr >>> sh, (ptr >>> sh) + n))];
+      } finally {
+        Module._free(ptr);
+      }
+    }
     function withIdArray(ids, fn) {
-      const n = ids.length;
-      if (n === 0) return fn(0, 0);
-      const ptr = Module._malloc(n * 4);
-      try {
-        Module.HEAPU32.set(Uint32Array.from(ids), ptr >>> 2);
-        return fn(ptr, n);
-      } finally {
-        Module._free(ptr);
-      }
+      return ids.length ? heapCall('U32', ids.length, function (p) { return fn(p, ids.length); }, ids)[0] : fn(0, 0);
     }
-
-    // Run an "ask twice" getter: `fn(ptr, max)` fills at most `max` u32s and
-    // returns the TOTAL count. Call it empty to size, then again to fill.
-    // Copy `n` numbers into a temporary float64 heap block for one call.
     function withDoubles(values, n, fn) {
-      const ptr = Module._malloc(n * 8);
-      try {
-        for (let i = 0; i < n; i++) Module.HEAPF64[(ptr >>> 3) + i] = +values[i];
-        return fn(ptr);
-      } finally {
-        Module._free(ptr);
-      }
+      return heapCall('F64', n, fn, Array.from({ length: n }, function (_, i) { return +values[i]; }))[0];
     }
-    let geoState = null;
-    function geoFor(viewer) { return geoState || (geoState = geoFrom(viewer)); }
 
     function readIdArray(fn) {
       const total = fn(0, 0);
-      if (total <= 0) return [];
-      const ptr = Module._malloc(total * 4);
-      try {
-        fn(ptr, total);
-        return Array.from(Module.HEAPU32.subarray(ptr >>> 2, (ptr >>> 2) + total));
-      } finally {
-        Module._free(ptr);
-      }
+      return total > 0 ? heapCall('U32', total, function (p) { return fn(p, total); })[1] : [];
     }
 
     // The one selection mutator: mode 0 replaces (an empty list clears), 1 adds,
@@ -925,6 +910,12 @@
     // order (matches the modelProgress index) and sourceId the source it was
     // added from, either null when unknown. A marquee box-select does NOT fire
     // this (it has no single object) — use onSelectionChange for that.
+    // Call each listener, then send 'ifcviewer:<name>' on document.
+    function emit(listeners, name, detail) {
+      listeners.forEach(function (cb) { try { cb(detail); } catch (e) { console.error(e); } });
+      document.dispatchEvent(new CustomEvent('ifcviewer:' + name, { detail: detail }));
+    }
+
     Module.__ifcvOnSelect = function (objectId, guid, modelIndex, sourceId) {
       const detail = {
         objectId: objectId >>> 0,
@@ -932,12 +923,7 @@
         modelIndex: (typeof modelIndex === 'number' && modelIndex >= 0) ? modelIndex : null,
         sourceId: (typeof sourceId === 'number' && sourceId >= 0) ? sourceId : null,
       };
-      selectListeners.forEach(function (cb) {
-        try { cb(detail); } catch (e) { console.error(e); }
-      });
-      try {
-        document.dispatchEvent(new CustomEvent('ifcviewer:select', { detail: detail }));
-      } catch (_) { /* older browsers */ }
+      emit(selectListeners, 'select', detail);
     };
 
     // The wasm pings this whenever it mutates the selection (pick, marquee,
@@ -946,12 +932,7 @@
     // so there is exactly one source of truth.
     Module.__ifcvOnSelectionChange = function () {
       const ids = api.getSelection();
-      selectionListeners.forEach(function (cb) {
-        try { cb(ids); } catch (e) { console.error(e); }
-      });
-      try {
-        document.dispatchEvent(new CustomEvent('ifcviewer:selectionchange', { detail: ids }));
-      } catch (_) { /* older browsers */ }
+      emit(selectionListeners, 'selectionchange', ids);
     };
 
     // The wasm calls this once a model is fully in the scene, with the source
@@ -974,12 +955,7 @@
       objectsPromise = null;
       api.getObjects().then(function () {
         if (epoch !== sceneEpoch) return;
-        modelLoadedListeners.forEach(function (cb) {
-          try { cb(detail); } catch (e) { console.error(e); }
-        });
-        try {
-          document.dispatchEvent(new CustomEvent('ifcviewer:modelloaded', { detail: detail }));
-        } catch (_) { /* older browsers */ }
+        emit(modelLoadedListeners, 'modelloaded', detail);
       });
     };
 
@@ -1030,35 +1006,8 @@
     };
 
     // Float-array round trips for the render settings (see main_web.cpp).
-    // Schedule times in days: Dates and date strings become days since the
-    // Unix epoch; numbers are taken as days already. setSchedule subtracts the
-    // earliest start so the wasm side keeps float precision.
-    let scheduleOrigin = 0;
-    function scheduleDay(t) {
-      if (typeof t === 'number') return t;
-      const ms = (t instanceof Date ? t : new Date(t)).getTime();
-      if (!isFinite(ms)) throw new Error('bad schedule date: ' + t);
-      return ms / 86400000;
-    }
-
-    function readFloats(fn, n) {
-      const ptr = Module._malloc(n * 4);
-      try {
-        fn(ptr);
-        return Array.from(Module.HEAPF32.subarray(ptr >>> 2, (ptr >>> 2) + n));
-      } finally {
-        Module._free(ptr);
-      }
-    }
-    function writeFloats(fn, v) {
-      const ptr = Module._malloc(v.length * 4);
-      try {
-        Module.HEAPF32.set(v, ptr >>> 2);
-        fn(ptr);
-      } finally {
-        Module._free(ptr);
-      }
-    }
+    function readFloats(fn, n) { return heapCall('F32', n, fn)[1]; }
+    function writeFloats(fn, v) { heapCall('F32', v.length, fn, v); }
 
     // snapshot(): token -> {canvas, ctx, type, quality, resolve, reject}. The
     // wasm side reads the offscreen render back one band of rows at a time;
@@ -1117,6 +1066,58 @@
       return sid;
     }
 
+    // A settings group the wasm keeps as floats (ifcv_get_<name>_c and
+    // ifcv_set_<name>_c). Field kinds: 'b' bool, 'n' number, 'z' number or
+    // null (NaN), 'c' colour (3 floats), 'v' [x, y, z], or a list of names.
+    function floatGroup(name, fields) {
+      const width = function (k) { return k === 'c' || k === 'v' ? 3 : 1; };
+      const size = fields.reduce(function (n, f) { return n + width(f[1]); }, 0);
+      const read = function () { return readFloats(Module['_ifcv_get_' + name + '_c'], size); };
+      return {
+        get: function () {
+          const v = read(), o = {};
+          let i = 0;
+          fields.forEach(function (f) {
+            const k = f[1];
+            o[f[0]] = Array.isArray(k) ? (k[v[i]] || k[0]) : k === 'b' ? v[i] !== 0
+              : k === 'z' ? (isNaN(v[i]) ? null : v[i]) : k === 'c' ? rgbHex(v.slice(i, i + 3))
+              : k === 'v' ? v.slice(i, i + 3) : v[i];
+            i += width(k);
+          });
+          return o;
+        },
+        set: function (o) {
+          if (typeof o === 'boolean') o = { enabled: o };
+          o = o || {};
+          const v = read();
+          let i = 0;
+          fields.forEach(function (f) {
+            const k = f[1], x = o[f[0]];
+            if (x !== undefined && (k !== 'v' || x)) {
+              if (Array.isArray(k)) v[i] = enumIndex(k, x, f[0]);
+              else if (k === 'b') v[i] = x ? 1 : 0;
+              else if (k === 'z') v[i] = x === null ? NaN : +x;
+              else if (k === 'c') setRgb(v, i, x, f[0]);
+              else if (k === 'v') { v[i] = +x[0]; v[i + 1] = +x[1]; v[i + 2] = +x[2]; }
+              else v[i] = +x;
+            }
+            i += width(k);
+          });
+          writeFloats(Module['_ifcv_set_' + name + '_c'], v);
+        },
+      };
+    }
+    const shadingGroup = floatGroup('shading', [['surface', SURFACES], ['baseColor', 'c'], ['linear', 'b'],
+      ['exposure', 'n'], ['toneMap', TONE_MAPS], ['keyDir', 'v'], ['fillDir', 'v'], ['key', 'n'], ['fill', 'n'],
+      ['ambient', 'n'], ['sky', 'c'], ['ground', 'c'], ['smoothNormals', 'b']]);
+    const edgesGroup = floatGroup('edges', [['enabled', 'b'], ['mode', EDGE_MODES], ['color', 'c'],
+      ['opacity', 'n'], ['width', 'n'], ['creaseAngle', 'n'], ['antialias', 'b']]);
+    const aoGroup = floatGroup('ao', [['enabled', 'b'], ['radius', 'n'], ['intensity', 'n'], ['bias', 'n']]);
+    const skyGroup = floatGroup('sky', [['enabled', 'b'], ['zenith', 'c'], ['horizon', 'c'], ['ground', 'c']]);
+    const groundGroup = floatGroup('ground', [['enabled', 'b'], ['height', 'z'], ['extent', 'n'], ['opacity', 'n']]);
+    const shadowsGroup = floatGroup('shadows', [['enabled', 'b'], ['resolution', 'n'], ['strength', 'n'],
+      ['softness', 'n'], ['normalBias', 'n'], ['viewExtent', 'n'], ['viewMin', 'n'], ['viewDepth', 'n']]);
+
     api = {
       module: Module,
       ready: ready,
@@ -1130,7 +1131,6 @@
       // the page, blank; no other method does anything afterwards.
       destroy: function () {
         if (destroyed) return;
-        if (geoState) { geoState.dispose(); geoState = null; }
         destroyed = true;
         live = false;
         cancelAnimationFrame(rafId);
@@ -1184,22 +1184,16 @@
       // the wasm (it owns the orbit convention) and is read-only — to move the
       // camera, set target/distance/yaw/pitch.
       getCamera: function () {
-        const ptr = Module._malloc(9 * 4);
-        try {
-          Module._ifcv_get_camera_c(ptr);
-          const f = Module.HEAPF32.subarray(ptr >>> 2, (ptr >>> 2) + 9);
-          return {
-            target:   [f[0], f[1], f[2]],
-            distance: f[3],
-            yaw:      f[4],   // degrees, about world +Z
-            pitch:    f[5],   // degrees above the XY plane, clamped to ±89.9
-            eye:      [f[6], f[7], f[8]],
-            ortho:    Module._projection_is_ortho_c() !== 0,
-            fov:      Module._ifcv_get_fov_c(),  // vertical, degrees
-          };
-        } finally {
-          Module._free(ptr);
-        }
+        const f = readFloats(Module._ifcv_get_camera_c, 9);
+        return {
+          target:   [f[0], f[1], f[2]],
+          distance: f[3],
+          yaw:      f[4],   // degrees, about world +Z
+          pitch:    f[5],   // degrees above the XY plane, clamped to ±89.9
+          eye:      [f[6], f[7], f[8]],
+          ortho:    Module._projection_is_ortho_c() !== 0,
+          fov:      Module._ifcv_get_fov_c(),  // vertical, degrees
+        };
       },
 
       // Set any subset of the camera state; omitted fields keep their current
@@ -1277,111 +1271,32 @@
         return RENDER_MODES[Module._ifcv_get_render_mode_c()] || 'shaded';
       },
 
-      // How surfaces are lit. Any subset; omitted fields keep their value.
-      //   surface       'color' (model colours) | 'technical' | 'clay'.
-      //                 A setColor override always shows through.
-      //   baseColor     technical / clay surface colour, as setBackground takes
-      //   linear        true: light in linear space, then exposure + tone map
-      //   exposure      linear only (default 1)
-      //   toneMap       'none' | 'aces' | 'agx' (linear only)
-      //   keyDir, fillDir  [x, y, z] toward each light, world space (+Z up)
-      //   key, fill, ambient  intensities
-      //   sky, ground   hemisphere ambient colours
-      //   smoothNormals true: light with the baked vertex normals, so curved
-      //                 surfaces read smooth (lines and AO keep true faces)
-      getShading: function () {
-        const v = readFloats(Module._ifcv_get_shading_c, 23);
-        return {
-          surface: SURFACES[v[0]] || 'color',
-          baseColor: rgbHex(v.slice(1, 4)),
-          linear: v[4] !== 0,
-          exposure: v[5],
-          toneMap: TONE_MAPS[v[6]] || 'none',
-          keyDir: v.slice(7, 10),
-          fillDir: v.slice(10, 13),
-          key: v[13], fill: v[14], ambient: v[15],
-          sky: rgbHex(v.slice(16, 19)),
-          ground: rgbHex(v.slice(19, 22)),
-          smoothNormals: v[22] !== 0,
-        };
-      },
-      setShading: function (o) {
-        o = o || {};
-        const v = readFloats(Module._ifcv_get_shading_c, 23);
-        if (o.surface !== undefined) v[0] = enumIndex(SURFACES, o.surface, 'surface');
-        if (o.baseColor !== undefined) setRgb(v, 1, o.baseColor, 'baseColor');
-        if (o.linear !== undefined) v[4] = o.linear ? 1 : 0;
-        if (o.exposure !== undefined) v[5] = +o.exposure;
-        if (o.toneMap !== undefined) v[6] = enumIndex(TONE_MAPS, o.toneMap, 'toneMap');
-        if (o.keyDir) { v[7] = +o.keyDir[0]; v[8] = +o.keyDir[1]; v[9] = +o.keyDir[2]; }
-        if (o.fillDir) { v[10] = +o.fillDir[0]; v[11] = +o.fillDir[1]; v[12] = +o.fillDir[2]; }
-        if (o.key !== undefined) v[13] = +o.key;
-        if (o.fill !== undefined) v[14] = +o.fill;
-        if (o.ambient !== undefined) v[15] = +o.ambient;
-        if (o.sky !== undefined) setRgb(v, 16, o.sky, 'sky');
-        if (o.ground !== undefined) setRgb(v, 19, o.ground, 'ground');
-        if (o.smoothNormals !== undefined) v[22] = o.smoothNormals ? 1 : 0;
-        writeFloats(Module._ifcv_set_shading_c, v);
-      },
+      // Settings groups. Each get returns an object; each set takes any subset
+      // (omitted fields keep their value), and `true` / `false` for enabled.
+      //   shading  surface ('color' | 'technical' | 'clay'), baseColor, linear,
+      //            exposure, toneMap ('none' | 'aces' | 'agx'), keyDir, fillDir
+      //            ([x, y, z] toward the light, +Z up), key, fill, ambient, sky,
+      //            ground (hemisphere colours), smoothNormals
+      //   edges    enabled, mode ('depth' | 'feature'); feature only: color,
+      //            opacity, width (CSS px), creaseAngle (degrees), antialias
+      //   ambient occlusion  enabled, radius (m; 0 follows the view), intensity, bias
+      //   sky      enabled, zenith, horizon, ground (colours)
+      //   ground   enabled, height (m; null = scene bottom), extent, opacity;
+      //            shows only the shadows on it
+      //   shadows  enabled, resolution (512..8192), strength (0..1), softness
+      //            (texels), normalBias (m; 0 = auto), viewExtent (> 0 fits the
+      //            map to a square of viewExtent x the camera distance, at least
+      //            viewMin m), viewDepth (m along the light; 0 = auto)
+      getShading: shadingGroup.get, setShading: shadingGroup.set,
+      getEdges: edgesGroup.get, setEdges: edgesGroup.set,
+      getAmbientOcclusion: aoGroup.get, setAmbientOcclusion: aoGroup.set,
+      getSky: skyGroup.get, setSky: skyGroup.set,
+      getGround: groundGroup.get, setGround: groundGroup.set,
+      getShadows: shadowsGroup.get, setShadows: shadowsGroup.set,
 
-      // Edges. Any subset:
-      //   enabled   false hides them
-      //   mode      'depth' (soft depth darkening) | 'feature' (crisp lines)
-      //   color, opacity, width (CSS px), creaseAngle (degrees)  — feature only
-      //   antialias  smooth the lines (default true) — feature only
-      getEdges: function () {
-        const v = readFloats(Module._ifcv_get_edges_c, 9);
-        return {
-          enabled: v[0] !== 0,
-          mode: EDGE_MODES[v[1]] || 'depth',
-          color: rgbHex(v.slice(2, 5)),
-          opacity: v[5], width: v[6], creaseAngle: v[7],
-          antialias: v[8] !== 0,
-        };
-      },
-      setEdges: function (o) {
-        o = o || {};
-        const v = readFloats(Module._ifcv_get_edges_c, 9);
-        if (o.enabled !== undefined) v[0] = o.enabled ? 1 : 0;
-        if (o.mode !== undefined) v[1] = enumIndex(EDGE_MODES, o.mode, 'mode');
-        if (o.color !== undefined) setRgb(v, 2, o.color, 'color');
-        if (o.opacity !== undefined) v[5] = +o.opacity;
-        if (o.width !== undefined) v[6] = +o.width;
-        if (o.creaseAngle !== undefined) v[7] = +o.creaseAngle;
-        if (o.antialias !== undefined) v[8] = o.antialias ? 1 : 0;
-        writeFloats(Module._ifcv_set_edges_c, v);
-      },
-
-      // Screen-space ambient occlusion. `true` / `false`, or any subset of
-      //   enabled, radius (metres; 0 follows the view distance),
-      //   intensity, bias (fraction of the radius).
-      getAmbientOcclusion: function () {
-        const v = readFloats(Module._ifcv_get_ao_c, 4);
-        return { enabled: v[0] !== 0, radius: v[1], intensity: v[2], bias: v[3] };
-      },
-      setAmbientOcclusion: function (o) {
-        if (typeof o === 'boolean') o = { enabled: o };
-        o = o || {};
-        const v = readFloats(Module._ifcv_get_ao_c, 4);
-        if (o.enabled !== undefined) v[0] = o.enabled ? 1 : 0;
-        if (o.radius !== undefined) v[1] = +o.radius;
-        if (o.intensity !== undefined) v[2] = +o.intensity;
-        if (o.bias !== undefined) v[3] = +o.bias;
-        writeFloats(Module._ifcv_set_ao_c, v);
-      },
-
-      // Sun shadows from the key light (setShading keyDir). `true` / `false`,
-      // or any subset of
-      //   enabled, resolution (shadow-map texels per side, 512..8192),
-      //   strength (0 none .. 1 the key light fully blocked),
-      //   softness (filter radius in texels), normalBias (metres; 0 = auto).
-      // The map covers every loaded model and is redrawn only when the scene
-      // or the light changes, so navigation costs nothing extra.
-      // Aim the key light (and so the shadows) at the real sun for a site and
-      // a moment: { latitude, longitude, date, trueNorth }. trueNorth is the
-      // model's true north as an [x, y] direction (IFC TrueNorth), default
-      // [0, 1]: model +Y. Returns { azimuth, elevation, direction }; the light
-      // follows the sun below the horizon too, so check elevation for night.
+      // Aim the key light at the real sun for { latitude, longitude, date,
+      // trueNorth } (trueNorth: model [x, y] of IFC TrueNorth, default [0, 1]).
+      // Returns { azimuth, elevation, direction }.
       setSun: function (o) {
         o = o || {};
         if (o.latitude === undefined || o.longitude === undefined) {
@@ -1391,85 +1306,17 @@
                                 +o.latitude, +o.longitude);
         const tn = o.trueNorth || [0, 1];
         const tl = Math.hypot(tn[0], tn[1]) || 1;
-        const nx = tn[0] / tl, ny = tn[1] / tl;   // true north in the model
-        const ex = ny, ey = -nx;                  // east, a quarter turn clockwise
-        const r = Math.PI / 180;
-        const ce = Math.cos(sun.elevation * r);
+        const nx = tn[0] / tl, ny = tn[1] / tl;   // true north in the model; east is (ny, -nx)
+        const r = Math.PI / 180, ce = Math.cos(sun.elevation * r);
         const east = Math.sin(sun.azimuth * r) * ce, north = Math.cos(sun.azimuth * r) * ce;
-        const direction = [east * ex + north * nx, east * ey + north * ny, Math.sin(sun.elevation * r)];
+        const direction = [east * ny + north * nx, -east * nx + north * ny, Math.sin(sun.elevation * r)];
         api.setShading({ keyDir: direction });
         return { azimuth: sun.azimuth, elevation: sun.elevation, direction: direction };
       },
 
-      // Order-independent transparency: overlapping translucent layers
-      // (ghosted elements, X-ray, glass behind glass) blend the same whatever
-      // order they are drawn in. Off by default.
+      // Order-independent transparency for overlapping translucent layers. Off by default.
       setOrderIndependentTransparency: function (on) { Module._ifcv_set_oit_c(on ? 1 : 0); },
       orderIndependentTransparency: function () { return Module._ifcv_get_oit_c() !== 0; },
-
-      // A gradient sky behind the model instead of the flat background.
-      // `true` / `false`, or any subset of { enabled, zenith, horizon, ground }
-      // (colours as setBackground takes; `ground` is below the horizon).
-      // Snapshots with `transparent: true` leave it out.
-      getSky: function () {
-        const v = readFloats(Module._ifcv_get_sky_c, 10);
-        return { enabled: v[0] !== 0, zenith: rgbHex(v.slice(1, 4)),
-                 horizon: rgbHex(v.slice(4, 7)), ground: rgbHex(v.slice(7, 10)) };
-      },
-      setSky: function (o) {
-        if (typeof o === 'boolean') o = { enabled: o };
-        o = o || {};
-        const v = readFloats(Module._ifcv_get_sky_c, 10);
-        if (o.enabled !== undefined) v[0] = o.enabled ? 1 : 0;
-        if (o.zenith !== undefined) setRgb(v, 1, o.zenith, 'zenith');
-        if (o.horizon !== undefined) setRgb(v, 4, o.horizon, 'horizon');
-        if (o.ground !== undefined) setRgb(v, 7, o.ground, 'ground');
-        writeFloats(Module._ifcv_set_sky_c, v);
-      },
-
-      // A ground that shows only the shadows on it (shadows must be on).
-      // `true` / `false`, or any subset of
-      //   enabled, height (z in metres; null = the bottom of the scene),
-      //   extent (radius in multiples of the scene's radius), opacity.
-      getGround: function () {
-        const v = readFloats(Module._ifcv_get_ground_c, 4);
-        return { enabled: v[0] !== 0, height: isNaN(v[1]) ? null : v[1], extent: v[2], opacity: v[3] };
-      },
-      setGround: function (o) {
-        if (typeof o === 'boolean') o = { enabled: o };
-        o = o || {};
-        const v = readFloats(Module._ifcv_get_ground_c, 4);
-        if (o.enabled !== undefined) v[0] = o.enabled ? 1 : 0;
-        if (o.height !== undefined) v[1] = o.height === null ? NaN : +o.height;
-        if (o.extent !== undefined) v[2] = +o.extent;
-        if (o.opacity !== undefined) v[3] = +o.opacity;
-        writeFloats(Module._ifcv_set_ground_c, v);
-      },
-
-      getShadows: function () {
-        const v = readFloats(Module._ifcv_get_shadows_c, 8);
-        return { enabled: v[0] !== 0, resolution: v[1], strength: v[2], softness: v[3],
-                 normalBias: v[4], viewExtent: v[5], viewMin: v[6], viewDepth: v[7] };
-      },
-      setShadows: function (o) {
-        if (typeof o === 'boolean') o = { enabled: o };
-        o = o || {};
-        // viewExtent > 0 fits the map to the view (a square of viewExtent ×
-        // the camera distance around the target, at least viewMin metres)
-        // instead of the whole scene: use it for a globe or any scene much
-        // larger than the part in view. viewDepth: how far along the light
-        // casters count (0: automatic). The globe camera sets these itself.
-        const v = readFloats(Module._ifcv_get_shadows_c, 8);
-        if (o.enabled !== undefined) v[0] = o.enabled ? 1 : 0;
-        if (o.viewExtent !== undefined) v[5] = Math.max(0, +o.viewExtent);
-        if (o.viewMin !== undefined) v[6] = +o.viewMin;
-        if (o.viewDepth !== undefined) v[7] = +o.viewDepth;
-        if (o.resolution !== undefined) v[1] = +o.resolution;
-        if (o.strength !== undefined) v[2] = +o.strength;
-        if (o.softness !== undefined) v[3] = +o.softness;
-        if (o.normalBias !== undefined) v[4] = +o.normalBias;
-        writeFloats(Module._ifcv_set_shadows_c, v);
-      },
 
       // ---- Snapshots -------------------------------------------------------
 
@@ -1922,27 +1769,15 @@
             : +(p.offset || 0);
           v.set([+n[0], +n[1], +n[2], d], i * 4);
         });
-        const ptr = Module._malloc(v.byteLength);
-        try {
-          Module.HEAPF32.set(v, ptr >>> 2);
-          Module._ifcv_set_section_planes_c(ptr, planes.length, options && options.gizmo ? 1 : 0);
-        } finally {
-          Module._free(ptr);
-        }
+        heapCall('F32', v.length, function (p) { Module._ifcv_set_section_planes_c(p, planes.length, options && options.gizmo ? 1 : 0); }, v);
       },
       getSectionPlanes: function () {
-        const ptr = Module._malloc(24 * 4);
-        try {
-          const n = Module._ifcv_get_section_planes_c(ptr);
-          const v = Module.HEAPF32.subarray(ptr >>> 2, (ptr >>> 2) + n * 4);
-          const out = [];
-          for (let i = 0; i < n; i++) {
-            out.push({ normal: Array.from(v.subarray(i * 4, i * 4 + 3)), offset: v[i * 4 + 3] });
-          }
-          return out;
-        } finally {
-          Module._free(ptr);
+        const [n, v] = heapCall('F32', 24, Module._ifcv_get_section_planes_c);
+        const out = [];
+        for (let i = 0; i < n; i++) {
+          out.push({ normal: v.slice(i * 4, i * 4 + 3), offset: v[i * 4 + 3] });
         }
+        return out;
       },
       // Keep only what lies inside the box [min, max] (world, metres): six
       // planes. Animate the box to sweep a cutaway through the model.
@@ -1953,72 +1788,6 @@
           { normal: [ 0, 1, 0], point: max }, { normal: [ 0, -1, 0], point: min },
           { normal: [ 0, 0, 1], point: max }, { normal: [ 0, 0, -1], point: min },
         ], options);
-      },
-
-      // ---- 4D schedule -------------------------------------------------------
-
-      // Put objects on a timeline. `tasks` is a list of
-      //   { ids, start, finish, kind, color, effect }
-      // ids: object ids or GlobalIds (as setColor takes). start / finish: Dates,
-      // date strings or plain numbers (days). kind: 'construct' (default),
-      // 'demolish' or 'temporary'. color: the tint while the task runs, as
-      // setColor takes; its alpha is the tint strength; null keeps the model
-      // colour. Defaults per kind: amber, red, grey. effect: 'none' (default),
-      // 'grow' (rises from its base while the task runs; a demolition sinks
-      // from the top) or 'drop' (lowered into place from dropHeight above).
-      // Then setScheduleTime(t) shows the building at t:
-      //   construct  hidden (or ghosted) before, tinted during, built after
-      //   demolish   normal before, tinted during, gone after
-      //   temporary  there only while it runs
-      // Options: { ghost, dropHeight }: the alpha of construction not yet
-      // started (0 hides it) and how high a 'drop' starts, in metres.
-      // Returns { start, finish } of the whole schedule.
-      setSchedule: function (tasks, options) {
-        const KINDS = { construct: 1, demolish: 2, temporary: 3 };
-        const EFFECTS = { none: 0, grow: 1, drop: 2 };
-        const DEFAULT_COLOR = { 1: '#E0A33AE6', 2: '#C0392BE6', 3: '#7F8C8DE6' };
-        let lo = Infinity, hi = -Infinity;
-        const recs = [];
-        (tasks || []).forEach(function (t) {
-          const kind = KINDS[t.kind || 'construct'];
-          if (!kind) throw new Error('unknown schedule kind: ' + t.kind);
-          const effect = EFFECTS[t.effect || 'none'];
-          if (effect === undefined) throw new Error('unknown schedule effect: ' + t.effect);
-          const s = scheduleDay(t.start), f = scheduleDay(t.finish);
-          lo = Math.min(lo, s); hi = Math.max(hi, f);
-          const color = t.color === null ? 0 : packColor(t.color || DEFAULT_COLOR[kind]);
-          resolveIds(t.ids).forEach(function (id) { recs.push([id, s, f, kind | (effect << 4), color]); });
-        });
-        scheduleOrigin = isFinite(lo) ? lo : 0;
-        const buf = new ArrayBuffer(recs.length * 20);
-        const u32 = new Uint32Array(buf), f32 = new Float32Array(buf);
-        recs.forEach(function (r, i) {
-          u32[i * 5] = r[0] >>> 0;
-          f32[i * 5 + 1] = r[1] - scheduleOrigin;
-          f32[i * 5 + 2] = r[2] - scheduleOrigin;
-          u32[i * 5 + 3] = r[3];
-          u32[i * 5 + 4] = r[4] >>> 0;
-        });
-        const ptr = Module._malloc(Math.max(buf.byteLength, 4));
-        try {
-          Module.HEAPU8.set(new Uint8Array(buf), ptr);
-          Module._ifcv_set_schedule_c(ptr, recs.length);
-        } finally {
-          Module._free(ptr);
-        }
-        if (options) api.setScheduleOptions(options);
-        return { start: lo, finish: hi };
-      },
-      clearSchedule: function () { Module._ifcv_set_schedule_c(0, 0); },
-      // Show the schedule at `t` (a Date, a date string or days, as setSchedule
-      // took them). Cheap enough to call every frame.
-      setScheduleTime: function (t) {
-        Module._ifcv_set_schedule_time_c(scheduleDay(t) - scheduleOrigin);
-      },
-      setScheduleOptions: function (o) {
-        o = o || {};
-        Module._ifcv_set_schedule_options_c(o.ghost !== undefined ? +o.ghost : -1,
-                                            o.dropHeight !== undefined ? +o.dropHeight : -1);
       },
 
       // ---- Scene -----------------------------------------------------------
@@ -2114,20 +1883,14 @@
       fog: function () {
         const fallback = { enabled: true, mode: 1, near: 0.35, far: 2.2, density: 0.002 };
         if (!Module._get_fog_c) return fallback;
-        const ptr = Module._malloc(5 * 4);
-        try {
-          Module._get_fog_c(ptr);
-          const d = Module.HEAPF32.subarray(ptr >>> 2, (ptr >>> 2) + 5);
-          return {
-            enabled: d[0] !== 0,
-            mode: d[1] >= 1.5 ? 2 : 1,
-            near: d[2],
-            far: d[3],
-            density: d[4],
-          };
-        } finally {
-          Module._free(ptr);
-        }
+        const d = readFloats(Module._get_fog_c, 5);
+        return {
+          enabled: d[0] !== 0,
+          mode: d[1] >= 1.5 ? 2 : 1,
+          near: d[2],
+          far: d[3],
+          density: d[4],
+        };
       },
       setFogVisible: function (visible) {
         if (Module._set_fog_enabled_c) Module._set_fog_enabled_c(visible ? 1 : 0);
@@ -2145,14 +1908,8 @@
       // at worldOrigin().
       projectWorld: function (xyz) {
         xyz = xyz || [0, 0, 0];
-        const ptr = Module._malloc(2 * 4);
-        try {
-          if (!Module._ifcv_project_world_c(xyz[0], xyz[1], xyz[2], ptr)) return null;
-          const f = Module.HEAPF32.subarray(ptr >>> 2, (ptr >>> 2) + 2);
-          return { x: f[0], y: f[1] };
-        } finally {
-          Module._free(ptr);
-        }
+        const [ok, f] = heapCall('F32', 2, function (p) { return Module._ifcv_project_world_c(xyz[0], xyz[1], xyz[2], p); });
+        return ok ? { x: f[0], y: f[1] } : null;
       },
 
       // ---- Measure ---------------------------------------------------------
@@ -2414,23 +2171,17 @@
       // persistently non-zero when the scene does not fit in GPU memory
       // (unload a model to make room). Null before the first frame.
       stats: function () {
-        const n = 13;
-        const ptr = Module._malloc(n * 8);
-        try {
-          if (!Module._ifcv_get_frame_stats_c(ptr, n)) return null;
-          const d = Module.HEAPF64.subarray(ptr >>> 3, (ptr >>> 3) + n);
-          return {
-            fps: d[0],
-            frameTimeMs: d[1],
-            objects:   { visible: d[3], total: d[2] },
-            triangles: { visible: d[5], total: d[4] },
-            drawCalls: d[6],
-            vram: { usedBytes: d[7], capacityBytes: d[8], budgetBytes: d[9] },
-            workingSet: { chunks: d[10], chunksMissing: d[11], missingBytes: d[12] },
-          };
-        } finally {
-          Module._free(ptr);
-        }
+        const [ok, d] = heapCall('F64', 13, function (p) { return Module._ifcv_get_frame_stats_c(p, 13); });
+        if (!ok) return null;
+        return {
+          fps: d[0],
+          frameTimeMs: d[1],
+          objects:   { visible: d[3], total: d[2] },
+          triangles: { visible: d[5], total: d[4] },
+          drawCalls: d[6],
+          vram: { usedBytes: d[7], capacityBytes: d[8], budgetBytes: d[9] },
+          workingSet: { chunks: d[10], chunksMissing: d[11], missingBytes: d[12] },
+        };
       },
 
       // GPU residency per model, by source id. Unloading frees everything
@@ -2712,19 +2463,13 @@
       // The active origin, including one the automatic guess produced.
       // `explicit` is true when it was set rather than guessed.
       getFalseOrigin: function () {
-        const ptr = Module._malloc(5 * 8);
-        try {
-          Module._ifcv_get_false_origin_c(ptr);
-          const d = Module.HEAPF64.subarray(ptr >>> 3, (ptr >>> 3) + 5);
-          return {
-            xyz: [d[0], d[1], d[2]],
-            rzDeg: d[3],
-            explicit: d[4] !== 0,
-            unit: federationUnitLabel(federationUnit),
-          };
-        } finally {
-          Module._free(ptr);
-        }
+        const d = heapCall('F64', 5, Module._ifcv_get_false_origin_c)[1];
+        return {
+          xyz: [d[0], d[1], d[2]],
+          rzDeg: d[3],
+          explicit: d[4] !== 0,
+          unit: federationUnitLabel(federationUnit),
+        };
       },
 
       // Survey point in viewer metres: where the survey marker is drawn.
@@ -2737,13 +2482,7 @@
       // World 0, 0, 0 in viewer metres: where the red and green axes cross.
       // The same point as surveyPoint() until a false origin is set.
       worldOrigin: function () {
-        const ptr = Module._malloc(3 * 8);
-        try {
-          Module._ifcv_world_origin_c(ptr);
-          return Array.from(Module.HEAPF64.subarray(ptr >>> 3, (ptr >>> 3) + 3));
-        } finally {
-          Module._free(ptr);
-        }
+        return heapCall('F64', 3, Module._ifcv_world_origin_c)[1];
       },
 
       // Place a model: rotate it about `pivot`, then translate so that point
@@ -2782,19 +2521,14 @@
       // projectLengthToMeters, mapUnitToMeters}. Null until the model has
       // finished loading.
       getModelGeoref: function (sourceId) {
-        const ptr = Module._malloc(19 * 8);
-        try {
-          if (!Module._ifcv_get_model_georef_c(sourceId | 0, ptr)) return null;
-          const d = Module.HEAPF64.subarray(ptr >>> 3, (ptr >>> 3) + 19);
-          return {
-            hasCoordinateOperation: d[0] !== 0,
-            matrix: Array.from(d.subarray(1, 17)),
-            projectLengthToMeters: d[17],
-            mapUnitToMeters: d[18],
-          };
-        } finally {
-          Module._free(ptr);
-        }
+        const [ok, d] = heapCall('F64', 19, function (p) { return Module._ifcv_get_model_georef_c(sourceId | 0, p); });
+        if (!ok) return null;
+        return {
+          hasCoordinateOperation: d[0] !== 0,
+          matrix: d.slice(1, 17),
+          projectLengthToMeters: d[17],
+          mapUnitToMeters: d[18],
+        };
       },
 
       // ---- Model residency and placement (tiles) ---------------------------
@@ -2816,14 +2550,8 @@
       },
       // { resident, total } chunks of a model on the GPU; total 0 = not loaded.
       modelChunks: function (sourceId) {
-        const ptr = Module._malloc(8);
-        try {
-          Module._ifcv_source_chunks_c(sourceId | 0, ptr);
-          // HEAP32 is not exported; the counts are never negative.
-          return { resident: Module.HEAPU32[ptr >>> 2], total: Module.HEAPU32[(ptr >>> 2) + 1] };
-        } finally {
-          Module._free(ptr);
-        }
+        const c = heapCall('U32', 2, function (p) { Module._ifcv_source_chunks_c(sourceId | 0, p); })[1];
+        return { resident: c[0], total: c[1] };
       },
       // Place a model with a full 4x4 matrix (16 numbers, column-major,
       // metres): model frame -> world, composed in double precision. null
@@ -2852,7 +2580,6 @@
       // haze over its surface toward the limb and with distance.
       //   { center: [x, y, z] (viewer coordinates), radius (m; 0 = off),
       //     thickness (m, 1/e height of the glow), strength (0..1), color }
-      // globeCamera() sets this for the earth and keeps it in place.
       setAtmosphere: function (o) {
         o = o || {};
         const c = o.center || [0, 0, 0];
@@ -2862,46 +2589,6 @@
         if (o.color !== undefined) setRgb(v, 6, o.color, 'color');
         writeFloats(Module._ifcv_set_atmosphere_c, v);
       },
-
-      // ---- Globe ------------------------------------------------------------
-      //
-      // For a scene in ECEF metres (WGS84): a globe and tiles placed on it.
-      // globeCamera() turns on a camera that keeps the viewer frame at the
-      // east-north-up frame under the camera target, so up is local up at
-      // every place and coordinates stay small; far out it keeps the target
-      // on the ground and looks down, so a pan drags the globe round.
-      // flyTo({ lat, lon, height, distance, heading, tilt }) puts the camera
-      // over a place. loadTileset(url, { memoryMB, maxLoads, fadeMs }) streams
-      // a tileset.json and returns { stats(), update(), stop() }; tiles that
-      // replace each other cross-fade (fadeMs, default 400).
-      // globeCamera options (all optional):
-      //   smoothZoom (true), zoomStep (0.1 per wheel notch), zoomEase (0.12 s),
-      //   minDistance, maxDistance: eased wheel zoom about the target.
-      //   light (true | false | { up, back, side, sun }): key light from above
-      //     and behind the camera, measured from the local up at the target.
-      //     sun: { azimuth, elevation } in degrees (azimuth from north,
-      //     clockwise) or { date } (a Date or time value: the real sun at the
-      //     target): the key light, and so the shadows, come from the sun.
-      //     With shadows on and no sun given, a fixed afternoon sun (azimuth
-      //     215, elevation 40) is used, so shadows do not turn with the camera.
-      //   shadowExtent (1.5): with setShadows({ enabled: true }), the shadow
-      //     map covers a square of shadowExtent × the camera distance around
-      //     the target (setShadows viewExtent), so buildings cast shadows at
-      //     street level while the globe is loaded. 0 leaves setShadows as is.
-      //   atmosphere (true | false | { thickness, strength, color }): rim glow
-      //     and haze of the earth (setAtmosphere), kept at the earth centre.
-      globeCamera: function (o) { return geoFor(this).camera(o); },
-      flyTo: function (o) { return geoFor(this).flyTo(o); },
-      geodeticOfViewer: function (xyz) { return geoFor(this).geodeticOfViewer(xyz); },
-      // Canvas CSS pixels of a place: { x, y, visible, behindEarth, distance }.
-      // visible: in front of the camera, inside the canvas, not behind the
-      // earth (buildings are not tested here; pins test them).
-      projectGeodetic: function (lat, lon, h) { return geoFor(this).projectGeodetic(lat, lon, h); },
-      // An HTML pin at a place, kept on it every frame and faded out behind
-      // the earth, buildings and terrain. See geo addPin for the options.
-      addPin: function (o) { return geoFor(this).addPin(o); },
-      clearPins: function () { return geoFor(this).clearPins(); },
-      loadTileset: function (url, o) { return geoFor(this).loadTileset(url, o); },
     };
 
     // The nav preset is pure button-table state on the wasm side, so it can be
@@ -3053,814 +2740,6 @@
     return api;
   }
 
-  // ---- Geo: WGS84, a globe camera and a tileset streamer --------------------
-  //
-  // Pure functions of the public viewer API (setFalseOriginMatrix,
-  // setModelMatrix, setModelHidden, setModelPrefetch, modelChunks,
-  // removeModel, addUrl, get/setCamera, onFrame, onModelLoaded).
-
-  const WGS84_A  = 6378137.0;
-  const WGS84_F  = 1 / 298.257223563;
-  const WGS84_E2 = WGS84_F * (2 - WGS84_F);
-  const WGS84_B  = WGS84_A * (1 - WGS84_F);
-  const GEO_DEG  = Math.PI / 180;
-
-  // Latitude / longitude in degrees, height in metres above the ellipsoid.
-  function geodeticToEcef(lat, lon, h) {
-    const sl = Math.sin(lat * GEO_DEG), cl = Math.cos(lat * GEO_DEG);
-    const so = Math.sin(lon * GEO_DEG), co = Math.cos(lon * GEO_DEG);
-    const n = WGS84_A / Math.sqrt(1 - WGS84_E2 * sl * sl);
-    h = h || 0;
-    return [(n + h) * cl * co, (n + h) * cl * so, (n * (1 - WGS84_E2) + h) * sl];
-  }
-
-  function ecefToGeodetic(p) {
-    const x = p[0], y = p[1], z = p[2];
-    const r = Math.hypot(x, y);
-    const lon = Math.atan2(y, x);
-    let lat = Math.atan2(z, r * (1 - WGS84_E2));
-    let h = 0;
-    for (let i = 0; i < 6; i++) {
-      const s = Math.sin(lat), c = Math.cos(lat);
-      const n = WGS84_A / Math.sqrt(1 - WGS84_E2 * s * s);
-      h = Math.abs(c) > 1e-6 ? r / c - n : Math.abs(z) / Math.abs(s) - n * (1 - WGS84_E2);
-      lat = Math.atan2(z, r * (1 - WGS84_E2 * n / (n + h)));
-    }
-    return { lat: lat / GEO_DEG, lon: lon / GEO_DEG, h: h };
-  }
-
-  // East-north-up frame of a place -> ECEF, as a column-major 4x4.
-  function enuToEcef(lat, lon, h) {
-    const sl = Math.sin(lat * GEO_DEG), cl = Math.cos(lat * GEO_DEG);
-    const so = Math.sin(lon * GEO_DEG), co = Math.cos(lon * GEO_DEG);
-    const o = geodeticToEcef(lat, lon, h || 0);
-    return [-so, co, 0, 0,
-            -sl * co, -sl * so, cl, 0,
-            cl * co, cl * so, sl, 0,
-            o[0], o[1], o[2], 1];
-  }
-
-  // Inverse of a rotation + translation (column-major 4x4).
-  function rigidInverse(m) {
-    const out = new Array(16).fill(0);
-    for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) out[c * 4 + r] = m[r * 4 + c];
-    for (let r = 0; r < 3; r++) {
-      out[12 + r] = -(m[r * 4] * m[12] + m[r * 4 + 1] * m[13] + m[r * 4 + 2] * m[14]);
-    }
-    out[15] = 1;
-    return out;
-  }
-
-  function geoApply(m, p) {
-    return [m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12],
-            m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13],
-            m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]];
-  }
-
-  // First hit (t > 0) of o + t d with the ellipsoid, or null.
-  function rayEllipsoid(o, d) {
-    const ox = o[0] / WGS84_A, oy = o[1] / WGS84_A, oz = o[2] / WGS84_B;
-    const dx = d[0] / WGS84_A, dy = d[1] / WGS84_A, dz = d[2] / WGS84_B;
-    const a = dx * dx + dy * dy + dz * dz;
-    const b = 2 * (ox * dx + oy * dy + oz * dz);
-    const c = ox * ox + oy * oy + oz * oz - 1;
-    const disc = b * b - 4 * a * c;
-    if (disc < 0 || a === 0) return null;
-    const q = Math.sqrt(disc);
-    const t0 = (-b - q) / (2 * a), t1 = (-b + q) / (2 * a);
-    if (t0 > 0) return t0;
-    return t1 > 0 ? t1 : null;
-  }
-
-  function v3add(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
-  function v3scale(a, k) { return [a[0] * k, a[1] * k, a[2] * k]; }
-  function v3dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
-  function v3cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
-  function v3norm(a) { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
-  // The rotation part of a column-major 4x4 applied to a direction.
-  function geoRotate(m, d) {
-    return [m[0] * d[0] + m[4] * d[1] + m[8] * d[2],
-            m[1] * d[0] + m[5] * d[1] + m[9] * d[2],
-            m[2] * d[0] + m[6] * d[1] + m[10] * d[2]];
-  }
-
-  function geoFrom(viewer) {
-    let F = null, Finv = null;    // viewer frame: ENU at `ref` -> ECEF, and back
-    let ref = null;
-    let camOpts = null, offFrame = null, ticking = false;
-    let pendingView = null;
-
-    function setFrame(lat, lon) {
-      F = enuToEcef(lat, lon, 0);
-      Finv = rigidInverse(F);
-      ref = { lat: lat, lon: lon };
-      viewer.setFalseOriginMatrix(Finv);
-    }
-    function ensureFrame() { if (!F) setFrame(0, 0); }
-
-    function eyeFrom(t, d, yaw, pitch) {
-      const cp = Math.cos(pitch * GEO_DEG), sp = Math.sin(pitch * GEO_DEG);
-      return [t[0] + d * cp * Math.cos(yaw * GEO_DEG), t[1] + d * cp * Math.sin(yaw * GEO_DEG), t[2] + d * sp];
-    }
-    function setEyeTarget(e, t) {
-      const dx = e[0] - t[0], dy = e[1] - t[1], dz = e[2] - t[2];
-      const d = Math.hypot(dx, dy, dz);
-      if (!(d > 0)) return;
-      viewer.setCamera({ target: t, distance: d,
-                         yaw: Math.atan2(dy, dx) / GEO_DEG,
-                         pitch: Math.asin(Math.max(-1, Math.min(1, dz / d))) / GEO_DEG });
-    }
-
-    // Lowest pitch allowed at camera distance d: none near the ground, then
-    // rising to straight down from `topDown` metres, so a zoom out ends over
-    // the target with the globe centred.
-    function minPitch(d) {
-      const lo = camOpts.tiltFree, hi = camOpts.topDown;
-      if (d <= lo) return -90;
-      const s = Math.min(1, Math.log(d / lo) / Math.log(hi / lo));
-      const k = s * s * (3 - 2 * s);
-      return -90 + k * (89.5 + 90);
-    }
-
-    function tick() {
-      if (ticking || !F || !camOpts) return;
-      ticking = true;
-      try {
-        const c = viewer.getCamera();
-        if (c.ortho) return;
-        let t = c.target, d = c.distance, yaw = c.yaw, pitch = c.pitch;
-        let changed = false;
-        const e = c.eye;
-        // Far out, keep the target on the ground: a pan moves it in the view
-        // plane, off the globe. Put it back where the view ray meets the
-        // ellipsoid; the eye and the direction stay, so the view does not move.
-        if (d > camOpts.groundFrom) {
-          const te = geoApply(F, t), ee = geoApply(F, e);
-          const g = ecefToGeodetic(te);
-          if (Math.abs(g.h) > 1 + 0.01 * d) {
-            const dir = [te[0] - ee[0], te[1] - ee[1], te[2] - ee[2]];
-            const hit = rayEllipsoid(ee, dir);
-            if (hit !== null) {
-              t = geoApply(Finv, [ee[0] + dir[0] * hit, ee[1] + dir[1] * hit, ee[2] + dir[2] * hit]);
-              d = Math.hypot(e[0] - t[0], e[1] - t[1], e[2] - t[2]);
-              changed = true;
-            }
-          }
-        }
-        const pmin = minPitch(d);
-        if (pitch < pmin) { pitch = pmin; changed = true; }
-        // The viewer frame follows the target: rebase when it has moved away
-        // from the frame origin, so the coordinates near the target stay small
-        // and local up stays up.
-        if (Math.hypot(t[0], t[1]) > camOpts.rebaseFraction * d + camOpts.rebaseMin) {
-          const eNew = eyeFrom(t, d, yaw, pitch);
-          const te = geoApply(F, t), ee = geoApply(F, eNew);
-          const g = ecefToGeodetic(te);
-          setFrame(g.lat, g.lon);
-          setEyeTarget(geoApply(Finv, ee), geoApply(Finv, te));
-        } else if (changed) {
-          viewer.setCamera({ target: t, distance: d, yaw: yaw, pitch: pitch });
-        }
-      } finally {
-        ticking = false;
-      }
-      if (F && camOpts) updateLook();
-    }
-
-    // ---- Look: a light that follows the camera, and the earth's air -------
-    //
-    // The key light comes from above and behind the camera, measured from
-    // the true local up at the target (not from the viewer frame's up, which
-    // jumps a little at each rebase), so the shading moves smoothly with the
-    // camera and the side of the earth in view is always lit.
-    let lastLook = '';
-    function updateLook() {
-      const c = viewer.getCamera();
-      const te = geoApply(F, c.target);
-      const g = ecefToGeodetic(te);
-      const cl = Math.cos(g.lat * GEO_DEG);
-      const up = v3norm(geoRotate(Finv, [cl * Math.cos(g.lon * GEO_DEG), cl * Math.sin(g.lon * GEO_DEG),
-                                         Math.sin(g.lat * GEO_DEG)]));
-      let back = [Math.cos(c.yaw * GEO_DEG), Math.sin(c.yaw * GEO_DEG), 0];
-      back = v3norm(v3add(back, v3scale(up, -v3dot(back, up))));
-      const side = v3cross(up, back);
-      const L = camOpts.light;
-      let key = v3norm(v3add(v3add(v3scale(up, L.up), v3scale(back, L.back)), v3scale(side, L.side)));
-      // With shadows on, a light that turns with the camera would swing the
-      // shadows round the buildings: then the key light is a sun fixed to
-      // the ground (L.sun, or a default afternoon sun).
-      const sun = L.sun || (viewer.getShadows().enabled ? { azimuth: 215, elevation: 40 } : null);
-      if (sun) {
-        // The sun from local east / north / up at the target.
-        const sp = sun.date ? sunPosition(new Date(sun.date), g.lat, g.lon) : sun;
-        const az = (+sp.azimuth || 0) * GEO_DEG;
-        // Below the horizon the sun would light the ground from beneath:
-        // keep it just above.
-        const el = Math.max(+(sp.elevation !== undefined ? sp.elevation : 45), 2) * GEO_DEG;
-        const sl = Math.sin(g.lon * GEO_DEG), cl2 = Math.cos(g.lon * GEO_DEG);
-        const sb = Math.sin(g.lat * GEO_DEG);
-        const east = geoRotate(Finv, [-sl, cl2, 0]);
-        const north = geoRotate(Finv, [-sb * cl2, -sb * sl, cl]);
-        key = v3norm(v3add(v3add(v3scale(east, Math.cos(el) * Math.sin(az)),
-                                 v3scale(north, Math.cos(el) * Math.cos(az))), v3scale(up, Math.sin(el))));
-      }
-      const fill = v3norm(v3add(v3add(v3scale(up, 0.35), v3scale(back, -0.6)), v3scale(side, -0.45)));
-      const centre = geoApply(Finv, [0, 0, 0]);
-      const sig = (L.enabled ? key.concat(fill).map(function (x) { return x.toFixed(4); }).join() : '') + '|'
-                + (camOpts.atmosphere ? centre.map(function (x) { return x.toFixed(0); }).join() : '');
-      if (sig === lastLook) return;
-      lastLook = sig;
-      if (L.enabled) viewer.setShading({ keyDir: key, fillDir: fill });
-      const A = camOpts.atmosphere;
-      if (A) {
-        viewer.setAtmosphere({ center: centre, radius: WGS84_A, thickness: A.thickness,
-                               strength: A.strength, color: A.color });
-      }
-    }
-
-    // ---- Wheel: eased zoom -------------------------------------------------
-    //
-    // Each notch moves a goal distance by zoomStep (10 %, so the speed is in
-    // proportion to the distance, and so to the height over the ground); the
-    // camera eases to the goal with time constant zoomEase (seconds).
-    let zoomGoal = null, zoomRaf = 0, zoomLast = 0;
-    function onWheel(ev) {
-      if (!camOpts || !camOpts.smoothZoom || ev.target !== viewer.canvas()) return;
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
-      let dy = ev.deltaY;
-      if (ev.deltaMode === 1) dy *= 16; else if (ev.deltaMode === 2) dy *= 800;
-      const base = zoomGoal !== null ? zoomGoal : viewer.getCamera().distance;
-      const f = Math.pow(1 - camOpts.zoomStep, -dy / 100);
-      zoomGoal = Math.min(camOpts.maxDistance, Math.max(camOpts.minDistance, base * f));
-      if (!zoomRaf) { zoomLast = global.performance.now(); zoomRaf = global.requestAnimationFrame(zoomFrame); }
-    }
-    function zoomFrame(now) {
-      zoomRaf = 0;
-      if (zoomGoal === null || !camOpts || !viewer.isLive()) return;
-      const dt = Math.min(0.1, Math.max(0, (now - zoomLast) / 1000));
-      zoomLast = now;
-      const d0 = viewer.getCamera().distance;
-      const k = camOpts.zoomEase > 0 ? 1 - Math.exp(-dt / camOpts.zoomEase) : 1;
-      const lg = Math.log(zoomGoal), l0 = Math.log(d0);
-      if (Math.abs(lg - l0) < 2e-3) { viewer.setCamera({ distance: zoomGoal }); zoomGoal = null; return; }
-      viewer.setCamera({ distance: Math.exp(l0 + (lg - l0) * k) });
-      zoomRaf = global.requestAnimationFrame(zoomFrame);
-    }
-    function stopZoom() {
-      zoomGoal = null;
-      if (zoomRaf) { global.cancelAnimationFrame(zoomRaf); zoomRaf = 0; }
-    }
-
-    // ---- Points on the earth on screen, and pins ---------------------------
-    //
-    // project: canvas CSS pixels of lat / lon / height, and whether the point
-    // is in front of the camera, inside the canvas and not behind the earth.
-    function project(lat, lon, h) {
-      // Without a geo frame (no globe camera, tileset or flyTo yet) the scene
-      // is not on the earth: answer "not visible" and leave the frame alone.
-      if (!F) return { x: NaN, y: NaN, visible: false, behindEarth: false, distance: Infinity };
-      const pe = geodeticToEcef(lat, lon, h || 0);
-      const c = viewer.getCamera();
-      const ee = geoApply(F, c.eye);
-      const dir = [pe[0] - ee[0], pe[1] - ee[1], pe[2] - ee[2]];
-      const dist = Math.hypot(dir[0], dir[1], dir[2]);
-      const s = viewer.projectWorld(geoApply(Finv, pe));
-      const cv = viewer.canvas();
-      const w = cv.clientWidth, hgt = cv.clientHeight;
-      if (!s) return { x: NaN, y: NaN, visible: false, behindEarth: false, distance: dist };
-      // Behind the earth: the line from the eye meets the ellipsoid first.
-      // A point on the ground is hit at t = 1; allow a little for that.
-      const hit = rayEllipsoid(ee, dir);
-      const behind = hit !== null && hit * dist < dist - Math.max(2, 1e-5 * dist);
-      const inside = s.x >= 0 && s.y >= 0 && s.x <= w && s.y <= hgt;
-      return { x: s.x, y: s.y, visible: inside && !behind, behindEarth: behind, distance: dist };
-    }
-
-    const pins = new Set();
-    let offPins = null;
-    let pinLayer = null, pinCheck = 0, pinQueue = [], pinCamSig = '', pinSettle = 0;
-    function pinHost() {
-      if (pinLayer) return pinLayer;
-      const cv = viewer.canvas();
-      const host = cv.parentElement || global.document.body;
-      if (global.getComputedStyle(host).position === 'static') host.style.position = 'relative';
-      pinLayer = global.document.createElement('div');
-      pinLayer.className = 'ifcv-pins';
-      pinLayer.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;overflow:visible;pointer-events:none;z-index:1';
-      host.appendChild(pinLayer);
-      return pinLayer;
-    }
-    function defaultPinElement(o) {
-      const el = global.document.createElement('div');
-      el.style.cssText = 'position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;'
-        + 'align-items:center;font:12px/1.3 system-ui,sans-serif;color:#fff;white-space:nowrap';
-      const label = global.document.createElement('div');
-      label.textContent = o.text || '';
-      label.style.cssText = 'padding:2px 7px;border-radius:10px;background:rgba(20,24,32,.82);'
-        + 'box-shadow:0 1px 3px rgba(0,0,0,.4)' + (o.text ? '' : ';display:none');
-      const stem = global.document.createElement('div');
-      stem.style.cssText = 'width:2px;height:10px;background:rgba(20,24,32,.82)';
-      const dot = global.document.createElement('div');
-      dot.style.cssText = 'width:8px;height:8px;border-radius:50%;background:' + (o.color || '#ff5a3c')
-        + ';border:2px solid #fff;box-shadow:0 0 2px rgba(0,0,0,.5);margin-top:-1px';
-      el.appendChild(label); el.appendChild(stem); el.appendChild(dot);
-      return el;
-    }
-    // Check every pin again (the camera moved, or a pin was added or moved).
-    function resetPinChecks() {
-      pinQueue = Array.from(pins);
-      pinSettle = pins.size;
-    }
-    function placePins() {
-      if (!pins.size) return;
-      const cv = viewer.canvas();
-      const ox = cv.offsetLeft, oy = cv.offsetTop;
-      for (const p of pins) {
-        const r = project(p.lat, p.lon, p.height);
-        const inRange = r.distance >= p.minDistance && r.distance <= p.maxDistance;
-        const show = r.visible && inRange && !(p.occlude && p.occluded);
-        p.screen = r;
-        if (r.visible) p.el.style.left = (ox + r.x) + 'px', p.el.style.top = (oy + r.y) + 'px';
-        if (show !== p.visible) {
-          p.visible = show;
-          p.el.style.opacity = show ? '1' : '0';
-          p.el.style.pointerEvents = show && p.onClick ? 'auto' : 'none';
-        }
-      }
-      checkPinOcclusion();
-    }
-    // Buildings and terrain in front of a pin: one surface pick at the pin's
-    // pixel per frame, in turn, while the camera moves and once after it
-    // stops. A surface nearer than the pin hides it.
-    function checkPinOcclusion() {
-      const c = viewer.getCamera();
-      const sig = c.eye.map(function (x) { return x.toFixed(1); }).join() + c.target.map(function (x) { return x.toFixed(1); }).join();
-      if (sig !== pinCamSig) { pinCamSig = sig; resetPinChecks(); }
-      const now = global.performance.now();
-      // One pick in flight; a pick that never answers is given up after 1 s.
-      if ((pinCheck && now - pinCheck < 1000) || pinSettle <= 0) return;
-      // The next pin on screen; pins off screen need no pick.
-      let p = null;
-      while (pinQueue.length && !p) {
-        const q = pinQueue.shift();
-        if (pins.has(q) && q.occlude && q.screen && q.screen.visible) p = q;
-      }
-      if (!p) { pinSettle = 0; return; }
-      pinSettle--;
-      const at = p.screen, frame = F;
-      pinCheck = now;
-      // Asked outside the frame callback: a pick queued while the frame is
-      // being drawn can be dropped.
-      global.setTimeout(function () { viewer.pickSurface(at.x, at.y).then(function (hit) {
-        pinCheck = 0;
-        if (!pins.has(p) || frame !== F) return;
-        let occluded = false;
-        if (hit && hit.point) {
-          const e = viewer.getCamera().eye;
-          const dh = Math.hypot(hit.point[0] - e[0], hit.point[1] - e[1], hit.point[2] - e[2]);
-          occluded = dh < at.distance - Math.max(3, 0.01 * at.distance);
-        }
-        if (occluded !== p.occluded) { p.occluded = occluded; placePins(); }
-        if (pinSettle > 0) viewer.requestRedraw();
-      }, function () { pinCheck = 0; }); }, 0);
-    }
-
-    let savedShading = null, savedShadowExtent = null, appliedShadowExtent = null;
-    function cameraOff() {
-      if (!camOpts) return;
-      if (offFrame) offFrame();
-      offFrame = null; camOpts = null;
-      stopZoom();
-      global.removeEventListener('wheel', onWheel, { capture: true });
-      if (viewer.isLive()) {
-        viewer.setAtmosphere({ radius: 0 });
-        // Give back the shadow fit unless the page changed it meanwhile.
-        if (savedShadowExtent !== null && appliedShadowExtent !== null
-            && Math.abs(viewer.getShadows().viewExtent - appliedShadowExtent) < 1e-6) {
-          viewer.setShadows({ viewExtent: savedShadowExtent });
-        }
-        if (savedShading) viewer.setShading({ keyDir: savedShading.keyDir, fillDir: savedShading.fillDir });
-      }
-      savedShading = null; savedShadowExtent = null; appliedShadowExtent = null;
-      lastLook = '';
-    }
-
-    const geo = {
-      // Undo everything the geo module set up (viewer.destroy calls it).
-      dispose: function () {
-        cameraOff();
-        if (offPins) offPins();
-        offPins = null;
-        pins.clear();
-        if (pinLayer && pinLayer.parentNode) pinLayer.parentNode.removeChild(pinLayer);
-        pinLayer = null;
-      },
-      camera: function (o) {
-        o = o || {};
-        if (o.enabled === false) { cameraOff(); return; }
-        if (!camOpts) { savedShading = viewer.getShading(); savedShadowExtent = viewer.getShadows().viewExtent; }
-        const light = o.light === false ? { enabled: false } : Object.assign(
-          { enabled: true, up: 0.8, back: 0.45, side: 0.35 }, typeof o.light === 'object' ? o.light : {});
-        const atmosphere = o.atmosphere === false ? null : Object.assign(
-          { thickness: 60000, strength: 0.9, color: '#8db8ff' },
-          typeof o.atmosphere === 'object' ? o.atmosphere : {});
-        lastLook = '';
-        camOpts = {
-          smoothZoom:     o.smoothZoom !== false,
-          zoomStep:       o.zoomStep       !== undefined ? +o.zoomStep       : 0.1,
-          zoomEase:       o.zoomEase       !== undefined ? +o.zoomEase       : 0.12,
-          minDistance:    o.minDistance    !== undefined ? +o.minDistance    : 2,
-          maxDistance:    o.maxDistance    !== undefined ? +o.maxDistance    : 5e7,
-          light:          light,
-          atmosphere:     atmosphere,
-          groundFrom:     o.groundFrom     !== undefined ? +o.groundFrom     : 20000,
-          tiltFree:       o.tiltFree       !== undefined ? +o.tiltFree       : 200000,
-          topDown:        o.topDown        !== undefined ? +o.topDown        : 4000000,
-          rebaseFraction: o.rebaseFraction !== undefined ? +o.rebaseFraction : 0.02,
-          rebaseMin:      o.rebaseMin      !== undefined ? +o.rebaseMin      : 100,
-        };
-        ensureFrame();
-        if (!offFrame) offFrame = viewer.onFrame(tick);
-        global.removeEventListener('wheel', onWheel, { capture: true });
-        global.addEventListener('wheel', onWheel, { capture: true, passive: false });
-        if (!atmosphere) viewer.setAtmosphere({ radius: 0 });
-        const se = o.shadowExtent !== undefined ? Math.max(0, +o.shadowExtent) : 1.5;
-        if (se > 0) { viewer.setShadows({ viewExtent: se }); appliedShadowExtent = viewer.getShadows().viewExtent; }
-        if (!light.enabled && savedShading) {
-          viewer.setShading({ keyDir: savedShading.keyDir, fillDir: savedShading.fillDir });
-        }
-        viewer.requestRedraw();
-      },
-      // { lat, lon, height (m, default 0), distance (m), heading (deg, the
-      // compass direction the camera looks, default 0 = north), tilt (deg
-      // above the horizon of the eye, default 90 = straight down) }
-      flyTo: function (o) {
-        o = o || {};
-        stopZoom();
-        const heading = (o.heading || 0) * GEO_DEG;
-        setFrame(+o.lat, +o.lon);
-        pendingView = o;
-        viewer.setCamera({
-          target: [0, 0, o.height || 0],
-          distance: o.distance || 2e7,
-          yaw: Math.atan2(-Math.cos(heading), -Math.sin(heading)) / GEO_DEG,
-          pitch: o.tilt !== undefined ? +o.tilt : 89.5,
-        });
-      },
-      // Viewer coordinates -> { lat, lon, h }.
-      geodeticOfViewer: function (xyz) {
-        ensureFrame();
-        return ecefToGeodetic(geoApply(F, xyz));
-      },
-      loadTileset: function (url, o) { return geoTileset(viewer, geo, url, o || {}); },
-      projectGeodetic: project,
-      // o: { lat, lon, height (m above the ellipsoid, default 0), text, color,
-      //      element (an HTMLElement to use instead of the default pin),
-      //      occlude (default true: hidden behind buildings and terrain; the
-      //      earth always hides it), minDistance, maxDistance (m from the eye),
-      //      onClick }. Returns { element, setPosition(lat, lon, h), remove() }.
-      addPin: function (o) {
-        o = o || {};
-        const el = o.element || defaultPinElement(o);
-        el.style.position = 'absolute';
-        el.style.transition = (el.style.transition ? el.style.transition + ',' : '') + 'opacity 180ms ease';
-        el.style.opacity = '0';
-        el.style.pointerEvents = 'none';
-        const p = { lat: +o.lat, lon: +o.lon, height: +(o.height || 0), el: el,
-                    occlude: o.occlude !== false, occluded: false, visible: false, screen: null,
-                    minDistance: o.minDistance !== undefined ? +o.minDistance : 0,
-                    maxDistance: o.maxDistance !== undefined ? +o.maxDistance : Infinity,
-                    onClick: o.onClick || null };
-        if (p.onClick) el.addEventListener('click', function (ev) { p.onClick(ev, handle); });
-        pinHost().appendChild(el);
-        pins.add(p);
-        if (!offPins) offPins = viewer.onFrame(placePins);
-        resetPinChecks();
-        const handle = {
-          element: el,
-          setPosition: function (lat, lon, h) {
-            p.lat = +lat; p.lon = +lon; p.height = +(h || 0); p.occluded = false; resetPinChecks();
-            placePins(); viewer.requestRedraw();
-          },
-          remove: function () { pins.delete(p); if (el.parentNode) el.parentNode.removeChild(el); },
-        };
-        placePins();
-        viewer.requestRedraw();
-        return handle;
-      },
-      clearPins: function () {
-        for (const p of pins) if (p.el.parentNode) p.el.parentNode.removeChild(p.el);
-        pins.clear();
-      },
-      // For the tileset: eye and frame in ECEF.
-      _eyeEcef: function () { ensureFrame(); return geoApply(F, viewer.getCamera().eye); },
-      _replayView: function () { if (pendingView) geo.flyTo(pendingView); },
-      _hasView: function () { return !!pendingView; },
-    };
-    return geo;
-  }
-
-  // Stream a tileset.json: a globe in ECEF metres (levels by eye height) and
-  // regions of z/x/y tiles in a local east-north-up frame (`enu_to_ecef`),
-  // where a tile of zoom z replaces its parent below switch_distance_m[z]
-  // (distance from the eye to the tile box). A finer tile loads hidden and
-  // replaces its parent only when it and all its siblings are complete; tiles
-  // nobody needs are removed, oldest first, above the memory limit.
-  //   o.memoryMB (default 256): limit for the tiles kept, by file size.
-  //   o.maxLoads (default 6): tiles loading at once.
-  //   o.switchDistance: { z: metres } overrides.
-  //   o.fadeMs (default 400): cross-fade time when tiles replace each
-  //     other (0 = switch in one frame).
-  async function geoTileset(viewer, geo, url, o) {
-    const base = new URL(url, global.location.href);
-    const res = await fetch(base.href);
-    if (!res.ok) throw new Error('loadTileset: ' + res.status + ' ' + base.href);
-    const T = await res.json();
-    const SW = Object.assign({}, T.switch_distance_m || {}, o.switchDistance || {});
-    const budget = (o.memoryMB || 256) * 1048576;
-    const maxLoads = o.maxLoads || 6;
-    const fadeMs = o.fadeMs !== undefined ? Math.max(0, +o.fadeMs) : 400;
-    const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-    const tiles = [], bySid = new Map(), roots = [];
-    let stopped = false, clock = 0, loadsInFlight = 0;
-
-    function tile(fields) {
-      const t = Object.assign({ state: 'none', sid: -1, shown: false, prefetch: false,
-                                ready: false, used: 0, children: [], parent: null,
-                                fadeDir: 0, fadeU: 0, fadeOther: false, fadeLast: 0 }, fields);
-      tiles.push(t);
-      return t;
-    }
-
-    // Globe: one chain of levels, each replacing the coarser one.
-    if (T.globe && T.globe.levels) {
-      const levels = Object.keys(T.globe.levels).sort(function (a, b) { return a - b; });
-      let prev = null;
-      for (const k of levels) {
-        const L = T.globe.levels[k];
-        const t = tile({ key: 'globe/' + k, z: +k, file: L.file, bytes: L.bytes || 0,
-                         matrix: identity, metric: 'height' });
-        if (prev) { t.parent = prev; prev.children.push(t); } else { roots.push(t); }
-        prev = t;
-      }
-    }
-    // Regions: tile boxes in the region frame, parents by z/x/y.
-    for (const name of Object.keys(T.regions || {})) {
-      const R = T.regions[name];
-      const M = R.frame.enu_to_ecef, Minv = rigidInverse(M);
-      const zs = Array.from(new Set(R.tiles.map(function (t) { return t.z; }))).sort(function (a, b) { return a - b; });
-      const byKey = new Map();
-      for (const r of R.tiles) {
-        const corners = [[r.south, r.west], [r.south, r.east], [r.north, r.west], [r.north, r.east]]
-          .map(function (q) { return geoApply(Minv, geodeticToEcef(q[0], q[1], 0)); });
-        const xs = corners.map(function (c) { return c[0]; }), ys = corners.map(function (c) { return c[1]; });
-        const zsag = Math.min.apply(null, corners.map(function (c) { return c[2]; }));
-        const t = tile({ key: name + '/' + r.z + '/' + r.x + '/' + r.y, z: r.z, x: r.x, y: r.y,
-                         file: r.file, bytes: r.bytes || 0, matrix: M, frameInv: Minv, metric: 'box',
-                         box: [Math.min.apply(null, xs), Math.min.apply(null, ys), Math.min(zsag, 0) - 50,
-                               Math.max.apply(null, xs), Math.max.apply(null, ys), 400] });
-        byKey.set(r.z + '/' + r.x + '/' + r.y, t);
-      }
-      for (const t of tiles) {
-        if (t.metric !== 'box' || !t.key.startsWith(name + '/')) continue;
-        const i = zs.indexOf(t.z);
-        let parent = null;
-        for (let k = i - 1; k >= 0 && !parent; k--) {
-          const s = t.z - zs[k];
-          parent = byKey.get(zs[k] + '/' + (t.x >> s) + '/' + (t.y >> s)) || null;
-        }
-        if (parent) { t.parent = parent; parent.children.push(t); } else { roots.push(t); }
-      }
-    }
-
-    function metric(t, eye) {
-      if (t.metric === 'height') return ecefToGeodetic(eye).h;
-      const p = geoApply(t.frameInv, eye), b = t.box;
-      const dx = Math.max(b[0] - p[0], 0, p[0] - b[3]);
-      const dy = Math.max(b[1] - p[1], 0, p[1] - b[4]);
-      const dz = Math.max(b[2] - p[2], 0, p[2] - b[5]);
-      return Math.hypot(dx, dy, dz);
-    }
-    function switchAt(z) { return SW[z] !== undefined ? +SW[z] : SW[String(z)] !== undefined ? +SW[String(z)] : 0; }
-
-    // All chunks on the GPU. Checked again while the tile is hidden: the
-    // viewer can evict the chunks of a hidden tile for memory.
-    function isReady(t) {
-      if (t.state !== 'loaded') return false;
-      if (!t.ready || !t.shown) {
-        const c = viewer.modelChunks(t.sid);
-        t.ready = c.total > 0 && c.resident >= c.total;
-      }
-      return t.ready;
-    }
-
-    function startLoad(t) {
-      if (t.state !== 'none' || loadsInFlight >= maxLoads || stopped) return;
-      t.state = 'loading';
-      loadsInFlight++;
-      viewer.addUrl(new URL(t.file, base).href).then(function (sid) {
-        t.sid = sid;
-        bySid.set(sid, t);
-        viewer.setModelMatrix(sid, t.matrix);
-        // Hidden from the start: shown only by update(), when complete.
-        viewer.setModelHidden(sid, true);
-      }, function (err) {
-        loadsInFlight--;
-        t.state = 'failed';
-        console.error('loadTileset: ' + t.file, err);
-      });
-    }
-
-    function update() {
-      if (stopped) return;
-      if (!viewer.isLive()) { stop(); return; }  // the viewer was destroyed
-      clock++;
-      const eye = geo._eyeEcef();
-      // draw: shown. need: shown, or loading to replace a shown tile; never
-      // removed. keep: replaced by its children, kept for a zoom out while the
-      // memory allows; removed after the tiles nobody uses.
-      const draw = new Set(), need = new Set(), keep = new Set(), want = [];
-      function request(t, m) { need.add(t); t.used = clock; if (t.state === 'none') want.push([m, t]); }
-      // Draw t, or the ready tiles below it that cover it in full.
-      function fallback(t) {
-        if (isReady(t)) { draw.add(t); need.add(t); t.used = clock; return; }
-        t.children.forEach(fallback);
-      }
-      function refines(t) {
-        return t.children.length > 0 && metric(t, eye) < switchAt(t.children[0].z);
-      }
-      // Ready, or replaced in full by ready tiles below it: such a tile is
-      // not loaded again after it was removed for memory.
-      function covered(t) {
-        if (isReady(t)) return true;
-        return refines(t) && t.children.every(covered);
-      }
-      function visit(t) {
-        const m = metric(t, eye);
-        if (refines(t)) {
-          for (const c of t.children) if (isReady(c) || !covered(c)) request(c, metric(c, eye));
-          if (t.children.every(covered)) {
-            need.delete(t); keep.add(t); t.used = clock;
-            t.children.forEach(visit);
-            return;
-          }
-        }
-        request(t, m);
-        if (isReady(t)) { draw.add(t); return; }
-        if (t.children.length && t.children.every(coversFully)) t.children.forEach(fallback);
-      }
-      function coversFully(t) {
-        return isReady(t) || (t.children.length > 0 && t.children.every(coversFully));
-      }
-      for (const r of roots) {
-        if (r.metric === 'box' && metric(r, eye) >= switchAt(r.z)) continue;
-        visit(r);
-      }
-      want.sort(function (a, b) { return a[0] - b[0]; });
-      for (const w of want) startLoad(w[1]);
-
-      let bytes = 0;
-      const now = global.performance.now();
-      for (const t of tiles) {
-        if (t.state !== 'loaded') continue;
-        const show = draw.has(t);
-        // A tile that comes in and the tiles it replaces (or the reverse)
-        // change in the same update, so their fades start together and split
-        // every pixel between them (setModelFade).
-        if (show && (!t.shown || t.fadeDir < 0)) fadeIn(t, now);
-        else if (!show && t.shown && t.fadeDir >= 0) fadeOut(t, now);
-        const pre = !show && (need.has(t) || keep.has(t));
-        if (pre !== t.prefetch) { t.prefetch = pre; viewer.setModelPrefetch(t.sid, pre); }
-        bytes += t.bytes;
-      }
-      if (bytes > budget) {
-        const spare = tiles.filter(function (t) { return t.state === 'loaded' && !need.has(t) && !t.shown; })
-                           .sort(function (a, b) { return (keep.has(a) - keep.has(b)) || a.used - b.used; });
-        for (const t of spare) {
-          if (bytes <= budget) break;
-          if (!viewer.removeModel(t.sid)) continue;
-          bySid.delete(t.sid);
-          bytes -= t.bytes;
-          Object.assign(t, { state: 'none', sid: -1, shown: false, prefetch: false, ready: false });
-        }
-      }
-    }
-
-    // ---- Cross-fade ------------------------------------------------------
-    // fadeDir: 1 coming in (normal half of the dither pattern), -1 going out
-    // (the other half, then hidden), 0 steady. The share follows a smoothstep
-    // over fadeMs.
-    let fadeRaf = 0;
-    //
-    // Each fading tile has a linear progress fadeU (0 hidden, 1 shown) and
-    // keeps its dither half for the whole fade: a tile that comes in takes
-    // the normal half, a tile that goes out the other half. If the fade turns
-    // round it goes back from where it is, on the same half, so a pair that
-    // reverses together still splits every pixel between them.
-    function smooth(u) { return u * u * (3 - 2 * u); }
-    function applyFade(t) { viewer.setModelFade(t.sid, smooth(t.fadeU), t.fadeOther); }
-    function fadeIn(t, now) {
-      if (!t.shown) { t.shown = true; viewer.setModelHidden(t.sid, false); }
-      if (fadeMs <= 0) { t.fadeDir = 0; viewer.setModelFade(t.sid, null); return; }
-      if (!t.fadeDir) { t.fadeU = 0; t.fadeOther = false; }
-      t.fadeDir = 1;
-      t.fadeLast = now;
-      applyFade(t);
-      runFades();
-    }
-    function fadeOut(t, now) {
-      if (fadeMs <= 0) { endFadeOut(t); return; }
-      if (!t.fadeDir) { t.fadeU = 1; t.fadeOther = true; }
-      t.fadeDir = -1;
-      t.fadeLast = now;
-      applyFade(t);
-      runFades();
-    }
-    function endFadeOut(t) {
-      t.fadeDir = 0;
-      t.shown = false;
-      viewer.setModelHidden(t.sid, true);
-      viewer.setModelFade(t.sid, null);
-    }
-    function runFades() {
-      if (fadeRaf || stopped) return;
-      fadeRaf = global.requestAnimationFrame(stepFades);
-    }
-    function stepFades(now) {
-      fadeRaf = 0;
-      if (stopped) return;
-      let active = false;
-      for (const t of tiles) {
-        if (t.state !== 'loaded' || !t.fadeDir) continue;
-        const dt = Math.max(0, now - t.fadeLast);
-        t.fadeLast = now;
-        t.fadeU = Math.min(1, Math.max(0, t.fadeU + t.fadeDir * dt / fadeMs));
-        if (t.fadeDir > 0 && t.fadeU >= 1) { t.fadeDir = 0; viewer.setModelFade(t.sid, null); continue; }
-        if (t.fadeDir < 0 && t.fadeU <= 0) { endFadeOut(t); continue; }
-        active = true;
-        applyFade(t);
-      }
-      if (active) runFades();
-    }
-
-    let framed = false;
-    const offLoaded = viewer.onModelLoaded(function (detail) {
-      const t = bySid.get(detail.sourceId);
-      if (!t || t.state !== 'loading') return;
-      loadsInFlight--;
-      if (stopped) {
-        // Loaded after stop(): take it out again.
-        if (viewer.isLive()) viewer.removeModel(t.sid);
-        bySid.delete(t.sid);
-        Object.assign(t, { state: 'none', sid: -1 });
-        if (loadsInFlight <= 0) offLoaded();
-        return;
-      }
-      t.state = 'loaded';
-      t.shown = false; t.prefetch = true; t.ready = false; t.fadeDir = 0;
-      viewer.setModelHidden(t.sid, true);
-      viewer.setModelPrefetch(t.sid, true);
-      // The first model of a scene is framed by the viewer; keep the view
-      // the page asked for.
-      if (geo._hasView() && !framed) { framed = true; geo._replayView(); }
-      update();
-    });
-    const timer = global.setInterval(update, o.intervalMs || 200);
-    // Stop streaming and take all tiles out of the scene. Loads still in
-    // flight are taken out when they end.
-    function stop() {
-      if (stopped) return;
-      stopped = true;
-      global.clearInterval(timer);
-      if (fadeRaf) { global.cancelAnimationFrame(fadeRaf); fadeRaf = 0; }
-      const live = viewer.isLive();
-      for (const t of tiles) {
-        if (t.state !== 'loaded') continue;
-        if (live) viewer.removeModel(t.sid);
-        bySid.delete(t.sid);
-        Object.assign(t, { state: 'none', sid: -1, shown: false, prefetch: false, ready: false, fadeDir: 0 });
-      }
-      if (loadsInFlight <= 0 || !live) offLoaded();
-    }
-    update();
-
-    return {
-      tiles: tiles,
-      update: update,
-      stats: function () {
-        const out = { shown: {}, loaded: 0, loading: loadsInFlight, bytes: 0, fading: 0 };
-        for (const t of tiles) {
-          if (t.state === 'loaded' && t.fadeDir) out.fading++;
-          if (t.shown) out.shown[t.key.split('/')[0] + ' ' + t.z] = (out.shown[t.key.split('/')[0] + ' ' + t.z] || 0) + 1;
-          if (t.state === 'loaded') { out.loaded++; out.bytes += t.bytes; }
-        }
-        return out;
-      },
-      stop: stop,
-    };
-  }
-
   // Where the sun is, seen from latitude / longitude (degrees, east and north
   // positive) at `date` (a Date, or anything Date accepts; the UTC instant is
   // what counts). Returns { azimuth, elevation } in degrees: azimuth clockwise
@@ -3896,7 +2775,5 @@
     return { azimuth, elevation };
   }
 
-  global.IfcViewer = { create: create, sizeUrl: sizeUrl, packColor: packColor, sunPosition: sunPosition,
-                       geo: { geodeticToEcef: geodeticToEcef, ecefToGeodetic: ecefToGeodetic,
-                              enuToEcef: enuToEcef, rigidInverse: rigidInverse } };
+  global.IfcViewer = { create: create, sizeUrl: sizeUrl, packColor: packColor, sunPosition: sunPosition };
 })(window);
