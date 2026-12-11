@@ -23,6 +23,8 @@
 #include "abstract_kernel.h"
 #include "kernel_registry.h"
 
+#include <iterator>
+
 namespace ifcopenshell {
 	namespace geom {
 		namespace kernels {
@@ -73,19 +75,19 @@ namespace ifcopenshell {
 						if (has_openings && k->geometry_library() == "passthrough") {
 							continue;
 						}
+						// A kernel converts into its own list: what a failed kernel
+						// converted before it gave up is dropped with it, and a success
+						// is added to `rs`, which holds the children converted before
+						// this one when abstract_kernel::convert walks a collection.
 						std::vector<ifcopenshell::geom::conversion_result> results;
 						bool success = false;
-						const auto converted_before = rs.size();
 						try {
 							success = k->convert(item, results);
 						} catch (...) {}
 						if (success) {
-							rs = std::move(results);
+							rs.insert(rs.end(), std::make_move_iterator(results.begin()), std::make_move_iterator(results.end()));
 							return true;
 						}
-						// Drop what a failed kernel converted before it gave up, or the
-						// next kernel's result would be added on top of it.
-						rs.erase(rs.begin() + converted_before, rs.end());
 					}
 					return false;
 				}
