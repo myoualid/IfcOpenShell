@@ -43,7 +43,7 @@
     "@aeco-dev/ifcopenshell": "^0.0.0-alpha.20261211"
   },
   "devDependencies": {
-    "@aeco-dev/gui": "file:../../../drawUI-functions",
+    "@aeco-dev/gui": "file:../../../aeco-dev-gui",
     "@aeco-dev/ifcopenshell": "file:../ts/aeco-ifcopenshell/package",
     "@aeco-dev/viewer": "file:../ifcviewer-web/npm",
     "@eslint/js": "^10.0.1",

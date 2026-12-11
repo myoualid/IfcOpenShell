@@ -1,7 +1,7 @@
 // This file was generated with the assistance of an AI coding tool.
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Tells which @aeco-dev package the publish workflow builds. Run from the folder that
-// holds the IfcOpenShell and drawUI-functions checkouts.
+// holds the IfcOpenShell and aeco-dev-gui checkouts.
 //
 // A package is built when npm has no release of the version in its package.json.
 // Otherwise it comes from npm, and its files must be the same as at the commit of that
@@ -9,7 +9,7 @@
 // Bonsai Web bundles the three others, so their files are also files of Bonsai Web.
 //
 // Writes `<key>=true|false` for each package, `any` (one package is built) and `gui_sha`
-// (the drawUI-functions commit) to GITHUB_OUTPUT.
+// (the aeco-dev-gui commit) to GITHUB_OUTPUT.
 import { execSync, spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 
@@ -20,7 +20,7 @@ const gui = [ 'src', 'scripts', 'package.json', 'package-lock.json' ];
 const packages = [
 	{ key: 'ifcopenshell', manifest: 'IfcOpenShell/src/ts/aeco-ifcopenshell/package.json', repo: 'IfcOpenShell', paths: ifcopenshell },
 	{ key: 'viewer', manifest: 'IfcOpenShell/src/ifcviewer-web/npm/package.json', repo: 'IfcOpenShell', paths: viewer },
-	{ key: 'gui', manifest: 'drawUI-functions/package.json', repo: 'drawUI-functions', paths: gui },
+	{ key: 'gui', manifest: 'aeco-dev-gui/package.json', repo: 'aeco-dev-gui', paths: gui },
 	{ key: 'bonsaiweb', manifest: 'IfcOpenShell/src/bonsaiweb/package.json', repo: 'IfcOpenShell', paths: [ 'src/bonsaiweb', ...ifcopenshell, ...viewer ] },
 ];
 
@@ -55,5 +55,5 @@ for ( const error of errors ) console.log( `::error::${ error }` );
 if ( errors.length ) process.exit( 1 );
 
 output.push( `any=${ output.some( ( line ) => line.endsWith( '=true' ) ) }` );
-output.push( `gui_sha=${ execSync( 'git -C drawUI-functions rev-parse HEAD', { encoding: 'utf8' } ).trim() }` );
+output.push( `gui_sha=${ execSync( 'git -C aeco-dev-gui rev-parse HEAD', { encoding: 'utf8' } ).trim() }` );
 appendFileSync( process.env.GITHUB_OUTPUT, output.join( '\n' ) + '\n' );

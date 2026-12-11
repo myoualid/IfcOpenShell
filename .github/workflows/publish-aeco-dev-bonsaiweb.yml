@@ -75,7 +75,7 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           repository: myoualid/drawui
-          path: drawUI-functions
+          path: aeco-dev-gui
           fetch-depth: 0
           persist-credentials: false
 
@@ -126,13 +126,13 @@ jobs:
           path: IfcOpenShell
           persist-credentials: false
 
-      # src/bonsaiweb/../../../drawUI-functions, as in a local checkout
+      # src/bonsaiweb/../../../aeco-dev-gui, as in a local checkout
       - name: Checkout the gui
         uses: actions/checkout@v7.0.1
         with:
           repository: myoualid/drawui
           ref: ${{ needs.check.outputs.gui_sha }}
-          path: drawUI-functions
+          path: aeco-dev-gui
           persist-credentials: false
 
       - name: Set up Node
@@ -144,7 +144,7 @@ jobs:
             IfcOpenShell/src/bonsaiweb/package-lock.json
             IfcOpenShell/src/ts/ifcopenshell-js/package-lock.json
             IfcOpenShell/src/ts/ifcopenshell-wasm/package-lock.json
-            drawUI-functions/package-lock.json
+            aeco-dev-gui/package-lock.json
 
       - name: Set up Python
         if: env.BUILD_IFCOPENSHELL == 'true'
@@ -190,7 +190,7 @@ jobs:
           fi
 
       - name: "@aeco-dev/gui"
-        working-directory: drawUI-functions
+        working-directory: aeco-dev-gui
         run: |
           if [ "$BUILD_GUI" = "true" ]; then
             npm ci
@@ -230,7 +230,7 @@ jobs:
           }
           if [ "$BUILD_IFCOPENSHELL" = "true" ]; then pack IfcOpenShell/src/ts/aeco-ifcopenshell/package "$GITHUB_SHA"; fi
           if [ "$BUILD_VIEWER" = "true" ]; then pack IfcOpenShell/src/ifcviewer-web/npm "$GITHUB_SHA"; fi
-          if [ "$BUILD_GUI" = "true" ]; then pack drawUI-functions "$GUI_SHA"; fi
+          if [ "$BUILD_GUI" = "true" ]; then pack aeco-dev-gui "$GUI_SHA"; fi
           if [ "$BUILD_BONSAIWEB" = "true" ]; then pack IfcOpenShell/src/bonsaiweb "$GITHUB_SHA"; fi
           ls -l "$PACKS"
 
