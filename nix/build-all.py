@@ -1389,7 +1389,14 @@ if "occ" in targets:
     occt_args: list[str] = []
     patches: list[str] = []
     occt_link_type = "Shared" if ARGS.occt_shared else "Static"
-    occt_name = Dependencies.register("occt", OCCT_VERSION, use_shared_suffix=ARGS.occt_shared)
+    # The native wasm OCCT has no signal conversion (see below): its own install name, so that
+    # a cached OCCT with signal conversion is not used.
+    occt_name = Dependencies.register(
+        "occt",
+        OCCT_VERSION,
+        use_shared_suffix=ARGS.occt_shared,
+        alternative_name="occt-nosignals" if NATIVE_WASM else None,
+    )
     OCCT_INSTALL_PATH = Dependencies.get_install_dir("occt")
     if OCCT_VERSION < "7.4":
         patches.append("./patches/occt/enable-exception-handling.patch")
@@ -1405,6 +1412,7 @@ if "occ" in targets:
     if WASM:
         patches.append("./patches/occt/no_em_js.patch")
     if NATIVE_WASM:
+        patches.append("./patches/occt/no_convert_signals_wasm.patch")
         # Override cached CMake flags as well as flags for a fresh dependency build.
         occt_args.extend([f"-DCMAKE_CXX_FLAGS={CXXFLAGS}", f"-DCMAKE_C_FLAGS={CFLAGS}"])
 

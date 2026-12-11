@@ -1,0 +1,18 @@
+Description: No signal conversion in wasm
+ OCC_CONVERT_SIGNALS puts setjmp inside try/catch. With wasm exceptions and
+ wasm setjmp, the optimized link of a kernel side module is then invalid wasm.
+ wasm has no signals to convert.
+
+--- a/adm/cmake/occt_defs_flags.cmake
++++ b/adm/cmake/occt_defs_flags.cmake
+@@ -32,7 +32,9 @@
+ else()
+   set (CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fexceptions -fPIC")
+   set (CMAKE_C_FLAGS   "${CMAKE_C_FLAGS}   -fexceptions -fPIC")
+-  add_definitions(-DOCC_CONVERT_SIGNALS)
++  if(NOT EMSCRIPTEN)
++    add_definitions(-DOCC_CONVERT_SIGNALS)
++  endif()
+ endif()
+ 
+ # enable structured exceptions for MSVC
