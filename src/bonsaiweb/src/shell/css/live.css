@@ -1,0 +1,53 @@
+/* This file was generated with the assistance of an AI coding tool. */
+
+/* The live state of the models: the rows of the Federation panel and the
+   note of the Properties panel. A hidden model's row is dim; the Edit switch
+   shows that its IFC data is open. */
+
+.InputListItem.is-hidden {
+	opacity: 0.45;
+}
+
+.InputListItem.is-hidden:hover {
+	opacity: 0.75;
+}
+
+.InputListItem.is-live .LabeledBoxItem-label {
+	font-weight: 600;
+}
+
+.EditToggle {
+	align-items: center;
+	display: inline-flex;
+	font-size: var(--dui-font-size-sm);
+	gap: var(--dui-space-1);
+	margin-right: var(--dui-space-2);
+}
+
+.EditToggle .Switch:disabled {
+	cursor: not-allowed;
+	opacity: 0.7;
+}
+
+.InputListItem.is-live .EditToggle {
+	color: var(--dui-color-accent);
+}
+
+.PropertiesNote {
+	align-items: center;
+	border: 1px solid var(--dui-color-accent);
+	border-radius: var(--dui-radius);
+	flex-wrap: wrap;
+	gap: var(--dui-space-2);
+	padding: var(--dui-space-2) var(--dui-space-3);
+}
+
+.PropertiesNote[hidden] {
+	display: none;
+}
+
+.PropertiesNote-text {
+	flex: 1 1 12rem;
+	font-size: var(--dui-font-size-sm);
+	line-height: 1.3;
+}

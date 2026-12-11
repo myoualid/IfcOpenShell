@@ -24,6 +24,8 @@ export interface AppOptions {
 	/** the default is defaultRibbon */
 	ribbon?: RibbonConfig;
 	plugins?: PluginDefinition[];
+	/** one model stays live, for viewing and editing (ShellOptions.keepLive) */
+	keepLive?: boolean;
 }
 
 export interface App {
@@ -50,10 +52,10 @@ const VIEWER_GROUPS = new Set( [ 'RG_File', 'RG_History', 'RG_Settings', 'RG_Vie
 /** The small ribbon of a viewer: the groups of defaultRibbon that edit no IFC data, and the sample. */
 export const viewerRibbon = (): RibbonConfig => ( { ...defaultRibbon, buttons: [ ...defaultRibbon.buttons.filter( ( group ) => VIEWER_GROUPS.has( group.id ) ), sampleGroup ] } );
 
-export async function bootApp( container: HTMLElement, { title, ribbon = defaultRibbon, plugins = [] }: AppOptions ): Promise<App> {
+export async function bootApp( container: HTMLElement, { title, ribbon = defaultRibbon, plugins = [], keepLive = false }: AppOptions ): Promise<App> {
 
 	// The page draws at once; the viewer loads into it.
-	const shell = await createShell( container, { title, ribbon, logo: new URL( '../../files/images/BonsaiWeb.svg', import.meta.url ).href } );
+	const shell = await createShell( container, { title, ribbon, keepLive, logo: new URL( '../../files/images/BonsaiWeb.svg', import.meta.url ).href } );
 	const engine = await createEngine( shell.canvas, { viewCache: opfsViewCache() } );
 	const context = createContext( engine );
 	attachUndo( context );

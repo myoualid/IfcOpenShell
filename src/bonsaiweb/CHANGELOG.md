@@ -6,6 +6,13 @@ Each release of `@aeco-dev/bonsaiweb`, newest first. The package is alpha: its v
 
 ## 0.0.0-alpha.20261211
 
+### The live model in the Federation panel
+
+- The **Edit** switch of a row in the Federation panel shows that the IFC data of the model is open (its live file). A click on it opens or closes the IFC data. Before, a checkbox showed or hid the model.
+- An eye button shows or hides a model. The row of a hidden model is dim.
+- `createShell( container, { keepLive: true } )` keeps one model live: the first model with an .ifc opens its live file, and the panel does not close the last one. Rabbit uses it.
+- When the IFC data of the active object's model is closed, the Properties panel shows a note with an **Open IFC data** button.
+
 ### Three signals removed
 
 - `Signals` has no `ready`, `destroyed` and `panelRequested`. The library never sent them. `createEngine()` resolves when the engine is ready, `destroyEngine()` is the call that ends it, and `requestPanel()` shows a panel.

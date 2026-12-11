@@ -1,8 +1,9 @@
 // This file was generated with the assistance of an AI coding tool.
 //
 // Bonsai Web Rabbit: each model is drawn with no live file, and the user
-// opens the live file of the models to work on (the button of each row in
-// the Federation panel), so that open models do not fill the memory. The
+// opens the live file of the models to work on (the Edit switch of each row in the
+// Federation panel), so that open models do not fill the memory. One model
+// stays live: the first one opens its live file. The
 // app edits IFC data with ifcopenshell/api in a step: the Review group of
 // the ribbon writes the description of the selected elements.
 
@@ -32,6 +33,7 @@ export const markReviewed = defineOperation( {
 
 await bootApp( document.body, {
 	title: 'Bonsai Web Rabbit',
+	keepLive: true,
 	ribbon: {
 		...defaultRibbon,
 		buttons: [

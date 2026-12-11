@@ -52,14 +52,15 @@ test( 'Zero draws an .ifc and an .ifcview, and the page asks for no file of ifco
 
 } );
 
-test( 'Rabbit opens the live file on request, edits it in a step with ifcopenshell/api, and closes it', async ( { page } ) => {
+test( 'Rabbit keeps one model live and edits it in a step with ifcopenshell/api', async ( { page } ) => {
 
 	const app = await openApp( page, '/apps/rabbit/index.html' );
 	await loadSample( page );
-	expect( await drawn( page ) ).toEqual( [ { drawn: true, live: false } ] );
-
-	await page.locator( '[title="Open live file"]' ).click();
+	// the first model opens its live file, and its Edit switch does not close it
 	await expect.poll( () => drawn( page ) ).toEqual( [ { drawn: true, live: true } ] );
+	const edit = page.locator( '[aria-label="models"]' ).getByRole( 'switch' );
+	await expect( edit ).toBeChecked();
+	await expect( edit ).toBeDisabled();
 
 	// select the wall, then the button of the app writes its description
 	const guid = await page.evaluate( async () => {
@@ -77,8 +78,6 @@ test( 'Rabbit opens the live file on request, edits it in a step with ifcopenshe
 	await page.evaluate( () => window.bonsai.lib.undo( window.bonsai.context ) );
 	await expect.poll( reviewed ).toBe( before );
 
-	await page.locator( '[title="Close live file"]' ).click();
-	await expect.poll( () => drawn( page ) ).toEqual( [ { drawn: true, live: false } ] );
 	expect( app.errors() ).toEqual( [] );
 
 } );

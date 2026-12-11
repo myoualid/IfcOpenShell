@@ -93,6 +93,12 @@ export interface ShellOptions {
 	keyboard?: boolean;
 	/** ask before leaving with unsaved changes; on by default */
 	confirmUnload?: boolean;
+	/**
+	 * one model stays live, for viewing and editing: when no model is live,
+	 * the first model with an .ifc opens its live file, and the Federation
+	 * panel does not close the last one. Off by default.
+	 */
+	keepLive?: boolean;
 }
 
 // THE PANELS
