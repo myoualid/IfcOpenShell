@@ -1,16 +1,13 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// Settings: the background colour, the snapshot size, and the mouse preset
-// with its controls. It follows render.background, snapshot and navPreset
-// of the context, and changes them with operations.
+// Settings: the snapshot size and the mouse preset with its controls. It
+// follows snapshot and navPreset of the context, and changes them with
+// operations. The render settings, the background too, are in Display.
 
-import { caption, checkbox, colorInput, column, dropdown, field, kbd, labeled, row, section, tabs, text } from '../gui.js';
+import { caption, checkbox, column, dropdown, field, kbd, labeled, row, section, tabs, text } from '../gui.js';
 import { setPreferences } from '../../view/preferences.js';
-import { setBackground } from '../../view/scene.js';
 import type { NavPreset } from '../../view/preferences.js';
 import { definePanel } from '../plugins.js';
-
-const DEFAULT_BACKGROUND = '#202329';
 
 // The keys of SNAPSHOT_SIZES (engine/types.ts), as the dropdown names them.
 const SNAPSHOT_SIZES: Record<string, string> = {
@@ -87,17 +84,6 @@ export default definePanel( {
 	dialog: { title: 'Settings', icon: 'settings', width: 'min(24rem, calc(100% - 1rem))', maxHeight: 'min(32rem, calc(100% - 2rem))' },
 	mount( { context, run, watch } ) {
 
-		const state = { background: DEFAULT_BACKGROUND };
-		const color = colorInput( DEFAULT_BACKGROUND, ( value ) => {
-
-			if ( value === state.background ) return;
-			state.background = value;
-			if ( context.engine?.viewer ) void run( setBackground, { background: value } );
-
-		} );
-		color.title = 'Viewport clear colour.';
-		color.style.width = '100%';
-
 		const setSnapshot = (): void => void run( setPreferences, { snapshot: { size: size.value, transparent: transparent.checked } } );
 		const size = dropdown( SNAPSHOT_SIZES, context.snapshot.size, setSnapshot );
 		const transparent = checkbox( context.snapshot.transparent, setSnapshot );
@@ -110,7 +96,6 @@ export default definePanel( {
 
 		const root = tabs( [
 			{ id: 'settings-view', label: 'View', content: page(
-				field( 'Background', color ),
 				field( 'Snapshot size', size, 'Image size the Snapshot button renders at.' ),
 				labeled( transparent, 'Transparent background' ),
 				note,
@@ -118,14 +103,6 @@ export default definePanel( {
 			{ id: 'settings-controls', label: 'Controls', content: page( field( 'Preset', preset, 'Which mouse buttons orbit, pan and select.' ), section( { title: 'Mouse' }, mouse ) ) },
 		] );
 
-		watch( ( p ) => p.render.background, ( value ) => {
-
-			const hex = typeof value === 'string' ? value.slice( 0, 7 ) : '';
-			if ( color.matches( ':focus' ) || ! /^#[0-9a-fA-F]{6}$/.test( hex ) ) return;
-			state.background = hex;
-			color.value = hex;
-
-		}, { immediate: true } );
 		watch( ( p ) => p.navPreset ?? 'blender', ( value ) => {
 
 			preset.value = value;

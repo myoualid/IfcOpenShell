@@ -36,7 +36,7 @@ export function blankData(): ContextData {
 		federation: blankFederation(),
 		views: [],
 		objects: {},
-		render: { background: null, mode: null, fog: null, shading: null, edges: null, ambientOcclusion: null },
+		render: { background: null, mode: null, fog: null, shading: null, edges: null, ambientOcclusion: null, sky: null, ground: null, shadows: null, transparency: null, backfaceCulling: null, sectionCaps: null, sectionCapStyle: null },
 		sections: null,
 		selection: [],
 		active: null,

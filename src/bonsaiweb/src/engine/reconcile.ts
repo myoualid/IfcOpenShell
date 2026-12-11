@@ -32,6 +32,13 @@ const RENDER_SETTERS = {
 	shading: 'setShading',
 	edges: 'setEdges',
 	ambientOcclusion: 'setAmbientOcclusion',
+	sky: 'setSky',
+	ground: 'setGround',
+	shadows: 'setShadows',
+	transparency: 'setOrderIndependentTransparency',
+	backfaceCulling: 'setBackfaceCulling',
+	sectionCaps: 'setSectionCaps',
+	sectionCapStyle: 'setSectionCapStyle',
 } as const satisfies Record<keyof Render, keyof ViewerApi>;
 
 /**
@@ -132,7 +139,7 @@ export function applyRender( api: ViewerApi, before: Render | null | undefined, 
 
 		const value = after[ key ];
 		if ( value == null || before?.[ key ] === value ) continue;
-		api[ method ]( value );
+		( api[ method ] as ( value: unknown ) => void )( value );
 
 	}
 

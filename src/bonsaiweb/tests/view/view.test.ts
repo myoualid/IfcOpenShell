@@ -77,10 +77,30 @@ describe( 'overlays, clipping and shading', () => {
 	it( 'saves the render mode and merges the settings, but not x-ray', async () => {
 
 		const { context, viewer } = await scene();
-		await setShading( context, { mode: 'clay', edges: { width: 2 }, xray: true } );
-		expect( context.render ).toMatchObject( { mode: 'clay', edges: { width: 2, antialias: false } } );
-		expect( viewer.render.mode ).toBe( 'clay' );
+		await setShading( context, { edges: { width: 2 }, shadows: { strength: 0.5 }, xray: true } );
+		expect( context.render ).toMatchObject( { edges: { width: 2, antialias: false }, shadows: { enabled: false, strength: 0.5 } } );
+		expect( viewer.render.shadows ).toEqual( { enabled: false, strength: 0.5 } );
 		expect( viewer.flags.xray ).toBe( true );
+
+	} );
+
+	it( 'drops the settings that a new render mode sets, and keeps the others', async () => {
+
+		const { context, viewer } = await scene();
+		await setShading( context, { edges: { width: 2 }, shadows: { enabled: true } } );
+		await setShading( context, { mode: 'clay' } );
+		expect( context.render ).toMatchObject( { mode: 'clay', edges: null, shadows: { enabled: true } } );
+		expect( viewer.render.mode ).toBe( 'clay' );
+		await setShading( context, { mode: 'technical', edges: { width: 3 } } );
+		expect( context.render.edges ).toEqual( { width: 3 } );
+
+	} );
+
+	it( 'saves the transparency, back face and section cap switches and the cap style', async () => {
+
+		const { context, viewer } = await scene();
+		await setShading( context, { transparency: true, backfaceCulling: false, sectionCaps: false, sectionCapStyle: { hatch: 'cross' } } );
+		expect( viewer.render ).toMatchObject( { transparency: true, backfaceCulling: false, sectionCaps: false, sectionCapStyle: { hatch: 'cross', spacing: 8 } } );
 
 	} );
 

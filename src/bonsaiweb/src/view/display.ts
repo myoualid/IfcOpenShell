@@ -100,19 +100,51 @@ export const setClipping = /* @__PURE__ */ defineOperation( {
 	},
 } );
 
+/** The settings groups of the viewer that setShading() merges, by the name of their getter. */
+const GROUPS = {
+	shading: 'getShading',
+	edges: 'getEdges',
+	ambientOcclusion: 'getAmbientOcclusion',
+	sky: 'getSky',
+	ground: 'getGround',
+	shadows: 'getShadows',
+	sectionCapStyle: 'getSectionCapStyle',
+} as const;
+
+type Group = keyof typeof GROUPS;
+
+/** The groups that a render mode sets to its own look. */
+const MODE_GROUPS: readonly Group[] = [ 'shading', 'edges', 'ambientOcclusion' ];
+
 /** What setShading() changes: the render mode and its settings. */
 export interface Shading {
+	/** the style; it sets shading, edges and ambient occlusion to its own look */
 	mode?: RenderMode;
-	/** partial settings, merged into the saved ones */
+	/** partial settings, merged into the saved ones: surface, light, tone map, smooth normals */
 	shading?: Record<string, unknown>;
 	edges?: Record<string, unknown>;
 	ambientOcclusion?: Record<string, unknown>;
+	/** the sky gradient behind the models */
+	sky?: Record<string, unknown>;
+	/** the ground plane that catches the shadows */
+	ground?: Record<string, unknown>;
+	shadows?: Record<string, unknown>;
+	/** order-independent transparency for overlapping translucent layers */
+	transparency?: boolean;
+	/** hide the back faces of closed solids */
+	backfaceCulling?: boolean;
+	/** fill the cut of a section plane */
+	sectionCaps?: boolean;
+	/** the hatch and outline of the section caps */
+	sectionCapStyle?: Record<string, unknown>;
 	/** x-ray display, for this page only */
 	xray?: boolean;
 }
 
 /**
  * Sets the render mode and changes its settings. Only the keys given change.
+ * A new mode drops the saved shading, edges and ambient occlusion, so the look
+ * of the mode shows; give them in the same call to change them on top of it.
  * The context saves all the settings except x-ray.
  *
  * @param shading - the render mode and its settings: only the keys given change
@@ -126,6 +158,7 @@ export interface Shading {
  * await loadModel( context, '/model.ifc' );
  *
  * await setShading( context, { mode: 'technical' } );   // shaded, shadedEdges, technical, clay or xray
+ * await setShading( context, { shadows: { enabled: true, strength: 0.6 } } );
  * await setShading( context, { xray: true } );          // for this page only: not saved
  * ```
  *
@@ -136,17 +169,32 @@ export const setShading = /* @__PURE__ */ defineOperation( {
 	label: 'Set Shading',
 	undoable: true,
 	available: needsViewer,
-	run: async ( context: Context, { mode, shading, edges, ambientOcclusion, xray }: Shading ): Promise<void> => {
+	run: async ( context: Context, { mode, xray, transparency, backfaceCulling, sectionCaps, ...groups }: Shading ): Promise<void> => {
 
 		const api = viewerOf( context );
 		setFlag( xray, () => api.xrayActive(), () => api.toggleXray() );
 		const render = context.render;
 		const changes: Partial<Render> = {};
-		if ( mode !== undefined ) changes.mode = mode;
-		const merge = ( saved: unknown, now: () => Record<string, unknown>, given: Record<string, unknown> ) => ( { ...( ( saved as Record<string, unknown> | null ) ?? now() ), ...given } );
-		if ( shading ) changes.shading = merge( render.shading, () => api.getShading(), shading );
-		if ( edges ) changes.edges = merge( render.edges, () => api.getEdges(), edges );
-		if ( ambientOcclusion ) changes.ambientOcclusion = merge( render.ambientOcclusion, () => api.getAmbientOcclusion(), ambientOcclusion );
+		if ( mode !== undefined && mode !== render.mode ) {
+
+			changes.mode = mode;
+			for ( const group of MODE_GROUPS ) changes[ group ] = null;
+
+		}
+
+		for ( const [ group, getter ] of Object.entries( GROUPS ) as Array<[ Group, ( typeof GROUPS )[ Group ] ]> ) {
+
+			const given = groups[ group ];
+			if ( ! given ) continue;
+			const saved = ( group in changes ? changes[ group ] : render[ group ] ) as Record<string, unknown> | null;
+			// after a new mode, the viewer has the look of the old one: the new look comes once the mode is applied
+			changes[ group ] = { ...( saved ?? ( changes.mode ? {} : api[ getter ]() ) ), ...given };
+
+		}
+
+		if ( transparency !== undefined ) changes.transparency = transparency;
+		if ( backfaceCulling !== undefined ) changes.backfaceCulling = backfaceCulling;
+		if ( sectionCaps !== undefined ) changes.sectionCaps = sectionCaps;
 		if ( ! Object.keys( changes ).length ) return;
 		update( context, ( draft ) => {
 
