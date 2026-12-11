@@ -26,9 +26,12 @@ export async function ensurePlugin( runtime: IfcOpenShell, kind: PluginKind, id:
 
 }
 
+/** Loads a schema and its geometry mapping, which ifcopenshell/util/placement uses. */
 export async function loadSchema( schema: string ): Promise<void> {
 
-	await ensurePlugin( await ifcRuntime(), 'schema', schema.toLowerCase() );
+	const runtime = await ifcRuntime();
+	await ensurePlugin( runtime, 'schema', schema.toLowerCase() );
+	await ensurePlugin( runtime, 'mapping', schema.toLowerCase() );
 
 }
 
@@ -43,9 +46,9 @@ export function readSchema( bytes: Uint8Array ): string {
 }
 
 /**
- * Opens IFC bytes and loads their schema. With `lazy`, the file is read in one
- * fast index pass, and each instance is parsed when it is first read.
- * streamShapes() loads the mapping and the kernels.
+ * Opens IFC bytes and loads their schema and its mapping. With `lazy`, the file
+ * is read in one fast index pass, and each instance is parsed when it is first
+ * read. streamShapes() loads the kernels.
  */
 export async function openIfc( bytes: Uint8Array, filename: string, { lazy = false }: { lazy?: boolean } = {} ): Promise<File> {
 

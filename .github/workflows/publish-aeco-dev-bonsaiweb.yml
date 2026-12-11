@@ -168,13 +168,14 @@ jobs:
         working-directory: IfcOpenShell/src/ts
         run: |
           if [ "$BUILD_IFCOPENSHELL" = "true" ]; then
-            python -m pip install -r ../transpiler/requirements.txt
+            python -m pip install -r ../transpiler/requirements.txt ifcopenshell==0.9.0.post1
             (cd ifcopenshell-wasm && npm ci && IFCOPENSHELL_WASM_DIR="$RUNNER_TEMP/wasm" npm run stage)
             (cd ifcopenshell-js && npm ci && npm run generate && npm run build && IFCOPENSHELL_WASM_DIR=../ifcopenshell-wasm/wasm npm test)
             (cd aeco-ifcopenshell && npm run assemble)
           else
             cd aeco-ifcopenshell
             tar -xzf "$RUNNER_TEMP/$(npm pack "$(node -p 'const p = require("./package.json"); `${p.name}@${p.version}`')" --pack-destination "$RUNNER_TEMP")"
+            (cd package && npm install --omit=dev --no-package-lock --ignore-scripts)
           fi
 
       - name: "@aeco-dev/viewer"

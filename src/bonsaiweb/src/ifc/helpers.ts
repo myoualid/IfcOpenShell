@@ -292,9 +292,9 @@ export async function projectLengthToMeters( file: File ): Promise<number> {
 }
 
 /**
- * Opens IFC bytes and loads their schema. With `lazy`, the file is read in one
- * fast index pass, and each instance is parsed when it is first read.
- * streamShapes() loads the mapping and the kernels.
+ * Opens IFC bytes and loads their schema and its mapping. With `lazy`, the file
+ * is read in one fast index pass, and each instance is parsed when it is first
+ * read. streamShapes() loads the kernels.
  *
  * @example
  * ```ts

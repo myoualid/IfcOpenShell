@@ -15,6 +15,7 @@
 //
 //   node scripts/assemble.mjs        then: cd package && npm publish
 
+import { execSync } from 'node:child_process';
 import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -87,10 +88,16 @@ writeFileSync( join( out, 'package.json' ), JSON.stringify( {
 	types: jsPackage.types,
 	sideEffects: false,
 	exports,
+	// The dependencies of ifcopenshell-js, less @ifcopenshell/wasm, which this package holds under wasm/
+	dependencies: Object.fromEntries( Object.entries( jsPackage.dependencies ).filter( ( [ name ] ) => name !== '@ifcopenshell/wasm' ) ),
 	files: [ 'dist', 'wasm', 'README.md', 'COPYING', 'COPYING.LESSER' ],
 }, null, 2 ) + '\n' );
 
 cpSync( join( here, 'README.md' ), join( out, 'README.md' ) );
 for ( const file of [ 'COPYING', 'COPYING.LESSER' ] ) cpSync( join( repository, file ), join( out, file ) );
+
+// A file: link (src/bonsaiweb) does not install the dependencies of the package, so install them
+// here. npm pack leaves node_modules out.
+execSync( 'npm install --omit=dev --no-package-lock --ignore-scripts', { cwd: out, stdio: 'inherit' } );
 
 console.log( `${ source.name } ${ source.version } written to ${ out }` );

@@ -252,7 +252,6 @@ function partOf( file: File, library: string, ids: Set<number>, values: Record<s
 export async function streamShapes( file: File, { only = null, part = null, kernels = KERNEL_PLUGINS, onShape, onProgress, signal }: StreamOptions ): Promise<StreamResult> {
 
 	const runtime = await ifcRuntime();
-	await ensurePlugin( runtime, 'mapping', file.schema().toLowerCase() );
 	for ( const plugin of kernels ) await ensurePlugin( runtime, 'kernel', plugin );
 	const library = geometryLibrary( kernels );
 

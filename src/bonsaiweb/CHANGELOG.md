@@ -27,6 +27,7 @@ The peer dependency is `@aeco-dev/ifcopenshell`, not `ifcopenshell`. It is one p
 - Install `@aeco-dev/ifcopenshell` beside the package, in place of `ifcopenshell` and `@ifcopenshell/wasm`.
 - Import `@aeco-dev/ifcopenshell`, `@aeco-dev/ifcopenshell/api/<module>` and `@aeco-dev/ifcopenshell/util/<module>`.
 - In an import map, `@ifcopenshell/wasm` and `@ifcopenshell/wasm/api` become `@aeco-dev/ifcopenshell/wasm` (`wasm/browser.js`) and `@aeco-dev/ifcopenshell/wasm/api` (`wasm/wasm/ifcopenshell_api.mjs`).
+- An import map also maps `temporal-polyfill`, which `@aeco-dev/ifcopenshell/api/pset` imports. [Install](docs/guides/install.md) shows the entry.
 
 ### A default ribbon, and two apps
 
