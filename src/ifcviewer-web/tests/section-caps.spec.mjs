@@ -72,6 +72,8 @@ test('section cuts are capped, and the caps can be turned off and restyled', asy
   const unhatched = await shot(page);
   expect(Buffer.compare(unoutlined, unhatched), 'removing the hatch changed nothing').not.toBe(0);
   expect(Buffer.compare(hollow, unhatched), 'an unhatched cap should still be filled').not.toBe(0);
+  expect(await page.evaluate(() => window.viewer.getSectionCapStyle()))
+    .toMatchObject({ hatch: 'none', outlineWidth: 0, spacing: 8 });
 
   // X-ray is for seeing through, so it draws no caps whatever the setting.
   await page.evaluate(() => window.viewer.toggleXray());

@@ -2146,6 +2146,8 @@
           ch(o, 0), ch(o, 8), ch(o, 16), ch(o, 24));
       },
 
+      getSectionCapStyle: function () { return Object.assign({}, sectionCapStyle); },
+
       // Model bookkeeping (ordered by load). Progress is per-model chunk counts.
       modelCount: function () { return Module._ifcv_model_count_c ? Module._ifcv_model_count_c() : 0; },
       modelProgress: function (i) {

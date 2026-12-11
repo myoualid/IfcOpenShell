@@ -70,3 +70,45 @@ test('settings groups round-trip', async ({ page }) => {
   expect(r.sun.elevation).toBeGreaterThan(50);
   expect(errors, errors.join('\n')).toEqual([]);
 });
+
+// Technical and clay replace the model's colour and its opacity: a glass pane
+// reads as a lit surface, not as the background behind it. A colour set with
+// setColor keeps its own opacity.
+test('technical and clay draw a translucent model opaque', async ({ page }) => {
+  await page.goto('/scripting.html');
+  await page.waitForFunction(() => !!(window.viewer && window.viewer.isLive()), null, { timeout: 30_000 });
+  const centre = await page.evaluate(async () => {
+    const v = window.viewer;
+    v.setBackground('#ff0000');
+    const verts = new Float64Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1]);
+    const faces = new Int32Array([0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4,
+      1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]);
+    const { sessionModelId } = v.streamBegin({ name: 'glass' });
+    v.streamShapes(sessionModelId, [{
+      geometryId: 'glass', verts, faces, materialIds: new Int32Array(12),
+      materials: new Float32Array([0.8, 1, 1, 0.2]),
+      placement: new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
+      id: 1, guid: '0000000000000000000001', name: 'Glass', type: 'IfcWindow',
+    }]);
+    await v.streamEnd(sessionModelId);
+    v.viewAll();
+    const pixel = async () => {
+      for (let i = 0; i < 10; ++i) await new Promise((resolve) => requestAnimationFrame(resolve));
+      const bitmap = await createImageBitmap(await v.snapshot({ width: 64, height: 64 }));
+      const ctx = new OffscreenCanvas(64, 64).getContext('2d');
+      ctx.drawImage(bitmap, 0, 0);
+      return Array.from(ctx.getImageData(32, 32, 1, 1).data.slice(0, 3));
+    };
+    const out = { shaded: await pixel() };
+    v.setRenderMode('clay');
+    out.clay = await pixel();
+    v.setRenderMode('technical');
+    out.technical = await pixel();
+    return out;
+  });
+  // shaded: the red background shows through; clay and technical: a grey surface
+  expect(centre.shaded[0] - centre.shaded[1]).toBeGreaterThan(60);
+  for (const mode of ['clay', 'technical']) {
+    expect(Math.abs(centre[mode][0] - centre[mode][1]), mode).toBeLessThan(25);
+  }
+});
