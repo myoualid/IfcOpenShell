@@ -24,7 +24,7 @@
     "noEmit": true,
     "forceConsistentCasingInFileNames": true,
     // the apps and the samples import the package by its name, as an app does
-    "paths": { "@aeco-dev/bonsaiweb": [ "./src/index.ts" ] }
+    "paths": { "@aeco-dev/bonsaiweb": [ "./src/index.ts" ], "@aeco-dev/bonsaiweb/gui": [ "./src/shell/gui.ts" ] }
   },
   "include": [ "src/**/*.ts", "apps/**/*.ts", "docs/examples/**/*.ts", "tests/**/*.ts", "vitest.config.ts" ],
   "exclude": [ "apps/*/dist" ]

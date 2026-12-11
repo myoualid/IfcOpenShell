@@ -1,17 +1,22 @@
 <!DOCTYPE html>
 <!-- This file was generated with the assistance of an AI coding tool. -->
-<!-- Bonsai Web Construction: a run of the headless app on a sample building. src/main.ts is the run; npm run build bundles it into dist/main.js. -->
-<html lang="en">
+<!-- Bonsai Web Construction: the schedule, the costs and the resources of the live file. src/main.ts is the app; npm run build bundles it into dist/main.js. -->
+<html lang="en" data-theme="dark">
 	<head>
 		<title>Bonsai Web Construction</title>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, initial-scale=1.0">
+		<link rel="apple-touch-icon" href="../files/favicon.png">
+		<link rel="manifest" href="../manifest.json">
 		<link rel="shortcut icon" href="../files/favicon.ico">
-		<!-- The package and its peer dependency, by their names (docs/guides/install.md). -->
+		<link rel="stylesheet" href="../css/main.css">
+		<!-- The package and its peer dependency, by their names (docs/guides/install.md).
+		     In this checkout @aeco-dev/ifcopenshell is linked to src/ts/aeco-ifcopenshell/package. -->
 		<script type="importmap">
 		{
 			"imports": {
 				"@aeco-dev/bonsaiweb": "../../dist/index.js",
+				"@aeco-dev/bonsaiweb/gui": "../../dist/gui.js",
 				"@aeco-dev/ifcopenshell": "../../node_modules/@aeco-dev/ifcopenshell/dist/index.js",
 				"@aeco-dev/ifcopenshell/geom": "../../node_modules/@aeco-dev/ifcopenshell/dist/geom/index.js",
 				"@aeco-dev/ifcopenshell/api/attribute": "../../node_modules/@aeco-dev/ifcopenshell/dist/api/attribute/index.js",
@@ -36,11 +41,17 @@
 			}
 		}
 		</script>
+		<script>
+			// a start that fails ends the wait of the browser tests
+			window.addEventListener( "error", ( event ) => {
+				window.__bootError = event.message + " @ " + event.filename + ":" + event.lineno;
+			} );
+			window.addEventListener( "unhandledrejection", ( event ) => {
+				const reason = event.reason;
+				window.__bootError = reason && ( reason.stack || reason.message ) || String( reason );
+			} );
+		</script>
 		<script type="module" src="./dist/main.js"></script>
 	</head>
-	<body>
-		<h1>Bonsai Web Construction</h1>
-		<p>No GUI: <code>src/main.ts</code> runs the app on a sample building and writes the results here and in the console. <a hidden download="construction-demo.ifc">Download the IFC file</a></p>
-		<pre>Running…</pre>
-	</body>
+	<body></body>
 </html>
