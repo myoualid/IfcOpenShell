@@ -43,4 +43,4 @@ Start with [Getting started](getting-started.md).
 | [Architecture](architecture.md) | The parts of the code and how they connect |
 | [Philosophy](philosophy.md) | The rules of the design, in order |
 | [Contributing](contributing.md) | Scripts, local dependencies, release |
-| [The apps](../apps/README.md) | Zero and Rabbit |
+| [The apps](../apps/README.md) | Zero, Rabbit and Construction |

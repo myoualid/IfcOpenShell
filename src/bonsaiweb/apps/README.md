@@ -2,12 +2,13 @@
 
 # The apps
 
-Two apps use the package as any app does. A browser test checks each one (`tests/browser/ui/apps.spec.mjs`).
+Three apps use the package as any app does. A browser test checks Zero and Rabbit (`tests/browser/ui/apps.spec.mjs`). A Node test checks Construction (`tests/apps/construction.test.ts`).
 
 | App | What it does |
 | --- | --- |
 | Zero | A viewer. It opens `.ifcview` and `.ifcfed` files with no IfcOpenShell. For an `.ifc`, the worker makes the geometry, and no live file opens |
 | Rabbit | An editor. Each model draws with no live file. The user opens the live file of the models to edit. The **Review** group writes the description of the selected elements |
+| Construction | Resources, planning (4D) and costing (5D) on an IFC file, with no GUI ([README](construction/README.md)) |
 
 ## Run them
 

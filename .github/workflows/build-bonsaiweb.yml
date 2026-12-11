@@ -1,0 +1,93 @@
+name: Build Bonsai Web
+
+# Builds and tests @aeco-dev/bonsaiweb alone. The three packages that it uses come from
+# npm: nothing else is built. Use it when only the files of src/bonsaiweb changed.
+#
+#   @aeco-dev/ifcopenshell  the version of src/ts/aeco-ifcopenshell/package.json
+#   @aeco-dev/viewer        the version of src/ifcviewer-web/npm/package.json
+#   @aeco-dev/gui           the latest release on npm
+#
+# Each package goes where a file: dev dependency of Bonsai Web finds it, as in a local
+# checkout. The run uploads the packed Bonsai Web. To publish, use "Publish @aeco-dev
+# packages": it also takes from npm the packages that did not change.
+
+on:
+  push:
+    paths:
+      - "src/bonsaiweb/**"
+      - ".github/workflows/build-bonsaiweb.yml"
+  pull_request:
+    paths:
+      - "src/bonsaiweb/**"
+      - ".github/workflows/build-bonsaiweb.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: build-bonsaiweb-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bonsaiweb:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          path: IfcOpenShell
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: IfcOpenShell/src/bonsaiweb/package-lock.json
+
+      # npm pack <name>@<version>, then extract it into <folder>
+      - name: Get the packages from npm
+        run: |
+          fetch() {
+            mkdir -p "$2"
+            tar -xzf "$RUNNER_TEMP/$(npm pack "$1" --pack-destination "$RUNNER_TEMP")" -C "$2" --strip-components=1
+          }
+          version() { node -p "require('./$1').version"; }
+          cd IfcOpenShell
+          fetch "@aeco-dev/ifcopenshell@$(version src/ts/aeco-ifcopenshell/package.json)" src/ts/aeco-ifcopenshell/package
+          (cd src/ts/aeco-ifcopenshell/package && npm install --omit=dev --no-package-lock --ignore-scripts)
+          fetch "@aeco-dev/viewer@$(version src/ifcviewer-web/npm/package.json)" src/ifcviewer-web/npm
+          # src/bonsaiweb/../../../aeco-dev-gui
+          fetch "@aeco-dev/gui@latest" ../aeco-dev-gui
+
+      - name: Lint, types and tests
+        working-directory: IfcOpenShell/src/bonsaiweb
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm test
+
+      # WebGPU with no GPU: Chrome on the software Vulkan (tests/browser/ui has the flags).
+      # The test server builds dist/.
+      - name: Browser tests
+        working-directory: IfcOpenShell/src/bonsaiweb
+        run: |
+          npx playwright install --with-deps chromium
+          xvfb-run --auto-servernum npm run test:ui
+
+      - name: Size and pack
+        working-directory: IfcOpenShell/src/bonsaiweb
+        run: |
+          npm run size
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/packs"
+
+      - name: Upload the package
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: aeco-dev-bonsaiweb
+          path: ${{ runner.temp }}/packs
+          retention-days: 14
