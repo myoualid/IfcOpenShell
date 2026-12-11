@@ -53,7 +53,7 @@ const operatives = addResource( file, { name: 'Operatives', parent: gang } );
 setWork( file, operatives, 4 * 11 * 8 ); // 4 operatives on the 3 + 8 days of their tasks
 setRates( file, operatives, [ { value: 38, per: 'hour', category: 'Labour' } ] );
 const concrete = addResource( file, { ifcClass: 'IfcConstructionMaterialResource', name: 'C30 concrete', parent: gang } );
-setResourceQuantity( file, concrete, { kind: 'volume', value: 23 } );
+setResourceQuantity( file, concrete, { ifcClass: 'IfcQuantityVolume', value: 23 } );
 setRates( file, concrete, [ { value: 115, per: 'unit', category: 'Material' } ] );
 const pump = addResource( file, { ifcClass: 'IfcConstructionEquipmentResource', name: 'Concrete pump' } );
 setRates( file, pump, [ { value: 130, per: 'day', category: 'Plant' } ] );
@@ -105,10 +105,10 @@ const report = [
 	'4D on 2027-03-10 (actual):  ' + states( '2027-03-10' ),
 	'',
 	'RESOURCES',
-	table( [[ 'Resource', 'Class', 'Quantity', 'Cost' ], ...resourceRows( file ).map( ( row ) => [ '  '.repeat( row.depth ) + row.name, row.ifcClass, row.quantity ? `${ row.quantity.value } ${ row.quantity.kind }` : '', money( row.cost ) ] ) ] ),
+	table( [[ 'Resource', 'Class', 'Quantity', 'Cost' ], ...resourceRows( file ).map( ( row ) => [ '  '.repeat( row.depth ) + row.name, row.ifcClass, row.quantity ? `${ row.quantity.value } ${ row.quantity.ifcClass }` : '', money( row.cost ) ] ) ] ),
 	'',
 	'BUDGET',
-	table( [[ 'Code', 'Item', 'Quantity', 'Rate', 'Total' ], ...costRows( budget ).map( ( row ) => [ row.identification, '  '.repeat( row.depth ) + row.name, row.quantity ? `${ row.quantity.value } ${ row.quantity.kind }` : '', row.rate ? money( row.rate ) : '', money( row.total ) ] ) ] ),
+	table( [[ 'Code', 'Item', 'Quantity', 'Rate', 'Total' ], ...costRows( budget ).map( ( row ) => [ row.identification, '  '.repeat( row.depth ) + row.name, row.quantity ? `${ row.quantity.value } ${ row.quantity.ifcClass }` : '', row.rate ? money( row.rate ) : '', money( row.total ) ] ) ] ),
 	`Total: ${ money( scheduleTotal( budget ) ) }`,
 	'',
 	'CASH FLOW',

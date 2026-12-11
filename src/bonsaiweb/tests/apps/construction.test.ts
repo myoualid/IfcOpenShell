@@ -118,7 +118,7 @@ describe( 'resources', () => {
 		setWork( file, labour, 48 ); // 3 operatives for the 2 days
 		setRates( file, labour, [ { value: 40, per: 'hour', category: 'Labour' } ] );
 		const concrete = addResource( file, { ifcClass: 'IfcConstructionMaterialResource', name: 'C30 concrete', parent: crew } );
-		setResourceQuantity( file, concrete, { kind: 'volume', value: 10 } );
+		setResourceQuantity( file, concrete, { ifcClass: 'IfcQuantityVolume', value: 10 } );
 		setRates( file, concrete, [ { value: 120, per: 'unit' } ] );
 		const pump = addResource( file, { ifcClass: 'IfcConstructionEquipmentResource', name: 'Pump' } );
 		setRates( file, pump, [ { value: 100, per: 'day' } ] );
@@ -150,10 +150,10 @@ describe( 'costing', () => {
 		const frame = addCostItem( file, { schedule: budget, name: 'Frame', identification: '1' } );
 		const concrete = addCostItem( file, { parent: frame, name: 'Wall concrete', identification: '1.1' } );
 		const north = wall( file, 'North', 2 );
-		expect( takeOff( file, concrete, [ north, wall( file, 'South', 3 ) ], 'NetVolume' ) ).toEqual( { kind: 'volume', value: 5 } );
+		expect( takeOff( file, concrete, [ north, wall( file, 'South', 3 ) ], 'NetVolume' ) ).toEqual( { ifcClass: 'IfcQuantityVolume', value: 5 } );
 		addValues( file, concrete, [ { value: 80, category: 'Material' }, { value: 20, category: 'Labour' } ] );
 		const fees = addCostItem( file, { parent: frame, name: 'Fees' } );
-		addQuantity( file, fees, { kind: 'count', value: 2 } );
+		addQuantity( file, fees, { ifcClass: 'IfcQuantityCount', value: 2 } );
 		addValues( file, fees, [ { value: 50 } ] );
 		assignCostItem( file, concrete, [ walls ] );
 

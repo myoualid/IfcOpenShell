@@ -10,41 +10,32 @@ import type { EntityInstance } from '@aeco-dev/ifcopenshell';
 /** A day as 'YYYY-MM-DD'. */
 export type Day = string;
 
-/** The kind of a quantity. */
-export type QuantityKind = 'count' | 'length' | 'area' | 'volume' | 'weight' | 'time';
-
-/** A value and its kind. */
+/**
+ * A quantity: an IfcPhysicalSimpleQuantity class (IfcQuantityVolume,
+ * IfcQuantityCount…) and its value.
+ */
 export interface Quantity {
-	kind: QuantityKind;
+	ifcClass: string;
 	value: number;
 }
-
-/** The IfcPhysicalSimpleQuantity class of each kind, and its value attribute. */
-export const QUANTITY: Record<QuantityKind, [ string, string ]> = {
-	count: [ 'IfcQuantityCount', 'CountValue' ],
-	length: [ 'IfcQuantityLength', 'LengthValue' ],
-	area: [ 'IfcQuantityArea', 'AreaValue' ],
-	volume: [ 'IfcQuantityVolume', 'VolumeValue' ],
-	weight: [ 'IfcQuantityWeight', 'WeightValue' ],
-	time: [ 'IfcQuantityTime', 'TimeValue' ],
-};
 
 /** The text of an attribute value, or ''. */
 export const text = ( value: unknown ): string => ( value == null ? '' : String( value ) );
 
-/** The kind and value of an IfcPhysicalSimpleQuantity, or null. */
+// In the schema, attribute 3 of each IfcPhysicalSimpleQuantity is its value
+// (VolumeValue, CountValue…), after Name, Description and Unit.
+const VALUE = 3;
+
+/** The class and value of an IfcPhysicalSimpleQuantity, or null. */
 export function readQuantity( quantity: EntityInstance | null | undefined ): Quantity | null {
 
-	if ( ! quantity ) return null;
-	for ( const [ kind, [ ifcClass, attribute ]] of Object.entries( QUANTITY ) ) {
-
-		if ( quantity.isA( ifcClass ) ) return { kind: kind as QuantityKind, value: Number( quantity.get( attribute ) ?? 0 ) };
-
-	}
-
-	return null;
+	if ( ! quantity?.isA( 'IfcPhysicalSimpleQuantity' ) ) return null;
+	return { ifcClass: quantity.isA(), value: Number( quantity.get( VALUE ) ?? 0 ) };
 
 }
+
+/** Sets the value of an IfcPhysicalSimpleQuantity: the attributes to give to an api edit function. */
+export const quantityValue = ( quantity: EntityInstance, value: number ) => ( { [ quantity.attributeName( VALUE ) ]: value } );
 
 /** Work days of an IfcDuration: 'P5D' is 5, 'PT4H' is 0.5 (8 hours a day), 'P1W' is 5. */
 export function durationDays( value: unknown ): number {

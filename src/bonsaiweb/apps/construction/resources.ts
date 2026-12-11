@@ -18,7 +18,7 @@ import { addConversionBasedUnit } from '@aeco-dev/ifcopenshell/api/unit';
 import { calculateAppliedValue } from '@aeco-dev/ifcopenshell/util/cost';
 import { getNestedResources } from '@aeco-dev/ifcopenshell/util/resource';
 import { getTaskResources } from '@aeco-dev/ifcopenshell/util/sequence';
-import { QUANTITY, durationDays, readQuantity, text } from './ifc.js';
+import { durationDays, quantityValue, readQuantity, text } from './ifc.js';
 import type { Quantity } from './ifc.js';
 
 /** The classes of IfcConstructionResource. */
@@ -73,10 +73,10 @@ export function addResource( file: File, { ifcClass = 'IfcLaborResource', name, 
  * labour, crews, equipment and subcontracts, a volume, area, length or
  * weight for materials, and a count for products.
  */
-export function setResourceQuantity( file: File, resource: EntityInstance, { kind, value }: Quantity ): void {
+export function setResourceQuantity( file: File, resource: EntityInstance, { ifcClass, value }: Quantity ): void {
 
-	const [ ifcClass, attribute ] = QUANTITY[ kind ];
-	editResourceQuantity( file, addResourceQuantity( file, resource, { ifcClass } ), { [ attribute ]: value } );
+	const quantity = addResourceQuantity( file, resource, { ifcClass } );
+	editResourceQuantity( file, quantity, quantityValue( quantity, value ) );
 
 }
 

@@ -18,7 +18,7 @@ import { createEntity } from '@aeco-dev/ifcopenshell/api/root';
 import { calculateAppliedValue, getCostItemAssignments, getCostItemsForProduct, getNestedCostItems, getRootCostItems, getScheduleCostItems, getTotalQuantity, serialiseCostValue } from '@aeco-dev/ifcopenshell/util/cost';
 import { WEEKDAYS, addDays, isWorkday, workdaysBetween } from './calendar.js';
 import type { Calendar } from './calendar.js';
-import { QUANTITY, readQuantity, text } from './ifc.js';
+import { quantityValue, readQuantity, text } from './ifc.js';
 import type { Day, Quantity } from './ifc.js';
 import { plannedShare, taskRow } from './planning.js';
 import type { TaskRow } from './planning.js';
@@ -88,10 +88,10 @@ export function addCostItem( file: File, { schedule, parent, name, identificatio
 }
 
 /** Adds a quantity to an item. */
-export function addQuantity( file: File, item: EntityInstance, { kind, value }: Quantity, name: string = kind ): void {
+export function addQuantity( file: File, item: EntityInstance, { ifcClass, value }: Quantity, name?: string ): void {
 
-	const [ ifcClass, attribute ] = QUANTITY[ kind ];
-	editCostItemQuantity( file, addCostItemQuantity( file, item, { ifcClass } ), { Name: name, [ attribute ]: value } );
+	const quantity = addCostItemQuantity( file, item, { ifcClass } );
+	editCostItemQuantity( file, quantity, { ...( name ? { Name: name } : {} ), ...quantityValue( quantity, value ) } );
 
 }
 
@@ -133,11 +133,11 @@ export const rootItems = ( schedule: EntityInstance ): EntityInstance[] => getRo
 /** Each item of a cost schedule, depth first. */
 export const costItemsOf = ( schedule: EntityInstance ): EntityInstance[] => getScheduleCostItems( schedule );
 
-/** The total quantity of an item (util/cost get_total_quantity) and its kind, or null when it has none. */
+/** The total quantity of an item (util/cost get_total_quantity) and its class, or null when it has none. */
 export function itemQuantity( item: EntityInstance ): Quantity | null {
 
 	const first = readQuantity( item.CostQuantities?.[ 0 ] );
-	return first ? { kind: first.kind, value: getTotalQuantity( item ) ?? 0 } : null;
+	return first ? { ifcClass: first.ifcClass, value: getTotalQuantity( item ) ?? 0 } : null;
 
 }
 
