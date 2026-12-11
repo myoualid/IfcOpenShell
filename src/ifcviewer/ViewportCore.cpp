@@ -1649,7 +1649,6 @@ fn fs_mask(in: VsOut) -> @location(0) f32 {
 @fragment
 fn fs_cap_accum(in: VsOutCap, @builtin(front_facing) front_facing: bool) -> @location(0) vec4<f32> {
     if (is_section_clipped(in.world_pos)) { discard; }
-    if (scheduleClipped(in.object_id, in.world_pos)) { discard; }
     let color = selectionTint(in.color.xyz, in.object_id);
     return vec4<f32>(color * in.color.a, in.color.a) * select(1.0, -1.0, front_facing) * in.facing;
 }
@@ -1892,7 +1891,6 @@ fn fs_sky(in: VsOutSky) -> @location(0) vec4<f32> {
 @fragment
 fn fs_cappick(in: VsOutPick) {
     if (is_section_clipped(in.world_pos)) { discard; }
-    if (scheduleClipped(in.object_id, in.world_pos)) { discard; }
     let word = in.object_id >> 5u;
     if (word >= arrayLength(&hit_flags)) { return; }
     atomicXor(&hit_flags[word], 1u << (in.object_id & 31u));
