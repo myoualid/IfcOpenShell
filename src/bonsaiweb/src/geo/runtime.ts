@@ -150,7 +150,8 @@ export function createGeoRuntime( engine: Engine ): GeoRuntime {
 
 			const c = camera();
 			if ( c.ortho ) return;
-			let { target, distance, pitch } = c;
+			let { target, distance } = c;
+			const pitch = c.pitch;
 			let changed = false;
 			// far out, keep the target on the ground: put it back where the view
 			// ray meets the ellipsoid; the eye and the direction stay
@@ -171,14 +172,6 @@ export function createGeoRuntime( engine: Engine ): GeoRuntime {
 					}
 
 				}
-
-			}
-
-			const lowest = minPitch( distance );
-			if ( pitch < lowest ) {
-
-				pitch = lowest;
-				changed = true;
 
 			}
 
@@ -274,13 +267,15 @@ export function createGeoRuntime( engine: Engine ): GeoRuntime {
 		const l0 = Math.log( camera().distance );
 		if ( Math.abs( lg - l0 ) < 2e-3 ) {
 
-			api.setCamera( { distance: zoomGoal } );
+			api.setCamera( { distance: zoomGoal, pitch: Math.max( camera().pitch, minPitch( zoomGoal ) ) } );
 			zoomGoal = null;
 			return;
 
 		}
 
-		api.setCamera( { distance: Math.exp( l0 + ( lg - l0 ) * ( 1 - Math.exp( - dt / ZOOM_EASE ) ) ) } );
+		const distance = Math.exp( l0 + ( lg - l0 ) * ( 1 - Math.exp( - dt / ZOOM_EASE ) ) );
+		// a zoom out ends straight down over the target, with the globe centred
+		api.setCamera( { distance, pitch: Math.max( camera().pitch, minPitch( distance ) ) } );
 		zoomRaf = requestAnimationFrame( zoomFrame );
 
 	}
@@ -735,9 +730,48 @@ export function createGeoRuntime( engine: Engine ): GeoRuntime {
 
 	} );
 
+	// THE DRAG: far out, a left drag turns the earth under the cursor; near
+	// the ground the viewer orbits
+
 	const canvas = api.canvas();
-	const onPointer = (): void => stopFly();
-	canvas.addEventListener( 'pointerdown', onPointer, { passive: true } );
+	let drag: { x: number, y: number } | null = null;
+	const onPointer = ( event: PointerEvent ): void => {
+
+		if ( event.target !== canvas ) return;
+		stopFly();
+		if ( event.button !== 0 || camera().distance <= TILT_FREE ) return;
+		event.preventDefault();
+		event.stopImmediatePropagation();
+		canvas.setPointerCapture( event.pointerId );
+		drag = { x: event.clientX, y: event.clientY };
+
+	};
+
+	const onMove = ( event: PointerEvent ): void => {
+
+		if ( ! drag ) return;
+		const dx = event.clientX - drag.x;
+		const dy = event.clientY - drag.y;
+		drag = { x: event.clientX, y: event.clientY };
+		const v = view();
+		// degrees of the earth for one pixel at the target
+		const k = 0.83 * v.distance / Math.max( canvas.clientHeight, 1 ) / WGS84_A / DEG;
+		const h = v.heading * DEG;
+		const lat = Math.max( - 89, Math.min( 89, v.lat + ( Math.sin( h ) * dx + Math.cos( h ) * dy ) * k ) );
+		const lon = v.lon + ( - Math.cos( h ) * dx + Math.sin( h ) * dy ) * k / Math.cos( lat * DEG );
+		place( { ...v, lat, lon: ( ( lon + 540 ) % 360 ) - 180 } );
+
+	};
+
+	const onUp = (): void => {
+
+		drag = null;
+
+	};
+
+	addEventListener( 'pointerdown', onPointer, { capture: true, passive: false } );
+	addEventListener( 'pointermove', onMove );
+	addEventListener( 'pointerup', onUp );
 	addEventListener( 'wheel', onWheel, { capture: true, passive: false } );
 	// the viewer draws only on a change: keep it drawing while tiles load or fade
 	const pulse = setInterval( () => {
@@ -753,6 +787,8 @@ export function createGeoRuntime( engine: Engine ): GeoRuntime {
 	let idleSince = 0;
 	function progress(): TileProgress {
 
+		// the tiles of this view: a streamer looks at the camera only each 200 ms
+		for ( const streamer of streamers.values() ) streamer.update();
 		const all = [ ...streamers.values() ].flatMap( ( streamer ) => streamer.tiles );
 		// the share of the chunks of a loaded tile that is on the GPU
 		const resident = ( t: Tile ): number => {
@@ -879,7 +915,9 @@ export function createGeoRuntime( engine: Engine ): GeoRuntime {
 		offFrame();
 		offLoaded?.();
 		clearInterval( pulse );
-		canvas.removeEventListener( 'pointerdown', onPointer );
+		removeEventListener( 'pointerdown', onPointer, { capture: true } );
+		removeEventListener( 'pointermove', onMove );
+		removeEventListener( 'pointerup', onUp );
 		removeEventListener( 'wheel', onWheel, { capture: true } );
 		for ( const streamer of streamers.values() ) streamer.stop();
 		streamers.clear();
