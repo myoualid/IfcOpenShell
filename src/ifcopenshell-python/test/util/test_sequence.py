@@ -59,7 +59,7 @@ class TestGetWorkPeriods(test.bootstrap.IFC4):
         assert subject.get_work_periods(SATURDAY, calendar) == []
 
 
-def add_exception(file, calendar, day, periods=None):
+def add_exception(file, calendar, day: datetime.date, periods=None):
     work_time = ifcopenshell.api.sequence.add_work_time(file, work_calendar=calendar, time_type="ExceptionTimes")
     ifcopenshell.api.sequence.edit_work_time(
         file, work_time=work_time, attributes={"Start": day.isoformat(), "Finish": day.isoformat()}

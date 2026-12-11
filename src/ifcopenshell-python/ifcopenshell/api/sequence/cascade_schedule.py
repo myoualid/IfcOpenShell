@@ -110,7 +110,7 @@ class Usecase:
     file: ifcopenshell.file
 
     def execute(self, task: ifcopenshell.entity_instance):
-        self.calendar_cache = {}
+        self.calendar_cache: dict[int, Optional[ifcopenshell.entity_instance]] = {}
         self.project_start = self.get_project_start(task)
         self.cascade_task(task, is_first_task=True)
 
@@ -155,8 +155,8 @@ class Usecase:
             else datetime.timedelta()
         )
 
-        finishes = []
-        starts = []
+        finishes: list[datetime.datetime] = []
+        starts: list[datetime.datetime] = []
 
         for rel in ifcopenshell.util.sequence.get_sequence_assignment(task, "predecessor"):
             predecessor = rel.RelatingProcess
@@ -273,7 +273,7 @@ class Usecase:
     def get_work_day(self, task: ifcopenshell.entity_instance) -> datetime.timedelta:
         return ifcopenshell.util.sequence.get_work_day_duration(task, self.get_calendar(task))
 
-    def get_work_hours(self, task: ifcopenshell.entity_instance) -> tuple:
+    def get_work_hours(self, task: ifcopenshell.entity_instance) -> Optional[tuple]:
         # The work periods of the task. A milestone and a task in elapsed time have no work periods.
         task_time = task.TaskTime
         duration = task_time.ScheduleDuration if task_time else None
@@ -291,10 +291,13 @@ class Usecase:
         is_elapsed = not task_time or not task_time.ScheduleDuration or task_time.DurationType == "ELAPSEDTIME"
         return self.get_calendar(task), self.get_work_day(task), is_elapsed
 
-    def snap(self, task: ifcopenshell.entity_instance, date: datetime.datetime, date_type: str, is_strict=False):
+    def snap(
+        self, task: ifcopenshell.entity_instance, date: datetime.datetime, date_type: str, is_strict: bool = False
+    ) -> datetime.datetime:
         if not (hours := self.get_work_hours(task)):
             return date
-        return ifcopenshell.util.sequence.snap_date(date, date_type, *hours, is_strict=is_strict)
+        calendar, work_day = hours
+        return ifcopenshell.util.sequence.snap_date(date, date_type, calendar, work_day=work_day, is_strict=is_strict)
 
     def get_task_time_attribute(
         self, task: ifcopenshell.entity_instance, attribute: str

@@ -46,7 +46,8 @@ export function functionItemEvaluator(settings: Settings, item: IfcOpenshellGeom
 /** The 4x4 matrix (rows) at the parameter u of a function item evaluator: Python's evaluator.evaluate(u). */
 export function evaluateAt(evaluator: IfcOpenshellGeomFunctionItemEvaluator, u: number): number[][] {
   const data = evaluator.evaluateAt(u);
-  return [0, 1, 2, 3].map(row => [0, 1, 2, 3].map(column => data[column * 4 + row]!));
+  // The binding gives the matrix row by row, as the Python typemap does.
+  return [0, 1, 2, 3].map(row => [0, 1, 2, 3].map(column => data[row * 4 + column]!));
 }
 
 /** The first and last parameter (distance along) of a function item that mapShape gives. */
@@ -70,3 +71,14 @@ export function matrixComponents(item: IfcOpenshellGeomTaxonomyItem): number[][]
   const rows = geom.taxonomyMatrix4Components(item);
   return [0, 1, 2, 3].map(row => rows.slice(row * 4, row * 4 + 4));
 }
+
+/** The area of a triangulated mesh, as ifcopenshell_wrapper.mesh_area: flat vertex and face index lists. */
+export function meshArea(verts: number[], faces: number[]): number {
+  return nativeModule().geom.meshArea(verts, faces);
+}
+
+/** The segments where a horizontal plane cuts a mesh, as ifcopenshell_wrapper.bisect_mesh_plane: four numbers per segment. */
+export function bisectMeshPlane(verts: number[], faces: number[], z: number, precision: number, extend: number): number[] {
+  return Array.from(nativeModule().geom.bisectMeshPlane(verts, faces, z, precision, extend));
+}
+

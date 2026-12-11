@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 from math import cos, radians
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Literal, Optional, Union
 
 import numpy as np
@@ -77,7 +78,7 @@ def get_volume(geometry: W.triangulation) -> float:
     """
 
     # https://stackoverflow.com/questions/1406029/how-to-calculate-the-volume-of-a-3d-mesh-object-the-surface-of-which-is-made-up
-    def signed_triangle_volume(p1, p2, p3):
+    def signed_triangle_volume(p1: Sequence[float], p2: Sequence[float], p3: Sequence[float]) -> float:
         v321 = p3[0] * p2[1] * p1[2]
         v231 = p2[0] * p3[1] * p1[2]
         v312 = p3[0] * p1[1] * p2[2]
@@ -160,7 +161,8 @@ def get_shape_matrix(shape: ShapeElementType) -> MatrixType:
     :param shape: Shape output calculated by IfcOpenShell
     :return: A 4x4 numpy array representing the transformation matrix
     """
-    return np.frombuffer(shape.transformation_buffer, "d").reshape((4, 4), order="F")
+    # The buffer is column-major: reshape the rows, then transpose them into columns.
+    return np.frombuffer(shape.transformation_buffer, "d").reshape((4, 4)).T
 
 
 def get_bbox_centroid(geometry: W.triangulation) -> tuple[float, float, float]:
@@ -829,9 +831,8 @@ def bisect_mesh_plane_vf(
     if len(faces) == 0:
         return []
     # The geometry library cuts the mesh in C++, when it has it.
-    wrapper = ifcopenshell.ifcopenshell_wrapper
-    if hasattr(wrapper, "bisect_mesh_plane"):
-        flat = wrapper.bisect_mesh_plane(
+    if hasattr(ifcopenshell.ifcopenshell_wrapper, "bisect_mesh_plane"):
+        flat: list[float] = ifcopenshell.ifcopenshell_wrapper.bisect_mesh_plane(
             np.ravel(verts).tolist(), np.ravel(faces).tolist(), float(plane_z), precision, float(extend)
         )
         points = [flat[i : i + 4] for i in range(0, len(flat), 4)]
