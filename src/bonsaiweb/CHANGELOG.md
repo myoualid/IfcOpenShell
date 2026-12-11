@@ -4,7 +4,7 @@
 
 Each release of `@aeco-dev/bonsaiweb`, newest first. The package is alpha: its version is the date of the release, `0.0.0-alpha.YYYYMMDD`. Each release can change exported names; this file then says what to change in your code.
 
-## Unreleased
+## 0.0.0-alpha.20261211
 
 ### Three signals removed
 
