@@ -130,6 +130,7 @@ export interface View {
 /**
  * How the viewer draws: the background, the render mode and the effects, in the
  * form the viewer gives them. A null field uses the default of the viewer.
+ * The render mode sets shading, edges and ambientOcclusion to its own look.
  */
 export interface Render {
 	background: string | null;
@@ -138,6 +139,14 @@ export interface Render {
 	shading: unknown;
 	edges: unknown;
 	ambientOcclusion: unknown;
+	sky: unknown;
+	ground: unknown;
+	shadows: unknown;
+	/** order-independent transparency for overlapping translucent layers */
+	transparency: boolean | null;
+	backfaceCulling: boolean | null;
+	sectionCaps: boolean | null;
+	sectionCapStyle: unknown;
 }
 
 // THE ELEMENTS AND THE PAGE

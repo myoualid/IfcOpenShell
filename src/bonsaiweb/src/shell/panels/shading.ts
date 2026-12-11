@@ -1,14 +1,15 @@
 // This file was generated with the assistance of an AI coding tool.
 //
 // The shading control over the viewport: a toolbar of the gui with three
-// style buttons, and a menu with more styles, X-ray, the selection outline
-// and Clear colors. It follows render.mode and viewerFlags of the context.
+// style buttons, and a menu with more styles, X-ray, the selection outline,
+// Clear colors and the Display dialog with every render setting. It follows render.mode and viewerFlags of the context.
 
 import { button, el, iconButton, labeled, menu, popover, row, switchInput, tile, toolbar } from '../gui.js';
 import { clearStyle } from '../../object/visibility.js';
 import { setOverlay, setShading } from '../../view/display.js';
 import type { RenderMode } from '../../view/display.js';
 import { definePanel } from '../plugins.js';
+import { togglePanel } from '../state.js';
 
 const GLYPHS: Record<string, string> = {
 	technical: '<svg viewBox="0 0 18 18" aria-hidden="true"><rect x="2.7" y="2.7" width="12.6" height="12.6" rx="1.15" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M9 3.05v11.9M3.05 9h11.9" stroke="currentColor" stroke-width="1.2"/></svg>',
@@ -66,6 +67,12 @@ export default definePanel( {
 				showMenu( false );
 
 			}, 'format_color_reset' ),
+			button( 'Display settings', () => {
+
+				showMenu( false );
+				togglePanel( shell, 'display', true );
+
+			}, 'tune' ),
 		);
 		const showMenu = popover( options, choices );
 		const root = toolbar( { label: 'Viewport shading' }, ...buttons, el( 'hr' ), options, choices );

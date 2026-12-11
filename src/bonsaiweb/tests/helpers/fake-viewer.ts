@@ -288,6 +288,13 @@ export function fakeViewer(): FakeViewer {
 		getShading: () => ( { light: 1, contrast: 1 } ),
 		getEdges: () => ( { width: 1, antialias: false } ),
 		getAmbientOcclusion: () => ( { radius: 1, intensity: 1 } ),
+		getSky: () => ( { enabled: false, zenith: '#000000' } ),
+		getGround: () => ( { enabled: false, opacity: 1 } ),
+		getShadows: () => ( { enabled: false, strength: 1 } ),
+		getSectionCapStyle: () => ( { hatch: 'diagonal', spacing: 8 } ),
+		orderIndependentTransparency: () => Boolean( api.render.transparency ),
+		backfaceCullingEnabled: () => api.render.backfaceCulling !== false,
+		sectionCapsEnabled: () => api.render.sectionCaps !== false,
 		xrayActive: () => api.flags.xray!,
 		toggleXray() {
 
@@ -371,6 +378,41 @@ export function fakeViewer(): FakeViewer {
 		setAmbientOcclusion( settings ) {
 
 			api.render.ambientOcclusion = settings;
+
+		},
+		setSky( settings ) {
+
+			api.render.sky = settings;
+
+		},
+		setGround( settings ) {
+
+			api.render.ground = settings;
+
+		},
+		setShadows( settings ) {
+
+			api.render.shadows = settings;
+
+		},
+		setOrderIndependentTransparency( on ) {
+
+			api.render.transparency = on;
+
+		},
+		setBackfaceCulling( on ) {
+
+			api.render.backfaceCulling = on;
+
+		},
+		setSectionCaps( on ) {
+
+			api.render.sectionCaps = on;
+
+		},
+		setSectionCapStyle( style ) {
+
+			api.render.sectionCapStyle = style;
 
 		},
 		sectionActive: () => api.flags.section!,

@@ -70,6 +70,7 @@ export const defaultRibbon: RibbonConfig = {
 		] ),
 		group( 'RG_Settings', 'Settings', 'Federation', [
 			button( 'RB_Settings', 'Settings', 'settings', { panel: 'settings' } ),
+			button( 'RB_Display', 'Display', 'tune', { panel: 'display' } ),
 		] ),
 		group( 'RG_Capture', 'Capture', 'Federation', [
 			button( 'RB_Snapshot', 'Snapshot', 'photo_camera', { action: 'snapshot' } ),

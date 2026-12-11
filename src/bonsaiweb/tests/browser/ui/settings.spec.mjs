@@ -43,3 +43,20 @@ test( 'the shading menu sets the render mode and shows it', async ( { page } ) =
 	expect( app.errors() ).toEqual( [] );
 
 } );
+
+test( 'the Display dialog opens from the shading menu and changes the render settings', async ( { page } ) => {
+
+	const app = await openApp( page );
+	const bar = page.locator( '.ViewportShading' );
+	await bar.getByRole( 'button', { name: 'More display options' } ).click();
+	await bar.getByRole( 'button', { name: 'Display settings' } ).click();
+	await page.getByRole( 'tab', { name: 'Shadows' } ).click();
+	await page.locator( '[data-group="shadows"] input[data-key="enabled"]' ).check();
+	await page.waitForFunction( () => window.bonsai.context.render.shadows?.enabled === true && window.bonsai.engine.viewer.getShadows().enabled );
+	// a style sets the light to its own look, and the dialog shows it
+	await page.getByRole( 'tab', { name: 'Light' } ).click();
+	await page.evaluate( () => window.bonsai.lib.setShading( window.bonsai.context, { mode: 'clay' } ) );
+	await expect( page.locator( '[data-group="surface"] select[data-key="surface"]' ) ).toHaveValue( 'clay' );
+	expect( app.errors() ).toEqual( [] );
+
+} );
