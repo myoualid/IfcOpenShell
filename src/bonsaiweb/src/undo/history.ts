@@ -426,6 +426,8 @@ export const undo = ( context: Context ): string | null => move( context, 'undo'
  */
 export const redo = ( context: Context ): string | null => move( context, 'redo' );
 
+export const undoHistory = ( context: Context ): { undos: string[], redos: string[] } => ( { undos: historyOf( context )?.undos.map( ( entry ) => entry.label ) ?? [], redos: historyOf( context )?.redos.map( ( entry ) => entry.label ) ?? [] } );
+
 /**
  * Forgets every step.
  *

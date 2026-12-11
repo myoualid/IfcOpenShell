@@ -9,5 +9,5 @@
  * @module undo
  */
 
-export { addUndo, attachUndo, clearUndo, redo, runOperation, step, undo } from './history.js';
+export { addUndo, attachUndo, clearUndo, redo, runOperation, step, undo, undoHistory } from './history.js';
 export type { UndoChange } from './history.js';
