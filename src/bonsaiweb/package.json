@@ -1,6 +1,6 @@
 {
   "name": "@aeco-dev/bonsaiweb",
-  "version": "0.1.0",
+  "version": "0.0.0-alpha.20261211",
   "description": "Browser BIM library in TypeScript: a context of plain data, an engine (IfcOpenShell and a WebGPU viewer), and plain functions over them. One entry; a page pays only for what it imports.",
   "license": "LGPL-3.0-or-later",
   "type": "module",
@@ -40,7 +40,7 @@
     "docs": "typedoc"
   },
   "peerDependencies": {
-    "@aeco-dev/ifcopenshell": "^0.1.0"
+    "@aeco-dev/ifcopenshell": "^0.0.0-alpha.20261211"
   },
   "devDependencies": {
     "@aeco-dev/gui": "file:../../../drawUI-functions",

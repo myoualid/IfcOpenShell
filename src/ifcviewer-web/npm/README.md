@@ -37,8 +37,8 @@ The setters of the same names change them later.
 jsDelivr serves the same pair when the version in the URL matches the published package:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@aeco-dev/viewer@0.1.0/dist/IfcViewerWeb.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@aeco-dev/viewer@0.1.0/dist/ifcviewer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@aeco-dev/viewer@0.0.0-alpha.20261211/dist/IfcViewerWeb.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@aeco-dev/viewer@0.0.0-alpha.20261211/dist/ifcviewer.js"></script>
 ```
 
 The viewer is licensed under the GNU LGPL version 3. `COPYING` and `COPYING.LESSER` from IfcOpenShell are included in the package.

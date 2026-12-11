@@ -2,7 +2,7 @@
 
 # Changelog
 
-Each release of `@aeco-dev/bonsaiweb`, newest first. While the version is `0.x`, a patch release (`0.1.x`) changes no exported name, and a minor release (`0.2.0`) can; this file then says what to change in your code.
+Each release of `@aeco-dev/bonsaiweb`, newest first. The package is alpha: its version is the date of the release, `0.0.0-alpha.YYYYMMDD`. Each release can change exported names; this file then says what to change in your code.
 
 ## Unreleased
 
@@ -165,9 +165,9 @@ The page shows "Federation": the ribbon tab, the panel (id `federation`), the de
 - The Properties panel read an element of a closed file when the context was cleared during its read: an unhandled error. It now finds the element after the read starts.
 - An open with a saved selection made the context dirty: the viewer reported the selection back, and the engine made its first element active. A report of the selection that the context already has now changes nothing.
 
-## 0.1.0
+## Planned as 0.1.0 (not published)
 
-The first release for general use. `0.0.1` was an early build with a session object (`Bonsai`, `bonsai.ops`, `bonsai.tool`): code written for it must be changed as below.
+These changes were planned as `0.1.0`, which was never published. The first alpha has them and the changes above. `0.0.1` was an early build with a session object (`Bonsai`, `bonsai.ops`, `bonsai.tool`): code written for it must be changed as below.
 
 ### Data and functions
 

@@ -6,7 +6,9 @@ name: Publish @aeco-dev packages
 #   @aeco-dev/gui           myoualid/drawui, main
 #   @aeco-dev/bonsaiweb     src/bonsaiweb, which bundles the three others
 #
-# The version of a package is the one in its package.json. A package is built only when
+# The version of a package is the one in its package.json: 0.0.0-alpha.YYYYMMDD while the
+# packages are alpha (0.0.0-alpha.YYYYMMDD.2 for a second release on one day). It sorts below
+# the old 0.x releases, so each release takes the latest tag. A package is built only when
 # npm has no release of that version; the others come from npm. A package whose files
 # changed since its release needs a new version: the check job stops the run
 # (.github/scripts/aeco-dev-check.mjs). Bonsai Web is tested with the three others in
@@ -290,7 +292,7 @@ jobs:
           shopt -s nullglob
           for key in ifcopenshell viewer gui bonsaiweb; do
             for file in packs/aeco-dev-"$key"-*.tgz; do
-              npm publish "$file" --access public
+              npm publish "$file" --access public --tag latest
             done
           done
 
