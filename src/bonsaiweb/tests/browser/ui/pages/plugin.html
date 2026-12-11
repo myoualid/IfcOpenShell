@@ -27,7 +27,7 @@
 	</head>
 	<body>
 		<script type="module">
-			import { bootApp } from '../../../../apps/shared/boot.js';
+			import { bootApp } from '../../../../apps/shared/dist/index.js';
 			import { counts } from './counts.js';
 
 			await bootApp( document.body, { title: 'Bonsai Web plugin test', plugins: [ counts ] } );

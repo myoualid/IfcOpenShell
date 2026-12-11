@@ -35,8 +35,8 @@ export default tseslint.config(
 		ignores: [
 			'**/node_modules/**',
 			'dist/**',
-			// npm run build compiles apps/**/*.ts and docs/examples/**/*.ts beside them
-			'apps/**/*.js',
+			// npm run build bundles each app into apps/*/dist/, and compiles docs/examples/**/*.ts beside them
+			'apps/*/dist/**',
 			'docs/examples/**/*.js',
 			'**/vendor/**',
 			// wasm-bindgen output of ifcview-rs

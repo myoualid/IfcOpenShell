@@ -5,6 +5,6 @@
 // .ifcview; for an .ifc, the worker makes the geometry and no live file
 // opens. Its ribbon is the small ribbon of a viewer.
 
-import { bootApp, viewerRibbon } from '../shared/boot.js';
+import { bootApp, viewerRibbon } from '../../shared/src/boot.js';
 
 await bootApp( document.body, { title: 'Bonsai Web Zero', ribbon: viewerRibbon() } );

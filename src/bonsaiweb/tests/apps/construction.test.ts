@@ -15,7 +15,7 @@ import {
 	assignOutputs, assignToTask, calendarOf, cascade, cashFlow, costRows, earnedValue, linkTasks, nextWorkday, productCosts, productStates,
 	readCalendar, recordProgress, resourceCost, resourceRows, schedule, scheduleTotal, addQuantity, addValues, setRates,
 	setResourceQuantity, setWork, takeOff, taskRows, workdaysBetween,
-} from '../../apps/construction/main.js';
+} from '../../apps/construction/src/index.js';
 import { blankIfc } from '../../src/ifc/file.js';
 import { loadSchema } from '../../src/ifc/runtime.js';
 

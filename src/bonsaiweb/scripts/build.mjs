@@ -18,8 +18,8 @@
 // createShell() puts in a <style>.
 //
 // It also writes the declarations into types/ (tsconfig.build.json), and
-// copies those of the gui into types/gui/. Last, it compiles the apps:
-// each .ts file of apps/ becomes the .js file beside it.
+// copies those of the gui into types/gui/. Last, it builds the apps and
+// compiles the samples of the docs (see appOptions).
 //
 //   node scripts/build.mjs               minified
 //   node scripts/build.mjs --sourcemap   with .map files
@@ -30,7 +30,8 @@
 
 import * as esbuild from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { cp, readFile, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { cp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -121,16 +122,48 @@ export function codeOptions( { minify = true, sourcemap = false, write = true, o
 
 }
 
-// The apps and the samples of the docs: each .ts file becomes the .js file
-// beside it, with its imports as they are. The import map of each page gives
-// @aeco-dev/bonsaiweb and ifcopenshell, as a page of an app that uses the
-// package does; in Node the package imports itself by its name. The .js
-// files are not in the repository.
-function appOptions( { sourcemap = false } = {} ) {
+// The apps: each folder of apps/ has its code in src/ and the build in
+// dist/. src/main.ts (the page) and src/index.ts (the package, when there
+// is one) become dist/main.js and dist/index.js, each with all the code of
+// the app in it. Bare imports (@aeco-dev/bonsaiweb, ifcopenshell) stay as
+// they are: the import map of the page, or the app that installs the
+// package, gives them.
+async function appOptions( { sourcemap = false } = {} ) {
+
+	const entryPoints = {};
+	for ( const name of await readdir( resolve( root, 'apps' ) ) ) {
+
+		for ( const entry of [ 'main', 'index' ] ) {
+
+			if ( existsSync( resolve( root, 'apps', name, 'src', `${ entry }.ts` ) ) ) entryPoints[ `${ name }/dist/${ entry }` ] = `apps/${ name }/src/${ entry }.ts`;
+
+		}
+
+	}
 
 	return {
 		absWorkingDir: root,
-		entryPoints: [ 'apps/**/*.ts', 'docs/examples/**/*.ts' ],
+		entryPoints,
+		outdir: 'apps',
+		bundle: true,
+		packages: 'external',
+		// tsconfig.json maps the package name to src/: keep it a bare import
+		external: [ '@aeco-dev/bonsaiweb', '@aeco-dev/bonsaiweb/*' ],
+		format: 'esm',
+		target: 'es2022',
+		sourcemap,
+		logLevel: 'info',
+	};
+
+}
+
+// The samples of the docs: each .ts file becomes the .js file beside it,
+// with its imports as they are. The .js files are not in the repository.
+function exampleOptions( { sourcemap = false } = {} ) {
+
+	return {
+		absWorkingDir: root,
+		entryPoints: [ 'docs/examples/**/*.ts' ],
 		outdir: '.',
 		outbase: '.',
 		format: 'esm',
@@ -138,6 +171,18 @@ function appOptions( { sourcemap = false } = {} ) {
 		sourcemap,
 		logLevel: 'info',
 	};
+
+}
+
+// The declarations of each app that is a package (apps/*/package.json).
+async function appDeclarations() {
+
+	const tsc = require.resolve( 'typescript/bin/tsc' );
+	for ( const name of await readdir( resolve( root, 'apps' ) ) ) {
+
+		if ( existsSync( resolve( root, 'apps', name, 'tsconfig.json' ) ) ) execFileSync( process.execPath, [ tsc, '-p', `apps/${ name }/tsconfig.json` ], { cwd: root, stdio: 'inherit' } );
+
+	}
 
 }
 
@@ -182,12 +227,14 @@ if ( import.meta.url === pathToFileURL( process.argv[ 1 ] ).href ) {
 	const watch = process.argv.includes( '--watch' );
 	const options = { minify: ! watch, sourcemap: watch || process.argv.includes( '--sourcemap' ) };
 	await rm( outdir, { recursive: true, force: true } );
+	for ( const name of await readdir( resolve( root, 'apps' ) ) ) await rm( resolve( root, 'apps', name, 'dist' ), { recursive: true, force: true } );
 	await copyAssets();
 	if ( watch ) {
 
 		await ( await esbuild.context( codeOptions( options ) ) ).watch();
 		await ( await esbuild.context( workerOptions( options ) ) ).watch();
-		await ( await esbuild.context( appOptions( options ) ) ).watch();
+		await ( await esbuild.context( await appOptions( options ) ) ).watch();
+		await ( await esbuild.context( exampleOptions( options ) ) ).watch();
 
 	} else {
 
@@ -195,7 +242,9 @@ if ( import.meta.url === pathToFileURL( process.argv[ 1 ] ).href ) {
 		await esbuild.build( codeOptions( options ) );
 		await esbuild.build( workerOptions( options ) );
 		await declarations();
-		await esbuild.build( appOptions( options ) );
+		await esbuild.build( await appOptions( options ) );
+		await appDeclarations();
+		await esbuild.build( exampleOptions( options ) );
 
 	}
 

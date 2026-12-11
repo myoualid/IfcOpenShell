@@ -33,7 +33,7 @@ export interface App {
 }
 
 /** The sample model of the apps, a small house with a window and a wall. */
-export const SAMPLE_IFC_URL = new URL( '../files/ifc/window_wall.ifc', import.meta.url ).href;
+export const SAMPLE_IFC_URL = new URL( '../../files/ifc/window_wall.ifc', import.meta.url ).href;
 
 /** A ribbon group with one button that loads the sample model. */
 export const sampleGroup = {
@@ -53,7 +53,7 @@ export const viewerRibbon = (): RibbonConfig => ( { ...defaultRibbon, buttons: [
 export async function bootApp( container: HTMLElement, { title, ribbon = defaultRibbon, plugins = [] }: AppOptions ): Promise<App> {
 
 	// The page draws at once; the viewer loads into it.
-	const shell = await createShell( container, { title, ribbon, logo: new URL( '../files/images/BonsaiWeb.svg', import.meta.url ).href } );
+	const shell = await createShell( container, { title, ribbon, logo: new URL( '../../files/images/BonsaiWeb.svg', import.meta.url ).href } );
 	const engine = await createEngine( shell.canvas, { viewCache: opfsViewCache() } );
 	const context = createContext( engine );
 	attachUndo( context );

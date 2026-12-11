@@ -9,7 +9,7 @@
 import { bonsaiError, defaultRibbon, defineOperation, findEntity } from '@aeco-dev/bonsaiweb';
 import type { Context } from '@aeco-dev/bonsaiweb';
 import { editAttributes } from '@aeco-dev/ifcopenshell/api/attribute';
-import { bootApp, sampleGroup } from '../shared/boot.js';
+import { bootApp, sampleGroup } from '../../shared/src/boot.js';
 
 /**
  * Writes the description "Reviewed" on each selected element of a live

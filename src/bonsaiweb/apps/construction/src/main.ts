@@ -11,7 +11,7 @@ import {
 	addCostItem, addCostSchedule, addResource, addTask, addWorkCalendar, addWorkSchedule, assignCalendar, assignCostItem, assignOutputs, assignToTask,
 	cascade, cashFlow, costRows, earnedValue, linkTasks, productStates, recordProgress, resourceRows, scheduleTotal, addValues, setRates,
 	setResourceQuantity, setWork, takeOff,
-} from './main.js';
+} from './index.js';
 
 // An element with its NetVolume in a quantity set. api/pset needs the pset
 // templates from a file system, which ifcopenshell-js has in Node only.
