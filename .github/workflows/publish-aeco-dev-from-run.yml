@@ -37,7 +37,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ inputs.run_id }}
         run: |
-          read -r name branch < <(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '[.name, .head_branch] | @tsv')
+          IFS=$'\t' read -r name branch < <(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '[.name, .head_branch] | @tsv')
           echo "run $RUN_ID: $name on $branch"
           if [ "$name" != "Publish @aeco-dev packages" ] || [ "$branch" != "aeco" ]; then
             echo "::error::Run $RUN_ID is not a Publish @aeco-dev packages run of aeco."
