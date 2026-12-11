@@ -28,7 +28,7 @@ Geometry processing needs a geometry kernel, in addition to the parser.
         ``IfcOpenShell::geometry_kernel_opencascade`` and, for serialisation,
         ``IfcOpenShell::geometry_serializer``.
     :caption-js: The native build also provides the ``opencascade``,
-        ``cgal``, and ``cgalsimple`` kernels. Load the kernel you select, and
+        ``cgal``, and ``cgal-simple`` kernels. Load the kernel you select, and
         pass its name as ``geometryLibrary``.
 
 Individual processing

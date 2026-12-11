@@ -104,7 +104,7 @@ jobs:
           npm run stage
           cd ../ifcopenshell-js
           npm ci
-          uv run --no-project --with-requirements ../../transpiler/requirements.txt python ../../transpiler/generate.py
+          uv run --no-project --with-requirements ../../transpiler/requirements.txt --with ifcopenshell==0.9.0.post1 python ../../transpiler/generate.py
           npm run build
           npm test -- tests/io.test.ts
 
