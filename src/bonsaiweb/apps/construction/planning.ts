@@ -191,7 +191,9 @@ export function schedule( tasks: Pick<TaskRow, 'id' | 'duration' | 'predecessors
 
 	const days = workdayIndex( calendar, start );
 	const byId = new Map( tasks.map( ( task ) => [ task.id, task ] ) );
-	const length = ( id: string ) => Math.ceil( byId.get( id )!.duration );
+	// a task with both actual dates lasts from one to the other
+	const spans = new Map( tasks.map( ( task ) => [ task.id, task.actualStart && task.actualFinish ? Math.max( 0, days.indexOf( task.actualFinish ) + 1 - days.indexOf( task.actualStart ) ) : Math.ceil( task.duration ) ] ) );
+	const length = ( id: string ) => spans.get( id )!;
 	const links = tasks.flatMap( ( task ) => task.predecessors.filter( ( link ) => byId.has( link.task ) ).map( ( link ) => ( { ...link, from: link.task, to: task.id } ) ) );
 
 	// order: each task after its predecessors

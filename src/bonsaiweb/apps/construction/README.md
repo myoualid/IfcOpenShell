@@ -4,7 +4,7 @@
 
 Resources, planning (4D) and costing (5D) on an IFC file. The app has no GUI yet. Each function takes an ifcopenshell `File`, in the browser or in Node. A page imports only the module it uses.
 
-The test is `tests/apps/construction.test.ts`.
+The test is `tests/apps/construction.test.ts`. The page `index.html` runs `demo.ts`: it plans a small building, gives it resources and a budget, and shows the results as text.
 
 ## The modules
 
@@ -16,6 +16,7 @@ The test is `tests/apps/construction.test.ts`.
 | `costing.ts` | Cost schedules and their item tree, the quantity take-off from the quantity sets of the products, the totals, the cash flow per month and the earned value |
 | `ifc.ts` | What the modules share: assignments, nests, quantities, durations |
 | `main.ts` | All the functions in one module |
+| `demo.ts`, `index.html` | The page: a run on a sample building, and a link to the IFC file it writes |
 
 ## Example
 

@@ -57,6 +57,12 @@ describe( 'planning', () => {
 		expect( timings.get( 'pour' ) ).toMatchObject( { start: '2027-01-08', finish: '2027-01-11', critical: true } );
 		expect( timings.get( 'survey' ) ).toMatchObject( { start: '2027-01-04', finish: '2027-01-04', critical: false, float: 7 } );
 		expect( timings.get( 'cure' ) ).toMatchObject( { start: '2027-01-08', finish: '2027-01-13', critical: true } );
+		const progressed = schedule( [
+			{ id: 'dig', duration: 3, predecessors: [], actualStart: '2027-01-04', actualFinish: '2027-01-08' },
+			{ id: 'pour', duration: 2, predecessors: [ { task: 'dig', type: 'FINISH_START', lag: 0 } ], actualStart: null, actualFinish: null },
+		], WEEKDAYS, '2027-01-04' );
+		expect( progressed.get( 'dig' ) ).toMatchObject( { start: '2027-01-04', finish: '2027-01-08' } );
+		expect( progressed.get( 'pour' ) ).toMatchObject( { start: '2027-01-11', finish: '2027-01-12' } );
 		expect( () => schedule( [
 			{ id: 'a', duration: 1, predecessors: [ { task: 'b', type: 'FINISH_START', lag: 0 } ], actualStart: null, actualFinish: null },
 			{ id: 'b', duration: 1, predecessors: [ { task: 'a', type: 'FINISH_START', lag: 0 } ], actualStart: null, actualFinish: null },
