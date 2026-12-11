@@ -7,12 +7,14 @@
 
 import * as ifcopenshell from '@aeco-dev/ifcopenshell';
 import type { EntityInstance, File } from '@aeco-dev/ifcopenshell';
+import { addQto, editQto } from '@aeco-dev/ifcopenshell/api/pset';
+import { createEntity } from '@aeco-dev/ifcopenshell/api/root';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-	WEEKDAYS, addCostItem, addCostSchedule, addResource, addTask, addWorkCalendar, addWorkSchedule, assignCalendar, assignCostItem, assignObjects,
+	WEEKDAYS, addCostItem, addFormula, addCostSchedule, addResource, addTask, addWorkCalendar, addWorkSchedule, assignCalendar, assignCostItem, assignObjects,
 	assignOutputs, assignToTask, calendarOf, cascade, cashFlow, costRows, earnedValue, linkTasks, nextWorkday, productCosts, productStates,
-	readCalendar, recordProgress, resourceCost, resourceRows, schedule, scheduleTotal, setCostQuantity, setCostValues, setRates,
-	setResourceQuantity, takeOff, taskRows, workdaysBetween,
+	readCalendar, recordProgress, resourceCost, resourceRows, schedule, scheduleTotal, addQuantity, addValues, setRates,
+	setResourceQuantity, setWork, takeOff, taskRows, workdaysBetween,
 } from '../../apps/construction/main.js';
 import { blankIfc } from '../../src/ifc/file.js';
 import { loadSchema } from '../../src/ifc/runtime.js';
@@ -22,9 +24,8 @@ beforeAll( () => loadSchema( 'ifc4' ) );
 // a wall with Qto_WallBaseQuantities.NetVolume
 function wall( file: File, name: string, volume: number ): EntityInstance {
 
-	const element = file.create( 'IfcWall', { GlobalId: ifcopenshell.guid.new(), Name: name } );
-	const quantities = file.create( 'IfcElementQuantity', { GlobalId: ifcopenshell.guid.new(), Name: 'Qto_WallBaseQuantities', Quantities: [ file.create( 'IfcQuantityVolume', { Name: 'NetVolume', VolumeValue: volume } ) ] } );
-	file.create( 'IfcRelDefinesByProperties', { GlobalId: ifcopenshell.guid.new(), RelatedObjects: [ element ], RelatingPropertyDefinition: quantities } );
+	const element = createEntity( file, { ifcClass: 'IfcWall', name } );
+	editQto( file, addQto( file, element, 'Qto_WallBaseQuantities' ), { properties: { NetVolume: volume } } );
 	return element;
 
 }
@@ -114,18 +115,18 @@ describe( 'resources', () => {
 		const pour = addTask( file, { schedule: plan, name: 'Pour', duration: 2 } );
 		const crew = addResource( file, { ifcClass: 'IfcCrewResource', name: 'Concrete gang' } );
 		const labour = addResource( file, { name: 'Operative', parent: crew } );
-		setResourceQuantity( file, labour, { kind: 'count', value: 3 } );
+		setWork( file, labour, 48 ); // 3 operatives for the 2 days
 		setRates( file, labour, [ { value: 40, per: 'hour', category: 'Labour' } ] );
 		const concrete = addResource( file, { ifcClass: 'IfcConstructionMaterialResource', name: 'C30 concrete', parent: crew } );
 		setResourceQuantity( file, concrete, { kind: 'volume', value: 10 } );
 		setRates( file, concrete, [ { value: 120, per: 'unit' } ] );
 		const pump = addResource( file, { ifcClass: 'IfcConstructionEquipmentResource', name: 'Pump' } );
-		setRates( file, pump, [ { value: 500, per: 'week' } ] );
+		setRates( file, pump, [ { value: 100, per: 'day' } ] );
 		assignToTask( file, pour, [ labour, pump ] );
 		assignObjects( file, pump, [ wall( file, 'Pump', 0 ) ] );
 
-		expect( resourceCost( labour ) ).toBe( 3 * 2 * 8 * 40 );
-		expect( resourceCost( pump ) ).toBe( 500 * 16 / 40 );
+		expect( resourceCost( labour ) ).toBe( 48 * 40 );
+		expect( resourceCost( pump ) ).toBe( 100 * 16 / 8 );
 		expect( resourceCost( crew ) ).toBe( 1920 + 1200 );
 		const rows = resourceRows( ifcopenshell.File.fromString( file.toString() ) );
 		expect( rows.map( ( row ) => [ row.name, row.depth, row.cost ] ) ).toEqual( [[ 'Concrete gang', 0, 3120 ], [ 'Operative', 1, 1920 ], [ 'C30 concrete', 1, 1200 ], [ 'Pump', 0, 200 ]] );
@@ -150,10 +151,10 @@ describe( 'costing', () => {
 		const concrete = addCostItem( file, { parent: frame, name: 'Wall concrete', identification: '1.1' } );
 		const north = wall( file, 'North', 2 );
 		expect( takeOff( file, concrete, [ north, wall( file, 'South', 3 ) ], 'NetVolume' ) ).toEqual( { kind: 'volume', value: 5 } );
-		setCostValues( file, concrete, [ { value: 80, category: 'Material' }, { value: 20, category: 'Labour' } ] );
+		addValues( file, concrete, [ { value: 80, category: 'Material' }, { value: 20, category: 'Labour' } ] );
 		const fees = addCostItem( file, { parent: frame, name: 'Fees' } );
-		setCostQuantity( file, fees, { kind: 'count', value: 2 } );
-		setCostValues( file, fees, [ { value: 50 } ] );
+		addQuantity( file, fees, { kind: 'count', value: 2 } );
+		addValues( file, fees, [ { value: 50 } ] );
 		assignCostItem( file, concrete, [ walls ] );
 
 		expect( scheduleTotal( budget ) ).toBe( 600 );
@@ -169,6 +170,9 @@ describe( 'costing', () => {
 		const value = earnedValue( budget, '2027-01-29' );
 		expect( value ).toMatchObject( { planned: 250, earned: 150, budget: 500 } );
 		expect( value.spi ).toBeCloseTo( 0.6 );
+		const extra = addCostSchedule( file, { name: 'Extras' } );
+		addFormula( file, addCostItem( file, { schedule: extra, name: 'Skip hire' } ), '120 * 2' );
+		expect( scheduleTotal( extra ) ).toBe( 240 );
 		expect( costRows( ifcopenshell.File.fromString( file.toString() ).byType( 'IfcCostSchedule' )[ 0 ]! ).map( ( row ) => row.total ) ).toEqual( [ 600, 500, 100 ] );
 
 	} );

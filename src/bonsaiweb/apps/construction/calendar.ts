@@ -1,12 +1,16 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// Work calendars: the week days that are worked and the holidays. Plain
-// data for the date maths, and its IfcWorkCalendar: a weekly
-// IfcRecurrencePattern for the working times, one IfcWorkTime per holiday
-// for the exception times.
+// Work calendars: the week days that are worked and the holidays. The
+// IfcWorkCalendar is made with ifcopenshell/api/sequence and found with
+// util/sequence. The day maths of util/sequence (is_working_day,
+// offset_date, count_working_days) is not transpiled in the JS port, so it
+// is here, on 'YYYY-MM-DD' strings.
 
 import type { EntityInstance, File } from '@aeco-dev/ifcopenshell';
-import { addRoot, assignControl, controlsOf, parentOf, text } from './ifc.js';
+import { addWorkCalendar as apiAddWorkCalendar, addWorkTime, assignRecurrencePattern, editRecurrencePattern, editWorkCalendar } from '@aeco-dev/ifcopenshell/api/sequence';
+import { assignControl } from '@aeco-dev/ifcopenshell/api/control';
+import { deriveCalendar } from '@aeco-dev/ifcopenshell/util/sequence';
+import { text } from './ifc.js';
 import type { Day } from './ifc.js';
 
 /** The days that are worked. Week days are ISO: 1 is Monday, 7 is Sunday. */
@@ -84,59 +88,48 @@ export function workdayIndex( calendar: Calendar, start: Day ) {
 
 }
 
-// IfcWorkTime has Start and Finish in IFC4, StartDate and FinishDate in IFC4X3.
-const startOf = ( time: EntityInstance ) => text( time.attributes().includes( 'Start' ) ? time.Start : time.StartDate );
+// IfcWorkTime has Start and Finish in IFC4, StartDate and FinishDate in
+// IFC4X3. api/sequence/edit_work_time writes dates with datetime2ifc, which
+// is not transpiled: the day goes in as text.
+const dateNames = ( time: EntityInstance ) => ( time.attributes().includes( 'Start' ) ? [ 'Start', 'Finish' ] : [ 'StartDate', 'FinishDate' ] ) as [ string, string ];
 
-function addWorkTime( file: File, day: Day | null, pattern: EntityInstance | null ): EntityInstance {
-
-	const time = file.create( 'IfcWorkTime', { RecurrencePattern: pattern } );
-	if ( day ) time.set( time.attributes().includes( 'Start' ) ? 'Start' : 'StartDate', day );
-	if ( day ) time.set( time.attributes().includes( 'Finish' ) ? 'Finish' : 'FinishDate', day );
-	return time;
-
-}
-
-/** An IfcWorkCalendar of a calendar. */
+/** An IfcWorkCalendar: a weekly working time of the week days, and one exception time per holiday. */
 export function addWorkCalendar( file: File, calendar: Calendar, name = 'Work calendar' ): EntityInstance {
 
-	const pattern = file.create( 'IfcRecurrencePattern', { RecurrenceType: 'WEEKLY', WeekdayComponent: calendar.weekdays } );
-	return addRoot( file, 'IfcWorkCalendar', {
-		Name: name,
-		WorkingTimes: [ addWorkTime( file, null, pattern ) ],
-		ExceptionTimes: calendar.holidays.length ? calendar.holidays.map( ( day ) => addWorkTime( file, day, null ) ) : null,
-		PredefinedType: 'FIRSTSHIFT',
-	} );
+	const workCalendar = apiAddWorkCalendar( file, { name } );
+	editWorkCalendar( file, workCalendar, { PredefinedType: 'FIRSTSHIFT' } );
+	const pattern = assignRecurrencePattern( file, addWorkTime( file, workCalendar, { timeType: 'WorkingTimes' } ), { recurrenceType: 'WEEKLY' } );
+	editRecurrencePattern( file, pattern, { WeekdayComponent: calendar.weekdays } );
+	for ( const day of calendar.holidays ) {
+
+		const time = addWorkTime( file, workCalendar, { timeType: 'ExceptionTimes' } );
+		for ( const attribute of dateNames( time ) ) time.set( attribute, day );
+
+	}
+
+	return workCalendar;
 
 }
 
 /** The calendar of an IfcWorkCalendar. With no weekly working time, Monday to Friday. */
 export function readCalendar( workCalendar: EntityInstance ): Calendar {
 
-	const weekdays = ( workCalendar.WorkingTimes ?? [] )
+	const weekdays: number[] = ( workCalendar.WorkingTimes ?? [] )
 		.map( ( time: EntityInstance ) => time.RecurrencePattern )
 		.filter( ( pattern: EntityInstance | null ) => pattern?.RecurrenceType === 'WEEKLY' )
 		.flatMap( ( pattern: EntityInstance ) => pattern.WeekdayComponent ?? [] );
-	const holidays = ( workCalendar.ExceptionTimes ?? [] ).map( startOf ).filter( Boolean );
-	return { weekdays: weekdays.length ? [ ...new Set<number>( weekdays ) ].sort() : WEEKDAYS.weekdays, holidays };
+	const holidays = ( workCalendar.ExceptionTimes ?? [] ).map( ( time: EntityInstance ) => text( time.get( dateNames( time )[ 0 ] ) ) ).filter( Boolean );
+	return { weekdays: weekdays.length ? [ ...new Set( weekdays ) ].sort() : WEEKDAYS.weekdays, holidays };
 
 }
 
 /** The calendar controls these tasks (and the tasks nested in them). */
 export const assignCalendar = ( file: File, workCalendar: EntityInstance, tasks: EntityInstance[] ) => assignControl( file, workCalendar, tasks );
 
-/**
- * The calendar of a task: the one assigned to it, or to the nearest task it
- * is nested in; else Monday to Friday.
- */
+/** The calendar of a task, or of the nearest task it is nested in (util/sequence derive_calendar); else Monday to Friday. */
 export function calendarOf( task: EntityInstance ): Calendar {
 
-	for ( let item: EntityInstance | null = task; item; item = parentOf( item ) ) {
-
-		const found = controlsOf( item ).find( ( control ) => control.isA( 'IfcWorkCalendar' ) );
-		if ( found ) return readCalendar( found );
-
-	}
-
-	return WEEKDAYS;
+	const found = deriveCalendar( task );
+	return found ? readCalendar( found ) : WEEKDAYS;
 
 }

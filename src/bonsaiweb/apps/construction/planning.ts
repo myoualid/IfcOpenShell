@@ -1,14 +1,24 @@
 // This file was generated with the assistance of an AI coding tool.
 //
 // Planning (4D): work schedules, their task tree, the links between tasks,
-// the products each task makes, and progress. `cascade` computes the dates
-// by the critical path method and writes them to each IfcTaskTime.
-// `productStates` tells what is built on a day.
+// the products each task makes, and progress. Entities are made with
+// ifcopenshell/api/sequence and read with util/sequence.
+//
+// What the JS port of ifcopenshell cannot do yet is here: every api
+// function that writes a date or a duration (add_work_schedule,
+// edit_task_time, assign_lag_time) calls datetime2ifc, which is not
+// transpiled; assign_sequence, cascade_schedule and recalculate_schedule
+// need util/sequence date maths and networkx. So the dates are written as
+// text, IfcRelSequence is made directly, and `schedule` is the critical path
+// method.
 
 import type { EntityInstance, File } from '@aeco-dev/ifcopenshell';
+import { createEntity } from '@aeco-dev/ifcopenshell/api/root';
+import { addTask as apiAddTask, addTaskTime, assignProduct, editTask } from '@aeco-dev/ifcopenshell/api/sequence';
+import { getNestedTasks, getParentTask, getRootTasks, getTaskOutputs, getTasksForProduct, getWorkScheduleTasks } from '@aeco-dev/ifcopenshell/util/sequence';
 import { WEEKDAYS, calendarOf, workdayIndex, workdaysBetween } from './calendar.js';
 import type { Calendar } from './calendar.js';
-import { addRoot, assignControl, assignProduct, children, controlled, dayDuration, durationDays, nest, parentOf, productsOf, tasksOfProduct, text } from './ifc.js';
+import { dayDuration, durationDays, text } from './ifc.js';
 import type { Day } from './ifc.js';
 
 /** How a task follows another one. */
@@ -59,24 +69,27 @@ export interface Timing {
 export type BuildState = 'NOT_STARTED' | 'IN_PROGRESS' | 'DONE';
 
 const day = ( value: unknown ): Day | null => text( value ).slice( 0, 10 ) || null;
+const dateTime = ( value: Day, time: string ) => `${ value }T${ time }`;
+
+// the task time of a task, made when it has none
+const taskTime = ( file: File, task: EntityInstance ): EntityInstance => task.TaskTime ?? addTaskTime( file, task );
 
 /** A work schedule that starts on `start`. */
 export function addWorkSchedule( file: File, { name, start, predefinedType = 'PLANNED' }: { name: string; start: Day; predefinedType?: string } ): EntityInstance {
 
-	return addRoot( file, 'IfcWorkSchedule', {
-		Name: name,
-		CreationDate: new Date().toISOString().slice( 0, 19 ),
-		StartTime: `${ start }T08:00:00`,
-		PredefinedType: predefinedType,
-	} );
+	const schedule = createEntity( file, { ifcClass: 'IfcWorkSchedule', name, predefinedType } );
+	schedule.CreationDate = new Date().toISOString().slice( 0, 19 );
+	schedule.StartTime = dateTime( start, '08:00:00' );
+	return schedule;
 
 }
 
 /**
- * A task: a root task of `schedule`, or a task nested in `parent`. It has an
- * IfcTaskTime with its duration in work days.
+ * A task: a root task of `schedule`, or a task nested in `parent`
+ * (api/sequence add_task, which numbers a nested task after its parent).
+ * It has an IfcTaskTime with its duration in work days.
  */
-export function addTask( file: File, { schedule, parent, name, identification = '', duration = 0, milestone = false }: {
+export function addTask( file: File, { schedule, parent, name, identification, duration = 0, milestone = false }: {
 	schedule?: EntityInstance;
 	parent?: EntityInstance;
 	name: string;
@@ -85,16 +98,10 @@ export function addTask( file: File, { schedule, parent, name, identification = 
 	milestone?: boolean;
 } ): EntityInstance {
 
-	const task = addRoot( file, 'IfcTask', {
-		Name: name,
-		Identification: identification || null,
-		IsMilestone: milestone,
-		PredefinedType: 'CONSTRUCTION',
-		TaskTime: file.create( 'IfcTaskTime', { DurationType: 'WORKTIME', ScheduleDuration: dayDuration( milestone ? 0 : duration ) } ),
-	} );
-	if ( parent ) nest( file, parent, task );
-	else if ( schedule ) assignControl( file, schedule, [ task ] );
-	else throw new Error( 'A task needs a schedule or a parent task' );
+	if ( ! schedule && ! parent ) throw new Error( 'A task needs a schedule or a parent task' );
+	const task = apiAddTask( file, { workSchedule: parent ? null : schedule, parentTask: parent ?? null, name, identification, predefinedType: 'CONSTRUCTION' } );
+	editTask( file, task, { IsMilestone: milestone } );
+	setDuration( file, task, milestone ? 0 : duration );
 	return task;
 
 }
@@ -102,63 +109,52 @@ export function addTask( file: File, { schedule, parent, name, identification = 
 /** Sets the duration of a task, in work days. */
 export function setDuration( file: File, task: EntityInstance, days: number ): void {
 
-	if ( ! task.TaskTime ) task.TaskTime = file.create( 'IfcTaskTime', { DurationType: 'WORKTIME' } );
-	task.TaskTime.ScheduleDuration = dayDuration( days );
+	const time = taskTime( file, task );
+	time.DurationType = 'WORKTIME';
+	time.ScheduleDuration = dayDuration( days );
 
 }
 
 /** `successor` follows `predecessor`, with a lag in work days. */
 export function linkTasks( file: File, predecessor: EntityInstance, successor: EntityInstance, { type = 'FINISH_START', lag = 0 }: { type?: SequenceType; lag?: number } = {} ): EntityInstance {
 
-	return addRoot( file, 'IfcRelSequence', {
-		RelatingProcess: predecessor,
-		RelatedProcess: successor,
-		SequenceType: type,
-		TimeLag: lag ? file.create( 'IfcLagTime', { LagValue: file.create( 'IfcDuration', [ dayDuration( lag ) ] ), DurationType: 'WORKTIME' } ) : null,
-	} );
+	const rel = createEntity( file, { ifcClass: 'IfcRelSequence' } );
+	rel.RelatingProcess = predecessor;
+	rel.RelatedProcess = successor;
+	rel.SequenceType = type;
+	if ( lag ) rel.TimeLag = file.create( 'IfcLagTime', { LagValue: file.create( 'IfcDuration', [ dayDuration( lag ) ] ), DurationType: 'WORKTIME' } );
+	return rel;
 
 }
 
 /** The task makes these products. */
 export function assignOutputs( file: File, task: EntityInstance, products: EntityInstance[] ): void {
 
-	for ( const product of products ) assignProduct( file, product, [ task ] );
+	for ( const product of products ) assignProduct( file, product, task );
 
 }
 
 /** The root tasks of a work schedule. */
-export const rootTasks = ( schedule: EntityInstance ) => controlled( schedule ).filter( ( item ) => item.isA( 'IfcTask' ) );
+export const rootTasks = ( schedule: EntityInstance ): EntityInstance[] => getRootTasks( schedule );
 
 /** Each task of a work schedule, depth first. */
-export function tasksOf( schedule: EntityInstance ): EntityInstance[] {
-
-	const found: EntityInstance[] = [];
-	const walk = ( task: EntityInstance ) => {
-
-		found.push( task );
-		children( task ).filter( ( item ) => item.isA( 'IfcTask' ) ).forEach( walk );
-
-	};
-
-	rootTasks( schedule ).forEach( walk );
-	return found;
-
-}
+export const tasksOf = ( schedule: EntityInstance ): EntityInstance[] => getWorkScheduleTasks( schedule );
 
 /** A task as plain data. */
 export function taskRow( task: EntityInstance ): TaskRow {
 
 	const time = task.TaskTime;
 	const completion = time?.Completion;
+	const parent = getParentTask( task );
 	let depth = 0;
-	for ( let item = parentOf( task ); item?.isA( 'IfcTask' ); item = parentOf( item ) ) depth ++;
+	for ( let item = parent; item; item = getParentTask( item ) ) depth ++;
 	return {
 		id: task.GlobalId,
 		name: text( task.Name ),
 		identification: text( task.Identification ),
-		parent: parentOf( task )?.isA( 'IfcTask' ) ? parentOf( task )!.GlobalId : null,
+		parent: parent?.GlobalId ?? null,
 		depth,
-		children: children( task ).filter( ( item ) => item.isA( 'IfcTask' ) ).map( ( item ) => item.GlobalId ),
+		children: getNestedTasks( task ).map( ( item ) => item.GlobalId ),
 		milestone: Boolean( task.IsMilestone ),
 		duration: durationDays( time?.ScheduleDuration ),
 		start: day( time?.ScheduleStart ),
@@ -173,7 +169,7 @@ export function taskRow( task: EntityInstance ): TaskRow {
 			type: ( rel.SequenceType ?? 'FINISH_START' ) as SequenceType,
 			lag: durationDays( rel.TimeLag?.LagValue?.wrappedValue ),
 		} ) ),
-		outputs: productsOf( task ).map( ( product ) => product.GlobalId ),
+		outputs: [ ...getTaskOutputs( task ) ].map( ( product ) => product.GlobalId ),
 	};
 
 }
@@ -185,13 +181,13 @@ export const taskRows = ( schedule: EntityInstance ) => tasksOf( schedule ).map(
  * The critical path method on plain tasks: the earliest dates from the links
  * and the actual dates, then the latest dates back from the end, the float,
  * and the critical tasks. Durations and lags are work days of `calendar`;
- * tasks start at `start` at the earliest. A loop of links throws.
+ * tasks start at `start` at the earliest. A task with both actual dates lasts
+ * from one to the other. A loop of links throws.
  */
 export function schedule( tasks: Pick<TaskRow, 'id' | 'duration' | 'predecessors' | 'actualStart' | 'actualFinish'>[], calendar: Calendar, start: Day ): Map<string, Timing> {
 
 	const days = workdayIndex( calendar, start );
 	const byId = new Map( tasks.map( ( task ) => [ task.id, task ] ) );
-	// a task with both actual dates lasts from one to the other
 	const spans = new Map( tasks.map( ( task ) => [ task.id, task.actualStart && task.actualFinish ? Math.max( 0, days.indexOf( task.actualFinish ) + 1 - days.indexOf( task.actualStart ) ) : Math.ceil( task.duration ) ] ) );
 	const length = ( id: string ) => spans.get( id )!;
 	const links = tasks.flatMap( ( task ) => task.predecessors.filter( ( link ) => byId.has( link.task ) ).map( ( link ) => ( { ...link, from: link.task, to: task.id } ) ) );
@@ -214,7 +210,7 @@ export function schedule( tasks: Pick<TaskRow, 'id' | 'duration' | 'predecessors
 
 	if ( order.length < tasks.length ) throw new Error( `The links make a loop: ${ tasks.filter( ( task ) => waiting.get( task.id )! > 0 ).map( ( task ) => task.id ).join( ', ' ) }` );
 
-	// forward: the earliest start of each task, by work-day index; its end is start + duration
+	// forward: the earliest start of each task, by work-day index; its end is start + length
 	const early = new Map<string, number>();
 	for ( const id of order ) {
 
@@ -274,27 +270,23 @@ export function schedule( tasks: Pick<TaskRow, 'id' | 'duration' | 'predecessors
 
 }
 
-const dateTime = ( value: Day, time: string ) => `${ value }T${ time }`;
-
 /**
- * Computes the dates of a work schedule and writes them to each IfcTaskTime:
- * the leaf tasks by the critical path method, each parent from the first
- * start to the last finish of its children. Links to a parent task are left
- * out. The calendar is the one of the first root task. Gives the tasks as
- * plain data.
+ * Calculates the dates of a work schedule and writes them to each
+ * IfcTaskTime: the leaf tasks by the critical path method, each parent from
+ * the first start to the last finish of its children. Links to a parent task
+ * have no effect. The calendar is the one of the first task. Gives the tasks
+ * as plain data.
  */
 export function cascade( file: File, workSchedule: EntityInstance ): TaskRow[] {
 
 	const tasks = tasksOf( workSchedule );
 	const calendar = tasks[ 0 ] ? calendarOf( tasks[ 0 ] ) : WEEKDAYS;
-	const rows = tasks.map( taskRow );
-	const leaves = rows.filter( ( row ) => ! row.children.length );
-	const timings = schedule( leaves, calendar, text( workSchedule.StartTime ).slice( 0, 10 ) );
+	const timings = schedule( tasks.map( taskRow ).filter( ( row ) => ! row.children.length ), calendar, text( workSchedule.StartTime ).slice( 0, 10 ) );
 
-	const write = ( task: EntityInstance, timing: Omit<Timing, 'lateStart' | 'lateFinish'> & Partial<Timing>, duration?: number ) => {
+	type Dates = Omit<Timing, 'lateStart' | 'lateFinish'> & Partial<Timing>;
+	const write = ( task: EntityInstance, timing: Dates, duration?: number ) => {
 
-		if ( ! task.TaskTime ) task.TaskTime = file.create( 'IfcTaskTime', { DurationType: 'WORKTIME' } );
-		const time = task.TaskTime;
+		const time = taskTime( file, task );
 		time.ScheduleStart = time.EarlyStart = dateTime( timing.start, '08:00:00' );
 		time.ScheduleFinish = time.EarlyFinish = dateTime( timing.finish, '17:00:00' );
 		if ( timing.lateStart ) time.LateStart = dateTime( timing.lateStart, '08:00:00' );
@@ -306,10 +298,10 @@ export function cascade( file: File, workSchedule: EntityInstance ): TaskRow[] {
 	};
 
 	// children first, so that each parent reads their dates
-	const timed = new Map<string, Timing | Omit<Timing, 'lateStart' | 'lateFinish'>>( timings );
+	const timed = new Map<string, Dates>( timings );
 	for ( const task of [ ...tasks ].reverse() ) {
 
-		const kids = children( task ).filter( ( item ) => item.isA( 'IfcTask' ) ).map( ( item ) => timed.get( item.GlobalId ) ).filter( ( item ) => item !== undefined );
+		const kids = getNestedTasks( task ).map( ( item ) => timed.get( item.GlobalId ) ).filter( ( item ) => item !== undefined );
 		if ( ! kids.length ) {
 
 			const timing = timings.get( task.GlobalId );
@@ -336,15 +328,14 @@ export function cascade( file: File, workSchedule: EntityInstance ): TaskRow[] {
  */
 export function recordProgress( file: File, task: EntityInstance, { actualStart, actualFinish, completion, statusDate }: { actualStart?: Day; actualFinish?: Day; completion?: number; statusDate?: Day } ): void {
 
-	if ( ! task.TaskTime ) task.TaskTime = file.create( 'IfcTaskTime', { DurationType: 'WORKTIME' } );
-	const time = task.TaskTime;
+	const time = taskTime( file, task );
 	if ( actualStart ) time.ActualStart = dateTime( actualStart, '08:00:00' );
 	if ( actualFinish ) time.ActualFinish = dateTime( actualFinish, '17:00:00' );
 	if ( actualFinish ) time.Completion = 1;
 	else if ( completion !== undefined ) time.Completion = completion;
 	if ( statusDate ) time.StatusTime = dateTime( statusDate, '17:00:00' );
 	time.DataOrigin = 'MEASURED';
-	task.Status = time.ActualFinish ? 'COMPLETED' : time.ActualStart ? 'STARTED' : 'NOT STARTED';
+	editTask( file, task, { Status: time.ActualFinish ? 'COMPLETED' : time.ActualStart ? 'STARTED' : 'NOT STARTED' } );
 
 }
 
@@ -379,7 +370,7 @@ export function productStates( workSchedule: EntityInstance, on: Day ): Record<s
 }
 
 /** The tasks that make a product, as plain data. */
-export const productTasks = ( product: EntityInstance ) => tasksOfProduct( product ).map( taskRow );
+export const productTasks = ( product: EntityInstance ) => getTasksForProduct( product )[ 1 ].map( taskRow );
 
 /**
  * The share of a task that the plan has done by the end of `on`: work days

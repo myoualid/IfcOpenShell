@@ -1,20 +1,29 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// Costing (5D): cost schedules and their item tree. An item has a quantity
-// (typed in, or taken off the products it controls) and rates; its total is
-// quantity × rate, and an item with no rate sums its children. An item that
-// controls tasks spreads its total over their dates: the cash flow and the
-// earned value.
+// Costing (5D): cost schedules and their item tree, with ifcopenshell
+// api/cost and util/cost. An item has quantities (typed in, or taken off
+// the products it controls, as Bonsai does) and values; its total is the
+// total quantity × the sum of its applied values (util/cost
+// calculate_applied_value: a SUM value adds the children). An item with no
+// value adds the totals of its children. An item that controls tasks spreads
+// its total over their dates: the cash flow and the earned value.
+//
+// api/cost add_cost_schedule writes UpdateDate with datetime2ifc, which is
+// not transpiled in the JS port: the schedule is made with api/root.
 
 import type { EntityInstance, File } from '@aeco-dev/ifcopenshell';
-import { WEEKDAYS, workdaysBetween, addDays } from './calendar.js';
+import { assignControl } from '@aeco-dev/ifcopenshell/api/control';
+import { addCostItem as apiAddCostItem, addCostItemQuantity, addCostValue, assignCostItemQuantity, editCostItem, editCostItemQuantity, editCostValue, editCostValueFormula } from '@aeco-dev/ifcopenshell/api/cost';
+import { createEntity } from '@aeco-dev/ifcopenshell/api/root';
+import { calculateAppliedValue, getCostItemAssignments, getCostItemsForProduct, getNestedCostItems, getRootCostItems, getScheduleCostItems, getTotalQuantity, serialiseCostValue } from '@aeco-dev/ifcopenshell/util/cost';
+import { WEEKDAYS, addDays, isWorkday, workdaysBetween } from './calendar.js';
 import type { Calendar } from './calendar.js';
-import { addQuantity, addRoot, assignControl, children, controlled, controlsOf, money, nest, numberOf, parentOf, productQuantity, readQuantity, text } from './ifc.js';
+import { QUANTITY, readQuantity, text } from './ifc.js';
 import type { Day, Quantity } from './ifc.js';
 import { plannedShare, taskRow } from './planning.js';
 import type { TaskRow } from './planning.js';
 
-/** A share of the rate of an item: Labour, Material, Plant… */
+/** A value of an item: an amount, a share of its rate (Labour, Material…), or both. */
 export interface CostValue {
 	value: number;
 	category?: string;
@@ -28,6 +37,7 @@ export interface CostRow {
 	parent: string | null;
 	depth: number;
 	quantity: Quantity | null;
+	/** each value of the item, as util/cost applies it */
 	values: CostValue[];
 	/** the sum of the values: the cost of one unit */
 	rate: number;
@@ -37,7 +47,7 @@ export interface CostRow {
 	tasks: string[];
 }
 
-/** The cost of one period. */
+/** The cost of one month. */
 export interface CashFlowRow {
 	/** 'YYYY-MM' */
 	month: string;
@@ -58,117 +68,108 @@ export interface EarnedValue {
 }
 
 /** A cost schedule. */
-export function addCostSchedule( file: File, { name, predefinedType = 'BUDGET', status = '' }: { name: string; predefinedType?: string; status?: string } ): EntityInstance {
+export function addCostSchedule( file: File, { name, predefinedType = 'BUDGET', status }: { name: string; predefinedType?: string; status?: string } ): EntityInstance {
 
-	return addRoot( file, 'IfcCostSchedule', { Name: name, PredefinedType: predefinedType, Status: status || null, UpdateDate: new Date().toISOString().slice( 0, 19 ) } );
+	const schedule = createEntity( file, { ifcClass: 'IfcCostSchedule', name, predefinedType } );
+	schedule.UpdateDate = new Date().toISOString().slice( 0, 19 );
+	if ( status ) schedule.Status = status;
+	return schedule;
 
 }
 
 /** A cost item: a root item of `schedule`, or an item nested in `parent`. */
-export function addCostItem( file: File, { schedule, parent, name, identification = '' }: { schedule?: EntityInstance; parent?: EntityInstance; name: string; identification?: string } ): EntityInstance {
+export function addCostItem( file: File, { schedule, parent, name, identification }: { schedule?: EntityInstance; parent?: EntityInstance; name: string; identification?: string } ): EntityInstance {
 
-	const item = addRoot( file, 'IfcCostItem', { Name: name, Identification: identification || null, PredefinedType: 'NOTDEFINED' } );
-	if ( parent ) nest( file, parent, item );
-	else if ( schedule ) assignControl( file, schedule, [ item ] );
-	else throw new Error( 'A cost item needs a schedule or a parent item' );
+	if ( ! schedule && ! parent ) throw new Error( 'A cost item needs a schedule or a parent item' );
+	const item = apiAddCostItem( file, parent ? { costItem: parent } : { costSchedule: schedule } );
+	editCostItem( file, item, { Name: name, ...( identification ? { Identification: identification } : {} ) } );
 	return item;
 
 }
 
-/** Sets the quantity of an item. */
-export function setCostQuantity( file: File, item: EntityInstance, quantity: Quantity ): void {
+/** Adds a quantity to an item. */
+export function addQuantity( file: File, item: EntityInstance, { kind, value }: Quantity, name: string = kind ): void {
 
-	item.CostQuantities = [ addQuantity( file, quantity ) ];
-
-}
-
-/** Sets the values of an item: the shares of its rate. */
-export function setCostValues( file: File, item: EntityInstance, values: CostValue[] ): void {
-
-	item.CostValues = values.map( ( { value, category } ) => file.create( 'IfcCostValue', { AppliedValue: money( file, value ), Category: category ?? null } ) );
+	const [ ifcClass, attribute ] = QUANTITY[ kind ];
+	editCostItemQuantity( file, addCostItemQuantity( file, item, { ifcClass } ), { Name: name, [ attribute ]: value } );
 
 }
 
-/** The item controls these objects: the products it prices, the tasks it pays for. */
+/** Adds values to an item. */
+export function addValues( file: File, item: EntityInstance, values: CostValue[] ): void {
+
+	for ( const { value, category } of values ) editCostValue( file, addCostValue( file, item ), { AppliedValue: value, Category: category ?? null } );
+
+}
+
+/**
+ * Adds a value written as a formula, as in Bonsai: '120 + 45', or
+ * 'SUM()' for the sum of the children (api/cost edit_cost_value_formula).
+ */
+export function addFormula( file: File, item: EntityInstance, formula: string ): void {
+
+	editCostValueFormula( file, addCostValue( file, item ), formula );
+
+}
+
+/** The item controls these objects: the tasks it pays for, or other products. */
 export const assignCostItem = ( file: File, item: EntityInstance, objects: EntityInstance[] ) => assignControl( file, item, objects );
 
 /**
- * Quantity take-off: the item controls the products, and its quantity is
- * the sum of their quantity `name` ('NetVolume' of Qto_WallBaseQuantities).
- * A product with no such quantity counts 1. Gives the quantity.
+ * Quantity take-off (api/cost assign_cost_item_quantity): the item controls
+ * the products and takes the quantity `name` of each one ('NetVolume' of
+ * Qto_WallBaseQuantities) as its own. Gives the total quantity.
  */
-export function takeOff( file: File, item: EntityInstance, products: EntityInstance[], name: string ): Quantity {
+export function takeOff( file: File, item: EntityInstance, products: EntityInstance[], name: string ): Quantity | null {
 
-	assignControl( file, item, products );
-	const all = controlled( item ).filter( ( object ) => object.isA( 'IfcProduct' ) );
-	const found = all.map( ( product ) => productQuantity( product, name ) );
-	const kind = found.find( Boolean )?.kind ?? 'count';
-	const quantity = { kind, value: found.reduce( ( sum, value ) => sum + ( value?.kind === kind ? value.value : 1 ), 0 ) };
-	item.CostQuantities = [ addQuantity( file, quantity, name ) ];
-	return quantity;
+	assignCostItemQuantity( file, item, products, { propName: name } );
+	return itemQuantity( item );
 
 }
 
 /** The root items of a cost schedule. */
-export const rootItems = ( schedule: EntityInstance ) => controlled( schedule ).filter( ( item ) => item.isA( 'IfcCostItem' ) );
+export const rootItems = ( schedule: EntityInstance ): EntityInstance[] => getRootCostItems( schedule );
 
-const nestedItems = ( item: EntityInstance ) => children( item ).filter( ( child ) => child.isA( 'IfcCostItem' ) );
+/** Each item of a cost schedule, depth first. */
+export const costItemsOf = ( schedule: EntityInstance ): EntityInstance[] => getScheduleCostItems( schedule );
 
-const valuesOf = ( item: EntityInstance ): CostValue[] => ( item.CostValues ?? [] ).map( ( value: EntityInstance ) => ( { value: numberOf( value.AppliedValue ), ...( value.Category ? { category: text( value.Category ) } : {} ) } ) );
-
-/** The sum of the quantities of an item, or null when it has none. */
+/** The total quantity of an item (util/cost get_total_quantity) and its kind, or null when it has none. */
 export function itemQuantity( item: EntityInstance ): Quantity | null {
 
-	const list = ( item.CostQuantities ?? [] ).map( readQuantity ).filter( Boolean ) as Quantity[];
-	return list.length ? { kind: list[ 0 ]!.kind, value: list.reduce( ( sum, quantity ) => sum + quantity.value, 0 ) } : null;
+	const first = readQuantity( item.CostQuantities?.[ 0 ] );
+	return first ? { kind: first.kind, value: getTotalQuantity( item ) ?? 0 } : null;
 
 }
 
-/** The total of an item: quantity (1 when none) × the sum of its values; with no value, the sum of its children. */
+/** The total of an item: its total quantity (1 when none) × the sum of its applied values; with no value, the sum of its children. */
 export function itemTotal( item: EntityInstance ): number {
 
-	const values = valuesOf( item );
-	if ( ! values.length ) return nestedItems( item ).reduce( ( sum, child ) => sum + itemTotal( child ), 0 );
-	return ( itemQuantity( item )?.value ?? 1 ) * values.reduce( ( sum, value ) => sum + value.value, 0 );
+	const values: EntityInstance[] = item.CostValues ?? [];
+	if ( ! values.length ) return getNestedCostItems( item ).reduce( ( sum, child ) => sum + itemTotal( child ), 0 );
+	return ( getTotalQuantity( item ) ?? 1 ) * values.reduce( ( sum, value ) => sum + calculateAppliedValue( item, value ), 0 );
 
 }
 
 /** One item as plain data. */
 export function costRow( item: EntityInstance ): CostRow {
 
-	const values = valuesOf( item );
-	const objects = controlled( item );
+	const values: CostValue[] = ( item.CostValues ?? [] ).map( ( value: EntityInstance ) => ( { value: calculateAppliedValue( item, value ), ...( value.Category ? { category: text( value.Category ) } : {} ) } ) );
+	const parent = ( item.Nests ?? [] )[ 0 ]?.RelatingObject;
 	let depth = 0;
-	for ( let parent = parentOf( item ); parent?.isA( 'IfcCostItem' ); parent = parentOf( parent ) ) depth ++;
+	for ( let up = parent; up?.isA( 'IfcCostItem' ); up = up.Nests?.[ 0 ]?.RelatingObject ) depth ++;
 	return {
 		id: item.GlobalId,
 		name: text( item.Name ),
 		identification: text( item.Identification ),
-		parent: parentOf( item )?.isA( 'IfcCostItem' ) ? parentOf( item )!.GlobalId : null,
+		parent: parent?.isA( 'IfcCostItem' ) ? parent.GlobalId : null,
 		depth,
 		quantity: itemQuantity( item ),
 		values,
 		rate: values.reduce( ( sum, value ) => sum + value.value, 0 ),
 		total: itemTotal( item ),
-		products: objects.filter( ( object ) => object.isA( 'IfcProduct' ) ).map( ( object ) => object.GlobalId ),
-		tasks: objects.filter( ( object ) => object.isA( 'IfcTask' ) ).map( ( object ) => object.GlobalId ),
+		products: getCostItemAssignments( item, { filterByType: 'PRODUCT' } ).map( ( object ) => object.GlobalId ),
+		tasks: getCostItemAssignments( item, { filterByType: 'PROCESS' } ).map( ( object ) => object.GlobalId ),
 	};
-
-}
-
-/** Each item of a cost schedule, depth first. */
-export function costItemsOf( schedule: EntityInstance ): EntityInstance[] {
-
-	const found: EntityInstance[] = [];
-	const walk = ( item: EntityInstance ) => {
-
-		found.push( item );
-		nestedItems( item ).forEach( walk );
-
-	};
-
-	rootItems( schedule ).forEach( walk );
-	return found;
 
 }
 
@@ -179,43 +180,33 @@ export const costRows = ( schedule: EntityInstance ) => costItemsOf( schedule ).
 export const scheduleTotal = ( schedule: EntityInstance ) => rootItems( schedule ).reduce( ( sum, item ) => sum + itemTotal( item ), 0 );
 
 /** The items that price a product, as plain data. */
-export const productCosts = ( product: EntityInstance ) => controlsOf( product ).filter( ( control ) => control.isA( 'IfcCostItem' ) ).map( costRow );
+export const productCosts = ( product: EntityInstance ) => getCostItemsForProduct( product ).map( costRow );
+
+/** The formula of a value, as Bonsai writes it (util/cost serialise_cost_value). */
+export const formulaOf = ( value: EntityInstance ) => serialiseCostValue( value );
 
 // Each item of the schedule that controls tasks, with its total and those tasks.
-function budgetLines( schedule: EntityInstance ): { total: number; tasks: TaskRow[] }[] {
-
-	return costItemsOf( schedule )
-		.map( ( item ) => ( { total: itemTotal( item ), tasks: controlled( item ).filter( ( object ) => object.isA( 'IfcTask' ) ).map( taskRow ) } ) )
-		.filter( ( line ) => line.tasks.length );
-
-}
+const budgetLines = ( schedule: EntityInstance ) => costItemsOf( schedule )
+	.map( ( item ) => ( { total: itemTotal( item ), tasks: getCostItemAssignments( item, { filterByType: 'PROCESS' } ).map( taskRow ) as TaskRow[] } ) )
+	.filter( ( line ) => line.tasks.length );
 
 /**
  * The planned cost by month: the total of each item that controls tasks,
- * shared among its tasks by work days, spread evenly on those days.
+ * shared among its tasks by work days, and spread evenly over those days.
  */
 export function cashFlow( schedule: EntityInstance, calendar: Calendar = WEEKDAYS ): CashFlowRow[] {
 
 	const months = new Map<string, number>();
+	const add = ( day: Day, value: number ) => months.set( day.slice( 0, 7 ), ( months.get( day.slice( 0, 7 ) ) ?? 0 ) + value );
 	for ( const { total, tasks } of budgetLines( schedule ) ) {
 
 		const dated = tasks.filter( ( task ) => task.start && task.finish );
-		const days = dated.map( ( task ) => Math.max( 1, workdaysBetween( calendar, task.start!, task.finish! ) ) );
-		const all = days.reduce( ( sum, count ) => sum + count, 0 );
-		const perDay = total / all;
+		const perDay = total / dated.reduce( ( sum, task ) => sum + Math.max( 1, workdaysBetween( calendar, task.start!, task.finish! ) ), 0 );
 		for ( const task of dated ) {
 
 			let worked = 0;
-			for ( let day = task.start!; day <= task.finish!; day = addDays( day, 1 ) ) {
-
-				if ( ! workdaysBetween( calendar, day, day ) ) continue;
-				months.set( day.slice( 0, 7 ), ( months.get( day.slice( 0, 7 ) ) ?? 0 ) + perDay );
-				worked ++;
-
-			}
-
-			// a task with no work day in its dates pays on its start
-			if ( ! worked ) months.set( task.start!.slice( 0, 7 ), ( months.get( task.start!.slice( 0, 7 ) ) ?? 0 ) + perDay );
+			for ( let day = task.start!; day <= task.finish!; day = addDays( day, 1 ) ) if ( isWorkday( calendar, day ) && ++ worked ) add( day, perDay );
+			if ( ! worked ) add( task.start!, perDay ); // a task with no work day pays on its start
 
 		}
 
@@ -249,8 +240,7 @@ export function earnedValue( schedule: EntityInstance, on: Day, calendar: Calend
 		for ( const task of tasks ) {
 
 			planned += share * plannedShare( task, on, calendar );
-			const done = task.actualFinish && task.actualFinish <= on ? 1 : task.completion ?? 0;
-			earned += share * done;
+			earned += share * ( task.actualFinish && task.actualFinish <= on ? 1 : task.completion ?? 0 );
 
 		}
 

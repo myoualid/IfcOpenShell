@@ -5,20 +5,24 @@
 // prints the results and offers the IFC file it wrote.
 
 import { blankIfc } from '@aeco-dev/bonsaiweb';
-import * as ifcopenshell from '@aeco-dev/ifcopenshell';
+import { createEntity } from '@aeco-dev/ifcopenshell/api/root';
 import type { EntityInstance, File } from '@aeco-dev/ifcopenshell';
 import {
 	addCostItem, addCostSchedule, addResource, addTask, addWorkCalendar, addWorkSchedule, assignCalendar, assignCostItem, assignOutputs, assignToTask,
-	cascade, cashFlow, costRows, earnedValue, linkTasks, productStates, recordProgress, resourceRows, scheduleTotal, setCostValues, setRates,
-	setResourceQuantity, takeOff,
+	cascade, cashFlow, costRows, earnedValue, linkTasks, productStates, recordProgress, resourceRows, scheduleTotal, addValues, setRates,
+	setResourceQuantity, setWork, takeOff,
 } from './main.js';
 
-// an element with one quantity in a quantity set
+// An element with its NetVolume in a quantity set. api/pset needs the pset
+// templates from a file system, which ifcopenshell-js has in Node only.
 function element( file: File, ifcClass: string, name: string, quantity: string, volume: number ): EntityInstance {
 
-	const made = file.create( ifcClass, { GlobalId: ifcopenshell.guid.new(), Name: name } );
-	const set = file.create( 'IfcElementQuantity', { GlobalId: ifcopenshell.guid.new(), Name: quantity, Quantities: [ file.create( 'IfcQuantityVolume', { Name: 'NetVolume', VolumeValue: volume } ) ] } );
-	file.create( 'IfcRelDefinesByProperties', { GlobalId: ifcopenshell.guid.new(), RelatedObjects: [ made ], RelatingPropertyDefinition: set } );
+	const made = createEntity( file, { ifcClass, name } );
+	const set = createEntity( file, { ifcClass: 'IfcElementQuantity', name: quantity } );
+	set.Quantities = [ file.create( 'IfcQuantityVolume', { Name: 'NetVolume', VolumeValue: volume } ) ];
+	const rel = createEntity( file, { ifcClass: 'IfcRelDefinesByProperties' } );
+	rel.RelatedObjects = [ made ];
+	rel.RelatingPropertyDefinition = set;
 	return made;
 
 }
@@ -46,13 +50,13 @@ const planned4d = [ '2027-03-05', '2027-03-12', '2027-03-30' ].map( ( day ) => `
 // resources
 const gang = addResource( file, { ifcClass: 'IfcCrewResource', name: 'Concrete gang' } );
 const operatives = addResource( file, { name: 'Operatives', parent: gang } );
-setResourceQuantity( file, operatives, { kind: 'count', value: 4 } );
+setWork( file, operatives, 4 * 11 * 8 ); // 4 operatives on the 3 + 8 days of their tasks
 setRates( file, operatives, [ { value: 38, per: 'hour', category: 'Labour' } ] );
 const concrete = addResource( file, { ifcClass: 'IfcConstructionMaterialResource', name: 'C30 concrete', parent: gang } );
 setResourceQuantity( file, concrete, { kind: 'volume', value: 23 } );
 setRates( file, concrete, [ { value: 115, per: 'unit', category: 'Material' } ] );
 const pump = addResource( file, { ifcClass: 'IfcConstructionEquipmentResource', name: 'Concrete pump' } );
-setRates( file, pump, [ { value: 650, per: 'week', category: 'Plant' } ] );
+setRates( file, pump, [ { value: 130, per: 'day', category: 'Plant' } ] );
 assignToTask( file, pour, [ operatives, pump ] );
 assignToTask( file, build, [ operatives ] );
 
@@ -61,11 +65,11 @@ const budget = addCostSchedule( file, { name: 'Budget', status: 'DRAFT' } );
 const frame = addCostItem( file, { schedule: budget, name: 'Shell', identification: '1' } );
 const slabCost = addCostItem( file, { parent: frame, name: 'Slab concrete', identification: '1.1' } );
 takeOff( file, slabCost, [ slab ], 'NetVolume' );
-setCostValues( file, slabCost, [ { value: 115, category: 'Material' }, { value: 45, category: 'Labour' } ] );
+addValues( file, slabCost, [ { value: 115, category: 'Material' }, { value: 45, category: 'Labour' } ] );
 assignCostItem( file, slabCost, [ pour ] );
 const wallCost = addCostItem( file, { parent: frame, name: 'Wall concrete', identification: '1.2' } );
 takeOff( file, wallCost, walls, 'NetVolume' );
-setCostValues( file, wallCost, [ { value: 130, category: 'Material' }, { value: 70, category: 'Labour' } ] );
+addValues( file, wallCost, [ { value: 130, category: 'Material' }, { value: 70, category: 'Labour' } ] );
 assignCostItem( file, wallCost, [ build ] );
 
 // progress at a status date
