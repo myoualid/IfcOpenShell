@@ -20,10 +20,9 @@ describeOrSkip('Python-compatible identity', () => {
     expect(file.byType('IfcWall')).toContain(wall);
   });
 
-  it('iterates and indexes attributes like a Python entity', () => {
+  it('indexes attributes like a Python entity', () => {
     using file = new ifcopenshell.File('IFC4');
     const wall = file.create('IfcWall', { Name: 'W' });
-    expect([...wall][2]).toBe('W');
     expect(wall[2]).toBe('W');
     wall[2] = 'X';
     expect(wall.Name).toBe('X');
@@ -32,21 +31,6 @@ describeOrSkip('Python-compatible identity', () => {
   it('returns the containing File from entity.file()', () => {
     using file = new ifcopenshell.File('IFC4');
     expect(file.create('IfcWall').file()).toBe(file);
-  });
-
-  it('downcasts schema declarations like Python', () => {
-    const schema = ifcopenshell.schemaByName('IFC4')!;
-    const wall = schema.declarationByName('IfcWall') as any;
-    expect(wall.isAbstract()).toBe(false);
-    expect(wall.supertype().name()).toBe('IfcBuildingElement');
-    expect(wall.subtypes().map((d: any) => d.name())).toContain('IfcWallStandardCase');
-    using file = new ifcopenshell.File('IFC4');
-    expect((file.create('IfcWall').declaration() as any).supertype().name()).toBe('IfcBuildingElement');
-    const attribute = (name: string, index: number) => (schema.declarationByName(name) as any).attributeByIndex(index);
-    expect(String(attribute('IfcWall', 2).typeOfAttribute())).toBe('<type IfcLabel: <string>>');
-    expect(String(attribute('IfcPolyline', 0).typeOfAttribute())).toBe('<list [?:?] of <entity IfcCartesianPoint>>');
-    expect(String(attribute('IfcSurfaceStyle', 1).typeOfAttribute())).toBe('<enumeration IfcSurfaceSide: (POSITIVE, NEGATIVE, BOTH)>');
-    expect(attribute('IfcWall', 2)).toBeInstanceOf(ifcopenshell.wrapper.IfcOpenshellAttribute);
   });
 
   it('creates entities from positional attributes', () => {

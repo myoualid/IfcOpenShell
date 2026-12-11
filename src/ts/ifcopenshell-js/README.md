@@ -62,7 +62,7 @@ api.geometry.editObjectPlacement(file, wall, { matrix: util.placement.a2p([1, 0,
 const builder = new util.shape_builder.ShapeBuilder(file);
 ```
 
-`src/python` holds the generated code (not committed) and its hand-written runtime.
+`src/util` and `src/api` hold the generated code (not committed). `src/helpers` holds its hand-written runtime.
 See `src/transpiler/README.md` for how it is generated and tested.
 
 ## Examples

@@ -2,7 +2,7 @@
 
 import { IfcOpenshellInstance } from '@ifcopenshell/wasm/api';
 import type { AttributeValueType as NativeAttributeValueType } from '@ifcopenshell/wasm/api';
-import { IfcOpenShellError, downcasting, indexDeclarations } from './init.js';
+import { IfcOpenShellError } from './init.js';
 import { File } from './file.js';
 
 /** Values decoded by the native WASM attribute typemap. */
@@ -66,37 +66,22 @@ export class EntityInstance extends IfcOpenshellInstance {
     return this.getArgument(nameOrIndex) as AttributeValueType;
   }
 
+  /**
+   * `g(value)` where `f(value)` holds, applied to each item of nested lists, as
+   * entity_instance.walk in Python.
+   */
+  static walk(f: (value: unknown) => boolean, g: (value: unknown) => unknown, value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(item => EntityInstance.walk(f, g, item));
+    return f(value) ? g(value) : value;
+  }
+
   attributes(): string[] {
     return this.getAttributeNames();
   }
 
-  /** Whether this is an entity rather than an inline typed value such as IfcLabel, as Python `entity.is_entity()`. */
-  isEntity(): boolean {
-    return super.declaration().asEntity() !== null;
-  }
-
-  /** Schema declaration of this entity's class, downcast as Python `entity.declaration`. */
-  override declaration(): ReturnType<IfcOpenshellInstance['declaration']> {
-    const declaration = super.declaration();
-    indexDeclarations(declaration.schema());
-    return downcasting(declaration);
-  }
-
-  /** The file containing this entity, as Python `entity.file`; null for instances outside a file. */
+  /** The open File that contains this entity, or null. */
   override file(): File | null {
-    return File.fromPointer(this.filePointer());
-  }
-
-  /** Replace values matching `f` with `g(value)`, recursing into lists, as Python `entity.walk`. */
-  walk(f: (value: unknown) => boolean, g: (value: unknown) => unknown, value: unknown): unknown {
-    if (Array.isArray(value)) return value.map(item => this.walk(f, g, item));
-    return f(value) ? g(value) : value;
-  }
-
-  /** Forward attribute values in schema order, as iterating a Python entity. */
-  *[Symbol.iterator](): IterableIterator<AttributeValueType> {
-    const count = this.attributes().length;
-    for (let index = 0; index < count; index++) yield this.getArgument(index) as AttributeValueType;
+    return File.byPointer(this.filePointer());
   }
 
   entries(): [string, AttributeValueType][] {
@@ -272,34 +257,18 @@ function inverseNameSet(entity: EntityInstance): Set<string> {
 }
 
 /**
- * One wrapper per native instance and file, so that entities compare with `===` and work
- * as `Set` members and `Map` keys, like Python entity equality and hashing.
- */
-const canonical = new Map<number, Map<number, WeakRef<EntityInstance>>>();
-const collected = new FinalizationRegistry<[number, number]>(([file, identity]) => {
-  const wrappers = canonical.get(file);
-  if (wrappers && !wrappers.get(identity)?.deref()) wrappers.delete(identity);
-});
-
-/** @internal Drop the canonical wrapper of a removed instance. */
-export function forgetInstance(entity: IfcOpenshellInstance): void {
-  canonical.get(entity.filePointer())?.delete(entity.identity());
-}
-
-/** @internal Drop all canonical wrappers of a file that is being destroyed. */
-export function forgetFile(filePointer: number): void {
-  canonical.delete(filePointer);
-}
-
-/**
  * @internal Wrap a native instance, installing `entity.AttributeName` accessors for its class.
- * Registered as the WASM instance factory.
+ * Registered as the WASM instance factory. An entity of an open File has one wrapper, so that ===,
+ * Set and Map compare entities by identity(), as Python's == does.
  */
 export function adoptInstance(handle: IfcOpenshellInstance): EntityInstance {
-  const file = handle.filePointer();
-  const identity = file ? handle.identity() : 0;
-  const cached = file ? canonical.get(file)?.get(identity)?.deref() : undefined;
-  if (cached) return cached;
+  const file = File.byPointer(handle.filePointer());
+  const identity = handle.identity();
+  const known = file?.entityByIdentity(identity);
+  if (known) {
+    handle.destroy();
+    return known;
+  }
   const key = handle.className(true);
   let InstanceClass = instanceClasses.get(key);
   if (!InstanceClass) {
@@ -312,12 +281,7 @@ export function adoptInstance(handle: IfcOpenshellInstance): EntityInstance {
     instanceClasses.set(key, InstanceClass);
   }
   const entity = new InstanceClass(handle);
-  if (file) {
-    let wrappers = canonical.get(file);
-    if (!wrappers) canonical.set(file, wrappers = new Map());
-    wrappers.set(identity, new WeakRef(entity));
-    collected.register(entity, [file, identity]);
-  }
+  file?.rememberEntity(identity, entity);
   return entity;
 }
 

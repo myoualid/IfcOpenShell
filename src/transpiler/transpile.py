@@ -6,10 +6,13 @@ import argparse
 import ast
 import collections
 import copy
+import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
 
+import mypy_types
 import yaml
 from jinja2 import Environment, StrictUndefined, pass_context
 
@@ -88,8 +91,11 @@ def list_constants(package=PACKAGE):
         names |= {
             f"{module}.{n.targets[0].id}"
             for n in tree.body
-            if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name)
-            and isinstance(n.value, ast.List) and assigned[n.targets[0].id] == 1
+            if isinstance(n, ast.Assign)
+            and len(n.targets) == 1
+            and isinstance(n.targets[0], ast.Name)
+            and isinstance(n.value, ast.List)
+            and assigned[n.targets[0].id] == 1
         }
     return names
 
@@ -100,21 +106,43 @@ TYPE_NAMES = {"Union", "Optional", "tuple", "list", "dict", "set", "Literal", "C
 def is_type(node):
     """Whether a module-level value is a type expression (an implicit type alias)."""
     if isinstance(node, ast.Subscript):
-        return isinstance(node.value, ast.Name) and node.value.id in TYPE_NAMES or ast.unparse(node.value) in ("npt.NDArray", "NDArray")
+        return (
+            isinstance(node.value, ast.Name)
+            and node.value.id in TYPE_NAMES
+            or ast.unparse(node.value) in ("npt.NDArray", "NDArray")
+        )
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
-        return all(is_type(n) or is_type_name(n) or isinstance(n, ast.Constant) and n.value is None for n in (node.left, node.right))
+        return all(
+            is_type(n) or is_type_name(n) or isinstance(n, ast.Constant) and n.value is None
+            for n in (node.left, node.right)
+        )
     return False
 
 
 def is_type_name(node):
     """A bare type used in a union: builtins and ifcopenshell classes."""
     if isinstance(node, ast.Name):
-        return node.id in {"float", "int", "str", "bool", "bytes", "object", "dict", "list", "set", "tuple", "entity_instance"}
+        return node.id in {
+            "float",
+            "int",
+            "str",
+            "bool",
+            "bytes",
+            "object",
+            "dict",
+            "list",
+            "set",
+            "tuple",
+            "entity_instance",
+        }
     return isinstance(node, ast.Attribute) and node.attr in {"entity_instance", "file"}
 
 
 def is_dataclass(node):
-    return any(ast.unparse(d.func if isinstance(d, ast.Call) else d) in ("dataclass", "dataclasses.dataclass") for d in node.decorator_list)
+    return any(
+        ast.unparse(d.func if isinstance(d, ast.Call) else d) in ("dataclass", "dataclasses.dataclass")
+        for d in node.decorator_list
+    )
 
 
 def static_classmethods(tree):
@@ -124,7 +152,10 @@ def static_classmethods(tree):
             if any(ast.unparse(d) == "classmethod" for d in method.decorator_list) and method.args.args:
                 first = method.args.args[0].arg
                 method.args.args = method.args.args[1:]
-                method.decorator_list = [ast.Name("staticmethod", ast.Load()) if ast.unparse(d) == "classmethod" else d for d in method.decorator_list]
+                method.decorator_list = [
+                    ast.Name("staticmethod", ast.Load()) if ast.unparse(d) == "classmethod" else d
+                    for d in method.decorator_list
+                ]
                 for node in ast.walk(method):
                     if isinstance(node, ast.Name) and node.id == first:
                         node.id = cls.name
@@ -136,7 +167,8 @@ def untyped_overloads(tree):
         overloaded = {
             n.name
             for n in body
-            if isinstance(n, ast.FunctionDef) and any(ast.unparse(d) in ("overload", "typing.overload") for d in n.decorator_list)
+            if isinstance(n, ast.FunctionDef)
+            and any(ast.unparse(d) in ("overload", "typing.overload") for d in n.decorator_list)
         }
         for n in body:
             if isinstance(n, ast.FunctionDef) and n.name in overloaded:
@@ -162,15 +194,84 @@ def mark_checked_reads(tree):
                 call.reads_checked = True
 
 
+def annotated_numbers(tree):
+    """ids of the expressions that a float or int annotation types: in `x: float = d["k"] / 2`, d["k"] is a
+    number even where its own type is not known (a value of a dict[str, Any]); so is each later read of x."""
+    found = set()
+
+    def operands(node):
+        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub, ast.Mult, ast.Div)):
+            operands(node.left)
+            operands(node.right)
+        elif isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+            operands(node.operand)
+        else:
+            found.add(id(node))
+
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.value, (ast.BinOp, ast.UnaryOp))
+            and ast.unparse(node.annotation) in ("float", "int")
+        ):
+            operands(node.value)
+    # A local declared `x: float` stays a number where mypy gives Any (after `x = d["k"]` with d a dict[str, Any]).
+    for function in ast.walk(tree):
+        if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            declared = {
+                n.target.id
+                for n in ast.walk(function)
+                if isinstance(n, ast.AnnAssign)
+                and isinstance(n.target, ast.Name)
+                and ast.unparse(n.annotation) in ("float", "int")
+            }
+            found |= {
+                id(n)
+                for n in ast.walk(function)
+                if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id in declared
+            }
+    return found
+
+
 def flatten_type_checking(body):
     """Module statements with `if TYPE_CHECKING:` blocks (imports and type aliases) inlined; their else branches dropped."""
     return [
         statement
         for node in body
         for statement in (
-            node.body if isinstance(node, ast.If) and isinstance(node.test, ast.Name) and node.test.id == "TYPE_CHECKING" else [node]
+            node.body
+            if isinstance(node, ast.If) and isinstance(node.test, ast.Name) and node.test.id == "TYPE_CHECKING"
+            else [node]
         )
     ]
+
+
+def drop_native_fallbacks(tree, names):
+    """Keep only the native call of `if hasattr(x, name): ... return ...` for a function in `names`: the statements
+    after the guard are Python code for older builds of the native library, which the target build is not."""
+
+    def visit(block):
+        for index, statement in enumerate(block):
+            test = statement.test if isinstance(statement, ast.If) else None
+            if (
+                isinstance(test, ast.Call)
+                and isinstance(test.func, ast.Name)
+                and test.func.id == "hasattr"
+                and len(test.args) == 2
+                and isinstance(test.args[1], ast.Constant)
+                and test.args[1].value in names
+                and not statement.orelse
+                and isinstance(statement.body[-1], ast.Return)
+            ):
+                block[index:] = statement.body
+                break
+        for statement in block:
+            for field in ("body", "orelse", "finalbody"):
+                visit(getattr(statement, field, []))
+            for handler in getattr(statement, "handlers", []):
+                visit(handler.body)
+
+    visit(tree.body)
 
 
 def value_path(node):
@@ -179,7 +280,11 @@ def value_path(node):
         return node.id
     if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "self":
         return f"self.{node.attr}"
-    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in ("get", "setdefault", "pop"):
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in ("get", "setdefault", "pop")
+    ):
         inner = value_path(node.func.value)
         return f"{inner}[]" if inner else None
     if isinstance(node, ast.Subscript):
@@ -189,31 +294,239 @@ def value_path(node):
 
 
 def camel(name):
-    """snake_case to camelCase; CONSTANT_CASE and leading underscores are kept."""
+    """snake_case to camelCase; CONSTANT_CASE and leading underscores are kept, and a double underscore inside
+    keeps one, so that a_0__5 and a_0_5 stay different names."""
     stripped = name.lstrip("_")
     if not stripped or stripped.upper() == stripped:
         return name
-    head, *rest = stripped.split("_")
-    return name[: len(name) - len(stripped)] + head + "".join(part[:1].upper() + part[1:] for part in rest)
+    core = stripped.rstrip("_")  # Trailing underscores are dropped (__init__ is __init).
+    head, *rest = core.split("_")
+    return (
+        name[: len(name) - len(stripped)]
+        + head
+        + "".join(part[:1].upper() + part[1:] if part else "_" for part in rest)
+    )
+
+
+COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+
+
+def declaration_sites(function):
+    """Where each local of a function can be declared, rather than at the top of the function.
+
+    Maps a name to "const" or "let" for an assignment, to ("for", keyword) for a loop target and to
+    None for a name only comprehensions use. A name qualifies when that binding is its first use and
+    every other use follows it in the same block, or is inside the loop.
+    """
+    uses, stores = collections.defaultdict(set), collections.Counter()
+    for name in ast.walk(function):
+        if isinstance(name, ast.Name):
+            uses[name.id].add(id(name))
+            stores[name.id] += isinstance(name.ctx, ast.Store)
+    sites = {}
+
+    def names_in(nodes, name):
+        return {id(n) for node in nodes for n in ast.walk(node) if isinstance(n, ast.Name) and n.id == name}
+
+    def visit(block):
+        for index, statement in enumerate(block):
+            if isinstance(statement, (ast.FunctionDef, ast.ClassDef)):
+                continue
+            if (
+                isinstance(statement, ast.Assign)
+                and len(statement.targets) == 1
+                and isinstance(statement.targets[0], ast.Name)
+            ):
+                target = statement.targets[0]
+                if target.id not in sites and uses[target.id] <= names_in(block[index + 1 :], target.id) | {id(target)}:
+                    sites[target.id] = "const" if stores[target.id] == 1 else "let"
+            elif isinstance(statement, ast.For) and not statement.orelse:
+                targets = statement.target.elts if isinstance(statement.target, ast.Tuple) else [statement.target]
+                if all(isinstance(t, ast.Name) and uses[t.id] <= names_in([statement], t.id) for t in targets):
+                    keyword = "let" if any(stores[t.id] > 1 for t in targets) else "const"
+                    sites.update({t.id: ("for", keyword) for t in targets})
+            for field in ("body", "orelse", "finalbody"):
+                visit(getattr(statement, field, []))
+            for handler in getattr(statement, "handlers", []):
+                visit(handler.body)
+
+    visit(function.body)
+    inside = {id(n) for node in ast.walk(function) if isinstance(node, COMPREHENSIONS) for n in ast.walk(node)}
+    for node in ast.walk(function):
+        if isinstance(node, COMPREHENSIONS):
+            for generator in node.generators:
+                for target in ast.walk(generator.target):
+                    if isinstance(target, ast.Name) and uses[target.id] <= inside:
+                        sites.setdefault(target.id, None)
+    return sites
+
+
+# str methods that no other value the generated code handles has.
+TEXT_METHODS = {
+    "upper",
+    "lower",
+    "strip",
+    "lstrip",
+    "rstrip",
+    "startswith",
+    "endswith",
+    "split",
+    "splitlines",
+    "capitalize",
+    "title",
+    "isdigit",
+    "zfill",
+}
+
+
+def attribute_kinds():
+    """IFC attribute names whose declarations in all schemas have one kind: entity, string, number, boolean, array."""
+    attributes = json.loads((Path(__file__).parent / "attributes.json").read_text(encoding="utf-8"))
+    kinds = {}
+    for name, entry in attributes.items():
+        found = {"array" if isinstance(t, list) else t for t in entry["types"]}
+        if len(found) == 1:
+            kinds[name] = found.pop()
+        elif found <= {"entity", "string", "number", "boolean"}:
+            kinds[name] = "scalar"  # Truthiness and equality are the same for these kinds in JS.
+    return kinds
+
+
+# A format specification: [[fill]align][sign][0][width][,][.precision][type]. A nested replacement field
+# ({} in str.format, {expression} in an f-string) is marked as \x01index\x01.
+FORMAT_SPEC = re.compile(
+    r"(?:(?P<fill>.)?(?P<align>[<>^=]))?(?P<sign>[+ -])?(?P<zero>0)?(?P<width>\d+|\x01\d+\x01)?(?P<comma>,)?"
+    r"(?:\.(?P<precision>\d+|\x01\d+\x01))?(?P<type>[dfF%xXs])?"
+)
+
+
+def format_field(value, spec, nested=()):
+    """TS code that formats the TS expression `value` as Python's format(value, spec) does.
+
+    Only the specifications with one obvious TS spelling are supported; others make the function a stub.
+    """
+    if not spec:
+        return value
+    match = FORMAT_SPEC.fullmatch(spec)
+    groups = match.groupdict() if match else {}
+    if not match or groups["comma"] or groups["sign"] or groups["align"] in ("^", "="):
+        unsupported(f"format specification {spec!r}")
+
+    def part(text):
+        return nested[int(text[1:-1])] if text and text.startswith("\x01") else text
+
+    kind, precision, width = groups["type"] or "", part(groups["precision"]), part(groups["width"])
+    if kind in ("f", "F"):
+        number = lambda v: f"{v}.toFixed({precision or 6})"
+    elif kind == "%":
+        number = lambda v: f'({v} * 100).toFixed({precision or 6}) + "%"'
+    elif kind in ("x", "X"):
+        number = lambda v: f"{v}.toString(16)" + (".toUpperCase()" if kind == "X" else "")
+    elif kind == "d":
+        number = lambda v: f"String({v})"
+    elif kind == "s" and not groups["zero"]:
+        number = None
+    else:
+        unsupported(f"format specification {spec!r}")
+    if number is None:
+        text = f"String({value})" + (f".slice(0, {precision})" if precision else "")
+        if not width:
+            return text
+        fill = json.dumps(groups["fill"] or " ")
+        return f"{text}.{'padStart' if groups['align'] == '>' else 'padEnd'}({width}, {fill})"
+    if precision and kind in ("d", "x", "X"):
+        unsupported(f"format specification {spec!r}")
+    if not width:
+        return number(value)
+    if groups["zero"] and not groups["align"]:
+        # Python puts the zeros after the sign.
+        return (
+            f'((v: number) => (v < 0 ? "-" : "") + {number("Math.abs(v)")}.padStart({width} - (v < 0 ? 1 : 0), "0"))'
+            f"({value})"
+        )
+    fill = json.dumps(groups["fill"] or " ")
+    return f"{number(value)}.{'padEnd' if groups['align'] == '<' else 'padStart'}({width}, {fill})"
+
+
+def template_text(text):
+    """Literal text in a TS template literal."""
+    return text.replace("\\", "\\\\").replace("`", "\\`").replace("${", "\\${")
+
+
+def flag_names(node):
+    """The names of the re flags in an expression such as re.I | re.M."""
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
+        return flag_names(node.left) + flag_names(node.right)
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "re":
+        if node.attr in ("I", "IGNORECASE", "M", "MULTILINE", "S", "DOTALL"):
+            return [node.attr]
+    if isinstance(node, ast.Constant) and node.value == 0:
+        return []
+    unsupported(f"re flags {ast.unparse(node)}")
+
+
+# Python regex syntax that JS RegExp does not have, or has with another meaning.
+PYTHON_ONLY_REGEX = re.compile(r"\\[AZ]|\(\?[aiLmsux]|\(\?>|\(\?\(|\\[0-7]{3}")
+
+
+def js_regex(pattern, prefix="", suffix=""):
+    """The body of a JS regex literal for a Python pattern, with named groups in JS syntax."""
+    if PYTHON_ONLY_REGEX.search(pattern):
+        unsupported(f"regex syntax that JS does not have: {pattern!r}")
+    body = re.sub(r"\(\?P<(\w+)>", r"(?<\1>", pattern)
+    body = re.sub(r"\(\?P=(\w+)\)", r"\\k<\1>", body)
+    body = re.sub(r"(?<!\\)/", r"\\/", body)
+    return f"{prefix}(?:{body}){suffix}" if prefix or suffix else body
+
+
+def regex_groups(pattern):
+    """The number of groups of a Python pattern."""
+    return re.compile(pattern).groups
+
+
+def js_replacement(text):
+    """A re.sub replacement as a String.replace replacement: \\1 and \\g<name> become $1 and $<name>."""
+    text = text.replace("$", "$$")
+    text = re.sub(r"\\g<(\d+)>|\\(\d+)", lambda m: "$" + (m[1] or m[2]), text)
+    return re.sub(r"\\g<(\w+)>", r"$<\1>", text)
+
+
+def unsupported(reason):
+    """Make the function that a rule renders a stub, with this reason."""
+    raise ValueError(reason)
 
 
 class Transpiler:
-    def __init__(self, rules, index=None, precomputed=None):
+    def __init__(self, rules, index=None, precomputed=None, types=None):
+        self.types = types or {}
+        self.annotated_numbers = set()
         self.rules = yaml.safe_load(Path(rules).read_text(encoding="utf-8"))
+        # The kind of each IFC attribute name, when all its declarations in the schemas have one kind.
+        self.rules["attribute_kinds"] = attribute_kinds()
+        # The version of this checkout, for ifcopenshell.version.
+        self.rules["ifcopenshell_version"] = (PACKAGE.parents[2] / "VERSION").read_text(encoding="utf-8").strip()
+        # LALR grammars become Lark.js parsers, which generate.py makes with lark-js.
+        self.rules["lark_js"] = importlib.util.find_spec("larkjs") is not None
+        self.grammars = {}
         self.index = index or {}
         self.precomputed = precomputed or {}
         self.module = None
+        self.root = ""
+        self.source_path = None
         self.scope = {}
         self.depth = 0
         self.unsupported = []
         self.functions = {}
         self.classes = {}
         self.current_class = None
+        self.current_top = None  # The top-level function or class being translated.
+        self.assigning = set()  # Locals whose assigned kinds are being computed.
         self.symbols = {}
         self.aliases = {}
         self.imports = {}
         self.import_aliases = {}
         self.runtime_names = {}
+        self.imported_modules = set()
         self.type_aliases = {}
         self.reassigned = set()
         self.typed_dicts = set()
@@ -223,20 +536,38 @@ class Transpiler:
         self.return_annotation = None
         self.generator = False
         self.loops = []
+        self.module_imports = set()
         self.declared = []
         self.list_names = set()
         self.list_constants = list_constants()
         self.env = Environment(undefined=StrictUndefined, keep_trailing_newline=True)
         self.cache = {}
         self.env.tests["startswith"] = lambda value, prefix: str(value).startswith(prefix)
+        self.env.tests["ellipsis"] = lambda value: isinstance(value, ast.Constant) and value.value is Ellipsis
         self.env.filters.update(
             emit=self.emit,
-            emit_in=lambda n, context: self.emit(n, context=context),
+            wrapper_class=self.wrapper_class,
+            emit_in=self.emit_in,
+            formatted=self.formatted,
+            is_cast_declaration=self.is_cast_declaration,
+            js_regex=js_regex,
+            regex_groups=regex_groups,
+            js_replacement=js_replacement,
+            flag_names=flag_names,
+            # Characters of a regex character class, escaped where they have a meaning there.
+            regex_class=lambda text: "".join("\\" + c if c in "\\]^-/" else c for c in text),
+            format_text=self.format_text,
             type=lambda n: self.emit(n, "types"),
-            kind=lambda n: self.emit(n, "inference"),
+            kind=self.kind,
+            element_kind=self.element_kind,
+            inferred_return=self.inferred_return,
+            nullable=self.nullable,
+            returns_kind=self.returns_kind,
             condition=lambda n: self.emit(n, context="condition"),
             iterable=lambda n: self.emit(n, context="iterable"),
             literal=json.dumps,
+            unsupported=unsupported,
+            lark_parser=self.lark_parser,
             is_generator=self.is_generator,
             source=lambda n: ast.unparse(n.func if isinstance(n, ast.Call) else n),
             path=value_path,
@@ -244,11 +575,12 @@ class Transpiler:
             module_alias=lambda name: self.import_aliases.get(name),
             camel=camel,
             is_type=is_type,
-            ident=lambda name: f"{name}_" if name in self.rules.get("reserved", ()) else name,
+            ident=self.ident,
             resolve=self.resolve,
             defining_module=self.defining_module,
             signature=self.signature,
             bind=self.bind,
+            is_dataclass_name=lambda name: name in self.classes and is_dataclass(self.classes[name]),
             runtime_path=self.runtime_path,
             alias_value=self.alias_value,
             api_run=self.api_run,
@@ -277,8 +609,11 @@ class Transpiler:
             symbols=self.symbols,
             aliases=self.aliases,
             this_module=self.module,
+            root=self.root,
+            source_path=self.source_path,
             module_globals=self.globals,
             shadowed=self.shadowed,
+            scope=self.scope,
             return_annotation=self.return_annotation,
             generator=self.generator,
             break_label=self.loops[-1] if self.loops else None,
@@ -289,7 +624,8 @@ class Transpiler:
             list_names=self.list_names,
             list_constants=self.list_constants,
             # Python operators may dispatch to runtime objects (arrays, dates) in this module.
-            overloading=any(m in self.rules.get("overloading_modules", ()) for m, _ in self.runtime_names.values()),
+            overloading=bool(self.imported_modules & set(self.rules.get("overloading_modules", ()))),
+            imported_modules=self.module_imports,
             **captures,
         )
 
@@ -316,7 +652,10 @@ class Transpiler:
             self.type_aliases[module] = {
                 n.targets[0].id: n.value
                 for n in flatten_type_checking(tree.body)
-                if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name) and is_type(n.value)
+                if isinstance(n, ast.Assign)
+                and len(n.targets) == 1
+                and isinstance(n.targets[0], ast.Name)
+                and is_type(n.value)
             }
         return self.type_aliases[module].get(name)
 
@@ -359,14 +698,23 @@ class Transpiler:
     def method(self, class_name, name):
         """A method of a module class (or ClassDef), with its self parameter removed."""
         cls = class_name if isinstance(class_name, ast.ClassDef) else self.classes[class_name]
-        if name == "__init__" and is_dataclass(cls) and not any(isinstance(i, ast.FunctionDef) and i.name == name for i in cls.body):
+        if (
+            name == "__init__"
+            and is_dataclass(cls)
+            and not any(isinstance(i, ast.FunctionDef) and i.name == name for i in cls.body)
+        ):
             # The generated constructor: fields without defaults are required, in order.
             fields = [i for i in cls.body if isinstance(i, ast.AnnAssign) and isinstance(i.target, ast.Name)]
             required = [f for f in fields if f.value is None]
             optional = [f for f in fields if f.value is not None]
             arguments = ast.arguments(
-                posonlyargs=[], args=[ast.arg(f.target.id, f.annotation) for f in required + optional], vararg=None,
-                kwonlyargs=[], kw_defaults=[], kwarg=None, defaults=[f.value for f in optional],
+                posonlyargs=[],
+                args=[ast.arg(f.target.id, f.annotation) for f in required + optional],
+                vararg=None,
+                kwonlyargs=[],
+                kw_defaults=[],
+                kwarg=None,
+                defaults=[f.value for f in optional],
             )
             return ast.FunctionDef(name="__init__", args=arguments, body=[], decorator_list=[], returns=None)
         for item in cls.body:
@@ -406,7 +754,13 @@ class Transpiler:
         qualified = self.resolve(node)
         found = self.index.get(qualified) if qualified else None
         if isinstance(found, ast.ClassDef):
-            return self.method(found, "__init__") or ast.FunctionDef(name="__init__", args=ast.arguments([], [], None, [], [], None, []), body=[], decorator_list=[], returns=None)
+            return self.method(found, "__init__") or ast.FunctionDef(
+                name="__init__",
+                args=ast.arguments([], [], None, [], [], None, []),
+                body=[],
+                decorator_list=[],
+                returns=None,
+            )
         return found
 
     def is_static(self, node):
@@ -415,7 +769,9 @@ class Transpiler:
             return False
         cls = self.classes.get(self.current_class)
         return cls is not None and any(
-            isinstance(i, ast.FunctionDef) and i.name == node.attr and any(ast.unparse(d) == "staticmethod" for d in i.decorator_list)
+            isinstance(i, ast.FunctionDef)
+            and i.name == node.attr
+            and any(ast.unparse(d) == "staticmethod" for d in i.decorator_list)
             for i in cls.body
         )
 
@@ -435,32 +791,72 @@ class Transpiler:
         positional, options = [], []
         if function.args.vararg and not function.args.defaults and not function.args.kwonlyargs and not call.keywords:
             # def f(a, *args): every argument is positional; starred ones are spread.
-            if len(call.args) < len(parameters) or any(isinstance(a, ast.Starred) for a in call.args[: len(parameters)]):
+            if len(call.args) < len(parameters) or any(
+                isinstance(a, ast.Starred) for a in call.args[: len(parameters)]
+            ):
                 return {"positional": [], "options": [], "error": "variadic call"}
             return {"positional": list(call.args), "options": [], "error": None}
         starred = [a for a in call.args if isinstance(a, ast.Starred)]
-        if starred == call.args[-1:] and not function.args.vararg and not call.keywords and len(call.args) > len(required):
+        if (
+            starred == call.args[-1:]
+            and not function.args.vararg
+            and not call.keywords
+            and len(call.args) > len(required)
+        ):
             # f(a, *rest): rest fills the optional parameters after a, as an options object built at runtime.
             head = call.args[:-1]
+            fields = self.named_fields(starred[0].value)
+            if fields and len(head) + len(fields) <= len(parameters):
+                # A named tuple: its fields, in order, are the next arguments (f(x, *parameters)).
+                value = starred[0].value
+                return self.bind(
+                    ast.Call(call.func, head + [ast.Attribute(value, f, ast.Load()) for f in fields], []), function
+                )
             names = [ast.Constant(p.arg) for p in parameters[len(head) :]]
-            spread = ast.Call(ast.Name("__positional_options__", ast.Load()), [ast.List(names, ast.Load()), starred[0].value], [])
+            spread = ast.Call(
+                ast.Name("__positional_options__", ast.Load()), [ast.List(names, ast.Load()), starred[0].value], []
+            )
             result = self.bind(ast.Call(call.func, head, []), function)
             if result["error"] is None:
                 result["options"].append((None, spread))
             return result
-        if starred and starred == call.args[-1:] and len(parameters) == len(required) and not function.args.vararg and not function.args.kwonlyargs and not call.keywords:
+        if (
+            starred
+            and starred == call.args[-1:]
+            and len(parameters) == len(required)
+            and not function.args.vararg
+            and not function.args.kwonlyargs
+            and not call.keywords
+        ):
             # f(*xy) for def f(x, y): the starred value fills the remaining parameters, as a tuple of that length.
             head = call.args[:-1]
             count = ast.Constant(len(required) - len(head))
-            return {"positional": head + [ast.Starred(ast.Call(ast.Name("__fixed_tuple__", ast.Load()), [starred[0].value, count], []), ast.Load())], "options": [], "error": None}
-        if starred and starred == call.args[-1:] and call.keywords and not function.args.vararg and len(call.args) - 1 < len(required):
+            return {
+                "positional": head
+                + [
+                    ast.Starred(
+                        ast.Call(ast.Name("__fixed_tuple__", ast.Load()), [starred[0].value, count], []), ast.Load()
+                    )
+                ],
+                "options": [],
+                "error": None,
+            }
+        if (
+            starred
+            and starred == call.args[-1:]
+            and call.keywords
+            and not function.args.vararg
+            and len(call.args) - 1 < len(required)
+        ):
             # f(*xy, k=v) for def f(x, y, k=0): the starred value fills the remaining required parameters.
             head = call.args[:-1]
             missing = [ast.Name(f"__starred{i}__", ast.Load()) for i in range(len(required) - len(head))]
             result = self.bind(ast.Call(call.func, head + missing, call.keywords), function)
             if result["error"] is None:
                 count = ast.Constant(len(missing))
-                fixed = ast.Starred(ast.Call(ast.Name("__fixed_tuple__", ast.Load()), [starred[0].value, count], []), ast.Load())
+                fixed = ast.Starred(
+                    ast.Call(ast.Name("__fixed_tuple__", ast.Load()), [starred[0].value, count], []), ast.Load()
+                )
                 result["positional"] = result["positional"][: len(head)] + [fixed]
             return result
         if function.args.vararg or starred:
@@ -471,7 +867,9 @@ class Transpiler:
         # f(**d, k=v): d's keys are Python names; at runtime they become the camelCase option keys.
         splats = [k.value for k in call.keywords if k.arg is None]
         for keyword in call.keywords:
-            if keyword.arg == "should_run_listeners" and "should_run_listeners" not in [a.arg for a in parameters + function.args.kwonlyargs]:
+            if keyword.arg == "should_run_listeners" and "should_run_listeners" not in [
+                a.arg for a in parameters + function.args.kwonlyargs
+            ]:
                 continue  # Accepted by ifcopenshell.api's wrapper, not by the usecase; there are no listeners in TS.
             if keyword.arg is not None:
                 given[keyword.arg] = keyword.value
@@ -519,12 +917,95 @@ class Transpiler:
         names = set()
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
-                names |= {(a.asname or a.name).split(".")[0] for a in node.names if not a.name.startswith("ifcopenshell")}
+                names |= {
+                    (a.asname or a.name).split(".")[0] for a in node.names if not a.name.startswith("ifcopenshell")
+                }
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and not node.module.startswith("ifcopenshell"):
                 supported = set(self.rules.get("type_only_modules", ())) | set(self.rules.get("supported_modules", ()))
                 if node.module not in supported:
                     names |= {a.asname or a.name for a in node.names}
         return names - set(self.rules.get("supported_modules", ())) - set(self.runtime_names)
+
+    def formatted(self, node):
+        """TS code of an f-string replacement field: its value, conversion and format specification."""
+        value = self.emit(node.value)
+        if node.conversion in (ord("r"), ord("a")):
+            # In messages: text in quotes, other values as text (not Python's repr).
+            value = f"JSON.stringify({value})" if self.kind(node.value) == "string" else f"String({value})"
+        elif node.conversion == ord("s"):
+            value = f"String({value})"
+        if node.format_spec is None:
+            return value
+        spec, nested = "", []
+        for item in node.format_spec.values:
+            if isinstance(item, ast.Constant):
+                spec += item.value
+            else:
+                spec += f"\x01{len(nested)}\x01"
+                nested.append(self.formatted(item))
+        return format_field(value, spec, nested)
+
+    def format_text(self, text, args, keywords):
+        """`text.format(...)` as a TS template literal, with the format specifications of its fields."""
+        import string
+
+        positional = [self.emit(a) for a in args]
+        named = {k.arg: self.emit(k.value) for k in keywords if k.arg}
+        if len(named) != len(keywords) or any(isinstance(a, ast.Starred) for a in args):
+            unsupported("str.format() with unpacked arguments")
+        counter = iter(range(len(positional) + 1))
+
+        def field(name):
+            if name == "":
+                index = next(counter)
+                if index >= len(positional):
+                    unsupported("str.format() with fewer arguments than fields")
+                return positional[index]
+            if name.isdigit() and int(name) < len(positional):
+                return positional[int(name)]
+            if name in named:
+                return named[name]
+            unsupported(f"str.format() field {name!r}")
+
+        out = "`"
+        for literal, name, spec, conversion in string.Formatter().parse(text):
+            out += template_text(literal)
+            if name is None:
+                continue
+            value = field(name)
+            if conversion in ("r", "a"):
+                value = f"String({value})"  # In messages: the value as text (not Python's repr).
+            elif conversion == "s":
+                value = f"String({value})"
+            nested = []
+            for _, inner, _, _ in string.Formatter().parse(spec or ""):
+                if inner is not None:
+                    nested.append(field(inner))
+            marked = re.sub(r"\{[^{}]*\}", lambda m, c=iter(range(len(nested))): f"\x01{next(c)}\x01", spec or "")
+            out += "${" + format_field(value, marked, nested) + "}"
+        return out + "`"
+
+    def emit_in(self, node, context):
+        """Emit a node in a context; with method_stubs, a method that cannot be translated becomes a stub."""
+        if context != "member" or not isinstance(node, ast.FunctionDef) or not self.rules.get("method_stubs"):
+            return self.emit(node, context=context)
+        imports = dict(self.imports)
+        try:
+            qualified = f"{self.module}.{self.current_class}.{node.name}"
+            if qualified in self.rules.get("unsupported_functions", {}):
+                raise ValueError(self.rules["unsupported_functions"][qualified])
+            self.check_foreign(node, self.foreign)
+            return self.emit(node, context=context)
+        except Exception as error:
+            reason = str(error) if isinstance(error, ValueError) else f"{type(error).__name__}: {error}"
+            name = f"{self.current_class}.{node.name}"
+            self.unsupported.append(f"{name}: {reason}")
+            self.imports = imports  # Drop imports only the failed method needed.
+            static = "staticmethod" in [ast.unparse(d) for d in node.decorator_list]
+            return self.render(
+                self.rules["unsupported_method"],
+                {"name": name, "method": node.name, "reason": reason, "static": static},
+            )
 
     def check_foreign(self, node, foreign):
         """Reject code that uses a dropped import, rather than emit a reference that fails at runtime."""
@@ -533,18 +1014,35 @@ class Transpiler:
         type_positions = {
             id(n)
             for call in ast.walk(node)
-            if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "isinstance" and len(call.args) == 2
+            if isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Name)
+            and call.func.id == "isinstance"
+            and len(call.args) == 2
             for n in ast.walk(call.args[1])
         }
         # Annotations become TS types, so modules used only there are not needed at runtime.
         annotations = [n.annotation for n in ast.walk(node) if isinstance(n, (ast.arg, ast.AnnAssign)) and n.annotation]
         annotations += [n.returns for n in ast.walk(node) if isinstance(n, ast.FunctionDef) and n.returns]
         type_positions |= {id(n) for annotation in annotations for n in ast.walk(annotation)}
+        # Calls that a rule writes inline, without the module (np.isclose of numbers, for example).
+        type_positions |= {
+            id(call.func.value)
+            for call in ast.walk(node)
+            if isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Attribute)
+            and ast.unparse(call.func) in self.rules.get("inline_numpy", ())
+        }
         for name in ast.walk(node):
             if id(name) in type_positions:
                 continue
             if isinstance(name, ast.Name) and isinstance(name.ctx, ast.Load) and name.id in foreign - bound:
                 raise ValueError(f"No rules rule at line {name.lineno}: uses module {name.id}")
+            if (
+                isinstance(name, ast.Name)
+                and isinstance(name.ctx, ast.Load)
+                and name.id in self.unavailable.keys() - bound
+            ):
+                raise ValueError(f"uses {name.id}, a module value that is not translated: {self.unavailable[name.id]}")
 
     def annotate(self, name, annotation, values_only=False):
         """Record the kind of an annotated name, and of its values (`name[]`) for dict[K, V]."""
@@ -557,6 +1055,12 @@ class Transpiler:
             and isinstance(annotation.slice, ast.Tuple)
         ):
             self.annotate(f"{name}[]", annotation.slice.elts[1])
+
+    def lark_parser(self, grammar):
+        """Name the Lark.js parser of this grammar, which generate.py writes next to the module."""
+        name = f"{self.module.split('.')[-1]}_grammar{len(self.grammars)}"
+        self.grammars[name] = grammar.value
+        return self.use(f"!{name}", camel(name))
 
     def use(self, qualified_module, alias=None):
         """Record an import of another module and return its local alias."""
@@ -591,7 +1095,9 @@ class Transpiler:
                     arguments = node.args
                     parameters = {
                         a.arg
-                        for a in arguments.posonlyargs + arguments.args + arguments.kwonlyargs
+                        for a in arguments.posonlyargs
+                        + arguments.args
+                        + arguments.kwonlyargs
                         + [a for a in (arguments.vararg, arguments.kwarg) if a]
                     }
                     captures["locals"] = sorted(bindings - parameters - set(self.declared))
@@ -599,9 +1105,10 @@ class Transpiler:
                     self.shadowed = previous | bindings | parameters | nested
                     # Functions defined inside this one, for binding calls to them.
                     outer_nested = self.nested
-                    self.nested = {**{k: v for k, v in outer_nested.items() if k not in bindings | parameters}, **{
-                        n.name: n for n in ast.walk(node) if isinstance(n, ast.FunctionDef) and n is not node
-                    }}
+                    self.nested = {
+                        **{k: v for k, v in outer_nested.items() if k not in bindings | parameters},
+                        **{n.name: n for n in ast.walk(node) if isinstance(n, ast.FunctionDef) and n is not node},
+                    }
                 outer_class = self.current_class
                 outer_generator = self.generator
                 loop = isinstance(node, (ast.For, ast.While))
@@ -617,7 +1124,10 @@ class Transpiler:
                     self.generator = isinstance(node, ast.FunctionDef) and self.is_generator(node)
                 self.depth += 1
                 try:
-                    return self.render(rule["output"], captures)
+                    output = self.render(rule["output"], captures)
+                    if isinstance(node, ast.FunctionDef) and self.rules.get("inline_locals"):
+                        output = self.inline_locals(output, node, captures["locals"])
+                    return output
                 finally:
                     self.depth -= 1
                     self.current_class = outer_class
@@ -632,16 +1142,229 @@ class Transpiler:
         code = ast.unparse(node) if isinstance(node, ast.AST) else repr(node)
         raise ValueError(f"No {mode} rule at line {getattr(node, 'lineno', '?')}: {code[:180]}")
 
+    def proven(self, node):
+        """[kind, nullable] of an expression, from mypy_types; None if it is not proven."""
+        if not self.rules.get("proven_types") or getattr(node, "lineno", None) is None:
+            return None
+        position = f"{node.lineno}:{node.col_offset}:{node.end_lineno}:{node.end_col_offset}"
+        return self.types.get(self.module, {}).get(position)
+
+    def wrapper_class(self, node):
+        """The ifcopenshell_wrapper class of an expression (triangulation, for example), from mypy_types, or None."""
+        if not self.rules.get("proven_types") or getattr(node, "lineno", None) is None:
+            return None
+        position = f"{node.lineno}:{node.col_offset}:{node.end_lineno}:{node.end_col_offset}:class"
+        return (self.types.get(self.module, {}).get(position) or [None])[0]
+
+    def named_fields(self, node):
+        """The fields of the named tuple that an expression is, in order, from mypy_types; None if it is not one."""
+        if not self.rules.get("proven_types") or getattr(node, "lineno", None) is None:
+            return None
+        position = f"{node.lineno}:{node.col_offset}:{node.end_lineno}:{node.end_col_offset}:fields"
+        return (self.types.get(self.module, {}).get(position) or [None])[0]
+
+    def returns_kind(self, node):
+        """The kind of what a call of a callable value returns, from mypy_types; "unknown" if it is not proven."""
+        if not self.rules.get("proven_types") or getattr(node, "lineno", None) is None:
+            return "unknown"
+        position = f"{node.lineno}:{node.col_offset}:{node.end_lineno}:{node.end_col_offset}:returns"
+        return (self.types.get(self.module, {}).get(position) or ["unknown"])[0]
+
+    def kind(self, node):
+        proven = self.proven(node)
+        if proven and proven[0] != "object":
+            return proven[0]
+        # "object" only says that the value is always true: the rules may know more (a path, a Lark tree).
+        inferred = self.emit(node, "inference")
+        if inferred == "unknown" and isinstance(node, ast.Name):
+            inferred = self.assigned_kind(node.id)
+        if inferred == "unknown" and id(node) in self.annotated_numbers:
+            return "number"
+        return "object" if proven and inferred == "unknown" else inferred
+
+    CASTS = ("as_named_type", "as_type_declaration", "as_simple_type")
+
+    def is_cast_declaration(self, node):
+        """Whether a declaration is the result of an explicit cast (as_named_type(), ...), so that
+        declared_type() exists on its TS type: directly, or through a local only bound to casts."""
+
+        def cast(value):
+            return (
+                isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute) and value.func.attr in self.CASTS
+            )
+
+        if cast(node):
+            return True
+        if not isinstance(node, ast.Name) or self.current_top is None:
+            return False
+        values = [
+            n.value
+            for n in ast.walk(self.current_top)
+            if isinstance(n, (ast.Assign, ast.NamedExpr))
+            and any(
+                isinstance(t, ast.Name) and t.id == node.id
+                for t in (n.targets if isinstance(n, ast.Assign) else [n.target])
+            )
+        ]
+        return bool(values) and all(cast(v) for v in values)
+
+    def assigned_kind(self, name):
+        """The kind of a local that is only bound by plain assignments, when all their values have one kind."""
+        if name in self.scope or name in self.assigning or self.current_top is None:
+            return "unknown"
+        values = []
+        for n in ast.walk(self.current_top):
+            if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in n.targets):
+                if len(n.targets) != 1:
+                    return "unknown"
+                values.append(n.value)
+            elif isinstance(n, ast.NamedExpr) and n.target.id == name:
+                values.append(n.value)
+            elif isinstance(n, (ast.AugAssign, ast.AnnAssign, ast.For, ast.comprehension, ast.withitem)):
+                target = getattr(n, "target", None) or getattr(n, "optional_vars", None)
+                if any(isinstance(t, ast.Name) and t.id == name for t in ast.walk(target or ast.Pass())):
+                    return "unknown"
+            elif isinstance(n, ast.arg) and n.arg == name:
+                return "unknown"
+        if not values:
+            return "unknown"
+        self.assigning.add(name)
+        try:
+            kinds = {self.kind(v) for v in values}
+        finally:
+            self.assigning.discard(name)
+        scalar_like = {"entity", "string", "number", "boolean", "attribute", "scalar"}
+        if not kinds <= scalar_like:
+            return "unknown"
+        if len(kinds) == 1:
+            return kinds.pop()
+        # Mixed kinds whose truthiness is the same in Python and JS.
+        return "attribute" if "attribute" in kinds else "scalar"
+
+    def inferred_return(self, callee):
+        """The kind of what a function of this module with no return annotation returns, from the kinds
+        that mypy proves for its return values; unknown when they differ or are not proven."""
+        if not isinstance(callee, ast.Name) or callee.id not in self.functions or callee.id in self.shadowed:
+            return "unknown"
+        function = self.functions[callee.id]
+        if function.returns is not None:
+            return "unknown"
+        kinds = set()
+        for node in ast.walk(function):
+            if isinstance(node, ast.Return) and node.value is not None:
+                if isinstance(node.value, ast.Constant) and node.value.value is None:
+                    continue
+                proven = self.proven(node.value)
+                if isinstance(node.value, ast.Constant):
+                    value = node.value.value
+                    kinds.add(
+                        "string" if isinstance(value, str) else "boolean" if isinstance(value, bool) else "number"
+                    )
+                else:
+                    kinds.add(proven[0] if proven else "unknown")
+        return kinds.pop() if len(kinds) == 1 else "unknown"
+
+    def element_kind(self, node):
+        """The kind of the elements of a list, tuple, set or comprehension; unknown when they differ."""
+        if isinstance(node, (ast.ListComp, ast.GeneratorExp, ast.SetComp)):
+            return self.kind(node.elt)
+        # file.by_type(...) gives entities.
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "by_type"
+            and self.kind(node.func.value) == "file"
+        ):
+            return "entity"
+        if isinstance(node, (ast.List, ast.Tuple, ast.Set)) and node.elts:
+            kinds = {self.kind(e) for e in node.elts}
+            return kinds.pop() if len(kinds) == 1 else "unknown"
+        if isinstance(node, ast.Name) and f"{node.id}[]" in self.symbols:
+            return self.symbols[f"{node.id}[]"]
+        if isinstance(node, ast.Name) and node.id in self.scope and node.id not in self.shadowed - set(self.scope):
+            annotation = ast.parse(self.scope[node.id]).body[0].value
+            if (
+                isinstance(annotation, ast.Subscript)
+                and ast.unparse(annotation.value) in ("list", "List", "Sequence", "set", "Set", "Iterable")
+                and not isinstance(annotation.slice, ast.Tuple)
+            ):
+                return self.emit(annotation.slice, "annotation_kinds")
+        if self.rules.get("proven_types") and getattr(node, "lineno", None) is not None:
+            position = f"{node.lineno}:{node.col_offset}:{node.end_lineno}:{node.end_col_offset}:elements"
+            if proven := self.types.get(self.module, {}).get(position):
+                return proven[0]
+        return "unknown"
+
+    def nullable(self, node):
+        proven = self.proven(node)
+        return not proven or proven[1]
+
+    def ident(self, name):
+        # points_ avoids clashing with points, so it keeps its underscore.
+        stripped = name.rstrip("_")
+        name = camel(stripped) + name[len(stripped) :] if stripped else name
+        return f"{name}_" if name in self.rules.get("reserved", ()) else name
+
+    def inline_locals(self, code, function, names):
+        """Move declarations from the top of a rendered function to where locals are first bound.
+
+        A local whose binding did not render as a plain assignment or loop stays declared at the top.
+        """
+        declared = re.search(r"^ *let \w+: any(?:, \w+: any)*;\r?\n", code, re.M)
+        if not declared:
+            return code
+        sites = declaration_sites(function)
+        start, end = declared.span()
+        head, body = code[:start], code[end:]
+        remaining = []
+        for name in names:
+            local = re.escape(self.ident(name))
+            site = sites.get(name, "top")
+            if site is None:
+                continue
+            if site in ("const", "let"):
+                dynamic = "|".join(self.rules.get("dynamic_initializers", ()))
+                assignment = re.search(rf"^( *){local} = (?=({dynamic})?)", body, re.M)
+                found = assignment is not None
+                if found:
+                    annotation = ": any" if assignment[2] is not None else ""
+                    declaration = f"{assignment[1]}{site} {self.ident(name)}{annotation} = "
+                    body = body[: assignment.start()] + declaration + body[assignment.end() :]
+            elif site != "top":
+                pattern = rf"^( *)for \(((?:const |let )?)({local}|\[[\w, ]*\b{local}\b[\w, ]*\]) of "
+                body, found = re.subn(pattern, rf"\g<1>for ({site[1]} \g<3> of ", body, count=1, flags=re.M)
+            else:
+                found = 0
+            if not found:
+                remaining.append(self.ident(name))
+        declaration = "  let " + ", ".join(f"{name}: any" for name in remaining) + ";\n" if remaining else ""
+        return head + declaration + body
+
     def discover_imports(self, module):
         """Local names bound by imports of other ifcopenshell modules."""
         self.import_aliases = {}
         self.runtime_names = {}
+        # Top-level names of all imported modules, for overloading_modules.
+        self.imported_modules = {
+            alias.name.split(".")[0]
+            for node in ast.walk(module)
+            if isinstance(node, ast.Import)
+            for alias in node.names
+        } | {
+            node.module.split(".")[0]
+            for node in ast.walk(module)
+            if isinstance(node, ast.ImportFrom) and node.module and node.level == 0
+        }
         runtime = self.rules.get("runtime_modules", {})
         for node in ast.walk(module):
             # Python modules with a hand-written TypeScript counterpart: local name -> (module, member).
             if isinstance(node, ast.Import):
                 for alias in node.names:
-                    if alias.name in runtime and (alias.asname or "." not in alias.name) and runtime[alias.name].get("plain_import", True):
+                    if (
+                        alias.name in runtime
+                        and (alias.asname or "." not in alias.name)
+                        and runtime[alias.name].get("plain_import", True)
+                    ):
                         self.runtime_names[alias.asname or alias.name] = (alias.name, None)
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module in runtime:
                 for alias in node.names:
@@ -655,33 +1378,47 @@ class Transpiler:
                     qualified = f"{node.module.removeprefix('ifcopenshell.')}.{alias.name}"
                     self.import_aliases[alias.asname or alias.name] = qualified
 
-    def translate(self, source, module=None):
+    def translate(self, source, module=None, root=None, source_path=None):
+        """`root` is the path from the output file to the package sources (src/ of ifcopenshell-js), and
+        `source_path` the Python file that the header names; both follow from `module` by default."""
         self.module = module
+        self.root = root if root is not None else "../" * (len(module.split(".")) - 1) if module else ""
+        self.source_path = source_path or f"ifcopenshell/{(module or '').replace('.', '/')}.py"
+        self.grammars = {}
         tree = ast.parse(source)
         static_classmethods(tree)
         untyped_overloads(tree)
         mark_checked_reads(tree)
         tree.body = flatten_type_checking(tree.body)
+        drop_native_fallbacks(tree, set(self.rules.get("native_functions", [])))
         self.functions = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+        self.annotated_numbers = annotated_numbers(tree)
         named_tuples = {
             n.name
             for n in tree.body
-            if isinstance(n, ast.ClassDef) and any(ast.unparse(b) in ("NamedTuple", "typing.NamedTuple") for b in n.bases)
+            if isinstance(n, ast.ClassDef)
+            and any(ast.unparse(b) in ("NamedTuple", "typing.NamedTuple") for b in n.bases)
         }
         typed_dicts = {
             n.name
             for n in tree.body
             if isinstance(n, ast.ClassDef) and any(ast.unparse(b).endswith("TypedDict") for b in n.bases)
         }
-        self.classes = {n.name: n for n in tree.body if isinstance(n, ast.ClassDef) and n.name not in named_tuples | typed_dicts}
-        self.typed_dicts = typed_dicts
-        self.globals = set(self.functions) | named_tuples | {
-            t.id
-            for n in tree.body
-            if isinstance(n, (ast.Assign, ast.AnnAssign))
-            for t in (n.targets if isinstance(n, ast.Assign) else [n.target])
-            if isinstance(t, ast.Name)
+        self.classes = {
+            n.name: n for n in tree.body if isinstance(n, ast.ClassDef) and n.name not in named_tuples | typed_dicts
         }
+        self.typed_dicts = typed_dicts
+        self.globals = (
+            set(self.functions)
+            | named_tuples
+            | {
+                t.id
+                for n in tree.body
+                if isinstance(n, (ast.Assign, ast.AnnAssign))
+                for t in (n.targets if isinstance(n, ast.Assign) else [n.target])
+                if isinstance(t, ast.Name)
+            }
+        )
         self.discover_imports(tree)
         self.aliases = {
             n.targets[0].id: [e.value for e in n.value.slice.elts]
@@ -705,9 +1442,20 @@ class Transpiler:
         self.unsupported = []
         self.symbols = {}
         self.imports = {}
-        foreign = self.foreign_names(tree)
+        foreign = self.foreign = self.foreign_names(tree)
+        # Top-level names of the modules this module imports.
+        self.module_imports = {
+            a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names
+        } | {
+            n.module.split(".")[0]
+            for n in ast.walk(tree)
+            if isinstance(n, ast.ImportFrom) and n.module and n.level == 0
+        }
+        self.unavailable = {}
+        self.text_parameters = {}
         output = []
         for node in tree.body:
+            self.current_top = node
             functions = [node] if isinstance(node, ast.FunctionDef) else []
             if isinstance(node, ast.ClassDef):
                 functions = [n for n in node.body if isinstance(n, ast.FunctionDef)]
@@ -722,10 +1470,18 @@ class Transpiler:
             # Names only ever bound to list literals: as a numpy index they select several items (np_XZ = [0, 2]).
             bound = collections.defaultdict(set)
             for n in ast.walk(node):
-                for target in n.targets if isinstance(n, ast.Assign) else [n.target] if isinstance(n, (ast.AnnAssign, ast.AugAssign, ast.For)) else []:
+                for target in (
+                    n.targets
+                    if isinstance(n, ast.Assign)
+                    else [n.target]
+                    if isinstance(n, (ast.AnnAssign, ast.AugAssign, ast.For))
+                    else []
+                ):
                     for name in ast.walk(target):
                         if isinstance(name, ast.Name):
-                            bound[name.id].add(isinstance(n, ast.Assign) and target is name and isinstance(n.value, ast.List))
+                            bound[name.id].add(
+                                isinstance(n, ast.Assign) and target is name and isinstance(n.value, ast.List)
+                            )
             self.list_names = {name for name, kinds in bound.items() if kinds == {True}}
             self.declared = []
             self.shadowed = set()
@@ -734,10 +1490,15 @@ class Transpiler:
                 # Annotated attributes, at class level or as self.x: T in methods.
                 for n in ast.walk(node):
                     if isinstance(n, ast.AnnAssign) and (
-                        n in node.body and isinstance(n.target, ast.Name)
-                        or isinstance(n.target, ast.Attribute) and isinstance(n.target.value, ast.Name) and n.target.value.id == "self"
+                        n in node.body
+                        and isinstance(n.target, ast.Name)
+                        or isinstance(n.target, ast.Attribute)
+                        and isinstance(n.target.value, ast.Name)
+                        and n.target.value.id == "self"
                     ):
-                        self.annotate(f"self.{n.target.id if isinstance(n.target, ast.Name) else n.target.attr}", n.annotation)
+                        self.annotate(
+                            f"self.{n.target.id if isinstance(n.target, ast.Name) else n.target.attr}", n.annotation
+                        )
             for n in ast.walk(node):
                 if isinstance(n, ast.AnnAssign) and isinstance(n.target, ast.Name):
                     self.annotate(n.target.id, n.annotation, values_only=True)
@@ -748,11 +1509,95 @@ class Transpiler:
                         for a in function.args.args + function.args.kwonlyargs
                     }
                 )
+                # Annotated parameters of nested functions, unless the name is taken.
+                for nested in ast.walk(function):
+                    if isinstance(nested, ast.FunctionDef) and nested is not function:
+                        for a in nested.args.args + nested.args.kwonlyargs:
+                            if a.annotation is not None and a.arg not in self.symbols:
+                                self.symbols[a.arg] = self.emit(a.annotation, "annotation_kinds")
+            # A parameter with no annotation that the function uses only as the receiver of text methods
+            # (text.upper(), text.split(...)) is text.
+            for function in functions:
+                for argument in function.args.args + function.args.kwonlyargs:
+                    if argument.annotation is not None:
+                        continue
+                    uses = [
+                        n
+                        for n in ast.walk(function)
+                        if isinstance(n, ast.Name) and n.id == argument.arg and isinstance(n.ctx, ast.Load)
+                    ]
+                    receivers = {
+                        id(n.func.value)
+                        for n in ast.walk(function)
+                        if isinstance(n, ast.Call)
+                        and isinstance(n.func, ast.Attribute)
+                        and isinstance(n.func.value, ast.Name)
+                        and n.func.value.id == argument.arg
+                        and n.func.attr in TEXT_METHODS
+                    }
+                    rebound = any(
+                        isinstance(n, ast.Name) and n.id == argument.arg and isinstance(n.ctx, ast.Store)
+                        for n in ast.walk(function)
+                    )
+                    tested = {
+                        id(n)
+                        for n in ast.walk(function)
+                        for test in [getattr(n, "test", None)]
+                        if isinstance(test, ast.Name)
+                        and test.id == argument.arg
+                        or isinstance(test, ast.UnaryOp)
+                        and isinstance(test.operand, ast.Name)
+                        and test.operand.id == argument.arg
+                        for n in [test.operand if isinstance(test, ast.UnaryOp) else test]
+                    }
+                    # Passed to a text parameter of a function of this module (found earlier in the module).
+                    passed = {
+                        id(value)
+                        for n in ast.walk(function)
+                        if isinstance(n, ast.Call)
+                        and isinstance(n.func, ast.Name)
+                        and n.func.id in self.text_parameters
+                        for i, value in enumerate(n.args)
+                        if isinstance(value, ast.Name)
+                        and value.id == argument.arg
+                        and i < len(self.functions[n.func.id].args.args)
+                        and self.functions[n.func.id].args.args[i].arg in self.text_parameters[n.func.id]
+                    }
+                    if (
+                        (receivers or passed)
+                        and not rebound
+                        and all(id(n) in receivers | tested | passed for n in uses)
+                    ):
+                        self.symbols[argument.arg] = "string"
+                        self.text_parameters.setdefault(function.name, set()).add(argument.arg)
+            # A parameter defaulting to True or False is a flag, whatever its annotation says. A parameter
+            # with no annotation and a number or text default has the kind of its default.
+            for function in functions:
+                arguments = function.args
+                positional = arguments.args[len(arguments.args) - len(arguments.defaults) :]
+                for argument, default in [
+                    *zip(positional, arguments.defaults),
+                    *zip(arguments.kwonlyargs, arguments.kw_defaults),
+                ]:
+                    if not isinstance(default, ast.Constant):
+                        continue
+                    if isinstance(default.value, bool):
+                        self.symbols[argument.arg] = "boolean"
+                    elif argument.annotation is None and isinstance(default.value, (int, float, str)):
+                        self.symbols[argument.arg] = "string" if isinstance(default.value, str) else "number"
             # Resolve local data shapes without embedding target-language decisions here.
             bindings = [n for n in ast.walk(node) if isinstance(n, (ast.Assign, ast.AnnAssign, ast.NamedExpr))]
+            # A parameter annotated as a union of kinds (an entity or a list) keeps no single kind when
+            # the function rebinds it, as in `x = [x]`: the rebinding does not say what callers pass.
+            union_parameters = {
+                a.arg
+                for function in functions
+                for a in function.args.args + function.args.kwonlyargs
+                if a.annotation is not None and self.emit(a.annotation, "annotation_kinds") == "unknown"
+            }
             for _ in range(len(bindings) + 1):
                 previous = self.symbols.copy()
-                seen = {}
+                seen = {name: {"unknown"} for name in union_parameters}
                 for binding in bindings:
                     value = binding.value
                     if value is None:
@@ -770,12 +1615,19 @@ class Transpiler:
                                 seen.setdefault(target.id, set()).add("unknown")
                     for target in targets:
                         # An empty {} does not make a non-string-keyed dict a string-keyed one.
-                        if isinstance(target, ast.Name) and kind != "unknown" and not (kind == "dict" and self.symbols.get(target.id) == "map"):
+                        if (
+                            isinstance(target, ast.Name)
+                            and kind != "unknown"
+                            and not (kind == "dict" and self.symbols.get(target.id) == "map")
+                        ):
                             self.symbols[target.id] = kind
                             seen.setdefault(target.id, set()).add(kind)
                 # A name bound to values of different kinds (a dict here, a list there) has no single kind.
                 for name, kinds in seen.items():
-                    if len(kinds - {"dict"} if "map" in kinds else kinds) > 1:
+                    # An attribute read (entity[1]) has the kind of the other values of the name.
+                    if "attribute" in kinds and len(kinds) == 2:
+                        self.symbols[name] = (kinds - {"attribute"}).pop()
+                    elif len(kinds - {"dict"} if "map" in kinds else kinds) > 1:
                         self.symbols[name] = "unknown"
                 # A dict indexed by tuples or entities needs non-string keys.
                 for subscript in ast.walk(node):
@@ -799,12 +1651,19 @@ class Transpiler:
                         and isinstance(call.func.value, ast.Name)
                         and self.symbols.get(call.func.value.id) == "dict"
                         and call.args
-                        and (isinstance(call.args[0], ast.Tuple) or self.emit(call.args[0], "inference") in ("entity", "number"))
+                        and (
+                            isinstance(call.args[0], ast.Tuple)
+                            or self.emit(call.args[0], "inference") in ("entity", "number")
+                        )
                     ):
                         self.symbols[call.func.value.id] = "map"
                 # Loop variables over an annotated dict's values: for k, v in d.items() and for v in d.values().
                 for loop in ast.walk(node):
-                    if isinstance(loop, ast.For) and isinstance(loop.iter, ast.Call) and isinstance(loop.iter.func, ast.Attribute):
+                    if (
+                        isinstance(loop, ast.For)
+                        and isinstance(loop.iter, ast.Call)
+                        and isinstance(loop.iter.func, ast.Attribute)
+                    ):
                         method, target = loop.iter.func.attr, loop.target
                         if method == "items" and isinstance(target, ast.Tuple) and len(target.elts) == 2:
                             target = target.elts[1]
@@ -813,7 +1672,7 @@ class Transpiler:
                         prefix = f"{value_path(loop.iter.func.value)}[]"
                         if isinstance(target, ast.Name) and prefix in self.symbols:
                             for key in [k for k in self.symbols if k == prefix or k.startswith(prefix + "[]")]:
-                                self.symbols[target.id + key[len(prefix):]] = self.symbols[key]
+                                self.symbols[target.id + key[len(prefix) :]] = self.symbols[key]
                 if previous == self.symbols:
                     break
             # A parameter rebound to another kind of value (products = set(products)) is typed any, as is
@@ -824,38 +1683,88 @@ class Transpiler:
                 checked = {
                     n.args[0].id
                     for n in ast.walk(function)
-                    if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in ("isinstance", "hasattr")
-                    and n.args and isinstance(n.args[0], ast.Name)
+                    if isinstance(n, ast.Call)
+                    and isinstance(n.func, ast.Name)
+                    and n.func.id in ("isinstance", "hasattr")
+                    and n.args
+                    and isinstance(n.args[0], ast.Name)
                 }
                 narrowed = rebound | checked
+                # Set parameters accept any Iterable, unless the function changes them in place.
+                mutated = {
+                    n.func.value.id
+                    for n in ast.walk(function)
+                    if isinstance(n, ast.Call)
+                    and isinstance(n.func, ast.Attribute)
+                    and isinstance(n.func.value, ast.Name)
+                    and n.func.attr in ("add", "discard", "remove", "update", "clear", "pop")
+                }
                 for a in function.args.args + function.args.kwonlyargs:
+                    if (
+                        a.annotation
+                        and a.arg in mutated
+                        and ast.unparse(a.annotation).startswith(("set[", "Set[", "set"))
+                    ):
+                        a.widened = True
                     annotated = self.emit(a.annotation, "annotation_kinds") if a.annotation else None
                     # Checked with isinstance, then rebound (x = [x]): the value is not of its annotated type.
-                    if a.annotation and (self.symbols.get(a.arg) != annotated or a.arg in narrowed and annotated == "unknown" or a.arg in rebound & checked):
+                    if a.annotation and (
+                        self.symbols.get(a.arg) != annotated
+                        or a.arg in narrowed
+                        and annotated == "unknown"
+                        or a.arg in rebound & checked
+                    ):
                         a.widened = True
                     if a.annotation and a.arg in rebound & checked and self.symbols.get(a.arg) == annotated:
                         self.symbols[a.arg] = "unknown"  # Its truthiness, length and items are checked at runtime.
             qualified = f"{module}.{getattr(node, 'name', '')}"
             try:
-                if isinstance(node, (ast.FunctionDef, ast.ClassDef)) and qualified in self.rules.get("hand_written", {}):
+                if qualified in self.rules.get("unsupported_functions", {}):
+                    raise ValueError(self.rules["unsupported_functions"][qualified])
+                if isinstance(node, (ast.FunctionDef, ast.ClassDef)) and qualified in self.rules.get(
+                    "hand_written", {}
+                ):
                     target = self.rules["hand_written"][qualified]
-                    output.append(self.render(self.rules["hand_written_import"], {"name": node.name, "target": target}).rstrip())
+                    output.append(
+                        self.render(self.rules["hand_written_import"], {"name": node.name, "target": target}).rstrip()
+                    )
                     continue
                 if isinstance(node, ast.FunctionDef) and qualified in self.precomputed:
                     parameter = node.args.args[0].arg
                     data = self.precomputed[qualified]
-                    result = self.render(self.rules["precomputed_function"], {"name": node.name, "parameter": parameter, "data": data})
+                    result = self.render(
+                        self.rules["precomputed_function"], {"name": node.name, "parameter": parameter, "data": data}
+                    )
                     output.append(result.rstrip())
                     continue
                 locates_module = isinstance(node, ast.Assign) and "__file__" in ast.unparse(node.value)
                 type_alias = isinstance(node, ast.Assign) and is_type(node.value)
                 if not isinstance(node, (ast.Import, ast.ImportFrom)) and not locates_module and not type_alias:
-                    self.check_foreign(node, foreign)
+                    if isinstance(node, ast.ClassDef) and self.rules.get("method_stubs"):
+                        # Methods are checked one by one in emit_in, so that one method does not stop its class.
+                        for part in node.bases + node.keywords + node.decorator_list + node.body:
+                            if not isinstance(part, ast.FunctionDef):
+                                self.check_foreign(part, foreign)
+                    else:
+                        self.check_foreign(node, foreign)
                 result = self.emit(node).rstrip()
             except Exception as error:
                 name = getattr(node, "name", f"line {node.lineno}")
                 reason = str(error) if isinstance(error, ValueError) else f"{type(error).__name__}: {error}"
                 self.unsupported.append(f"{name}: {reason}")
+                targets = [t for n in [node] if isinstance(n, ast.Assign) for t in n.targets] + (
+                    [node.target] if isinstance(node, ast.AnnAssign) else []
+                )
+                if targets and all(isinstance(t, ast.Name) for t in targets) and self.rules.get("module_value_stubs"):
+                    value = node.value
+                    if isinstance(value, ast.Call) and ast.unparse(value.func).split(".")[-1] in ("TypeVar", "NewType"):
+                        # A type variable that annotations use: any.
+                        output.append("\n".join(f"export type {t.id} = any;" for t in targets))
+                        continue
+                    # The module still loads; functions that use this value become stubs with this reason.
+                    self.unavailable.update({t.id: reason for t in targets})
+                    output.append("\n".join(f"export const {self.ident(t.id)}: any = undefined;" for t in targets))
+                    continue
                 if not isinstance(node, (ast.FunctionDef, ast.ClassDef)):
                     raise ValueError(reason) from error  # Never silently discard module data.
                 self.imports = imports  # Drop imports only the failed function needed.
@@ -879,7 +1788,7 @@ if __name__ == "__main__":
     parser.add_argument("--rules", type=Path, default=Path(__file__).with_name("ts.yaml"))
     parser.add_argument("-o", "--output", type=Path)
     args = parser.parse_args()
-    compiler = Transpiler(args.rules, build_index())
+    compiler = Transpiler(args.rules, build_index(), types=mypy_types.load())
     source = args.source.resolve()
     name = module_name(source) if source.is_relative_to(PACKAGE) else None
     result = compiler.translate(source.read_text(encoding="utf-8"), name)

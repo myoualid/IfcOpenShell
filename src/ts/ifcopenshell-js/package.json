@@ -28,25 +28,30 @@
       "cdn": "./dist/browser/serializers/index.js",
       "import": "./dist/serializers/index.js"
     },
+    "./helpers": {
+      "types": "./dist/helpers/index.d.ts",
+      "cdn": "./dist/browser/helpers/index.js",
+      "import": "./dist/helpers/index.js"
+    },
     "./util": {
-      "types": "./dist/python/util/index.d.ts",
-      "cdn": "./dist/browser/python/util/index.js",
-      "import": "./dist/python/util/index.js"
+      "types": "./dist/util/index.d.ts",
+      "cdn": "./dist/browser/util/index.js",
+      "import": "./dist/util/index.js"
     },
     "./util/*": {
-      "types": "./dist/python/util/*.d.ts",
-      "cdn": "./dist/browser/python/util/*.js",
-      "import": "./dist/python/util/*.js"
+      "types": "./dist/util/*.d.ts",
+      "cdn": "./dist/browser/util/*.js",
+      "import": "./dist/util/*.js"
     },
     "./api": {
-      "types": "./dist/python/api/index.d.ts",
-      "cdn": "./dist/browser/python/api/index.js",
-      "import": "./dist/python/api/index.js"
+      "types": "./dist/api/index.d.ts",
+      "cdn": "./dist/browser/api/index.js",
+      "import": "./dist/api/index.js"
     },
     "./api/*": {
-      "types": "./dist/python/api/*/index.d.ts",
-      "cdn": "./dist/browser/python/api/*/index.js",
-      "import": "./dist/python/api/*/index.js"
+      "types": "./dist/api/*/index.d.ts",
+      "cdn": "./dist/browser/api/*/index.js",
+      "import": "./dist/api/*/index.js"
     }
   },
   "files": [
@@ -60,7 +65,6 @@
     "build:browser": "node scripts/build-browser.mjs",
     "build:browser:local": "node scripts/build-browser.mjs --local",
     "generate": "python ../../transpiler/generate.py",
-    "record": "python ../../transpiler/parity/record.py",
     "docs": "typedoc",
     "docs:sphinx": "typedoc --options typedoc.sphinx.jsonc && node scripts/prepare-sphinx-docs.mjs",
     "docs:check": "typedoc --emit none",
@@ -68,12 +72,13 @@
     "lint:docs": "cd ../../../docs/ifcopenshell/examples && eslint .",
     "prepack": "npm run build",
     "test": "vitest run",
-    "test:report": "vitest run tests/python --reporter=default --reporter=json --outputFile.json=../../transpiler/parity/results.json",
     "test:browser": "vitest run --config vitest.browser.config.ts",
+    "test:report": "vitest run tests/generated --reporter=default --reporter=json --outputFile.json=../../transpiler/test-results.json",
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@ifcopenshell/wasm": "^0.1.0"
+    "@ifcopenshell/wasm": "^0.1.0",
+    "temporal-polyfill": "^1.0.8"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

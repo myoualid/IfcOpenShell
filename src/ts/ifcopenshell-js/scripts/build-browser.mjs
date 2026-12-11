@@ -35,6 +35,9 @@ const keepRelative = {
 	setup( build ) {
 
 		build.onResolve( { filter: /^\.\.?\// }, ( args ) => args.kind === 'entry-point' ? undefined : { path: args.path, external: true } );
+		// The Lark.js grammars use require("util"), if it exists, only to print values: give them null.
+		build.onResolve( { filter: /^util$/ }, () => ( { path: 'util', namespace: 'no-util' } ) );
+		build.onLoad( { filter: /.*/, namespace: 'no-util' }, () => ( { contents: 'module.exports = null;' } ) );
 
 	},
 };

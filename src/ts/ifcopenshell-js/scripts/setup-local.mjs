@@ -9,7 +9,7 @@
 //      a native WASM build of this checkout when there is one (see that package's
 //      scripts/stage.mjs), otherwise from the published @ifcopenshell/wasm package,
 //      at the version src/bonsaiweb depends on.
-//   2. src/python/util and src/python/api, transpiled from ifcopenshell-python by
+//   2. src/util and src/api, transpiled from ifcopenshell-python by
 //      src/transpiler/generate.py. Regenerated when the Python sources or the
 //      transpiler changed since the last run.
 //
@@ -31,8 +31,8 @@ const WASM_PACKAGE = resolve(PACKAGE_ROOT, '..', 'ifcopenshell-wasm');
 const BONSAIWEB = resolve(REPO_ROOT, 'src', 'bonsaiweb');
 const TRANSPILER = resolve(REPO_ROOT, 'src', 'transpiler');
 const PYTHON_PACKAGE = resolve(REPO_ROOT, 'src', 'ifcopenshell-python', 'ifcopenshell');
-const GENERATED = join(PACKAGE_ROOT, 'src', 'python');
-// Inside src/python/util, which is ignored, so the stamp is never committed.
+const GENERATED = join(PACKAGE_ROOT, 'src');
+// Inside src/util, which is ignored, so the stamp is never committed.
 const STAMP = join(GENERATED, 'util', '.generated');
 
 const force = process.argv.includes('--force');
@@ -135,7 +135,7 @@ function newestMtime(path) {
   if (!stat.isDirectory()) return stat.mtimeMs;
   let newest = 0;
   for (const entry of readdirSync(path, { withFileTypes: true })) {
-    if (entry.name === '__pycache__' || entry.name === 'parity') continue;
+    if (entry.name === '__pycache__') continue;
     newest = Math.max(newest, newestMtime(join(path, entry.name)));
   }
   return newest;
