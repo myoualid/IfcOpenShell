@@ -1519,11 +1519,14 @@ fn shadeSurface(in: VsOut, front_facing: bool) -> vec4<f32> {
     let fill = max(dot(n, u_frame.fill_dir.xyz),  0.0);
     let lp   = u_frame.light_params;
 
-    // Technical and clay surfaces replace the model's colour with a flat
-    // one; an explicit colour override still shows through.
+    // Technical and clay surfaces replace the model's colour and opacity with
+    // a flat, opaque one (glass reads as a lit pane, not as the background
+    // behind it); an explicit colour override still shows through.
     let style = u32(u_frame.shading.x + 0.5);
+    let replaced = style != 0u && in.has_override == 0u;
     var albedo = in.color.xyz;
-    if (style != 0u && in.has_override == 0u) { albedo = u_frame.base_color.xyz; }
+    if (replaced) { albedo = u_frame.base_color.xyz; }
+    let base_alpha = select(in.color.a, 1.0, replaced);
 
     // Surface finish. `fres` is the share of the sky reflected (Schlick, so
     // it climbs at grazing angles); `spec` a Blinn-Phong highlight of the key
@@ -1591,7 +1594,7 @@ fn shadeSurface(in: VsOut, front_facing: bool) -> vec4<f32> {
         let hc = u_frame.atmosphere_color.xyz;
         color = mix(color, select(pow(hc, vec3<f32>(1.0 / 2.2)), hc, encoded_out), haze);
     }
-    let alpha_out = min(in.color.a + (1.0 - in.color.a) * fres, u_frame.xray_alpha_cap);
+    let alpha_out = min(base_alpha + (1.0 - base_alpha) * fres, u_frame.xray_alpha_cap);
     return vec4<f32>(select(srgbToLinear(color), color, encoded_out), alpha_out);
 }
 
