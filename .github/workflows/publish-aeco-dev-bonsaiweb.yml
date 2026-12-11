@@ -301,7 +301,8 @@ jobs:
           shopt -s nullglob
           for key in ifcopenshell viewer gui bonsaiweb; do
             for file in packs/aeco-dev-"$key"-*.tgz; do
-              npm publish "$file" --access public --tag latest
+              # "./": npm reads a bare "packs/x.tgz" as the GitHub repository packs/x.tgz.
+              npm publish "./$file" --access public --tag latest
             done
           done
 
