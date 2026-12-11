@@ -157,11 +157,9 @@ namespace ifcopenshell::geom {
 
 				std::vector<std::vector<clash_task>> threaded_tasks = allocate_tasks_to_threads(task_queue);
 
-				std::vector<std::thread> threads;
 				std::mutex results_mutex;
 
-				for (auto& tasks : threaded_tasks) {
-					threads.emplace_back([this, &tasks, &results, &results_mutex, tolerance, check_all] {
+				run_task_groups(threaded_tasks, [this, &results, &results_mutex, tolerance, check_all](std::vector<clash_task>& tasks) {
 						std::vector<clash> thread_results;
 						for (auto& task : tasks) {
 							const auto& obb_a = obbs_.find(task.a)->second;
@@ -226,14 +224,7 @@ namespace ifcopenshell::geom {
 							std::lock_guard<std::mutex> lock(results_mutex);
 							results.insert(results.end(), thread_results.begin(), thread_results.end());
 						}
-					});
-				}
-
-				for (auto& thread : threads) {
-					if (thread.joinable()) {
-						thread.join();
-					}
-				}
+				});
 
 				return results;
 			}
@@ -287,11 +278,9 @@ namespace ifcopenshell::geom {
 
 				std::vector<std::vector<clash_task>> threaded_tasks = allocate_tasks_to_threads(task_queue);
 
-				std::vector<std::thread> threads;
 				std::mutex results_mutex;
 
-				for (auto& tasks : threaded_tasks) {
-					threads.emplace_back([this, &tasks, &results, &results_mutex, allow_touching] {
+				run_task_groups(threaded_tasks, [this, &results, &results_mutex, allow_touching](std::vector<clash_task>& tasks) {
 						std::vector<clash> thread_results;
 						for (auto& task : tasks) {
 							const auto& obb_a = obbs_.find(task.a)->second;
@@ -310,14 +299,7 @@ namespace ifcopenshell::geom {
 							std::lock_guard<std::mutex> lock(results_mutex);
 							results.insert(results.end(), thread_results.begin(), thread_results.end());
 						}
-					});
-				}
-
-				for (auto& thread : threads) {
-					if (thread.joinable()) {
-						thread.join();
-					}
-				}
+				});
 
 				return results;
 			}
@@ -372,11 +354,9 @@ namespace ifcopenshell::geom {
 
 				std::vector<std::vector<clash_task>> threaded_tasks = allocate_tasks_to_threads(task_queue);
 
-				std::vector<std::thread> threads;
 				std::mutex results_mutex;
 
-				for (auto& tasks : threaded_tasks) {
-					threads.emplace_back([this, &tasks, &results, &results_mutex, clearance, check_all] {
+				run_task_groups(threaded_tasks, [this, &results, &results_mutex, clearance, check_all](std::vector<clash_task>& tasks) {
 						std::vector<clash> thread_results;
 						for (auto& task : tasks) {
 							const auto& obb_a = obbs_.find(task.a)->second;
@@ -395,14 +375,7 @@ namespace ifcopenshell::geom {
 							std::lock_guard<std::mutex> lock(results_mutex);
 							results.insert(results.end(), thread_results.begin(), thread_results.end());
 						}
-					});
-				}
-
-				for (auto& thread : threads) {
-					if (thread.joinable()) {
-						thread.join();
-					}
-				}
+				});
 
 				return results;
 			}
@@ -1122,9 +1095,34 @@ namespace ifcopenshell::geom {
 				return box_set;
 			}
 
+			// Runs fn on each group of tasks, each group in its own thread. A wasm
+			// build without threads cannot start a thread, so there the groups
+			// run one after the other in the calling thread.
+			template <typename Fn>
+			void run_task_groups(std::vector<std::vector<clash_task>>& groups, Fn fn) const {
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+				for (auto& tasks : groups) {
+					fn(tasks);
+				}
+#else
+				std::vector<std::thread> threads;
+				for (auto& tasks : groups) {
+					threads.emplace_back([&fn, &tasks] { fn(tasks); });
+				}
+				for (auto& thread : threads) {
+					thread.join();
+				}
+#endif
+			}
+
 			std::vector<std::vector<clash_task>> allocate_tasks_to_threads(
 					std::vector<clash_task>& task_queue) const {
-				int num_threads = std::thread::hardware_concurrency();
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+				// A wasm build without threads runs the tasks in one group.
+				int num_threads = 1;
+#else
+				int num_threads = (std::max)(1, static_cast<int>(std::thread::hardware_concurrency()));
+#endif
 				std::vector<std::vector<clash_task>> threaded_tasks(num_threads);
 
 				size_t tasks_per_thread = task_queue.size() / num_threads;
