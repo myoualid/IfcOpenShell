@@ -3,7 +3,7 @@
 // The samples of the docs (docs/examples, scripts/examples.mjs). A sample
 // of headless/ runs in Node; each other sample runs in
 // docs/examples/index.html. The test gives the files that a sample names:
-// /model.ifc and the assets folder /bonsai/. A sample passes when it ends
+// /model.ifc, the assets folder /bonsai/ and the tileset /tiles/. A sample passes when it ends
 // with no error: its checks after the end tag throw when a result is wrong.
 // The samples named *.test run in Vitest (npm test).
 
@@ -54,6 +54,8 @@ for ( const sample of samples().filter( ( { name } ) => ! name.endsWith( '.test'
 
 		} );
 		await page.route( '**/model.ifc', ( route ) => route.fulfill( { path: model } ) );
+		// the server answers the range requests of the viewer
+		await page.route( '**/tiles/**', ( route ) => route.continue( { url: route.request().url().replace( /\/tiles\//, '/tests/fixtures/world/' ) } ) );
 		await page.route( '**/bonsai/**', ( route ) => {
 
 			const file = decodeURIComponent( new URL( route.request().url() ).pathname.replace( /^.*?\/bonsai\//, '' ) );

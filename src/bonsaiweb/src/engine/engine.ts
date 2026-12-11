@@ -129,7 +129,7 @@ function setActive( engine: Engine, pick: ( Partial<ObjectRow> & { modelId?: unk
 	const context = engine.context;
 	if ( ! context ) return;
 	// an element is its GlobalId: a pick of a mesh with none makes nothing active
-	const active: Pick | null = pick?.guid ? {
+	const active: Pick | null = pick?.guid && ( engine.selectable?.( pick.guid ) ?? true ) ? {
 		guid: pick.guid,
 		modelId: typeof pick.modelId === 'string' ? pick.modelId : modelIdOfSource( engine, pick.sourceId ),
 		...( typeof pick.name === 'string' ? { name: pick.name } : {} ),
@@ -171,6 +171,9 @@ function onSelection( engine: Engine, ids: number[] | null ): void {
 
 	const context = engine.context;
 	if ( ! context || ! engine.viewer ) return;
+	// objects a click must not select leave the selection of the viewer: it reports again
+	const refused = engine.selectable ? engine.viewer.getSelectedObjects().filter( ( row ) => row.guid && ! engine.selectable!( row.guid ) ).map( ( row ) => row.objectId ) : [];
+	if ( refused.length ) return engine.viewer.removeFromSelection( refused );
 	const guids = selectedGuids( engine.viewer, ids ?? [] );
 	// the viewer reports back the selection the context gave it (an open, an undo): no change
 	if ( same( guids, context.selection ) ) return;
@@ -293,7 +296,28 @@ function attach( engine: Engine, context: Context ): void {
 			if ( engine.viewer ) applyPage( engine.viewer, pageOf( context ) );
 
 		} ),
+		subscribe( context, ( p ) => [ p.geo ], () => followGeo( engine ) ),
 	);
+	followGeo( engine );
+
+}
+
+// The globe follows context.geo. Its module loads the first time a context
+// has a globe, so a page with none does not load it.
+function followGeo( engine: Engine ): void {
+
+	if ( ! engine.viewer || ( ! engine.context?.geo && ! engine.geo ) ) return;
+	engine.geoLoading ??= import( '../geo/runtime.js' ).then( ( { createGeoRuntime } ) => ( engine.alive && engine.viewer ? engine.geo = createGeoRuntime( engine ) : null ) );
+	void engine.geoLoading.then( ( runtime ) => {
+
+		if ( ! runtime || runtime !== engine.geo || ! engine.alive ) return;
+		const geo = engine.context?.geo ?? null;
+		if ( geo ) return runtime.apply( geo );
+		runtime.dispose();
+		engine.geo = null;
+		engine.geoLoading = null;
+
+	} ).catch( ( error: unknown ) => reportFailure( engine, 'geo', error ) );
 
 }
 
@@ -447,6 +471,9 @@ export async function createEngine( container: HTMLElement | null, options: Engi
 		streaming: Promise.resolve(),
 		viewCache: options.viewCache ?? null,
 		kernels: options.kernels,
+		selectable: null,
+		geo: null,
+		geoLoading: null,
 		cleanups: [],
 		attach: ( context ) => attach( engine, context ),
 	};
@@ -510,6 +537,10 @@ export function destroyEngine( engine: Engine ): void {
 	engine.models.clear();
 	engine.homeView = null;
 	engine.early.clear();
+	engine.geo?.dispose();
+	engine.geo = null;
+	engine.selectable = null;
+	engine.geoLoading = null;
 	engine.disposeViewer?.();
 	engine.viewer = null;
 	engine.disposeViewer = null;

@@ -28,6 +28,7 @@ Start with [Getting started](getting-started.md).
 | [Write a plugin](guides/plugins.md) | An operation, a panel, a ribbon button |
 | [Save and open](guides/save-and-open.md) | Files, storages, autosave |
 | [Scripts with no viewer](guides/headless.md) | Read IFC files in Node, in a worker or in a test |
+| [The globe](guides/globe.md) | Tilesets of `.ifcview` tiles on the earth, flights, pins |
 
 ## Reference
 

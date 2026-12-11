@@ -10,6 +10,7 @@
 		"src/undo/index.ts",
 		"src/storage/index.ts",
 		"src/ifc/index.ts",
+		"src/geo/index.ts",
 		"src/shell/index.ts"
 	],
 	"tsconfig": "tsconfig.build.json",

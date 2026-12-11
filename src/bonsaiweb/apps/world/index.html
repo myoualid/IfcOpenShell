@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<!-- This file was generated with the assistance of an AI coding tool. -->
+<!-- Bonsai Web World: tilesets of .ifcview tiles on a globe. src/main.ts is the app; npm run build bundles it into dist/main.js. -->
+<html lang="en" data-theme="dark">
+	<head>
+		<title>Bonsai Web World</title>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0">
+		<link rel="apple-touch-icon" href="../files/favicon.png">
+		<link rel="manifest" href="../manifest.json">
+		<link rel="shortcut icon" href="../files/favicon.ico">
+		<style>
+			html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #f5f5f5; font: 400 14px/1.35 system-ui, sans-serif; }
+			#viewer { position: absolute; inset: 0; }
+			#hud { position: fixed; left: 24px; top: 20px; z-index: 2; pointer-events: none; text-shadow: 0 1px 2px #000; }
+			#hud b { display: block; font-size: 32px; font-weight: 500; font-variant-numeric: tabular-nums; }
+			#hud span { color: #9a9a9a; font-variant-numeric: tabular-nums; }
+			#bar { position: fixed; left: 0; top: 0; z-index: 3; height: 2px; width: 0; background: #fff; transition: width .25s, opacity .6s; }
+			#card { position: fixed; right: 16px; bottom: 16px; z-index: 3; width: 280px; padding: 12px 14px; background: #121212; border: 1px solid #2a2a2a; border-radius: 12px; }
+			#card h3 { margin: 0 0 6px; font-size: 15px; font-weight: 500; }
+			#card table { width: 100%; border-collapse: collapse; font-size: 13px; }
+			#card td { padding: 4px 0; border-top: 1px solid #ffffff14; }
+			#card td:last-child { text-align: right; }
+		</style>
+		<!-- The package and its peer dependency, by their names (docs/guides/install.md).
+		     In this checkout @aeco-dev/ifcopenshell is linked to src/ts/aeco-ifcopenshell/package. -->
+		<script type="importmap">
+		{
+			"imports": {
+				"@aeco-dev/bonsaiweb": "../../dist/index.js",
+				"@aeco-dev/bonsaiweb/gui": "../../dist/gui.js",
+				"@aeco-dev/ifcopenshell": "../../node_modules/@aeco-dev/ifcopenshell/dist/index.js",
+				"@aeco-dev/ifcopenshell/geom": "../../node_modules/@aeco-dev/ifcopenshell/dist/geom/index.js",
+				"@aeco-dev/ifcopenshell/api/pset": "../../node_modules/@aeco-dev/ifcopenshell/dist/api/pset/index.js",
+				"@aeco-dev/ifcopenshell/util/element": "../../node_modules/@aeco-dev/ifcopenshell/dist/util/element.js",
+				"@aeco-dev/ifcopenshell/util/placement": "../../node_modules/@aeco-dev/ifcopenshell/dist/util/placement.js",
+				"temporal-polyfill": "../../node_modules/@aeco-dev/ifcopenshell/node_modules/temporal-polyfill/index.js",
+				"temporal-utils": "../../node_modules/@aeco-dev/ifcopenshell/node_modules/temporal-utils/dist/index.js",
+				"temporal-utils/protected": "../../node_modules/@aeco-dev/ifcopenshell/node_modules/temporal-utils/dist/protected.js",
+				"temporal-utils/protected-error-messages": "../../node_modules/@aeco-dev/ifcopenshell/node_modules/temporal-utils/dist/protected-error-messages.js",
+				"@aeco-dev/ifcopenshell/wasm": "../../node_modules/@aeco-dev/ifcopenshell/wasm/browser.js",
+				"@aeco-dev/ifcopenshell/wasm/api": "../../node_modules/@aeco-dev/ifcopenshell/wasm/wasm/ifcopenshell_api.mjs"
+			}
+		}
+		</script>
+		<script>
+			// a start that fails ends the wait of the browser tests
+			window.addEventListener( "error", ( event ) => {
+				window.__bootError = event.message + " @ " + event.filename + ":" + event.lineno;
+			} );
+			window.addEventListener( "unhandledrejection", ( event ) => {
+				const reason = event.reason;
+				window.__bootError = reason && ( reason.stack || reason.message ) || String( reason );
+			} );
+		</script>
+		<script type="module" src="./dist/main.js"></script>
+	</head>
+	<body>
+		<div id="viewer"></div>
+		<div id="bar"></div>
+		<div id="hud"><b id="height">-</b><span id="place"></span></div>
+		<div id="card" hidden></div>
+	</body>
+</html>

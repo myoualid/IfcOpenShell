@@ -23,6 +23,8 @@ export interface Signals {
 	contextSaved: { name: string, warnings: string[] };
 	/** an error occurred in work that no caller waits for */
 	error: { source: string, message: string };
+	/** a click on a pin of the globe */
+	pinClicked: { id: string };
 }
 
 /** The name of a signal: a key of Signals. */

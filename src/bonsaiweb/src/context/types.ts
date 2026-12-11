@@ -9,6 +9,7 @@
 // object of a page, and the only one that is not data.
 
 import type { Engine } from '../engine/types.js';
+import type { Geo } from '../geo/types.js';
 
 /** A point or a direction: x, y, z. */
 export type Vec3 = [ number, number, number ];
@@ -221,6 +222,8 @@ export interface ContextData {
 	 */
 	snapshot: { size: string, transparent: boolean };
 	measure: Measurement | null;
+	/** the globe, its tilesets and pins, or null for no globe */
+	geo: Geo | null;
 	/** per plugin id: its data, with the version of the plugin that wrote it */
 	plugins: Record<string, unknown>;
 	/** page fact: the models loaded in this page */

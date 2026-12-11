@@ -18,7 +18,7 @@ const SNAPSHOT_SIZES: Record<string, string> = {
 	uhd8k: '7680 × 4320',
 };
 
-const NAV_PRESETS: Record<string, string> = { blender: 'Blender', rhino: 'Rhino', revit: 'Revit', web: 'Web' };
+const NAV_PRESETS: Record<string, string> = { blender: 'Blender', rhino: 'Rhino', revit: 'Revit', web: 'Web', map: 'Map' };
 
 // Mouse buttons per preset, as the viewer binds them. Select takes a whole
 // assembly; Shift reaches its parts, Ctrl toggles, Alt removes.
@@ -27,6 +27,7 @@ const NAV_BINDINGS: Record<string, { orbit: string[], pan: string[], select: str
 	rhino: { orbit: [ 'RMB' ], pan: [ 'Shift', 'RMB' ], select: 'LMB' },
 	revit: { orbit: [ 'Shift', 'MMB' ], pan: [ 'MMB' ], select: 'LMB' },
 	web: { orbit: [ 'LMB' ], pan: [ 'MMB' ], select: 'RMB' },
+	map: { orbit: [ 'LMB' ], pan: [ 'RMB' ], select: 'LMB' },
 };
 
 type Shortcut = [ string, ...string[][] ];

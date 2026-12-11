@@ -21,6 +21,7 @@ const ALLOWED: Record<string, string[]> = {
 	model: [ 'context', 'ifc', 'engine' ],
 	object: [ 'context', 'ifc', 'engine' ],
 	view: [ 'context', 'ifc', 'engine' ],
+	geo: [ 'context', 'engine' ],
 	shell: [ 'context', 'ifc', 'engine', 'undo', 'storage', 'model', 'object', 'view' ],
 };
 

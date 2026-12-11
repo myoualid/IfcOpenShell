@@ -11,6 +11,7 @@
   - [Write a plugin](/guides/plugins.md)
   - [Save and open](/guides/save-and-open.md)
   - [Scripts with no viewer](/guides/headless.md)
+  - [The globe](/guides/globe.md)
 
 - Reference
   - [Index](/reference/README.md)
@@ -22,6 +23,7 @@
   - [undo](/reference/undo.md)
   - [storage](/reference/storage.md)
   - [ifc](/reference/ifc.md)
+  - [geo](/reference/geo.md)
   - [shell](/reference/shell.md)
   - [File formats](/formats.md)
 

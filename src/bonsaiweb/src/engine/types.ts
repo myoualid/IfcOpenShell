@@ -7,6 +7,7 @@
 
 import type { File as IfcFile } from '@aeco-dev/ifcopenshell';
 import type { Camera, Context } from '../context/types.js';
+import type { GeoRuntime } from '../geo/runtime.js';
 import type { ViewerApi } from './viewer-api.js';
 
 /** A file as bytes, with its name. */
@@ -138,6 +139,12 @@ export interface Engine {
 	viewCache: ViewCache | null;
 	/** @internal the kernels option: the worker and the redraw use it */
 	kernels: string[] | undefined;
+	/** @internal false for a GlobalId that a click must not select (the globe sets it), or null */
+	selectable: ( ( guid: string ) => boolean ) | null;
+	/** @internal the globe, once its module has loaded for a context with one */
+	geo: GeoRuntime | null;
+	/** @internal resolves the globe, or null; set the first time a context has a globe */
+	geoLoading: Promise<GeoRuntime | null> | null;
 	/** @internal what destroyEngine() and the next attach undo */
 	cleanups: Array<() => void>;
 	/** @internal createContext( engine ) calls it: the viewer follows that context */
