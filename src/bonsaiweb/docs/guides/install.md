@@ -64,16 +64,16 @@ An import map gives the address of each package. This page loads the packages fr
 		<script type="importmap">
 		{
 			"imports": {
-				"@aeco-dev/bonsaiweb": "https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.0.0-alpha.20261211/dist/index.js",
-				"@aeco-dev/bonsaiweb/gui": "https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.0.0-alpha.20261211/dist/gui.js",
-				"@aeco-dev/ifcopenshell": "https://cdn.jsdelivr.net/npm/@aeco-dev/ifcopenshell@0.0.0-alpha.20261211/dist/index.js",
-				"@aeco-dev/ifcopenshell/geom": "https://cdn.jsdelivr.net/npm/@aeco-dev/ifcopenshell@0.0.0-alpha.20261211/dist/geom/index.js",
-				"@aeco-dev/ifcopenshell/api/pset": "https://cdn.jsdelivr.net/npm/@aeco-dev/ifcopenshell@0.0.0-alpha.20261211/dist/api/pset/index.js",
-				"@aeco-dev/ifcopenshell/util/element": "https://cdn.jsdelivr.net/npm/@aeco-dev/ifcopenshell@0.0.0-alpha.20261211/dist/util/element.js",
-				"@aeco-dev/ifcopenshell/util/placement": "https://cdn.jsdelivr.net/npm/@aeco-dev/ifcopenshell@0.0.0-alpha.20261211/dist/util/placement.js",
+				"@aeco-dev/bonsaiweb": "https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.0.0-alpha.20261212/dist/index.js",
+				"@aeco-dev/bonsaiweb/gui": "https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.0.0-alpha.20261212/dist/gui.js",
+				"@aeco-dev/ifcopenshell": "https://cdn.jsdelivr.net/npm/@aeco-dev/ifcopenshell@0.0.0-alpha.20261212/dist/index.js",
+				"@aeco-dev/ifcopenshell/geom": "https://cdn.jsdelivr.net/npm/@aeco-dev/ifcopenshell@0.0.0-alpha.20261212/dist/geom/index.js",
+				"@aeco-dev/ifcopenshell/api/pset": "https://cdn.jsdelivr.net/npm/@aeco-dev/ifcopenshell@0.0.0-alpha.20261212/dist/api/pset/index.js",
+				"@aeco-dev/ifcopenshell/util/element": "https://cdn.jsdelivr.net/npm/@aeco-dev/ifcopenshell@0.0.0-alpha.20261212/dist/util/element.js",
+				"@aeco-dev/ifcopenshell/util/placement": "https://cdn.jsdelivr.net/npm/@aeco-dev/ifcopenshell@0.0.0-alpha.20261212/dist/util/placement.js",
 				"temporal-polyfill": "https://cdn.jsdelivr.net/npm/temporal-polyfill@1.0.8/+esm",
-				"@aeco-dev/ifcopenshell/wasm": "https://cdn.jsdelivr.net/npm/@aeco-dev/ifcopenshell@0.0.0-alpha.20261211/wasm/browser.js",
-				"@aeco-dev/ifcopenshell/wasm/api": "https://cdn.jsdelivr.net/npm/@aeco-dev/ifcopenshell@0.0.0-alpha.20261211/wasm/wasm/ifcopenshell_api.mjs"
+				"@aeco-dev/ifcopenshell/wasm": "https://cdn.jsdelivr.net/npm/@aeco-dev/ifcopenshell@0.0.0-alpha.20261212/wasm/browser.js",
+				"@aeco-dev/ifcopenshell/wasm/api": "https://cdn.jsdelivr.net/npm/@aeco-dev/ifcopenshell@0.0.0-alpha.20261212/wasm/wasm/ifcopenshell_api.mjs"
 			}
 		}
 		</script>
