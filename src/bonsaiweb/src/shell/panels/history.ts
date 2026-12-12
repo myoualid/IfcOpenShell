@@ -6,7 +6,7 @@ export default definePanel( {
 	id: 'history',
 	mount( { shell, context, watch, onCleanup } ) {
 
-		for ( const [ id, fn, key, title ] of [ [ 'RB_Undo', undo, 'undos', 'Undo history' ], [ 'RB_Redo', redo, 'redos', 'Redo history' ] ] as const ) {
+		for ( const [ id, fn, key, title ] of [[ 'RB_Undo', undo, 'undos', 'Undo history' ], [ 'RB_Redo', redo, 'redos', 'Redo history' ]] as const ) {
 
 			const control = shell.controls.get( id );
 			if ( ! control ) continue;

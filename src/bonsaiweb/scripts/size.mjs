@@ -19,8 +19,9 @@ import { gzipSync } from 'node:zlib';
 import { codeOptions, root } from './build.mjs';
 
 // The size of the entry at once, gzipped, in bytes: the size of 2026-12-10
-// plus 10 %. Raise it only with a reason in the commit.
-const BUDGET = 33_300;
+// plus 10 %, plus the geo module of 2026-12-12. Raise it only with a reason
+// in the commit.
+const BUDGET = 36_000;
 
 // The sources that load only on use.
 const ON_USE = [ /^src\/ifc\/(?!helpers|index)/, /^src\/shell\/(shell|drop|ribbon|gui|panels\/(?!index))/, /\/dist\/gui\.js$/ ];

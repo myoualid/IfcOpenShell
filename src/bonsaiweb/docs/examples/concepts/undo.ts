@@ -1,6 +1,6 @@
 // This file was generated with the assistance of an AI coding tool.
 // tag::example
-import { addUndo, attachUndo, clearUndo, createContext, redo, step, undo, update } from '@aeco-dev/bonsaiweb';
+import { addUndo, attachUndo, clearUndo, createContext, redo, step, undo, undoHistory, update } from '@aeco-dev/bonsaiweb';
 
 const context = createContext();
 const detach = attachUndo( context, { limit: 100 } );   // each change of the context is one undo step
@@ -23,6 +23,7 @@ await step( context, 'Rename twice', () => {
 
 } );
 undo( context );   // A
+const { redos } = undoHistory( context );   // the labels of the steps: redos is [ 'Rename twice' ]
 
 // a change that is not in the context: in a step, give its undo and redo
 let count = 0;
@@ -41,5 +42,6 @@ detach();               // stop the undo
 import { check } from '../check.js';
 
 check( context.federation.name === 'A', 'undo reverts the step as one' );
+check( redos.length === 1 && redos[ 0 ] === 'Rename twice', 'undoHistory gives the labels' );
 check( count === 0, 'undo calls the undo of addUndo' );
 check( context.undo.undo === 0 && context.undo.redo === 0, 'clearUndo removes the history' );

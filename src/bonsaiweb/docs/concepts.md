@@ -346,7 +346,7 @@ document.addEventListener( 'keydown', ( event ) => {
 
 <!-- example: concepts/undo -->
 ```ts
-import { addUndo, attachUndo, clearUndo, createContext, redo, step, undo, update } from '@aeco-dev/bonsaiweb';
+import { addUndo, attachUndo, clearUndo, createContext, redo, step, undo, undoHistory, update } from '@aeco-dev/bonsaiweb';
 
 const context = createContext();
 const detach = attachUndo( context, { limit: 100 } );   // each change of the context is one undo step
@@ -369,6 +369,7 @@ await step( context, 'Rename twice', () => {
 
 } );
 undo( context );   // A
+const { redos } = undoHistory( context );   // the labels of the steps: redos is [ 'Rename twice' ]
 
 // a change that is not in the context: in a step, give its undo and redo
 let count = 0;
