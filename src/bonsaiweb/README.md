@@ -37,4 +37,4 @@ npm run serve    # serve the docs and the apps
 npm run check    # all tests and checks
 ```
 
-[Contributing](docs/contributing.md) gives the rules and the local dependencies.
+[Contributing](docs/contributing.md) gives the rules and the local dependencies. [RELEASE.md](RELEASE.md) gives the release and the workflows.

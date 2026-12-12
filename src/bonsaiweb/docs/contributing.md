@@ -45,11 +45,7 @@ Three dependencies are local folders (`file:` in `package.json`), so `npm instal
 
 ## Release
 
-The workflow `Publish @aeco-dev packages` (`.github/workflows/publish-aeco-dev-bonsaiweb.yml`) builds the four packages, tests Bonsai Web with them, and publishes them in this order: `@aeco-dev/ifcopenshell`, `@aeco-dev/viewer`, `@aeco-dev/gui`, `@aeco-dev/bonsaiweb`.
-
-1. Set a new version in the `package.json` of each package that changed. Bonsai Web bundles the three others: a change in one of them also needs a new version of Bonsai Web, then `npm install` here.
-2. Run the workflow on the branch with `publish` off. It builds only the packages whose version is not on npm, and takes the others from npm. It stops when a package changed and has no new version.
-3. Merge into `aeco`, then run the workflow there with `publish` on. `docs` on also pushes this site to GitHub Pages.
+[RELEASE.md](../RELEASE.md) tells how the packages and the site are built, tested and published, and what to do when a run stops.
 
 ## Commits
 
