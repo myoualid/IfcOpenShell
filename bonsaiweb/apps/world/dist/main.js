@@ -3,7 +3,7 @@ import * as lib from "@aeco-dev/bonsaiweb";
 import { addTileset, createContext, createEngine, flyTo, getGeoView, setBackground, setGlobe, setOverlay, setPreferences, setShading, subscribe, tileInfo, tileProgress } from "@aeco-dev/bonsaiweb";
 var query = new URLSearchParams(location.search);
 var number = (key, fallback) => query.has(key) ? Number(query.get(key)) : fallback;
-var tileset = query.get("tileset") ?? new URL("../../tests/fixtures/world/tileset.json", location.href).href;
+var tileset = query.get("tileset") ?? new URL("../files/world/tileset.json", location.href).href;
 var $ = (id) => document.getElementById(id);
 var engine = await createEngine($("viewer"));
 var context = createContext(engine);

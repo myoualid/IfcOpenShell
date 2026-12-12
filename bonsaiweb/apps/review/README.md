@@ -44,4 +44,4 @@ The folder `projects/` is in `.gitignore`: on one computer, it can be a link to 
 | `src/ui/dom.ts`, `tabs.ts`, `cost-curve.ts`, `gantt-print.ts` | The DOM helper, the contract of the business tabs, the cost chart, the pages of the Gantt PDF |
 | `css/` | The styles of the review (as in Construction Protocol) and of the page |
 
-The tests are `tests/apps/review-*.test.ts` and the Review test of `tests/browser/ui/apps.spec.mjs`, on `tests/fixtures/review-programme.ifc`.
+The tests are `tests/apps/review-*.test.ts` and the Review test of `tests/browser/ui/apps.spec.mjs`, on `apps/files/ifc/review-programme.ifc`.

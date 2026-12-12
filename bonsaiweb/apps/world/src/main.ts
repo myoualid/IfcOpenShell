@@ -19,7 +19,7 @@ declare global {
 
 const query = new URLSearchParams( location.search );
 const number = ( key: string, fallback: number ): number => ( query.has( key ) ? Number( query.get( key ) ) : fallback );
-const tileset = query.get( 'tileset' ) ?? new URL( '../../tests/fixtures/world/tileset.json', location.href ).href;
+const tileset = query.get( 'tileset' ) ?? new URL( '../files/world/tileset.json', location.href ).href;
 const $ = ( id: string ): HTMLElement => document.getElementById( id )!;
 
 const engine = await createEngine( $( 'viewer' ) );
