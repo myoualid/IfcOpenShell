@@ -38,6 +38,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const root = resolve( dirname( fileURLToPath( import.meta.url ) ), '..' );
 const outdir = resolve( root, 'dist' );
+
+// The folders of apps/: each one is an app. apps/ also has files (README.md).
+const appNames = async () => ( await readdir( resolve( root, 'apps' ), { withFileTypes: true } ) ).filter( ( item ) => item.isDirectory() ).map( ( item ) => item.name );
 const assets = resolve( outdir, 'assets' );
 const require = createRequire( resolve( root, 'package.json' ) );
 
@@ -131,7 +134,7 @@ export function codeOptions( { minify = true, sourcemap = false, write = true, o
 async function appOptions( { sourcemap = false } = {} ) {
 
 	const entryPoints = {};
-	for ( const name of await readdir( resolve( root, 'apps' ) ) ) {
+	for ( const name of await appNames() ) {
 
 		for ( const entry of [ 'main', 'index' ] ) {
 
@@ -178,7 +181,7 @@ function exampleOptions( { sourcemap = false } = {} ) {
 async function appDeclarations() {
 
 	const tsc = require.resolve( 'typescript/bin/tsc' );
-	for ( const name of await readdir( resolve( root, 'apps' ) ) ) {
+	for ( const name of await appNames() ) {
 
 		if ( existsSync( resolve( root, 'apps', name, 'tsconfig.json' ) ) ) execFileSync( process.execPath, [ tsc, '-p', `apps/${ name }/tsconfig.json` ], { cwd: root, stdio: 'inherit' } );
 
@@ -227,7 +230,7 @@ if ( import.meta.url === pathToFileURL( process.argv[ 1 ] ).href ) {
 	const watch = process.argv.includes( '--watch' );
 	const options = { minify: ! watch, sourcemap: watch || process.argv.includes( '--sourcemap' ) };
 	await rm( outdir, { recursive: true, force: true } );
-	for ( const name of await readdir( resolve( root, 'apps' ) ) ) await rm( resolve( root, 'apps', name, 'dist' ), { recursive: true, force: true } );
+	for ( const name of await appNames() ) await rm( resolve( root, 'apps', name, 'dist' ), { recursive: true, force: true } );
 	await copyAssets();
 	if ( watch ) {
 
