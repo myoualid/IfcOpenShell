@@ -275,6 +275,9 @@ jobs:
           cp -r index.html docs dist apps src README.md CHANGELOG.md _site/
           # the import maps of the pages also point into the own node_modules of the package
           cp -rL node_modules/@aeco-dev/ifcopenshell/package.json node_modules/@aeco-dev/ifcopenshell/dist node_modules/@aeco-dev/ifcopenshell/wasm node_modules/@aeco-dev/ifcopenshell/node_modules _site/node_modules/@aeco-dev/ifcopenshell/
+          # Frame3DD for the Structural app (GPL-3): the code, the wasm and the source that makes it
+          mkdir -p _site/node_modules/@aeco-dev/frame3dd-wasm
+          cp -rL node_modules/@aeco-dev/frame3dd-wasm/package.json node_modules/@aeco-dev/frame3dd-wasm/index.js node_modules/@aeco-dev/frame3dd-wasm/dist node_modules/@aeco-dev/frame3dd-wasm/source node_modules/@aeco-dev/frame3dd-wasm/README.md _site/node_modules/@aeco-dev/frame3dd-wasm/
 
       - name: Upload the Bonsai Web site
         if: inputs.docs

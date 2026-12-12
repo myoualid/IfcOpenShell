@@ -1,6 +1,6 @@
 {
   "name": "@aeco-dev/bonsaiweb",
-  "version": "0.0.0-alpha.20261212.2",
+  "version": "0.0.0-alpha.20261212.3",
   "description": "Browser BIM library in TypeScript: a context of plain data, an engine (IfcOpenShell and a WebGPU viewer), and plain functions over them. One entry; a page pays only for what it imports.",
   "license": "LGPL-3.0-or-later",
   "type": "module",
@@ -42,9 +42,16 @@
     "docs": "typedoc"
   },
   "peerDependencies": {
+    "@aeco-dev/frame3dd-wasm": "^0.0.0-alpha.20261212",
     "@aeco-dev/ifcopenshell": "^0.0.0-alpha.20261212"
   },
+  "peerDependenciesMeta": {
+    "@aeco-dev/frame3dd-wasm": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@aeco-dev/frame3dd-wasm": "0.0.0-alpha.20261212",
     "@aeco-dev/gui": "file:../../../aeco-dev-gui",
     "@aeco-dev/ifcopenshell": "file:../ts/aeco-ifcopenshell/package",
     "@aeco-dev/viewer": "file:../ifcviewer-web/npm",

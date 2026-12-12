@@ -1,0 +1,178 @@
+/* This file was generated with the assistance of an AI coding tool. */
+
+/* Bonsai Web Structural. The 3D view fills the page, and the analysis model
+   is drawn over it in SVG. Panels of frosted glass float on it:
+
+     sidebar | (view)  | inspector
+     sidebar | tables  | tables
+
+   The widgets (buttons, fields, the spreadsheets) have the styles of gui.css;
+   this file uses its --dui- variables. */
+
+:root {
+	color-scheme: dark;
+	--member: #a5d8ff;
+	--node: #e9ecef;
+	--support: #8ce99a;
+	--load: #ffa94d;
+	--positive: #4dabf7;
+	--negative: #ff6b6b;
+	--deformed: #e599f7;
+	--reaction: #63e6be;
+	--picked: #ffd43b;
+	--glass: rgba(17, 19, 23, 0.74);
+	--glass-line: rgba(255, 255, 255, 0.08);
+	--round: 12px;
+	--gap: 12px;
+}
+
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0c0e; color: var(--dui-color-text); font-family: var(--dui-font-ui); font-size: var(--dui-font-size-md); }
+h1, h2, h3, p { margin: 0; }
+h3 { font-size: var(--dui-font-size-sm); font-weight: 600; color: var(--dui-color-text-muted); margin-top: 4px; }
+
+.App { position: fixed; inset: 0; }
+#viewer { position: absolute; inset: 0; }
+
+/* the analysis model: only the wide hit lines take the pointer */
+.Overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; font: 500 11px var(--dui-font-mono); }
+.Overlay .Hit { fill: transparent; stroke: transparent; stroke-width: 12; pointer-events: all; cursor: pointer; }
+.Overlay .Member { fill: none; stroke: var(--member); stroke-width: 2.5; stroke-linecap: round; }
+.Overlay .Surface { fill: var(--member); fill-opacity: .12; }
+.Overlay .Node { fill: var(--node); stroke: #0b0c0e; stroke-width: 1; }
+.Overlay .Support { fill: none; stroke: var(--support); stroke-width: 1.5; stroke-linejoin: round; }
+.Overlay .Support.is-bar { stroke-width: 3; stroke-linecap: square; }
+.Overlay .Support.is-hatch { stroke-width: 1; }
+.Overlay .Support.is-triangle { fill: #0b0c0e; }
+.Overlay .Arrow { stroke: var(--load); stroke-width: 1.5; fill: none; }
+.Overlay line.Arrow { pointer-events: stroke; cursor: pointer; }
+.Overlay .Head { fill: var(--load); }
+/* the diagrams: a fill for each sign, a line at each place of a result, the outline */
+.Overlay .Fill { fill-opacity: .22; stroke: none; }
+.Overlay .Outline { fill: none; stroke-width: 1.6; stroke-linejoin: round; }
+.Overlay .Ordinate { stroke-width: .8; stroke-opacity: .7; }
+.Overlay .is-positive { fill: var(--positive); stroke: var(--positive); }
+.Overlay .is-negative { fill: var(--negative); stroke: var(--negative); }
+.Overlay .Fill.is-positive, .Overlay .Fill.is-negative { stroke: none; }
+.Overlay .Outline.is-positive, .Overlay .Outline.is-negative { fill: none; }
+.Overlay .is-dim { opacity: .25; }
+.Overlay .Use { fill: none; stroke-width: 4; stroke-linecap: round; }
+.Overlay .Reaction { stroke: var(--reaction); stroke-width: 2.5; }
+.Overlay .Reaction-head, .Overlay .Value.is-reaction { fill: var(--reaction); }
+.Overlay .Deformed { fill: none; stroke: var(--deformed); stroke-width: 2; stroke-dasharray: 6 3; }
+.Overlay text { paint-order: stroke; stroke: #0b0c0e; stroke-width: 3px; }
+.Overlay .Label { fill: var(--dui-color-text-muted); }
+.Overlay .Label.is-member { fill: var(--member); }
+.Overlay .Load { fill: var(--load); }
+.Overlay .Value { font-weight: 700; }
+.Overlay .Value.is-positive, .Overlay .Value.is-negative { stroke: #0b0c0e; }
+.Overlay .is-picked.Member, .Overlay .is-picked.Arrow, .Overlay .is-picked.Support, .Overlay .is-picked.Ground { stroke: var(--picked); }
+.Overlay .is-picked.Node, .Overlay .is-picked.Head { fill: var(--picked); }
+
+/* the grid of the panels: only the panels take the pointer */
+.Hud { position: absolute; inset: var(--gap); z-index: 3; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr) auto; gap: var(--gap); pointer-events: none; transition: opacity .2s; }
+.Hud > * { pointer-events: auto; }
+.Hud.is-hidden { opacity: 0; }
+.Hud.is-hidden > * { pointer-events: none; }
+.Glass { background: var(--glass); border: 1px solid var(--glass-line); border-radius: var(--round); box-shadow: 0 10px 30px rgba(0, 0, 0, .35); backdrop-filter: blur(16px) saturate(1.2); -webkit-backdrop-filter: blur(16px) saturate(1.2); }
+
+/* small helpers */
+.Row { display: flex; flex-wrap: wrap; gap: 6px; }
+.Row.Center { align-items: center; }
+.Stack { display: flex; flex-direction: column; gap: 10px; }
+.Pad { padding: 4px 14px 14px; }
+.Muted { color: var(--dui-color-text-muted); }
+.Inline { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.Link { all: unset; cursor: pointer; color: var(--dui-color-text); font-size: var(--dui-font-size-sm); }
+.Link:hover { color: var(--picked); }
+
+/* the head of a panel */
+.Panel-head { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 8px 0 14px; }
+.Panel-title { font-size: var(--dui-font-size-sm); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dui-color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: auto; }
+
+/* the spreadsheets on glass */
+.Glass .Sheet { background: transparent; border: 0; border-radius: 0; }
+.Glass .Sheet-head, .Glass th.Sheet-num { background: rgba(17, 19, 23, 0.96); }
+.Glass .Sheet-num { background: transparent; }
+.Glass .Sheet-table th, .Glass .Sheet-table td { border-color: var(--glass-line); border-right: 0; }
+.Glass .Sheet-group td { background: rgba(255, 255, 255, 0.04); }
+
+/* THE SIDEBAR */
+.Side { grid-column: 1; grid-row: 1 / 3; width: 320px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.Side-top { display: flex; align-items: center; gap: 4px; padding: 10px 8px 10px 14px; border-bottom: 1px solid var(--glass-line); }
+.Brand { display: flex; align-items: center; gap: 10px; margin-right: auto; font-weight: 600; letter-spacing: .02em; color: var(--dui-color-text-hover); }
+.Brand img { width: 20px; height: 20px; }
+.Side-body { flex: 1; overflow: auto; }
+.Block { display: flex; flex-direction: column; padding-bottom: 6px; border-bottom: 1px solid var(--glass-line); }
+.Block .Sheet { max-height: 220px; margin: 0 6px; }
+.Block select { width: 100%; }
+.Block .Row select { width: auto; flex: 1; }
+
+/* THE INSPECTOR */
+.Inspector { grid-column: 3; grid-row: 1; width: 320px; align-self: start; max-height: 100%; overflow: auto; }
+.Facts { border-collapse: collapse; width: 100%; font-size: var(--dui-font-size-sm); }
+.Facts td { padding: 3px 0; border-bottom: 1px solid var(--glass-line); vertical-align: top; }
+.Facts td:first-child { color: var(--dui-color-text-muted); width: 42%; }
+.Dofs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.Axes input { width: 64px; }
+
+/* THE TABLES */
+.Tables { grid-column: 2 / 4; grid-row: 2; height: 240px; display: flex; flex-direction: column; overflow: hidden; }
+.Tables > * { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.Tables .Sheet { flex: 1; min-height: 0; overflow: auto; }
+.Tables .is-failing td { color: #ffa8a8; }
+
+/* THE LEGEND */
+.Legend { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+.Swatch { display: flex; align-items: center; gap: 8px; font-size: var(--dui-font-size-sm); cursor: pointer; }
+.Swatch input { width: 22px; height: 16px; padding: 0; border: 1px solid var(--glass-line); border-radius: 3px; background: none; cursor: pointer; }
+.Swatch input::-webkit-color-swatch-wrapper { padding: 0; }
+.Swatch input::-webkit-color-swatch { border: 0; border-radius: 2px; }
+.Note { font-size: var(--dui-font-size-sm); line-height: 1.4; }
+.Note.is-warning { color: #ffd8a8; border-left: 2px solid var(--load); padding-left: 8px; }
+input[type="range"] { width: 100%; accent-color: var(--dui-color-accent); }
+
+/* THE WELCOME */
+.Welcome { grid-column: 2; grid-row: 1; align-self: center; justify-self: center; max-width: 100%; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.Examples { display: grid; grid-template-columns: repeat(3, minmax(72px, 160px)); gap: 12px; }
+.Example { display: flex; flex-direction: column; gap: 8px; padding: 0; font: inherit; color: var(--dui-color-text); background: none; border: 0; cursor: pointer; text-align: center; }
+.Example img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border: 1px solid var(--dui-color-border); border-radius: var(--dui-radius); }
+.Example:hover img, .Example:focus-visible img { border-color: var(--dui-color-accent); }
+.Example:focus-visible { outline: none; }
+.Busy { grid-column: 2; grid-row: 1; align-self: start; justify-self: center; padding: 8px 16px; margin-top: 56px; }
+
+/* THE TOOLBAR: the load case, the result, the scale */
+.Toolbar { grid-column: 2; grid-row: 1; align-self: start; justify-self: center; display: flex; align-items: center; gap: 10px; padding: 6px 10px; max-width: 100%; flex-wrap: wrap; }
+.Set-choice { max-width: 260px; }
+.Tools { display: flex; border: 1px solid var(--dui-color-border); border-radius: var(--dui-radius); overflow: hidden; }
+.Tool { min-width: 32px; height: 28px; padding: 0 8px; font: 600 12px var(--dui-font-mono); color: var(--dui-color-text-muted); background: none; border: 0; border-right: 1px solid var(--dui-color-border); cursor: pointer; }
+.Tool:last-child { border-right: 0; }
+.Tool:hover { color: var(--dui-color-text); background: rgba(255, 255, 255, .06); }
+.Tool.is-active { color: #0b0c0e; background: var(--dui-color-accent); }
+.Scale { font-size: var(--dui-font-size-sm); color: var(--dui-color-text-muted); }
+.Scale input { width: 90px; }
+
+/* the largest and the smallest value in the view */
+.Range { grid-column: 2; grid-row: 1; align-self: end; justify-self: start; padding: 8px 12px; display: flex; flex-direction: column; gap: 4px; font-size: var(--dui-font-size-sm); min-width: 200px; }
+.Range-title { font-weight: 600; color: var(--dui-color-text-muted); }
+.Range-line { display: flex; flex-direction: column; }
+.Range-line.is-positive b { color: var(--positive); }
+.Range-line.is-negative b { color: var(--negative); }
+
+/* the chart of a member in the inspector */
+.Chart { width: 100%; height: auto; background: rgba(0, 0, 0, .25); border-radius: 6px; cursor: crosshair; }
+.Chart .Fill { fill-opacity: .25; stroke: none; }
+.Chart .Outline { stroke-width: 1.6; }
+.Chart .is-positive { fill: var(--positive); stroke: var(--positive); }
+.Chart .is-negative { fill: var(--negative); stroke: var(--negative); }
+.Chart-axis { stroke: var(--dui-color-text-muted); stroke-width: 1; }
+.Chart-cursor { stroke: var(--picked); stroke-width: 1; }
+.Chart-ends { justify-content: space-between; font: 600 11px var(--dui-font-mono); }
+.Chart-ends .is-positive { color: var(--positive); }
+.Chart-ends .is-negative { color: var(--negative); }
+
+/* a link in a note: the source of Frame3DD */
+.Muted a {
+	color: inherit;
+	text-decoration: underline;
+}

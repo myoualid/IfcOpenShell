@@ -16,3 +16,4 @@ export * from './ifc/index.js';
 export * from './geo/index.js';
 export * from './shell/index.js';
 export * from './clash/index.js';
+export * from './structural/index.js';
