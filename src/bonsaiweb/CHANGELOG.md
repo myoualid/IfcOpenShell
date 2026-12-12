@@ -4,7 +4,7 @@
 
 Each release of `@aeco-dev/bonsaiweb`, newest first. The package is alpha: its version is the date of the release, `0.0.0-alpha.YYYYMMDD`. Each release can change exported names; this file then says what to change in your code.
 
-## 0.0.0-alpha.20261212
+## 0.0.0-alpha.20261212.2
 
 ### Review
 
@@ -30,6 +30,8 @@ Each release of `@aeco-dev/bonsaiweb`, newest first. The package is alpha: its v
 
 - `recoveryCopies()` lists the context zips that `opfsStorage()` keeps, newest first, with their time, size and models.
 - The apps give each visit its own recovery copy. At the start, a dialog shows the unsaved work of the earlier visits. The user opens a session, deletes it, or starts a new session. Before, the apps asked "Open it?" for one copy, and a "no" deleted it.
+
+## 0.0.0-alpha.20261212
 
 ### The live model in the Federation panel
 

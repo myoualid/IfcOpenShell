@@ -1,6 +1,6 @@
 {
   "name": "@aeco-dev/bonsaiweb",
-  "version": "0.0.0-alpha.20261212",
+  "version": "0.0.0-alpha.20261212.2",
   "description": "Browser BIM library in TypeScript: a context of plain data, an engine (IfcOpenShell and a WebGPU viewer), and plain functions over them. One entry; a page pays only for what it imports.",
   "license": "LGPL-3.0-or-later",
   "type": "module",

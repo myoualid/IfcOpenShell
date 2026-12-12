@@ -78,6 +78,8 @@
 			.Plan-world .Hud b { font-size: 1.75rem; font-weight: 500; line-height: 1.2; }
 			.Plan-construction { grid-template: 12% 1fr 30% / 1.4fr 1fr 1fr; }
 			.Plan-construction > .Bar, .Plan-construction > .View { grid-column: 1 / -1; }
+			.Plan-review { grid-template: 12% 1fr / 1.6fr 1fr; }
+			.Plan-review > .Bar { grid-column: 1 / -1; }
 			.Gantt i { display: grid; grid-template-columns: 46% 1fr; }
 			.Gantt s { height: 8px; border-radius: 2px; background: var(--dui-color-accent); }
 
@@ -102,7 +104,7 @@
 
 			<div class="Cols">
 				<main class="Sites">
-					<p class="Lead">BIM in the browser, as five sites. Each site does one job on your IFC files.</p>
+					<p class="Lead">BIM in the browser, as six sites. Each site does one job on your IFC files.</p>
 
 					<section class="Site is-on" data-site="zero">
 						<h2><a class="Site-link" href="apps/zero/">Zero</a> Look at a model</h2>
@@ -127,6 +129,11 @@
 						<h2><a class="Site-link" href="apps/construction/">Construction</a> Plan and cost the work</h2>
 						<p>The schedule, the costs and the resources of an IFC file, next to the model.</p>
 						<a class="Site-sample" href="apps/construction/?src=../files/ifc/window_wall.ifc">Start with the sample model</a>
+					</section>
+					<section class="Site" data-site="review">
+						<h2><a class="Site-link" href="apps/review/">Review</a> Review the project</h2>
+						<p>The programme, the cost plan, the resources and the cash flow of an IFC file, on a page with no 3D view. The progress goes back into the file.</p>
+						<a class="Site-sample" href="apps/review/?src=../files/ifc/window_wall.ifc">Start with the sample model</a>
 					</section>
 
 					<p class="Foot">Your files stay in your browser. The sites need WebGPU: use Edge or Chrome.</p>
@@ -191,6 +198,14 @@
 							<div class="Gantt"><b>Schedule</b><i>Slabs<s style="margin-left: 0; width: 22%"></s></i><i>Walls<s style="margin-left: 22%; width: 30%"></s></i><i>Windows and doors<s style="margin-left: 52%; width: 16%"></s></i></div>
 							<div><b>Costs</b><i>Slabs<u>12 400</u></i><i>Walls<u>18 900</u></i><i>Windows and doors<u>6 300</u></i></div>
 							<div><b>Resources</b><i>Concrete crew</i><i>Masons</i><i>Joiners</i></div>
+						</div>
+					</div>
+					<div class="Plan" data-site="review">
+						<div class="Plan-address">apps/review/</div>
+						<div class="Plan-frame Plan-review">
+							<div class="Bar"><b>Planning</b><b>Costs</b><b>Resources</b><b>Cash flow</b></div>
+							<div class="Gantt"><b>Programme</b><i>Slabs<s style="margin-left: 0; width: 22%"></s></i><i>Walls<s style="margin-left: 22%; width: 30%"></s></i><i>Windows and doors<s style="margin-left: 52%; width: 16%"></s></i></div>
+							<div><b>Progress</b><i>Slabs<u>100 %</u></i><i>Walls<u class="Edit">60 %</u></i><i>Windows and doors<u>0 %</u></i></div>
 						</div>
 					</div>
 				</div>
