@@ -24,7 +24,7 @@ import { codeOptions, root } from './build.mjs';
 const BUDGET = 39_500;
 
 // The sources that load only on use.
-const ON_USE = [ /^src\/ifc\/(?!helpers|index)/, /^src\/shell\/(shell|drop|ribbon|gui|panels\/(?!index))/, /\/dist\/gui\.js$/ ];
+const ON_USE = [ /^src\/ifc\/(?!helpers|index)/, /^src\/structural\/(solve|checks|report|combinations|frame3dd)\.ts$/, /^src\/shell\/(shell|drop|ribbon|gui|panels\/(?!index))/, /\/dist\/gui\.js$/ ];
 const HEAVY = /ifcopenshell/;
 
 const result = await esbuild.build( codeOptions( { write: false } ) );

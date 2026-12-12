@@ -9,6 +9,7 @@
 | `@aeco-dev/bonsaiweb` | Yes | This library |
 | `@aeco-dev/ifcopenshell` | Yes | IfcOpenShell for the browser. It is a peer dependency: the app, the library and each plugin use one copy |
 | `@aeco-dev/viewer`, `@aeco-dev/gui` | No | The viewer and the GUI. They are in the library |
+| `@aeco-dev/frame3dd-wasm` | Only for Frame3DD | The Frame3DD solver for `analyseFrame3dd()`, as WebAssembly. GPL-3: an optional peer dependency, not in the library |
 
 ```sh
 npm install @aeco-dev/bonsaiweb @aeco-dev/ifcopenshell

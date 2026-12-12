@@ -4,6 +4,19 @@
 
 Each release of `@aeco-dev/bonsaiweb`, newest first. The package is alpha: its version is the date of the release, `0.0.0-alpha.YYYYMMDD`. Each release can change exported names; this file then says what to change in your code.
 
+## 0.0.0-alpha.20261212.3
+
+### Structural
+
+- The structural functions read the structural analysis model of an IFC file: `readStructural()` gives the nodes and their supports, the members, the load cases, the combinations, the loads and the results, as plain data. `addLoadCase()`, `editLoadCase()`, `removeLoadCase()`, `addLoad()`, `editLoad()`, `removeLoad()` and `setSupport()` edit it. They use `api/structural` and `util/structural` of IfcOpenShell, and work in Node too. See [Structural analysis model](docs/guides/structural.md).
+- The new app **Structural** (`apps/structural`) draws the analysis model over the 3D view: members, nodes, supports, the loads of a load case or a combination, and a result along the members (moments, shear, axial force, deformed shape). It edits the supports, the loads and the load cases, one undo step each, and saves the IFC file.
+- The app starts with a choice of three examples: an office building (building elements and their analysis model), a truss footbridge (an analysis model only), and the portal frame. The office building and the footbridge have six load cases and eight EN 1990 combinations, with results. `scripts/structural-examples.py` makes them, and `scripts/structural-results.mjs` adds the results of `analyse()`.
+- `analyse()` is a linear static analysis of a 3D frame in the page or in Node: point, line, area and self-weight loads, moment hinges, springs. `envelope()` gives the largest and smallest values of some combinations. `writeResults()` puts results into the file. `addLoadCombination()`, `removeLoadCombination()` and `combinationsEN1990()` make the combinations of EN 1990.
+- `checkMembers()` gives the preliminary utilisation of each member (cross-section, no buckling), the deflection of the beams and the drift of the columns. `reactionSchedule()`, `loadTakedown()` and `takeOff()` give the schedules, and `structuralReport()` a calculation report as one HTML document.
+- The app analyses the model again after each edit, and tells when the results of the file are out of date. It has a toolbar over the view (load case, combination or envelope; My, Mz, Vz, Vy, N, T, deformed shape, reactions, utilisation; scale), a box with the largest and smallest values, a chart of the selected member, the tables Results, Reactions and Checks, an EN 1990 combination button and a report button.
+- Frame3DD is a second solver: `analyseFrame3dd( model, runFrame3dd )` analyses a model with the new library `@aeco-dev/frame3dd-wasm` (Frame3DD as WebAssembly, GPL-3, built in the fork [myoualid/frame3dd](https://github.com/myoualid/frame3dd)). The package does not import the library: the page gives `runFrame3dd`. The library is an optional peer dependency. The site of Bonsai Web serves it, with its source, for the Structural app, which links to the source. The app loads it when the user picks it in the new **Solver** field. `analysisFrame()` gives the frame that a solver solves, and `combineResults()` adds the combinations to the results of the cases.
+- A page that loads the structural functions needs these entries in its import map: `@aeco-dev/ifcopenshell/api/attribute`, `api/group`, `api/structural`, `util/element`, `util/structural` and `util/unit`.
+
 ## 0.0.0-alpha.20261212.2
 
 ### Review

@@ -15,6 +15,10 @@
 //             a key sets its status, the spreadsheet edits it, and the
 //             check box of a group changes all its clashes
 //   Entry page  each site has a page and a plan; the plan shows with the pointer
+//   Structural  the start gives a choice of example; the analysis model of the
+//             one picked draws over the view; a node of
+//             the table gets a support and a load, one undo step each, and
+//             undo takes them back
 //   Review    the programme of an IFC with no viewer; the progress entered
 //             is in the context; with no model, the tabs show empty
 
@@ -210,7 +214,7 @@ test( 'the entry page gives a page and a plan for each site', async ( { page, re
 	await page.goto( '/index.html' );
 	const sites = page.locator( '.Site' );
 	const names = await sites.evaluateAll( ( items ) => items.map( ( item ) => item.dataset.site ) );
-	expect( names ).toEqual( [ 'zero', 'bunny', 'coordinate', 'world', 'construction', 'review' ] );
+	expect( names ).toEqual( [ 'zero', 'bunny', 'coordinate', 'structural', 'world', 'construction', 'review' ] );
 
 	for ( const name of names ) {
 
@@ -227,6 +231,43 @@ test( 'the entry page gives a page and a plan for each site', async ( { page, re
 		await expect( page.locator( '.Plan.is-on' ) ).toHaveAttribute( 'data-site', name );
 
 	}
+
+} );
+
+test( 'Structural draws the analysis model, and edits a support and a load in undo steps', async ( { page } ) => {
+
+	// the start: a choice of example
+	const app = await openApp( page, '/apps/structural/index.html' );
+	await expect( page.locator( '.Example' ) ).toHaveText( [ /Office building/, /Truss footbridge/, /Portal frame/ ] );
+	await page.locator( '.Example', { hasText: 'Portal frame' } ).click();
+	// the portal frame: three members, four nodes, two fixed supports, a line load and a moment in the dead load case
+	await expect( page.locator( '.Overlay .Member' ) ).toHaveCount( 3, { timeout: 60_000 } );
+	await expect( page.locator( '.Overlay .Node' ) ).toHaveCount( 4 );
+	await expect( page.locator( '.Overlay .Support.is-Fixed.is-bar' ) ).toHaveCount( 2 );
+	// the moment of the beam: a fill for each sign, hogging at the ends and sagging in the middle
+	await expect( page.locator( '.Overlay .Fill.is-negative' ) ).not.toHaveCount( 0 );
+	await expect( page.locator( '.Overlay .Fill.is-positive' ) ).not.toHaveCount( 0 );
+	await expect( page.locator( '.Overlay .Load' ) ).toHaveText( '-12 kN/m' );
+
+	// node N2: pinned, then a point load in the dead load case
+	await page.getByRole( 'tab', { name: 'Nodes' } ).click();
+	await page.getByRole( 'row', { name: 'N2 0 0 4' } ).click();
+	await page.locator( '.Inspector' ).getByRole( 'button', { name: 'Pinned' } ).click();
+	await expect( page.locator( '.Overlay .Support.is-Pinned.is-triangle' ) ).toHaveCount( 1 );
+	// the analysis in the page runs again: the new support has a reaction, in the view and in the table
+	await page.getByRole( 'tab', { name: 'Reactions' } ).click();
+	await expect( page.getByRole( 'row', { name: /N2/ } ) ).toHaveCount( 1 );
+	await page.locator( '.Toolbar' ).getByRole( 'button', { name: 'R', exact: true } ).click();
+	await expect( page.locator( '.Overlay .Reaction' ) ).toHaveCount( 3 );
+	await page.locator( '.Inspector' ).getByRole( 'button', { name: 'Add point load' } ).click();
+	await expect( page.locator( '.Inspector' ) ).toContainText( 'ForceZ -1 kN' );
+
+	// one undo step each
+	await page.locator( 'body' ).press( 'Control+z' );
+	await page.locator( 'body' ).press( 'Control+z' );
+	await expect( page.locator( '.Overlay .Support.is-Pinned.is-triangle' ) ).toHaveCount( 0 );
+	expect( await page.evaluate( () => window.bonsai.state.analyses[ 0 ].model.loads.length ) ).toBe( 2 );
+	expect( app.errors() ).toEqual( [] );
 
 } );
 
