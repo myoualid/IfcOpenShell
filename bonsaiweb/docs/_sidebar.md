@@ -13,6 +13,7 @@
   - [Scripts with no viewer](/guides/headless.md)
   - [The globe](/guides/globe.md)
   - [Clash coordination](/guides/clash.md)
+  - [Structural analysis model](/guides/structural.md)
 
 - Reference
   - [Index](/reference/README.md)
@@ -25,6 +26,7 @@
   - [storage](/reference/storage.md)
   - [ifc](/reference/ifc.md)
   - [geo](/reference/geo.md)
+  - [structural](/reference/structural.md)
   - [shell](/reference/shell.md)
   - [File formats](/formats.md)
 

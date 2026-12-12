@@ -1,0 +1,36 @@
+{
+  "name": "@aeco-dev/frame3dd-wasm",
+  "version": "0.0.0-alpha.20261212",
+  "description": "Frame3DD, the static and dynamic analysis of 2D and 3D frames, as WebAssembly for the browser and Node.",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/myoualid/frame3dd.git",
+    "directory": "wasm"
+  },
+  "homepage": "https://github.com/myoualid/frame3dd/tree/main/wasm",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "dist",
+    "source",
+    "build.mjs",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "prepack": "node build.mjs --source",
+    "test": "node --test test/test.mjs"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
