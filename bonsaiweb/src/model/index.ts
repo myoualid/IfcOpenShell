@@ -13,5 +13,5 @@ export { addModel, closeLiveFile, fetchFile, loadIfc, loadModel, loadView, newMo
 export type { LoadedFiles, LoadIfcOptions, Opened } from './load.js';
 export { addGroup, exportModel, listModels, removeGroup, removeModel, renameModel, setGroupHidden, setModelGroup, setModelHidden, setModelTransform } from './models.js';
 export type { ExportFormat, ModelListRow } from './models.js';
-export { clearContext, describeContext, openContext } from './open.js';
+export { clearContext, describeContext, openContext, readContextData } from './open.js';
 export type { ModelSummary, OpenOptions, ContextDescription } from './open.js';

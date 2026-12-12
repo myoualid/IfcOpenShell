@@ -525,6 +525,50 @@ if ( await openLiveFile( context, modelId ) ) console.log( liveFile( context, mo
 
 ***
 
+### readContextData()
+
+```ts
+function readContextData(source): Promise<ContextData>;
+```
+
+Reads the data of a saved context (a context .zip or an .ifcfed) and opens
+no model: for example, to put the plugin data of the last visit on a model
+that the page loads again.
+
+#### Parameters
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `source` | [`FileEntry`](context.md#fileentry)[] \| `Blob` & `object` | a context .zip or .ifcfed File, or a list of files as { path, bytes } |
+
+#### Returns
+
+`Promise`\<[`ContextData`](context.md#contextdata)\>
+
+#### Example
+
+```ts
+import { createContext, createEngine, loadModel, opfsStorage, readContextData, update } from '@aeco-dev/bonsaiweb';
+
+const engine = await createEngine( null );
+const context = createContext( engine );
+await loadModel( context, '/model.ifc' );   // the file as it is on the server now
+
+const copy = await opfsStorage( 'review' ).read();
+if ( copy ) {
+
+	const saved = await readContextData( copy );
+	update( context, ( draft ) => {
+
+		draft.plugins = saved.plugins;   // the plugin data of the last visit
+
+	} );
+
+}
+```
+
+***
+
 ### removeGroup()
 
 ```ts

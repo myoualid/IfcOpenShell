@@ -685,7 +685,8 @@
   // Boot a viewer bound to `opts.canvas`. Resolves to the API object once the
   // wasm runtime is initialised; `api.ready` resolves once the GPU app is live.
   // The viewer starts empty, with no overlay. Options that add them:
-  //   showSample  the small sample baked into the wasm (a slab, a wall, a beam)
+  //   showSample  a model baked into the wasm: true or 'sample' (a slab, a
+  //               wall, a beam), or 'bunny' (the mascot)
   //   grid, fog, cornerAxis, originAxes, sky, shadows, ground  (PRESENTATION)
   //   sun         { latitude, longitude, date, trueNorth }, as setSun takes
   async function create(opts) {
@@ -751,7 +752,9 @@
             live = true;
             for (const key in PRESENTATION) PRESENTATION[key](api, opts[key] !== undefined ? opts[key] : false);
             if (opts.sun) api.setSun(opts.sun);
-            if (opts.showSample) api.loadSample();
+            if (opts.showSample) {
+              api.loadSample(opts.showSample === true ? 'sample' : opts.showSample).catch(console.error);
+            }
             resolveReady(api);
             if (opts.onReady) opts.onReady(api);
           }
@@ -2346,16 +2349,19 @@
         objectsPromise = null;
         return sid;
       },
-      // Append the small sample baked into the wasm (a slab, a wall and a
-      // beam). It is read from memory, not a source, so there is no source id
-      // to return. Returns false if this build has no sample to load.
-      loadSample: function () {
-        if (!Module._load_sample_c) return false;
-        objectIndex = null;
-        objectsById = null;
-        objectsByGuid = null;
-        objectsPromise = null;
-        return Module._load_sample_c() !== 0;
+      // A model baked into the wasm, as a File: 'sample' (a slab, a wall and
+      // a beam) or 'bunny' (the mascot). null when this build has no such
+      // model. A host adds it as it adds any other file.
+      sampleFile: function (name) {
+        const path = '/samples/' + (name || 'sample') + '.ifcview';
+        if (!Module.FS || !Module.FS.analyzePath(path).exists) return null;
+        return new File([Module.FS.readFile(path)], path.slice(9));
+      },
+      // Append a model baked into the wasm (see sampleFile). Resolves to its
+      // source id, as addFile does, or null when this build has no such model.
+      loadSample: async function (name, o) {
+        const file = this.sampleFile(name);
+        return file ? this.addFile(file, o) : null;
       },
 
       // What the OPFS cache holds: [{url, size, cachedBytes, complete}] plus

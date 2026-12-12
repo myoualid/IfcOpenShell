@@ -2,20 +2,22 @@
 
 # The apps
 
-Four apps use the package as any app does. A browser test checks Zero, Rabbit and World (`tests/browser/ui/apps.spec.mjs`). Node tests check Construction (`tests/apps/construction*.test.ts`).
+Six apps use the package as any app does. A browser test checks Zero, Bunny, World, Coordinate and Review (`tests/browser/ui/apps.spec.mjs`). Node tests check Construction (`tests/apps/construction*.test.ts`) and Review (`tests/apps/review-*.test.ts`).
 
 | App | What it does |
 | --- | --- |
 | Zero | A viewer. It opens `.ifcview` and `.ifcfed` files with no IfcOpenShell. For an `.ifc`, the worker makes the geometry, and no live file opens |
-| Rabbit | An editor. Each model draws with no live file. The user opens the live file of the models to edit. The **Review** group writes the description of the selected elements |
-| Construction | Resources, planning (4D) and costing (5D) on an IFC file: the schedule, the costs and the resources in panels ([README](construction/README.md)) |
+| Bunny | An editor. It starts with the bunny that the viewer has in it. Each model draws with no live file. The user opens the live file of the models to edit. The **Review** group writes the description of the selected elements |
+| Coordinate | Clash sets between IFC models, on a page of its own with no shell: an example of an app with its own layout. The clash sets on the left, the viewport in the middle, the clash on the right ([guide](../docs/guides/clash.md)) |
 | World | Tilesets of `.ifcview` tiles on a globe, from `?tileset=<address>`. No IfcOpenShell and no worker. With no address, it shows the small tileset of the tests |
+| Construction | Resources, planning (4D) and costing (5D) on an IFC file: the schedule, the costs and the resources in panels ([README](construction/README.md)) |
+| Review | The project review of an IFC model, on a page of its own with no viewer: programme, cost plan, resources, orders, cash flow, and the business plan of the project ([README](review/README.md)) |
 
 ## Run them
 
 1. Build the local `@aeco-dev/ifcopenshell` package ([Contributing](../docs/contributing.md#local-dependencies)).
 2. In `src/bonsaiweb`, run `npm run build`, then `npm run serve`.
-3. Open `/` on that server: the entry page links the two apps and the docs. The publish workflow puts the same page on GitHub Pages, at `bonsaiweb/`.
+3. Open `/` on that server: the entry page shows the apps as sites to choose from, with the plan of the layout of each, and links the docs. The publish workflow puts the same page on GitHub Pages, at `bonsaiweb/`.
 
 `npm run dev` builds again after each change.
 

@@ -1,0 +1,11 @@
+/* This file was generated with the assistance of an AI coding tool. */
+/* The review fills the page: no window to resize, maximise or close. */
+
+html, body { margin: 0; height: 100%; background: #0b0c0a; color: #f3f4ea; font: 12px system-ui, sans-serif; }
+.cp-review { left: 0; right: 0; top: 0; bottom: 0; height: auto !important; border-radius: 0; border: 0; }
+html[data-cp-theme="day"], html[data-cp-theme="day"] body { background: #f7f8fa; color: #1d2430; }
+.cp-review-grip { display: none; }
+#Status { position: fixed; inset: 0; display: grid; place-items: center; font-size: 14px; }
+
+#Status { z-index: 10; background: #0b0c0a; }
+#Status[hidden] { display: none; }

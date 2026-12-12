@@ -313,3 +313,67 @@ export function opfsStorage( name = 'autosave' ): OpfsStorage {
 	};
 
 }
+
+/** A context zip that an opfsStorage() keeps: unsaved work of an earlier visit. */
+export interface RecoveryCopy {
+	/** the storage that keeps it: read() opens it, clear() removes it */
+	storage: OpfsStorage;
+	/** the time of the last write */
+	savedAt: Date;
+	/** bytes */
+	size: number;
+	/** the file names of its models */
+	models: string[];
+}
+
+// The OPFS directory, with the iterator that the DOM types do not have.
+type Listable = FileSystemDirectoryHandle & { keys(): AsyncIterable<string> };
+
+// The model names in a context zip: the .ifc of each model, else its .ifcview.
+async function zipModels( file: File ): Promise<string[]> {
+
+	const { listZipEntries } = await import( '../context/files/zip.js' );
+	const names = listZipEntries( new Uint8Array( await file.arrayBuffer() ) ).map( ( entry ) => entry.name.split( '/' ).pop() ?? '' );
+	const ifc = names.filter( ( name ) => /\.ifc$/i.test( name ) );
+	const stems = new Set( ifc.map( ( name ) => name.slice( 0, - 4 ) ) );
+	return [ ...ifc, ...names.filter( ( name ) => /\.ifcview$/i.test( name ) && ! stems.has( name.slice( 0, - 8 ) ) ) ];
+
+}
+
+/**
+ * The context zips of the opfsStorage() whose name starts with `prefix`,
+ * newest first. A page that gives each visit its own storage, as
+ * opfsStorage( `autosave-${ Date.now() }` ), finds here the unsaved work of
+ * each earlier visit.
+ *
+ * @param prefix - the start of the storage names ('autosave')
+ *
+ * @example
+ * ```ts
+ * import { autosave, createContext, createEngine, loadModel, opfsStorage, recoveryCopies } from '@aeco-dev/bonsaiweb';
+ *
+ * const context = createContext( await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } ) );
+ * for ( const copy of await recoveryCopies() ) console.log( copy.savedAt, copy.models );
+ *
+ * const [ last ] = await recoveryCopies();
+ * if ( last ) await loadModel( context, ( await last.storage.read() )! );
+ * autosave( context, last?.storage ?? opfsStorage( `autosave-${ Date.now() }` ) );
+ * ```
+ */
+export async function recoveryCopies( prefix = 'autosave' ): Promise<RecoveryCopy[]> {
+
+	if ( typeof navigator === 'undefined' || typeof navigator.storage?.getDirectory !== 'function' ) return [];
+	const root = await navigator.storage.getDirectory() as Listable;
+	const copies: RecoveryCopy[] = [];
+	for await ( const path of root.keys() ) {
+
+		if ( ! path.startsWith( `bonsai-${ prefix }` ) || ! path.endsWith( '.zip' ) ) continue;
+		const file = await ( await root.getFileHandle( path ) ).getFile();
+		const storage = opfsStorage( path.slice( 'bonsai-'.length, - '.zip'.length ) );
+		copies.push( { storage, savedAt: new Date( file.lastModified ), size: file.size, models: await zipModels( file ).catch( () => [] ) } );
+
+	}
+
+	return copies.sort( ( a, b ) => b.savedAt.getTime() - a.savedAt.getTime() );
+
+}

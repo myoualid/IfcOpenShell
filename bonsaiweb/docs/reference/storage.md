@@ -248,6 +248,42 @@ document.getElementById( 'open' )!.onclick = async () => {
 
 ***
 
+### recoveryCopies()
+
+```ts
+function recoveryCopies(prefix?): Promise<RecoveryCopy[]>;
+```
+
+The context zips of the opfsStorage() whose name starts with `prefix`,
+newest first. A page that gives each visit its own storage, as
+opfsStorage( `autosave-${ Date.now() }` ), finds here the unsaved work of
+each earlier visit.
+
+#### Parameters
+
+| Parameter | Type | Default value | Description |
+| ------ | ------ | ------ | ------ |
+| `prefix?` | `string` | `'autosave'` | the start of the storage names ('autosave') |
+
+#### Returns
+
+`Promise`\<[`RecoveryCopy`](#recoverycopy)[]\>
+
+#### Example
+
+```ts
+import { autosave, createContext, createEngine, loadModel, opfsStorage, recoveryCopies } from '@aeco-dev/bonsaiweb';
+
+const context = createContext( await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } ) );
+for ( const copy of await recoveryCopies() ) console.log( copy.savedAt, copy.models );
+
+const [ last ] = await recoveryCopies();
+if ( last ) await loadModel( context, ( await last.storage.read() )! );
+autosave( context, last?.storage ?? opfsStorage( `autosave-${ Date.now() }` ) );
+```
+
+***
+
 ### saveContextZip()
 
 ```ts
@@ -498,6 +534,21 @@ writes the context zip; false when the user cancelled
 | ------ | ------ | ------ |
 | <a id="property-name-2"></a> `name` | `string` | the kind of storage, for log messages: download, file-system or opfs |
 | <a id="property-supported"></a> `supported` | `boolean` | false where the browser has no origin-private file system |
+
+***
+
+### RecoveryCopy
+
+A context zip that an opfsStorage() keeps: unsaved work of an earlier visit.
+
+#### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-models"></a> `models` | `string`[] | the file names of its models |
+| <a id="property-savedat"></a> `savedAt` | `Date` | the time of the last write |
+| <a id="property-size"></a> `size` | `number` | bytes |
+| <a id="property-storage"></a> `storage` | [`OpfsStorage`](#opfsstorage) | the storage that keeps it: read() opens it, clear() removes it |
 
 ***
 

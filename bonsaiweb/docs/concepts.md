@@ -26,7 +26,7 @@ Read a value from the context. Watch it with `subscribe`:
 
 <!-- example: concepts/data -->
 ```ts
-import { createContext, isDirty, same, subscribe, update } from '@aeco-dev/bonsaiweb';
+import { createContext, isDirty, markSaved, same, subscribe, update } from '@aeco-dev/bonsaiweb';
 
 const context = createContext();
 
@@ -42,6 +42,8 @@ update( context, ( draft ) => {
 } );
 console.log( names );                                  // [ 'Site A' ]
 console.log( isDirty( context ) );                     // true: there are changes after the last save
+markSaved( context );                                  // a page that opens a start model marks it saved
+console.log( isDirty( context ) );                     // false
 
 // a selector can give an array: same compares it item by item
 console.log( same( [ 'a', 'b' ], [ 'a', 'b' ] ) );     // true

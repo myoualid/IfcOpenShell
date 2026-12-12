@@ -264,9 +264,11 @@ export async function loadView( engine: Engine, source: Blob & { name: string } 
 // An element assembly (a crane, a stair) selects as a whole; Shift reaches its parts.
 async function useAssemblies( context: Context, modelId: string ): Promise<void> {
 
-	const model = engineModel( context.engine!, modelId );
+	const layer = await loadIfcLayer();
+	// read the model after the wait: a close in the meantime disposes its file
+	const model = context.engine && engineModel( context.engine, modelId );
 	if ( ! context.engine?.viewer || ! model?.file ) return;
-	setModelAssemblies( context, modelId, ( await loadIfcLayer() ).assemblyTree( model.file ) );
+	setModelAssemblies( context, modelId, layer.assemblyTree( model.file ) );
 
 }
 

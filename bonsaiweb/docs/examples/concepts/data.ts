@@ -1,6 +1,6 @@
 // This file was generated with the assistance of an AI coding tool.
 // tag::example
-import { createContext, isDirty, same, subscribe, update } from '@aeco-dev/bonsaiweb';
+import { createContext, isDirty, markSaved, same, subscribe, update } from '@aeco-dev/bonsaiweb';
 
 const context = createContext();
 
@@ -16,6 +16,8 @@ update( context, ( draft ) => {
 } );
 console.log( names );                                  // [ 'Site A' ]
 console.log( isDirty( context ) );                     // true: there are changes after the last save
+markSaved( context );                                  // a page that opens a start model marks it saved
+console.log( isDirty( context ) );                     // false
 
 // a selector can give an array: same compares it item by item
 console.log( same( [ 'a', 'b' ], [ 'a', 'b' ] ) );     // true
@@ -26,4 +28,4 @@ stop();   // stop watching
 import { check } from '../check.js';
 
 check( same( names, [ 'Site A' ] ), 'subscribe sees the change' );
-check( isDirty( context ), 'the change makes the context dirty' );
+check( ! isDirty( context ), 'markSaved makes the context clean' );

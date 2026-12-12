@@ -24,6 +24,7 @@ await setColor( context, '#d04040' );
 
 | Page | Contents |
 | --- | --- |
+| [What it does](docs/README.md#what-each-layer-does) | The layers, from IfcOpenShell and the viewer to the apps, and the problem that each one solves |
 | [Getting started](docs/getting-started.md) | Make a page that shows a model, changes it and saves it |
 | [Concepts](docs/concepts.md) | The words of the library, and the functions for each task |
 | [Guides](docs/README.md#guides) | Install, the shell, plugins, save and open, scripts with no viewer |

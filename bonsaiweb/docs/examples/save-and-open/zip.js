@@ -1,4 +1,4 @@
-import { createContext, createEngine, isDirty, loadModel, openContext, saveContextZip, setColor, selectByClass } from "@aeco-dev/bonsaiweb";
+import { createContext, createEngine, isDirty, loadModel, openContext, readContextData, saveContextZip, setColor, selectByClass } from "@aeco-dev/bonsaiweb";
 const context = createContext(await createEngine(document.getElementById("viewer"), { assets: "/bonsai/" }));
 await loadModel(context, "/model.ifc");
 await selectByClass(context, "IfcWall");
@@ -8,6 +8,8 @@ const { file, warnings } = await saveContextZip(context);
 console.log(file.name, warnings);
 await openContext(context, file);
 console.log(isDirty(context));
+const data = await readContextData(file);
+console.log(data.federation.models.length);
 import { check } from "../check.js";
 check(!isDirty(context), "an open is not a change");
 check(context.models.length === 1 && context.selection.length === 2, "the zip gives the model and the selection again");

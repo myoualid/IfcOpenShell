@@ -1,0 +1,6 @@
+/* The fonts of the widgets, from Google Fonts: the two text fonts and the
+   icon font. Load this file apart from gui.css, so the widgets do not wait
+   for the font host. A page with its own copy of the fonts does not load it. */
+@import url("https://fonts.googleapis.com/css2?family=Nunito:wght@200;300;400;500;600;700;800&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Inconsolata:wght@200;300;400;500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap");

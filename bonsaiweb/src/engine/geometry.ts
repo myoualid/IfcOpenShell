@@ -7,6 +7,8 @@
 // converts one part of the shapes, and they end with the stream. A worker
 // whose wasm trapped takes no other job: the next one starts a new worker.
 
+import type { ClashDetection } from '../ifc/clash.js';
+import type { ClashRule } from '../clash/types.js';
 import { createLogger } from '../context/log.js';
 import type { Part } from '../ifc/stream.js';
 import type { Georef, Shape } from './viewer-api.js';
@@ -240,6 +242,31 @@ export function streamGeometry( engine: Engine, bytes: Uint8Array, filename: str
 	// the next stream starts when this one ends, also when it fails
 	engine.streaming = stream.then( () => {}, () => {} );
 	return stream;
+
+}
+
+/**
+ * Finds the clashes of a rule in the convert worker (ifc/clash.ts). The
+ * worker opens a copy of the bytes of each model: the caller keeps its own.
+ * It runs after the streams that are already queued.
+ */
+export function clashInWorker( engine: Engine, models: Array<{ id: string, bytes: Uint8Array, filename: string }>, rule: ClashRule ): Promise<ClashDetection> {
+
+	const job = engine.streaming.then( async () => {
+
+		const worker = await spawn( engine );
+		const copies = models.map( ( model ) => ( { ...model, bytes: model.bytes.slice() } ) );
+		const id = ++ engine.lastJob;
+		return new Promise<Record<string, unknown>>( ( resolve, reject ) => {
+
+			engine.jobs.set( id, { worker, resolve, reject } );
+			worker.postMessage( { type: 'clash', id, models: copies, rule }, copies.map( ( model ) => model.bytes.buffer as ArrayBuffer ) );
+
+		} );
+
+	} );
+	engine.streaming = job.then( () => {}, () => {} );
+	return job as unknown as Promise<ClashDetection>;
 
 }
 

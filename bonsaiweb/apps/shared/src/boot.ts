@@ -9,9 +9,10 @@
 // console and the browser tests.
 
 import * as lib from '@aeco-dev/bonsaiweb';
-import { attachUndo, autosave, createContext, createEngine, createShell, defaultRibbon, fileSystemStorage, loadModel, measureReadout, on, opfsStorage, opfsViewCache, panelVisible, requestPanel, showContext, togglePanel } from '@aeco-dev/bonsaiweb';
+import { attachUndo, autosave, createContext, createEngine, createShell, defaultRibbon, fileSystemStorage, loadModel, markSaved, measureReadout, on, opfsStorage, opfsViewCache, panelVisible, recoveryCopies, requestPanel, showContext, togglePanel } from '@aeco-dev/bonsaiweb';
 import type { Context, Engine, PluginDefinition, RibbonConfig, Shell } from '@aeco-dev/bonsaiweb';
 import { fetchSharedFile, sharedSrc } from './remote.js';
+import { chooseSession } from './sessions.js';
 
 declare global {
 
@@ -26,6 +27,8 @@ export interface AppOptions {
 	plugins?: PluginDefinition[];
 	/** one model stays live, for viewing and editing (ShellOptions.keepLive) */
 	keepLive?: boolean;
+	/** a model baked into the viewer (ViewerApi.sampleFile) that a visit opens when it starts with no model */
+	startSample?: string;
 }
 
 export interface App {
@@ -52,7 +55,7 @@ const VIEWER_GROUPS = new Set( [ 'RG_File', 'RG_History', 'RG_Settings', 'RG_Vie
 /** The small ribbon of a viewer: the groups of defaultRibbon that edit no IFC data, and the sample. */
 export const viewerRibbon = (): RibbonConfig => ( { ...defaultRibbon, buttons: [ ...defaultRibbon.buttons.filter( ( group ) => VIEWER_GROUPS.has( group.id ) ), sampleGroup ] } );
 
-export async function bootApp( container: HTMLElement, { title, ribbon = defaultRibbon, plugins = [], keepLive = false }: AppOptions ): Promise<App> {
+export async function bootApp( container: HTMLElement, { title, ribbon = defaultRibbon, plugins = [], keepLive = false, startSample }: AppOptions ): Promise<App> {
 
 	// The page draws at once; the viewer loads into it.
 	const shell = await createShell( container, { title, ribbon, keepLive, logo: new URL( '../../files/images/BonsaiWeb.svg', import.meta.url ).href } );
@@ -72,18 +75,20 @@ export async function bootApp( container: HTMLElement, { title, ribbon = default
 		requestPanel: ( id: string, data?: Record<string, unknown> ) => requestPanel( shell, id, data ),
 		ready: true,
 	};
-	await recover( context );
+	await recover( context, startSample );
 	return { shell, engine, context };
 
 }
 
-// A shared link (?src=) opens that file. Otherwise the page offers the work
-// that the last visit did not save. Unsaved work is copied to the private
-// storage of the browser a few seconds after each change, and dropped once
-// the context is saved.
-async function recover( context: Context ): Promise<void> {
+// A shared link (?src=) opens that file. Otherwise, when earlier visits left
+// unsaved work, a dialog shows each session and the user opens one or starts
+// a new one. Each session has its own copy in the private storage of the
+// browser: autosave writes it a few seconds after each change, and a save of
+// the context removes it. A visit that starts with no model opens the start
+// sample, which is no unsaved work.
+async function recover( context: Context, startSample?: string ): Promise<void> {
 
-	const backup = opfsStorage();
+	let backup = opfsStorage( `autosave-${ Date.now() }` );
 	const src = sharedSrc( location.search );
 	if ( src ) {
 
@@ -99,14 +104,29 @@ async function recover( context: Context ): Promise<void> {
 
 	} else if ( backup.supported ) {
 
-		const saved = await backup.read();
-		if ( saved && confirm( 'Bonsai Web found unsaved work from your last visit. Open it?' ) ) await loadModel( context, saved );
-		else if ( saved ) await backup.clear();
+		const copies = await recoveryCopies();
+		const chosen = copies.length ? await chooseSession( copies ) : null;
+		const saved = chosen && await chosen.storage.read();
+		if ( chosen && saved ) {
+
+			await loadModel( context, saved );
+			backup = chosen.storage;
+
+		}
+
+	}
+
+	const start = ! context.models.length && startSample ? context.engine?.viewer?.sampleFile( startSample ) : null;
+	if ( start ) {
+
+		await loadModel( context, start );
+		markSaved( context );
 
 	}
 
 	if ( ! backup.supported ) return;
-	autosave( context, backup );
-	on( context, 'contextSaved', () => void backup.clear() );
+	const session = backup;
+	autosave( context, session );
+	on( context, 'contextSaved', () => void session.clear() );
 
 }

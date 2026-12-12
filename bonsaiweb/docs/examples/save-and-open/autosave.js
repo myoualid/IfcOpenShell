@@ -1,8 +1,11 @@
-import { autosave, createContext, createEngine, loadModel, on, opfsStorage } from "@aeco-dev/bonsaiweb";
+import { autosave, createContext, createEngine, loadModel, on, opfsStorage, recoveryCopies } from "@aeco-dev/bonsaiweb";
 const context = createContext(await createEngine(document.getElementById("viewer"), { assets: "/bonsai/" }));
-const recovery = opfsStorage();
-const copy = await recovery.read();
-if (copy && confirm("Open the unsaved work?")) await loadModel(context, copy);
+const copies = await recoveryCopies();
+for (const copy2 of copies) console.log(copy2.savedAt.toLocaleString(), copy2.models.join(", "));
+const last = copies[0];
+const copy = last && await last.storage.read();
+if (copy) await loadModel(context, copy);
+const recovery = copy ? last.storage : opfsStorage(`autosave-${Date.now()}`);
 autosave(context, recovery, { delay: 1e3 });
 on(context, "contextSaved", () => void recovery.clear());
 import { check } from "../check.js";

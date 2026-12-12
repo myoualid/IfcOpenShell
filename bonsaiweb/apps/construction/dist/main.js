@@ -759,7 +759,7 @@ import { defaultRibbon as defaultRibbon2 } from "@aeco-dev/bonsaiweb";
 
 // apps/shared/src/boot.ts
 import * as lib from "@aeco-dev/bonsaiweb";
-import { attachUndo, autosave, createContext, createEngine, createShell, defaultRibbon, fileSystemStorage, loadModel, measureReadout, on, opfsStorage, opfsViewCache, panelVisible, requestPanel, showContext, togglePanel } from "@aeco-dev/bonsaiweb";
+import { attachUndo, autosave, createContext, createEngine, createShell, defaultRibbon, fileSystemStorage, loadModel, markSaved, measureReadout, on, opfsStorage, opfsViewCache, panelVisible, recoveryCopies, requestPanel, showContext, togglePanel } from "@aeco-dev/bonsaiweb";
 
 // apps/shared/src/remote.ts
 var DROPBOX_PAGE = /* @__PURE__ */ new Set(["www.dropbox.com", "dropbox.com", "dl.dropboxusercontent.com"]);
@@ -807,6 +807,52 @@ async function fetchSharedFile(raw, base) {
   return new File([bytes], name);
 }
 
+// apps/shared/src/sessions.ts
+import { button, dialog, el, iconButton } from "@aeco-dev/bonsaiweb/gui";
+var sizeText = (bytes) => bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} kB` : `${(bytes / 1e6).toFixed(1)} MB`;
+function chooseSession(copies) {
+  return new Promise((resolve) => {
+    let chosen = null;
+    const list = el("div", { class: "SessionList", attrs: { "aria-label": "unsaved sessions" } });
+    const box = dialog(
+      { title: "Unsaved work", icon: "history", width: "30rem" },
+      el("p", {}, "Earlier visits did not save this work. Open a session, or start a new one."),
+      list,
+      el("div", { class: "SessionList-actions" }, button("New session", () => box.close(), "add"))
+    );
+    const row = (copy) => {
+      const models = copy.models.length ? copy.models.join(", ") : "no model";
+      const item = el(
+        "div",
+        { class: "SessionList-item" },
+        el(
+          "div",
+          { class: "SessionList-text" },
+          el("strong", {}, copy.savedAt.toLocaleString()),
+          el("span", {}, `${models} \xB7 ${sizeText(copy.size)}`)
+        ),
+        button("Open", () => {
+          chosen = copy;
+          box.close();
+        }, "folder_open"),
+        iconButton("delete", "Delete this unsaved work", async () => {
+          await copy.storage.clear();
+          item.remove();
+          if (!list.children.length) box.close();
+        })
+      );
+      return item;
+    };
+    list.append(...copies.map(row));
+    box.addEventListener("close", () => {
+      box.remove();
+      resolve(chosen);
+    });
+    document.body.append(box);
+    box.showModal();
+  });
+}
+
 // apps/shared/src/boot.ts
 var SAMPLE_IFC_URL = new URL("../../files/ifc/window_wall.ifc", import.meta.url).href;
 var sampleGroup = {
@@ -816,7 +862,7 @@ var sampleGroup = {
   workMode: "Federation",
   children: [{ id: "RB_LoadSample", type: "Button", name: "Load sample", icon: "draft", operation: loadModel, args: [SAMPLE_IFC_URL] }]
 };
-async function bootApp(container, { title, ribbon = defaultRibbon, plugins = [], keepLive = false }) {
+async function bootApp(container, { title, ribbon = defaultRibbon, plugins = [], keepLive = false, startSample }) {
   const shell = await createShell(container, { title, ribbon, keepLive, logo: new URL("../../files/images/BonsaiWeb.svg", import.meta.url).href });
   const engine = await createEngine(shell.canvas, { viewCache: opfsViewCache() });
   const context = createContext(engine);
@@ -834,11 +880,11 @@ async function bootApp(container, { title, ribbon = defaultRibbon, plugins = [],
     requestPanel: (id, data) => requestPanel(shell, id, data),
     ready: true
   };
-  await recover(context);
+  await recover(context, startSample);
   return { shell, engine, context };
 }
-async function recover(context) {
-  const backup = opfsStorage();
+async function recover(context, startSample) {
+  let backup = opfsStorage(`autosave-${Date.now()}`);
   const src = sharedSrc(location.search);
   if (src) {
     try {
@@ -847,13 +893,23 @@ async function recover(context) {
       console.error(`[bonsai] shared link: ${error.message}`);
     }
   } else if (backup.supported) {
-    const saved = await backup.read();
-    if (saved && confirm("Bonsai Web found unsaved work from your last visit. Open it?")) await loadModel(context, saved);
-    else if (saved) await backup.clear();
+    const copies = await recoveryCopies();
+    const chosen = copies.length ? await chooseSession(copies) : null;
+    const saved = chosen && await chosen.storage.read();
+    if (chosen && saved) {
+      await loadModel(context, saved);
+      backup = chosen.storage;
+    }
+  }
+  const start = !context.models.length && startSample ? context.engine?.viewer?.sampleFile(startSample) : null;
+  if (start) {
+    await loadModel(context, start);
+    markSaved(context);
   }
   if (!backup.supported) return;
-  autosave(context, backup);
-  on(context, "contextSaved", () => void backup.clear());
+  const session = backup;
+  autosave(context, session);
+  on(context, "contextSaved", () => void session.clear());
 }
 
 // apps/construction/src/plugin.ts

@@ -37,6 +37,7 @@ Each folder of `src/` imports only the folders above it in the table. `tests/pac
 | `model/`, `object/`, `view/` | The functions on models, elements and the view. A domain never imports another domain | context, ifc, engine |
 | `geo/` | The globe: tilesets of `.ifcview` tiles, the camera over the earth, pins, places on the WGS84 ellipsoid | context, engine |
 | `shell/` | The GUI: ribbon, panels, plugins, drops, keyboard | all folders |
+| `clash/` | Clash coordination: the clash sets, the runs, the review. The test itself is `ifc/clash.ts`, in the worker | context, engine, object, view, shell |
 
 `src/index.ts` is the one entry. It exports the `index.ts` of each folder. Inside `src/`, a folder imports the modules of another folder, not its `index.ts`.
 

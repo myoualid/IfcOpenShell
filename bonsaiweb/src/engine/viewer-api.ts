@@ -69,6 +69,8 @@ export interface MeasureSegment {
 export interface ViewerApi {
 	/** models */
 	addFile( file: File, options?: { replace?: boolean } ): Promise<number>;
+	/** a model baked into the viewer, 'sample' or 'bunny', as a File; null when the build has none */
+	sampleFile( name: string ): File | null;
 	/** reserves a source id for a model that streams nothing yet */
 	registerFileSource( blob: Blob ): number;
 	setAssemblies( sourceId: number, assemblies: unknown[] ): void;

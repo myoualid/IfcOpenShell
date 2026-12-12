@@ -1,8 +1,8 @@
 {
   "package": "@aeco-dev/viewer",
-  "version": "0.0.0-alpha.20261211",
+  "version": "0.0.0-alpha.20261212",
   "repository": "myoualid/IfcOpenShell",
   "ref": "aeco",
-  "commit": "fe1193f3b46a2650303a3f9896dd709afcf949bb",
+  "commit": "47219cb5ae8eb0fb778bc569966af1e7d7b0fdc9",
   "sidecarFormatVersion": 19
 }

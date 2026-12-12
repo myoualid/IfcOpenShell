@@ -210,6 +210,40 @@ console.log( isDirty( context ) );   // true, until the next save
 
 ***
 
+### markSaved()
+
+```ts
+function markSaved(context): void;
+```
+
+Records the revision of the context and of each model now. isDirty() compares
+with these values. A page that opens a start model calls it, so that the
+start model alone is no unsaved work.
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `context` | [`Context`](#context) |
+
+#### Returns
+
+`void`
+
+#### Example
+
+```ts
+import { createContext, createEngine, isDirty, loadModel, markSaved } from '@aeco-dev/bonsaiweb';
+
+const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+const context = createContext( engine );
+await loadModel( context, '/model.ifc' );
+markSaved( context );
+console.log( isDirty( context ) );   // false
+```
+
+***
+
 ### needsEngine()
 
 ```ts
