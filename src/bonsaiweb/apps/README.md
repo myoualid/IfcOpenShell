@@ -4,6 +4,8 @@
 
 Six apps use the package as any app does. A browser test checks Zero, Bunny, World, Coordinate and Review (`tests/browser/ui/apps.spec.mjs`). Node tests check Construction (`tests/apps/construction*.test.ts`) and Review (`tests/apps/review-*.test.ts`).
 
+The models and data files that the apps, the docs and the tests use are in `files/`: the site has that folder too, so a page finds a file at the same address in a test and on the site. Do not put such a file in `tests/`.
+
 | App | What it does |
 | --- | --- |
 | Zero | A viewer. It opens `.ifcview` and `.ifcfed` files with no IfcOpenShell. For an `.ifc`, the worker makes the geometry, and no live file opens |

@@ -210,7 +210,7 @@ test( 'the entry page gives a page and a plan for each site', async ( { page, re
 	await page.goto( '/index.html' );
 	const sites = page.locator( '.Site' );
 	const names = await sites.evaluateAll( ( items ) => items.map( ( item ) => item.dataset.site ) );
-	expect( names ).toEqual( [ 'zero', 'bunny', 'coordinate', 'world', 'construction' ] );
+	expect( names ).toEqual( [ 'zero', 'bunny', 'coordinate', 'world', 'construction', 'review' ] );
 
 	for ( const name of names ) {
 
@@ -233,7 +233,7 @@ test( 'the entry page gives a page and a plan for each site', async ( { page, re
 test( 'Review shows the programme of an IFC with no viewer, and the progress entered is in the context', async ( { page } ) => {
 
 	const asked = requests( page );
-	const app = await openApp( page, '/apps/review/index.html?src=../../tests/fixtures/review-programme.ifc&tab=schedule&select=task:A.F.S' );
+	const app = await openApp( page, '/apps/review/index.html?src=../files/ifc/review-programme.ifc&tab=schedule&select=task:A.F.S' );
 	expect( await page.evaluate( () => window.bonsai.error ?? null ) ).toBe( null );
 	expect( workerFiles( asked ), 'no geometry: the page has no viewer' ).toEqual( [] );
 	await expect( page.locator( '.cp-review' ) ).toBeVisible();
@@ -256,7 +256,7 @@ test( 'Review shows its tabs with no model, and opens an .ifc dropped on the pag
 	await expect( page.getByText( 'No task matches.' ) ).toBeVisible();
 	await page.evaluate( async () => {
 
-		const blob = await ( await fetch( '../../tests/fixtures/review-programme.ifc' ) ).blob();
+		const blob = await ( await fetch( '../files/ifc/review-programme.ifc' ) ).blob();
 		const data = new DataTransfer();
 		data.items.add( new File( [ blob ], 'review-programme.ifc' ) );
 		window.dispatchEvent( new DragEvent( 'drop', { dataTransfer: data, cancelable: true } ) );

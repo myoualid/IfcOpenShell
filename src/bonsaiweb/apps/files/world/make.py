@@ -10,7 +10,7 @@
 # script does not write it; it reads its size.
 #
 #   set PYTHONPATH=<ifcview-rs>/crates/ifcview-py/python
-#   python tests/fixtures/world/make.py
+#   python apps/files/world/make.py
 import json, math, os
 import numpy as np
 import ifcview

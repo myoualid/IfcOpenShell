@@ -55,7 +55,7 @@ describe( 'places on the ellipsoid', () => {
 
 describe( 'the tile tree', () => {
 
-	const json = JSON.parse( readFileSync( new URL( '../fixtures/world/tileset.json', import.meta.url ), 'utf8' ) );
+	const json = JSON.parse( readFileSync( new URL( '../../apps/files/world/tileset.json', import.meta.url ), 'utf8' ) );
 	const tiles = readTiles( json, new URL( 'https://tiles.example.com/world/tileset.json' ) );
 
 	it( 'reads the globe levels and the region tiles, with their parents and URLs', () => {

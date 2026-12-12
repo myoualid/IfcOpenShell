@@ -10,7 +10,7 @@ import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import { georefOf, openIfc } from '../../src/ifc/layer.js';
 
-const fixture = ( name: string ) => new URL( `../fixtures/${ name }`, import.meta.url );
+const fixture = ( name: string ) => new URL( `../../apps/files/ifc/${ name }`, import.meta.url );
 const WINDOW_WALL = new URL( '../../apps/files/ifc/window_wall.ifc', import.meta.url );
 
 const CASES = [

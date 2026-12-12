@@ -55,7 +55,7 @@ for ( const sample of samples().filter( ( { name } ) => ! name.endsWith( '.test'
 		} );
 		await page.route( '**/model.ifc', ( route ) => route.fulfill( { path: model } ) );
 		// the server answers the range requests of the viewer
-		await page.route( '**/tiles/**', ( route ) => route.continue( { url: route.request().url().replace( /\/tiles\//, '/tests/fixtures/world/' ) } ) );
+		await page.route( '**/tiles/**', ( route ) => route.continue( { url: route.request().url().replace( /\/tiles\//, '/apps/files/world/' ) } ) );
 		await page.route( '**/bonsai/**', ( route ) => {
 
 			const file = decodeURIComponent( new URL( route.request().url() ).pathname.replace( /^.*?\/bonsai\//, '' ) );

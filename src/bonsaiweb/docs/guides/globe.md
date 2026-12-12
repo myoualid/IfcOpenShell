@@ -92,4 +92,4 @@ const north = ecefToGeodetic( transformPoint( frame, [ 0, 1000, 0 ] ) ); // 1 km
 | `regions.<name>.tiles` | `{ z, x, y, south, west, north, east, file, bytes }` of each tile, in the frame of the region |
 | `switch_distance_m` | `{ <z>: metres }`: a tile of zoom z replaces its parent when the eye is nearer to the parent than this |
 
-`tests/fixtures/world/make.py` writes a small tileset with the Python package of `ifcview-rs`.
+`apps/files/world/make.py` writes a small tileset with the Python package of `ifcview-rs`.
