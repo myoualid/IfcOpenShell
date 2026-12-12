@@ -9,8 +9,11 @@ import { update } from '../context/context.js';
 import type { Context } from '../context/types.js';
 import { defineOperation } from '../context/operation.js';
 
-/** The mouse controls of the viewer: those of Blender, Rhino, Revit, or a web map. */
-export type NavPreset = 'blender' | 'rhino' | 'revit' | 'web';
+/**
+ * The mouse controls of the viewer: those of Blender, Rhino, Revit, a web
+ * page, or a map (a left drag orbits, a left click selects, a right drag pans).
+ */
+export type NavPreset = 'blender' | 'rhino' | 'revit' | 'web' | 'map';
 
 /** The preferences: the mouse preset and the snapshot settings. */
 export interface Preferences {

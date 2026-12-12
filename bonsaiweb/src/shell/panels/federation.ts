@@ -1,11 +1,12 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// The Context panel: the models of the federation. A checkbox shows or
-// hides a model, Position places it, Reset puts it back where its file puts
-// it, Download offers its files. The live file button opens or closes the
-// IFC data of a model: properties, the spatial tree and edits need it.
+// The Federation panel: the models of the federation. The Edit switch of a
+// row shows that the IFC data of the model is open (its live file): a click
+// opens or closes it. Properties, the spatial tree and edits need it. The
+// eye shows or hides a model; a hidden row is dim. Position places a model,
+// Reset puts it back where its file puts it, Download offers its files.
 
-import { badge, column, dialog, field, iconButton, list, listItem, row, text } from '../gui.js';
+import { badge, column, dialog, el, field, iconButton, list, listItem, row, switchInput, text } from '../gui.js';
 import { modelBytes } from '../../engine/access.js';
 import { listModels, setModelHidden, setModelTransform } from '../../model/models.js';
 import { closeLiveFile, openLiveFile } from '../../model/load.js';
@@ -180,25 +181,36 @@ export default definePanel( {
 			visible.textContent = `${ loaded.filter( ( model ) => model.visible ).length } visible`;
 			position.keep( new Set( loaded.map( ( model ) => model.modelId ) ) );
 			if ( ! loaded.length ) download.hide();
+			const liveCount = loaded.filter( ( model ) => model.live ).length;
 			models.replaceChildren( ...loaded.map( ( model ) => {
 
 				const label = model.name || `Model ${ model.modelId }`;
-				const live = model.live
-					? iconButton( 'data_object', 'Close live file', () => void run( closeLiveFile, model.modelId ) )
-					: iconButton( 'data_object', 'Open live file', () => void run( openLiveFile, model.modelId ) );
-				live.classList.toggle( 'Active', model.live );
-				return listItem( {
+				// the app keeps one model live: the last live file stays open
+				const kept = model.live && liveCount === 1 && shell.options.keepLive === true;
+				// the Edit switch opens or closes the IFC data; a file that does not open leaves it as the model is
+				const edit = switchInput( model.live, async ( open ) => {
+
+					await run( open ? openLiveFile : closeLiveFile, model.modelId );
+					paint();
+
+				} );
+				edit.disabled = kept || ! model.ifc;
+				edit.title = kept ? 'One model stays open for viewing and editing' : ! model.ifc ? 'No IFC data: an .ifcview has geometry only' : model.live ? 'IFC data open: switch off to close' : 'Open the IFC data to view and edit it';
+				const toggle = el( 'span', { class: 'EditToggle', title: edit.title }, edit, text( 'Edit' ) );
+				const item = listItem( {
 					label,
 					icon: 'folder_open',
-					checked: model.visible,
-					onToggle: ( shown ) => void run( setModelHidden, model.modelId, ! shown ),
 					actions: [
-						...( model.ifc ? [ live ] : [] ),
+						toggle,
+						iconButton( model.visible ? 'visibility' : 'visibility_off', model.visible ? 'Hide' : 'Show', () => void run( setModelHidden, model.modelId, model.visible ) ),
 						iconButton( 'sync', 'Reset placement', () => position.reset( model.modelId ) ),
 						iconButton( 'open_with', 'Position', () => position.toggle( model.modelId, label ) ),
 						iconButton( 'download', 'Download', () => download.toggle( model.modelId ) ),
 					],
 				} );
+				item.classList.toggle( 'is-live', model.live );
+				item.classList.toggle( 'is-hidden', ! model.visible );
+				return item;
 
 			} ) );
 

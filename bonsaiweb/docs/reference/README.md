@@ -6,6 +6,7 @@
 | ------ | ------ |
 | [context](context.md) | Make a context, change its data and watch it. Also the errors and the operations. It needs no engine: it runs in Node, a worker or a page. |
 | [engine](engine.md) | Make and stop the engine: the viewer and the convert worker of a page. Get the live IFC file of a model. |
+| [geo](geo.md) | The globe: tilesets of .ifcview tiles on the earth, a camera that flies over it, pins, the colours of tile objects, and places on the WGS84 ellipsoid. |
 | [ifc](ifc.md) | Read and edit IFC data: elements, property sets, the spatial tree, georeferencing. It works on any IFC file, also in Node, with no engine. |
 | [model](model.md) | Load, add, hide, place, group, export and remove models. Open and clear a context. |
 | [object](object.md) | Select, hide, show, isolate and colour elements. |

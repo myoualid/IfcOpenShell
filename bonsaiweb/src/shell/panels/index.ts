@@ -28,4 +28,5 @@ export const BUILT_IN_PANELS: readonly PanelLoader[] = /* @__PURE__ */ Object.fr
 	() => import( './properties.js' ),
 	() => import( './viewer-tools.js' ),
 	() => import( './shading.js' ),
+	() => import( './history.js' ),
 ] );

@@ -4,6 +4,15 @@
 
 Each release of `@aeco-dev/bonsaiweb`, newest first. The package is alpha: its version is the date of the release, `0.0.0-alpha.YYYYMMDD`. Each release can change exported names; this file then says what to change in your code.
 
+## 0.0.0-alpha.20261212
+
+### The live model in the Federation panel
+
+- The **Edit** switch of a row in the Federation panel shows that the IFC data of the model is open (its live file). A click on it opens or closes the IFC data. Before, a checkbox showed or hid the model.
+- An eye button shows or hides a model. The row of a hidden model is dim.
+- `createShell( container, { keepLive: true } )` keeps one model live: the first model with an .ifc opens its live file, and the panel does not close the last one. Rabbit uses it.
+- When the IFC data of the active object's model is closed, the Properties panel shows a note with an **Open IFC data** button.
+
 ## 0.0.0-alpha.20261211
 
 ### Three signals removed

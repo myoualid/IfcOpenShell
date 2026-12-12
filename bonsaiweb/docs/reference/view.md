@@ -940,10 +940,11 @@ the preferences.
 ### NavPreset
 
 ```ts
-type NavPreset = "blender" | "rhino" | "revit" | "web";
+type NavPreset = "blender" | "rhino" | "revit" | "web" | "map";
 ```
 
-The mouse controls of the viewer: those of Blender, Rhino, Revit, or a web map.
+The mouse controls of the viewer: those of Blender, Rhino, Revit, a web
+page, or a map (a left drag orbits, a left click selects, a right drag pans).
 
 ***
 

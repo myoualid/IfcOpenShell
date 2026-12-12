@@ -2,12 +2,14 @@
 
 # The apps
 
-Two apps use the package as any app does. A browser test checks each one (`tests/browser/ui/apps.spec.mjs`).
+Four apps use the package as any app does. A browser test checks Zero, Rabbit and World (`tests/browser/ui/apps.spec.mjs`). Node tests check Construction (`tests/apps/construction*.test.ts`).
 
 | App | What it does |
 | --- | --- |
 | Zero | A viewer. It opens `.ifcview` and `.ifcfed` files with no IfcOpenShell. For an `.ifc`, the worker makes the geometry, and no live file opens |
 | Rabbit | An editor. Each model draws with no live file. The user opens the live file of the models to edit. The **Review** group writes the description of the selected elements |
+| Construction | Resources, planning (4D) and costing (5D) on an IFC file: the schedule, the costs and the resources in panels ([README](construction/README.md)) |
+| World | Tilesets of `.ifcview` tiles on a globe, from `?tileset=<address>`. No IfcOpenShell and no worker. With no address, it shows the small tileset of the tests |
 
 ## Run them
 
@@ -21,13 +23,14 @@ Two apps use the package as any app does. A browser test checks each one (`tests
 
 | File | What it does |
 | --- | --- |
-| `*/index.html` | The import map, and `main.js` |
-| `*/main.ts` | The app: its title, its ribbon, its storage |
-| `shared/boot.ts` | `bootApp( container, options )`: the shell, the engine, the context, and the tasks below |
-| `shared/remote.ts` | Gets the file of `?src=` |
+| `*/index.html` | The import map, and `dist/main.js` |
+| `*/src/main.ts` | The app: its title, its ribbon, its storage |
+| `*/dist/` | The build, not in git |
+| `shared/src/boot.ts` | `bootApp( container, options )`: the shell, the engine, the context, and the tasks below |
+| `shared/src/remote.ts` | Gets the file of `?src=` |
 | `files/` | The sample model and the images. The tests use them too |
 
-`npm run build` compiles each `.ts` file of `apps/` to the `.js` file beside it. The `.js` files are not in git.
+`npm run build` bundles `src/main.ts` of each app into `dist/main.js`, and `src/index.ts`, when there is one, into `dist/index.js`. The bundle has all the code of the app. `@aeco-dev/bonsaiweb` and ifcopenshell stay as imports: the import map of the page gives them. An app with a `package.json` is also a package: Construction is `@aeco-dev/construction` ([README](construction/README.md#build-and-package)).
 
 ## What `bootApp` adds
 
@@ -41,6 +44,6 @@ Two apps use the package as any app does. A browser test checks each one (`tests
 
 ## Add a button
 
-1. In `main.ts` of the app, add a group to the ribbon: `{ ...defaultRibbon, buttons: [ ...defaultRibbon.buttons, group ] }`.
+1. In `src/main.ts` of the app, add a group to the ribbon: `{ ...defaultRibbon, buttons: [ ...defaultRibbon.buttons, group ] }`.
 2. Give each button an `operation` and its `args`. [Build an app with the shell](../docs/guides/shell.md#your-own-ribbon) has an example.
 3. Run `npm run build`, then reload the page.

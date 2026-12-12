@@ -528,6 +528,7 @@ makes one. A panel or a plugin watches it with subscribe() and on().
 | <a id="property-active"></a> `active` | [`Pick`](#pick) \| `null` | the element the properties panel shows, or null |
 | <a id="property-engine"></a> `engine` | [`Engine`](engine.md#engine) \| `null` | the engine that draws this context, or null for a headless one |
 | <a id="property-federation"></a> `federation` | [`Federation`](#federation) | the .ifcfed: the models, their groups and placement, the unit, the false origin, the home view |
+| <a id="property-geo"></a> `geo` | [`Geo`](geo.md#geo) \| `null` | the globe, its tilesets and pins, or null for no globe |
 | <a id="property-lastsave"></a> `lastSave` | `object` | page fact: the revision of the context and of each model at the last save or open |
 | `lastSave.models` | `Record`\<`string`, `number`\> | - |
 | `lastSave.revision` | `number` | - |
@@ -567,6 +568,7 @@ and makes the context dirty.
 | ------ | ------ | ------ |
 | <a id="property-active-1"></a> `active` | [`Pick`](#pick) \| `null` | the element the properties panel shows, or null |
 | <a id="property-federation-1"></a> `federation` | [`Federation`](#federation) | the .ifcfed: the models, their groups and placement, the unit, the false origin, the home view |
+| <a id="property-geo-1"></a> `geo` | [`Geo`](geo.md#geo) \| `null` | the globe, its tilesets and pins, or null for no globe |
 | <a id="property-lastsave-1"></a> `lastSave` | `object` | page fact: the revision of the context and of each model at the last save or open |
 | `lastSave.models` | `Record`\<`string`, `number`\> | - |
 | `lastSave.revision` | `number` | - |
@@ -845,7 +847,9 @@ The payload of each signal, by name.
 | `modelLoadStarted.name?` | `string` | - |
 | `modelLoadStarted.phase?` | `string` | - |
 | `modelLoadStarted.ratio?` | `number` | - |
-| `modelLoadStarted.source` | `"federation"` \| `"file"` \| `"url"` \| `"convert"` | - |
+| `modelLoadStarted.source` | `"file"` \| `"url"` \| `"federation"` \| `"convert"` | - |
+| <a id="property-pinclicked"></a> `pinClicked` | `object` | a click on a pin of the globe |
+| `pinClicked.id` | `string` | - |
 
 ***
 

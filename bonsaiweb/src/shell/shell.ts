@@ -17,6 +17,7 @@ import type { Context } from '../context/types.js';
 import { createActions, runAction } from './actions.js';
 import { defaultRibbon } from './default-ribbon.js';
 import { enableDrop } from './drop.js';
+import { keepOneLive } from './keep-live.js';
 import { mountPanel } from './panels/host.js';
 import { BUILT_IN_PANELS } from './panels/index.js';
 import { followProgress } from './progress.js';
@@ -141,6 +142,7 @@ export async function showContext( shell: Shell, context: Context, { plugins = [
 	);
 	if ( shell.options.keyboard !== false ) shell.cleanups.push( shortcuts( Object.fromEntries( Object.entries( SHORTCUTS ).map( ( [ keys, action ] ) => [ keys, () => void runAction( shell, action ) ] ) ) ) );
 	if ( shell.options.confirmUnload !== false ) shell.cleanups.push( confirmUnload( context ) );
+	if ( shell.options.keepLive ) shell.cleanups.push( keepOneLive( context ) );
 	for ( const panel of await Promise.all( panels.map( async ( load ) => ( await load() ).default ) ) ) mountPanel( shell, context, panel );
 	for ( const plugin of plugins ) {
 

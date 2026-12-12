@@ -44,6 +44,7 @@ export function blankData(): ContextData {
 		navPreset: null,
 		snapshot: { size: 'viewport', transparent: false },
 		measure: null,
+		geo: null,
 		plugins: {},
 		models: [],
 		undo: { undo: 0, redo: 0 },

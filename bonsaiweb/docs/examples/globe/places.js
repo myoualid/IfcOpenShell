@@ -1,0 +1,10 @@
+import { ecefToGeodetic, enuToEcef, geodeticToEcef, transformPoint } from "@aeco-dev/bonsaiweb";
+const centre = geodeticToEcef(34.02, -6.84, 0);
+const back = ecefToGeodetic(centre);
+const frame = enuToEcef(34.02, -6.84);
+const roof = ecefToGeodetic(transformPoint(frame, [0, 0, 30]));
+const north = ecefToGeodetic(transformPoint(frame, [0, 1e3, 0]));
+import { check } from "../check.js";
+check(Math.abs(back.lat - 34.02) < 1e-9 && Math.abs(back.lon + 6.84) < 1e-9, "there and back");
+check(Math.abs(roof.h - 30) < 1e-3, "30 m up");
+check(north.lat > 34.02 && Math.abs(north.lon + 6.84) < 1e-6, "north");

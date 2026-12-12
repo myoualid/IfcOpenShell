@@ -304,6 +304,46 @@ await hideAll( context );
 console.log( undo( context ) );   // 'Hide All'; null when there is nothing to undo
 ```
 
+***
+
+### undoHistory()
+
+```ts
+function undoHistory(context): object;
+```
+
+The labels of the steps that undo and redo can take, oldest first.
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `context` | [`Context`](context.md#context) |
+
+#### Returns
+
+`object`
+
+| Name | Type |
+| ------ | ------ |
+| `redos` | `string`[] |
+| `undos` | `string`[] |
+
+#### Example
+
+```ts
+import { attachUndo, createContext, createEngine, hideAll, loadModel, undo, undoHistory } from '@aeco-dev/bonsaiweb';
+
+const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+const context = createContext( engine );
+attachUndo( context );
+await loadModel( context, '/model.ifc' );
+
+await hideAll( context );
+undo( context );
+console.log( undoHistory( context ) );   // { undos: [], redos: [ 'Hide All' ] }
+```
+
 ## Interfaces
 
 ### UndoChange

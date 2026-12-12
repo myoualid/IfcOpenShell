@@ -31,10 +31,11 @@ Each folder of `src/` imports only the folders above it in the table. `tests/pac
 | --- | --- | --- |
 | `context/` | The record: `createContext`, `update`, `subscribe`, signals, errors, operations. `files/` reads and writes the `.ifcfed`, the `.bonsaiweb.json` and zips | nothing |
 | `ifc/` | The only code that imports IfcOpenShell: elements, property sets, the spatial tree, georeference. `worker.ts` makes the geometry of an `.ifc` | context |
-| `engine/` | The viewer, the live files, the worker. `reconcile.ts` draws each change of the context | context, ifc (dynamic import) |
+| `engine/` | The viewer, the live files, the worker. `reconcile.ts` draws each change of the context | context, ifc and geo (dynamic import) |
 | `undo/` | `step`, `attachUndo`, `undo`, `redo`, `runOperation` | context, engine |
 | `storage/` | Save, the storages, autosave, the `.ifcview` cache | context, engine |
 | `model/`, `object/`, `view/` | The functions on models, elements and the view. A domain never imports another domain | context, ifc, engine |
+| `geo/` | The globe: tilesets of `.ifcview` tiles, the camera over the earth, pins, places on the WGS84 ellipsoid | context, engine |
 | `shell/` | The GUI: ribbon, panels, plugins, drops, keyboard | all folders |
 
 `src/index.ts` is the one entry. It exports the `index.ts` of each folder. Inside `src/`, a folder imports the modules of another folder, not its `index.ts`.
@@ -48,6 +49,7 @@ No module runs code when it loads. A bundler keeps only what a page imports. The
 | IfcOpenShell and the IFC layer | A page first reads IFC data, or an `.ifc` opens | `engine/access.ts` (`loadIfcLayer`), `ifc/helpers.ts` |
 | The viewer scripts and wasm | `createEngine()` with a container | `engine/load-viewer.ts` |
 | The shell and the GUI | The first `createShell()` | `shell/load.ts` |
+| The globe | A context first has `context.geo` | `engine/engine.ts` (`followGeo`), `geo/runtime.ts` |
 | Each built-in panel | The shell shows it | `shell/panels/index.ts` |
 | Zip code | A zip opens, or a save writes one | `model/open.ts`, `storage/save.ts` |
 

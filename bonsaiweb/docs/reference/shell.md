@@ -1010,6 +1010,7 @@ behaviour of the page. Each one has a default.
 | Property | Type | Description |
 | ------ | ------ | ------ |
 | <a id="property-confirmunload"></a> `confirmUnload?` | `boolean` | ask before leaving with unsaved changes; on by default |
+| <a id="property-keeplive"></a> `keepLive?` | `boolean` | one model stays live, for viewing and editing: when no model is live, the first model with an .ifc opens its live file, and the Federation panel does not close the last one. Off by default. |
 | <a id="property-keyboard"></a> `keyboard?` | `boolean` | Ctrl+Z / Y / S / O; on by default |
 | <a id="property-layout"></a> `layout?` | `WorkspaceOptions` | the sizes of the docks, and the panel that a small screen shows first. The default shows the properties first. |
 | <a id="property-logo"></a> `logo?` | `string` | the URL of an image for the footer |

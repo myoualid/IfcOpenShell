@@ -1,0 +1,16 @@
+import { addTileset, createContext, createEngine, flyTo, getGeoView, removeTileset, setGlobe, setPreferences, tileProgress } from "@aeco-dev/bonsaiweb";
+const context = createContext(await createEngine(document.getElementById("viewer"), { assets: "/bonsai/" }));
+setPreferences(context, { navPreset: "map" });
+await setGlobe(context, { sun: { azimuth: 235, elevation: 38 } });
+await addTileset(context, "/tiles/tileset.json", { memoryMB: 320 });
+await flyTo(context, { lat: 34.02, lon: -6.84, distance: 16e6 }, 0);
+const reached = await flyTo(context, { lat: 34.02, lon: -6.84, distance: 3e3, tilt: 60, heading: 15 }, 1);
+const view = getGeoView(context);
+while (tileProgress(context).busy || !Object.keys(tileProgress(context).shown).length) await new Promise((done) => setTimeout(done, 200));
+const shown = tileProgress(context).shown;
+await removeTileset(context, "/tiles/tileset.json");
+import { check } from "../check.js";
+check(reached, "the flight ends");
+check(Math.abs(view.lat - 34.02) < 1e-6 && Math.abs(view.distance - 3e3) < 1e-3, "the camera is over the place");
+check(shown["site 13"] === 4, "the four finer tiles replace their parent");
+check(context.geo?.tilesets.length === 0, "the tileset is removed");

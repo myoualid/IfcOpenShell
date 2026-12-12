@@ -427,6 +427,25 @@ export const undo = ( context: Context ): string | null => move( context, 'undo'
 export const redo = ( context: Context ): string | null => move( context, 'redo' );
 
 /**
+ * The labels of the steps that undo and redo can take, oldest first.
+ *
+ * @example
+ * ```ts
+ * import { attachUndo, createContext, createEngine, hideAll, loadModel, undo, undoHistory } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } );
+ * const context = createContext( engine );
+ * attachUndo( context );
+ * await loadModel( context, '/model.ifc' );
+ *
+ * await hideAll( context );
+ * undo( context );
+ * console.log( undoHistory( context ) );   // { undos: [], redos: [ 'Hide All' ] }
+ * ```
+ */
+export const undoHistory = ( context: Context ): { undos: string[], redos: string[] } => ( { undos: historyOf( context )?.undos.map( ( entry ) => entry.label ) ?? [], redos: historyOf( context )?.redos.map( ( entry ) => entry.label ) ?? [] } );
+
+/**
  * Forgets every step.
  *
  * @example

@@ -1,0 +1,29 @@
+{
+  "name": "@aeco-dev/construction",
+  "version": "0.0.0-alpha.20261212",
+  "description": "Resources, planning (4D) and costing (5D) on an IFC file, with ifcopenshell api and util. Headless.",
+  "license": "LGPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist/index.js",
+    "dist/types",
+    "README.md"
+  ],
+  "scripts": {
+    "prepack": "cd ../.. && npm run build"
+  },
+  "peerDependencies": {
+    "@aeco-dev/ifcopenshell": "^0.0.0-alpha.20261212"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/myoualid/IfcOpenShell.git",
+    "directory": "src/bonsaiweb/apps/construction"
+  }
+}

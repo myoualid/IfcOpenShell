@@ -2,12 +2,16 @@
 //
 // The Properties panel: the attributes, property sets, quantity sets and
 // relationships of the active object, read again when a model opens or is
-// edited. A set section has a filter field, toggled from its header.
+// edited. A set section has a filter field, toggled from its header. When
+// the IFC data of the model is closed, a note says so, with a button that
+// opens it.
 
-import { column, iconButton, propertyGrid, searchInput, section, summaryCard } from '../gui.js';
+import { button, column, iconButton, propertyGrid, row, searchInput, section, summaryCard, text } from '../gui.js';
 import type { GridRow } from '../gui.js';
 import { loadIfcLayer } from '../../engine/access.js';
 import { findEntity } from '../../engine/live.js';
+import { listModels } from '../../model/models.js';
+import { openLiveFile } from '../../model/load.js';
 import type { ElementDescription, Row, RowSet } from '../../ifc/element.js';
 import type { Pick, Context } from '../../context/types.js';
 import { definePanel } from '../plugins.js';
@@ -24,7 +28,7 @@ async function describe( context: Context, pick: Pick | null ): Promise<ElementD
 	const description = found ? ifc.describeElement( found.entity ) : {
 		...empty,
 		// a click alone has no name until the viewer's element table is read
-		entity: { entity_class: pick.type || 'IfcProduct', predefined_type: 'N/A' },
+		entity: { entity_class: pick.type || 'IfcProduct', predefined_type: '' },
 		attributes: pick.name ? [ { key: 'Name', value: pick.name } ] : [],
 	};
 	if ( ! description.attributes.some( ( row ) => row.key === 'GlobalId' ) ) description.attributes.unshift( { key: 'GlobalId', value: pick.guid } );
@@ -99,13 +103,35 @@ function setSection( title: string, { emptyText, noMatchText, placeholder }: { e
 export default definePanel( {
 	id: 'properties',
 	spec: { position: 'right', label: 'Properties', icon: 'tune', title: 'Properties' },
-	mount( { context, watch } ) {
+	mount( { context, run, watch } ) {
 
 		const entity = summaryCard( 'deployed_code' );
 		const attributes = gridSection( 'Attributes', 'No attributes' );
 		const relationships = gridSection( 'Relationships', 'No type or storey' );
 		const psets = setSection( 'Properties', { emptyText: 'No properties', noMatchText: 'No matching properties', placeholder: 'Filter properties or sets' } );
 		const qtos = setSection( 'Quantities', { emptyText: 'No quantities', noMatchText: 'No matching quantities', placeholder: 'Filter quantities or sets' } );
+		// the IFC data of the model of the active object is closed
+		const noteText = text( '', 'PropertiesNote-text' );
+		const openButton = button( 'Open IFC data', () => {
+
+			const modelId = ( context.active as Pick | null )?.modelId;
+			if ( modelId ) void run( openLiveFile, modelId );
+
+		}, 'data_object' );
+		const note = row( noteText, openButton );
+		note.classList.add( 'PropertiesNote' );
+		note.hidden = true;
+		const showNote = ( pick: Pick | null ): void => {
+
+			const model = pick?.guid ? listModels( context ).find( ( item ) => item.modelId === pick.modelId ) : undefined;
+			note.hidden = ! model || model.live;
+			openButton.hidden = ! model?.ifc;
+			noteText.textContent = model?.ifc
+				? 'The IFC data of this model is closed. Open it to see the properties, the quantities and the relationships.'
+				: 'This model has geometry only (.ifcview): it has no properties.';
+
+		};
+
 		// a slower read of an earlier object does not paint over a later one
 		const state = { serial: 0 };
 		watch( ( p ) => [ p.active, p.models ], async ( [ active ] ) => {
@@ -113,6 +139,7 @@ export default definePanel( {
 			const serial = ++ state.serial;
 			const description = await describe( context, active as Pick | null );
 			if ( serial !== state.serial ) return;
+			showNote( active as Pick | null );
 			entity.set( description.entity.entity_class || '—', description.entity.predefined_type || '' );
 			attributes.set( description.attributes );
 			relationships.set( description.relationships );
@@ -120,7 +147,7 @@ export default definePanel( {
 			qtos.set( description.quantity_sets );
 
 		}, { immediate: true } );
-		const root = column( entity, attributes.panel, psets.panel, qtos.panel, relationships.panel );
+		const root = column( entity, note, attributes.panel, psets.panel, qtos.panel, relationships.panel );
 		root.style.gap = '10px';
 		return { root };
 

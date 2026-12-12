@@ -28,6 +28,7 @@ Start with [Getting started](getting-started.md).
 | [Write a plugin](guides/plugins.md) | An operation, a panel, a ribbon button |
 | [Save and open](guides/save-and-open.md) | Files, storages, autosave |
 | [Scripts with no viewer](guides/headless.md) | Read IFC files in Node, in a worker or in a test |
+| [The globe](guides/globe.md) | Tilesets of `.ifcview` tiles on the earth, flights, pins |
 
 ## Reference
 
@@ -43,4 +44,4 @@ Start with [Getting started](getting-started.md).
 | [Architecture](architecture.md) | The parts of the code and how they connect |
 | [Philosophy](philosophy.md) | The rules of the design, in order |
 | [Contributing](contributing.md) | Scripts, local dependencies, release |
-| [The apps](../apps/README.md) | Zero and Rabbit |
+| [The apps](../apps/README.md) | Zero, Rabbit and Construction |

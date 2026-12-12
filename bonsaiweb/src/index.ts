@@ -13,4 +13,5 @@ export * from './view/index.js';
 export * from './undo/index.js';
 export * from './storage/index.js';
 export * from './ifc/index.js';
+export * from './geo/index.js';
 export * from './shell/index.js';
