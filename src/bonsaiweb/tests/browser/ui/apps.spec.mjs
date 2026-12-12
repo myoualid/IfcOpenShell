@@ -9,6 +9,8 @@
 //   World     a tileset streams on the globe: the finer tiles replace their
 //             parent near the ground; the page asks for no file of
 //             ifcopenshell and starts no worker
+//   Review    the programme of an IFC with no viewer; the progress entered
+//             is in the context; with no model, the tabs show empty
 
 import { expect, test } from '@playwright/test';
 import { loadSample, openApp } from './helpers.mjs';
@@ -104,6 +106,45 @@ test( 'World streams a tileset on the globe, with no ifcopenshell and no worker'
 
 	expect( workerFiles( asked ) ).toEqual( [] );
 	expect( ifcopenshellFiles( asked ) ).toEqual( [] );
+	expect( app.errors() ).toEqual( [] );
+
+} );
+
+test( 'Review shows the programme of an IFC with no viewer, and the progress entered is in the context', async ( { page } ) => {
+
+	const asked = requests( page );
+	const app = await openApp( page, '/apps/review/index.html?src=../../tests/fixtures/review-programme.ifc&tab=schedule&select=task:A.F.S' );
+	expect( await page.evaluate( () => window.bonsai.error ?? null ) ).toBe( null );
+	expect( workerFiles( asked ), 'no geometry: the page has no viewer' ).toEqual( [] );
+	await expect( page.locator( '.cp-review' ) ).toBeVisible();
+	await expect( page.getByText( 'Slab', { exact: true } ).first() ).toBeVisible();
+
+	const progress = () => page.evaluate( () => window.bonsai.context.plugins.review?.data.progress ?? {} );
+	await page.getByRole( 'button', { name: 'Half' } ).click();
+	await expect.poll( progress ).toEqual( { 'A.F.S': 0.5 } );
+	await page.evaluate( () => window.bonsai.lib.undo( window.bonsai.context ) );
+	await expect.poll( progress ).toEqual( {} );
+	expect( app.errors() ).toEqual( [] );
+
+} );
+
+test( 'Review shows its tabs with no model, and opens an .ifc dropped on the page', async ( { page } ) => {
+
+	const app = await openApp( page, '/apps/review/index.html' );
+	await expect( page.locator( '.cp-review' ) ).toBeVisible();
+	await expect( page.getByRole( 'button', { name: 'Open IFC…' } ) ).toBeVisible();
+	await expect( page.getByText( 'No task matches.' ) ).toBeVisible();
+	await page.evaluate( async () => {
+
+		const blob = await ( await fetch( '../../tests/fixtures/review-programme.ifc' ) ).blob();
+		const data = new DataTransfer();
+		data.items.add( new File( [ blob ], 'review-programme.ifc' ) );
+		window.dispatchEvent( new DragEvent( 'drop', { dataTransfer: data, cancelable: true } ) );
+
+	} );
+	await expect( page.getByText( 'Slab', { exact: true } ).first() ).toBeVisible();
+	await expect( page.locator( '.cp-review' ) ).toHaveCount( 1 );
+	expect( await page.evaluate( () => window.bonsai.programme.tasks.length ) ).toBe( 3 );
 	expect( app.errors() ).toEqual( [] );
 
 } );

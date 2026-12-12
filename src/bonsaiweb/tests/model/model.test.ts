@@ -9,7 +9,7 @@ import { createEngine, whenSettled } from '../../src/engine/index.js';
 import { engineModel } from '../../src/engine/engine.js';
 import { writeContextFiles } from '../../src/context/files/context-files.js';
 import { writeStoredZip } from '../../src/context/files/zip.js';
-import { addGroup, clearContext, closeLiveFile, describeContext, exportModel, listModels, loadModel, newModel, openContext, openLiveFile, removeGroup, removeModel, renameModel, setGroupHidden, setModelGroup, setModelHidden, setModelTransform } from '../../src/model/index.js';
+import { addGroup, clearContext, closeLiveFile, describeContext, exportModel, listModels, loadModel, newModel, openContext, openLiveFile, readContextData, removeGroup, removeModel, renameModel, setGroupHidden, setModelGroup, setModelHidden, setModelTransform } from '../../src/model/index.js';
 import { addLocalModel, addModel, loadIfc } from '../../src/model/load.js';
 import { createContext, isBonsaiError, isDirty, on, update } from '../../src/context/index.js';
 import type { Context } from '../../src/context/index.js';
@@ -264,6 +264,25 @@ describe( 'contexts', () => {
 		const result = await loadModel( context, new File( [ writeStoredZip( files ) as BlobPart ], 'house.zip' ) );
 		expect( result.modelIds ).toEqual( [] );
 		expect( result.warnings ).toEqual( [ 'window_wall.ifc: missing window_wall.ifc.' ] );
+
+	} );
+
+	it( 'reads the data of a saved context zip and opens no model', async () => {
+
+		const first = await headless();
+		addModel( first.context, await loadIfc( first.engine, await windowWall() ) );
+		update( first.context, ( draft ) => {
+
+			draft.plugins.notes = { version: 1, data: { text: 'Check the stair' } };
+
+		} );
+		const zip = new File( [ writeStoredZip( await filesOf( first.context ) ) as BlobPart ], 'house.zip' );
+		const { engine, context } = await headless();
+		const data = await readContextData( zip );
+		expect( data.plugins ).toEqual( { notes: { version: 1, data: { text: 'Check the stair' } } } );
+		expect( data.federation.models ).toHaveLength( 1 );
+		expect( engine.models.size ).toBe( 0 );
+		expect( context.models ).toEqual( [] );
 
 	} );
 

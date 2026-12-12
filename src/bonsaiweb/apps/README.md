@@ -2,7 +2,7 @@
 
 # The apps
 
-Four apps use the package as any app does. A browser test checks Zero, Rabbit and World (`tests/browser/ui/apps.spec.mjs`). Node tests check Construction (`tests/apps/construction*.test.ts`).
+Five apps use the package as any app does. A browser test checks Zero, Rabbit, World and Review (`tests/browser/ui/apps.spec.mjs`). Node tests check Construction (`tests/apps/construction*.test.ts`) and Review (`tests/apps/review-*.test.ts`).
 
 | App | What it does |
 | --- | --- |
@@ -10,6 +10,7 @@ Four apps use the package as any app does. A browser test checks Zero, Rabbit an
 | Rabbit | An editor. Each model draws with no live file. The user opens the live file of the models to edit. The **Review** group writes the description of the selected elements |
 | Construction | Resources, planning (4D) and costing (5D) on an IFC file: the schedule, the costs and the resources in panels ([README](construction/README.md)) |
 | World | Tilesets of `.ifcview` tiles on a globe, from `?tileset=<address>`. No IfcOpenShell and no worker. With no address, it shows the small tileset of the tests |
+| Review | The project review of an IFC model, on a page of its own with no viewer: programme, cost plan, resources, orders, cash flow, and the business plan of the project ([README](review/README.md)) |
 
 ## Run them
 

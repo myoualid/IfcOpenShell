@@ -15,7 +15,7 @@ import { bonsaiError } from '../context/errors.js';
 import { createLogger } from '../context/log.js';
 import { emit } from '../context/signals.js';
 import { isDirty, markSaved, replaceData, update } from '../context/context.js';
-import type { Context } from '../context/types.js';
+import type { Context, ContextData } from '../context/types.js';
 import { addModel, loadIfc, loadView, sidecarName } from './load.js';
 import type { LoadedFiles, Opened } from './load.js';
 import { defineOperation, needsEngine } from '../context/operation.js';
@@ -150,6 +150,42 @@ export const openContext = /* @__PURE__ */ defineOperation( {
 
 	},
 } );
+
+/**
+ * Reads the data of a saved context (a context .zip or an .ifcfed) and opens
+ * no model: for example, to put the plugin data of the last visit on a model
+ * that the page loads again.
+ *
+ * @param source - a context .zip or .ifcfed File, or a list of files as { path, bytes }
+ *
+ * @example
+ * ```ts
+ * import { createContext, createEngine, loadModel, opfsStorage, readContextData, update } from '@aeco-dev/bonsaiweb';
+ *
+ * const engine = await createEngine( null );
+ * const context = createContext( engine );
+ * await loadModel( context, '/model.ifc' );   // the file as it is on the server now
+ *
+ * const copy = await opfsStorage( 'review' ).read();
+ * if ( copy ) {
+ *
+ * 	const saved = await readContextData( copy );
+ * 	update( context, ( draft ) => {
+ *
+ * 		draft.plugins = saved.plugins;   // the plugin data of the last visit
+ *
+ * 	} );
+ *
+ * }
+ * ```
+ */
+export async function readContextData( source: FileEntry[] | ( Blob & { name: string } ) ): Promise<ContextData> {
+
+	const { readContextFiles } = await import( '../context/files/context-files.js' );
+	const name = Array.isArray( source ) ? 'federation.ifcfed' : source.name;
+	return readContextFiles( await entriesOf( source ), name ).data;
+
+}
 
 /**
  * Opens a zip: a context when it holds an .ifcfed, which replaces what is

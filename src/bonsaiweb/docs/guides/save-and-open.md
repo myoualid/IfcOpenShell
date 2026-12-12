@@ -59,7 +59,7 @@ The open of a context clears the undo history.
 
 <!-- example: save-and-open/zip -->
 ```ts
-import { createContext, createEngine, isDirty, loadModel, openContext, saveContextZip, setColor, selectByClass } from '@aeco-dev/bonsaiweb';
+import { createContext, createEngine, isDirty, loadModel, openContext, readContextData, saveContextZip, setColor, selectByClass } from '@aeco-dev/bonsaiweb';
 
 const context = createContext( await createEngine( document.getElementById( 'viewer' )!, { assets: '/bonsai/' } ) );
 await loadModel( context, '/model.ifc' );
@@ -72,6 +72,9 @@ console.log( file.name, warnings );                        // a warning tells wh
 
 await openContext( context, file );                        // the same models, colours and selection
 console.log( isDirty( context ) );                         // false
+
+const data = await readContextData( file );                 // the data of the zip, and no model opens
+console.log( data.federation.models.length );               // 1
 ```
 
 ## Autosave and recovery

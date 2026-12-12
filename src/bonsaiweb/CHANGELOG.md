@@ -6,6 +6,11 @@ Each release of `@aeco-dev/bonsaiweb`, newest first. The package is alpha: its v
 
 ## 0.0.0-alpha.20261212
 
+### Review
+
+- The new app **Review** (`apps/review`) is the project review of an IFC model, on a page of its own with no viewer: the programme (Gantt), the cost plan, the resources, the orders, the cash flow, and the business plan and sales tabs of a project that has one. It is the review of Construction Protocol, ported. The progress that the user enters is in the context (one undo step each); **Save to IFC** writes it into the model. See [its README](apps/review/README.md).
+- `readContextData( file )` reads the data of a saved context (.zip or .ifcfed) and opens no model. The Review app uses it to put the data of the last visit on an IFC that it loads again.
+
 ### The live model in the Federation panel
 
 - The **Edit** switch of a row in the Federation panel shows that the IFC data of the model is open (its live file). A click on it opens or closes the IFC data. Before, a checkbox showed or hid the model.
