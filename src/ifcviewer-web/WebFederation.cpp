@@ -149,18 +149,6 @@ void WebFederation::onModelLoaded(int source_id, std::uint32_t session_model_id)
     if (state.has_transformation || state.has_matrix) applyModelTransformation(source_id);
 }
 
-void WebFederation::onModelLoadedWithoutSource(std::uint32_t session_model_id) {
-    if (!false_origin_explicit_ && !guessed_false_origin_ &&
-        guessFalseOriginFrom(session_model_id)) {
-        core_.viewAll();
-        core_.markInitialViewApplied();
-    }
-    if (!core_.initialViewApplied()) {
-        core_.viewAll();
-        core_.markInitialViewApplied();
-    }
-}
-
 void WebFederation::clear() {
     models_.clear();
     config_                = FederationConfig{};

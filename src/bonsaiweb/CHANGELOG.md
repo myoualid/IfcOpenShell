@@ -11,11 +11,31 @@ Each release of `@aeco-dev/bonsaiweb`, newest first. The package is alpha: its v
 - The new app **Review** (`apps/review`) is the project review of an IFC model, on a page of its own with no viewer: the programme (Gantt), the cost plan, the resources, the orders, the cash flow, and the business plan and sales tabs of a project that has one. It is the review of Construction Protocol, ported. The progress that the user enters is in the context (one undo step each); **Save to IFC** writes it into the model. See [its README](apps/review/README.md).
 - `readContextData( file )` reads the data of a saved context (.zip or .ifcfed) and opens no model. The Review app uses it to put the data of the last visit on an IFC that it loads again.
 
+### Bunny
+
+- The app Rabbit is now **Bunny** (`apps/bunny`). A visit that starts with no model shows the bunny mascot, which the viewer has in it.
+- `markSaved( context )` is exported: a page that opens a start model calls it, so that the start model alone is no unsaved work.
+- The viewer has two models in it, `'sample'` and `'bunny'`. `viewer.sampleFile( name )` gives one as a File, which `loadModel` opens as any other model.
+- An `.ifcview` of one mesh drew nothing when it was opened again (for example from the `.ifcview` cache): the viewer wrote no chunk for it. Now it does.
+
+### Clash coordination
+
+- The clash operations (`addClashRule`, `runClash`, `setClashStatus`, `showClash`, …) test clash sets (hard, touch or clearance) between the elements of the models, in the convert worker, with the clash tree of IfcOpenShell. Each clash keeps its status, assignee, comment and viewpoint from run to run, and knows the storey of its two elements. `editClashes()` changes many clashes in one undo step; `saveClashViewpoint()` keeps the camera for a clash, and `showClash()` goes back to it. `toIfcClashJson()` writes the IfcClash JSON.
+- The new app **Coordinate** (`apps/coordinate`) is the clash review, on a page of its own with no shell: the 3D view fills the page, and panels that collapse float on it (models and clash sets, the numbers of the set, the clash, the review). The review is a spreadsheet: search, group by storey, location, element types, models, status or assignee, and check a row or a whole group to change many clashes at once. See [Clash coordination](docs/guides/clash.md).
+- `@aeco-dev/bonsaiweb/gui` has `spreadsheet()`: rows in columns, a header that sorts, groups that close and open, check boxes for many rows, the arrow keys, cells that the user edits, and long lists drawn in pages.
+- `@aeco-dev/bonsaiweb/gui.css` and `@aeco-dev/bonsaiweb/fonts.css`: the styles of the GUI, for a page with no shell.
+- The assets folder has two more wasm files: the OpenCASCADE kernel and the clash tree.
+
+### Unsaved sessions
+
+- `recoveryCopies()` lists the context zips that `opfsStorage()` keeps, newest first, with their time, size and models.
+- The apps give each visit its own recovery copy. At the start, a dialog shows the unsaved work of the earlier visits. The user opens a session, deletes it, or starts a new session. Before, the apps asked "Open it?" for one copy, and a "no" deleted it.
+
 ### The live model in the Federation panel
 
 - The **Edit** switch of a row in the Federation panel shows that the IFC data of the model is open (its live file). A click on it opens or closes the IFC data. Before, a checkbox showed or hid the model.
 - An eye button shows or hides a model. The row of a hidden model is dim.
-- `createShell( container, { keepLive: true } )` keeps one model live: the first model with an .ifc opens its live file, and the panel does not close the last one. Rabbit uses it.
+- `createShell( container, { keepLive: true } )` keeps one model live: the first model with an .ifc opens its live file, and the panel does not close the last one. Bunny uses it.
 - When the IFC data of the active object's model is closed, the Properties panel shows a note with an **Open IFC data** button.
 
 ## 0.0.0-alpha.20261211
@@ -46,7 +66,7 @@ The peer dependency is `@aeco-dev/ifcopenshell`, not `ifcopenshell`. It is one p
 ### A default ribbon, and two apps
 
 - `createShell( container )` needs no options. With no ribbon, it is `defaultRibbon` (the work modes Federation, Navigate and View); with no layout, a small screen shows the properties first. An app filters `defaultRibbon.buttons` or appends its own groups.
-- `apps/` replaces `app/`: Zero (a viewer) and Rabbit (the user opens the live files to work on). They are TypeScript, and import the package by its name. One browser test checks the rule of each app. The configuration files of `app/configuration/` are gone: the default ribbon is in the package.
+- `apps/` replaces `app/`: Zero (a viewer) and Rabbit, now Bunny (the user opens the live files to work on). They are TypeScript, and import the package by its name. One browser test checks the rule of each app. The configuration files of `app/configuration/` are gone: the default ribbon is in the package.
 - The convert worker starts with the first `.ifc`, not when the page is idle: a page that shows only `.ifcview` files loads no worker and no wasm.
 - The Spatial panel loads the IFC layer only when a model has a live file.
 - The docs have a table of the files that each use needs.

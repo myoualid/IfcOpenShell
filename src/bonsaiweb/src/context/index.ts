@@ -11,7 +11,7 @@
 
 export type * from './types.js';
 export type { FileEntry } from './files/ifcfed.js';
-export { createContext, isDirty, same, subscribe, update } from './context.js';
+export { createContext, isDirty, markSaved, same, subscribe, update } from './context.js';
 export type { SubscribeOptions } from './context.js';
 export { on } from './signals.js';
 export { defineOperation, needsEngine, needsViewer } from './operation.js';

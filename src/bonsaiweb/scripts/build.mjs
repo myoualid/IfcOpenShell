@@ -4,6 +4,7 @@
 //
 //   index.js        the package: everything it exports
 //   gui.js          @aeco-dev/gui, built in: `@aeco-dev/bonsaiweb/gui`
+//   gui.css         the styles of the gui, and fonts.css its fonts: for a page with no shell
 //   chunk-*.js      what index.js loads on first use: the IFC layer, the shell, the GUI, each panel
 //   assets/         the files that are not modules of the page (createEngine's `assets`):
 //     viewer/         the scripts and wasm of @aeco-dev/viewer
@@ -47,8 +48,8 @@ const require = createRequire( resolve( root, 'package.json' ) );
 // The wasm that the worker loads: ./wasm/ beside ifc-worker.js, as the asset
 // manifest of @aeco-dev/ifcopenshell/wasm says. The worker bundles that
 // package. Its plugin manifest names the files: the
-// core, each schema and its mapping, and the kernels of KERNEL_PLUGINS
-// (src/ifc/runtime.ts).
+// core, each schema and its mapping, the kernels of KERNEL_PLUGINS
+// (src/ifc/runtime.ts), and the clash tree with its kernel.
 async function copyWasm() {
 
 	const source = await readFile( resolve( root, 'src/ifc/runtime.ts' ), 'utf8' );
@@ -59,12 +60,17 @@ async function copyWasm() {
 	const plugins = JSON.parse( await readFile( resolve( wasm, 'ifcopenshell_plugins.json' ), 'utf8' ) );
 	const missing = kernels.filter( ( kernel ) => ! plugins.kernel[ kernel ] );
 	if ( missing.length ) throw new Error( `build: the wasm has no kernel ${ missing.join( ', ' ) } (it has ${ Object.keys( plugins.kernel ).join( ', ' ) })` );
-	const files = [
+	// the clash tree of src/ifc/clash.ts, and the kernel it needs
+	const tree = plugins.tree?.[ 'opencascade.trianglebvh' ];
+	if ( ! tree ) throw new Error( 'build: the wasm has no tree opencascade.trianglebvh (clash detection)' );
+	const files = [ ...new Set( [
 		'ifcopenshell_wasm.wasm',
 		...Object.values( plugins.schema ).map( ( entry ) => entry.wasm ),
 		...Object.values( plugins.mapping ).map( ( entry ) => entry.wasm ),
 		...kernels.map( ( kernel ) => plugins.kernel[ kernel ].wasm ),
-	];
+		plugins.kernel.opencascade.wasm,
+		tree.wasm,
+	] ) ];
 	for ( const file of files ) await cp( resolve( wasm, file ), resolve( assets, 'wasm', file ) );
 
 }
@@ -72,6 +78,7 @@ async function copyWasm() {
 async function copyAssets() {
 
 	await cp( resolve( root, 'node_modules/@aeco-dev/viewer/dist' ), resolve( assets, 'viewer' ), { recursive: true } );
+	for ( const name of [ 'gui.css', 'fonts.css' ] ) await cp( resolve( root, 'node_modules/@aeco-dev/gui/dist', name ), resolve( root, 'dist', name ) );
 	await copyWasm();
 
 }

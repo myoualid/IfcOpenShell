@@ -107,6 +107,7 @@ export function fakeViewer(): FakeViewer {
 			return nextSource ++;
 
 		},
+		sampleFile: ( name ) => new File( [], `${ name }.ifcview` ),
 		registerFileSource() {
 
 			return nextSource ++;

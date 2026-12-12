@@ -96,13 +96,6 @@ public:
     // when no origin was set explicitly — runs the false-origin guess.
     void onModelLoaded(int source_id, std::uint32_t session_model_id);
 
-    // A model that did not come from a JS source — the embedded sample, read
-    // synchronously from MEMFS. It has no source id and so cannot carry a
-    // per-model transform (a host that wants to place a model adds it as a
-    // source), but it must still take part in the false-origin guess.
-    // Otherwise a page showing the sample renders it unshifted, which for a
-    // georeferenced model means out at its surveyor coordinates.
-    void onModelLoadedWithoutSource(std::uint32_t session_model_id);
 
     // A session model left the scene (ViewportCore::removeObjects emptied it).
     // Its source keeps its other models and its staged state.

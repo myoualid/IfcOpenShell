@@ -27,7 +27,14 @@
 
 void reorderIfcViewByMorton(IfcViewData& sd) {
     const std::size_t mesh_count = sd.meshes.size();
-    if (mesh_count < 2) return;
+    if (mesh_count == 0) return;
+    // One mesh is already in order, but it still needs its chunk: the loader
+    // streams only what the chunk table names.
+    if (mesh_count == 1) {
+        sd.chunks.assign(1, IfcViewChunk{});
+        sd.chunks[0].mesh_count = 1;
+        return;
+    }
 
     // Per-mesh centroid + instance count, exactly as the loader computes them
     // before chunk planning (average of instance world-AABB centres).

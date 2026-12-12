@@ -24,7 +24,7 @@ The viewer starts empty and draws only the models. `create` takes these options 
 
 | Option | Value | Draws |
 | --- | --- | --- |
-| `showSample` | `true` | The small sample in the wasm: a slab, a wall and a beam |
+| `showSample` | `true` or `'sample'`, or `'bunny'` | A model in the wasm: the sample (a slab, a wall and a beam), or the bunny mascot |
 | `grid` | `true` | The floor grid |
 | `fog` | `true` or the object of `setFog` | The fade of the grid and the axes |
 | `cornerAxis` | `true` | The X/Y/Z gizmo in the corner |

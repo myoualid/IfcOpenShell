@@ -1,7 +1,7 @@
 // This file was generated with the assistance of an AI coding tool.
 //
 // UI tests: the apps (apps/) in a browser with WebGPU. The tests that are
-// not about one app open Rabbit, which has every panel and the whole ribbon.
+// not about one app open Bunny, which has every panel and the whole ribbon.
 // They are separate from the Node tests (npm test): they need a browser and
 // a GPU, and they test what a person sees and clicks.
 //
@@ -19,7 +19,7 @@ import { defineConfig } from '@playwright/test';
 
 const port = Number( process.env.BONSAI_UI_PORT || 8131 );
 const packageDir = resolve( dirname( fileURLToPath( import.meta.url ) ), '../../..' );
-const app = `http://127.0.0.1:${ port }/apps/rabbit/`;
+const app = `http://127.0.0.1:${ port }/apps/bunny/`;
 
 // WebGPU in a browser with no window. Linux has no GPU on a build machine:
 // Vulkan there is the software one.

@@ -23,7 +23,7 @@ async function bootWithSample(page) {
   await page.waitForFunction(() => !!(window.viewer && window.viewer.isLive()),
                              null, { timeout: 30_000 });
   await page.evaluate(async () => {
-    window.viewer.loadSample();
+    await window.viewer.loadSample();
     await new Promise((r) => setTimeout(r, 2500));
     window.viewer.viewAll();
     // The grid fades into the viewer's background, which a transparent

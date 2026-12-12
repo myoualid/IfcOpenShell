@@ -115,13 +115,13 @@ target_link_options(IfcViewerWeb PRIVATE
     # EMSCRIPTEN_KEEPALIVE alone keeps the symbols in the binary but doesn't
     # add them to Module. ccall lets the host page (web/ifcviewer.js) pass a JS string (the ?model
     # URL) to load_ifcview_from_url_c without manual heap marshalling.
-    "-sEXPORTED_FUNCTIONS=['_main','_malloc','_free','_raf_tick_c','_ifcv_request_redraw_c','_ifcv_destroy_c','_load_ifcview_from_source_c','_ifcv_stream_begin_c','_ifcv_stream_shape_c','_ifcv_stream_end_c','_ifcv_stream_cancel_c','_clear_scene_c','_load_sample_c','_ifcv_on_range_done','_ifcv_chunks_resident_c','_ifcv_chunks_total_c','_ifcv_model_count_c','_ifcv_model_resident_c','_ifcv_model_total_c','_ifcv_bytes_total_c','_ifcv_bytes_needed_c','_ifcv_bytes_loaded_c','_view_all_c','_frame_selection_c','_toggle_projection_c','_projection_is_ortho_c','_standard_view_c','_toggle_fly_c','_fly_is_active_c','_hide_selected_c','_isolate_selected_c','_show_all_c','_hide_all_c','_toggle_xray_c','_xray_is_active_c','_toggle_section_c','_clear_section_c','_ifcv_set_section_planes_c','_ifcv_get_section_planes_c','_section_is_active_c','_ifcv_get_camera_c','_ifcv_set_camera_c','_ifcv_set_ortho_c','_ifcv_set_fov_c','_ifcv_get_fov_c','_ifcv_set_nav_preset_c','_ifcv_set_background_c','_ifcv_snapshot_c','_ifcv_set_render_mode_c','_ifcv_get_render_mode_c','_ifcv_get_shading_c','_ifcv_set_shading_c','_ifcv_get_edges_c','_ifcv_set_edges_c','_ifcv_get_ao_c','_ifcv_set_ao_c','_ifcv_get_shadows_c','_ifcv_set_shadows_c','_ifcv_get_ground_c','_ifcv_set_ground_c','_ifcv_get_sky_c','_ifcv_set_sky_c','_ifcv_set_oit_c','_ifcv_get_oit_c','_ifcv_get_selection_c','_ifcv_get_active_object_c','_ifcv_apply_selection_c','_ifcv_set_selection_groups_c','_ifcv_clear_selection_groups_c','_ifcv_set_assembly_selection_c','_ifcv_get_assembly_selection_c','_ifcv_selection_levels_c','_ifcv_set_visible_c','_ifcv_remove_objects_c','_ifcv_get_hidden_c','_ifcv_set_color_c','_ifcv_clear_colors_c','_ifcv_set_material_c','_ifcv_clear_materials_c','_ifcv_set_offset_c','_ifcv_clear_offsets_c','_ifcv_set_rotation_c','_ifcv_set_corner_axis_visible_c','_ifcv_corner_axis_visible_c','_ifcv_clear_rotations_c','_ifcv_request_objects_c','_ifcv_set_selection_outline_c','_ifcv_selection_outline_is_on_c','_ifcv_set_federation_unit_c','_ifcv_set_false_origin_c','_ifcv_get_false_origin_c','_ifcv_clear_false_origin_c','_ifcv_world_origin_c','_ifcv_project_world_c','_ifcv_pick_surface_c','_ifcv_measure_c','_ifcv_volume_c','_set_grid_visible_c','_grid_is_visible_c','_toggle_grid_c','_grid_upsert_c','_grid_remove_c','_grid_clear_c','_set_origin_axes_visible_c','_origin_axes_visible_c','_toggle_origin_axes_c','_set_origin_axes_size_c','_origin_axes_size_c','_set_fog_c','_set_fog_enabled_c','_fog_is_enabled_c','_toggle_fog_c','_get_fog_c','_ifcv_set_model_transform_c','_ifcv_clear_model_transform_c','_ifcv_set_model_name_c','_ifcv_get_model_georef_c','_ifcv_get_frame_stats_c','_ifcv_unload_model_c','_ifcv_load_model_c','_ifcv_model_unloaded_c','_ifcv_model_vram_bytes_c','_ifcv_set_model_hidden_c','_ifcv_set_model_prefetch_c','_ifcv_source_chunks_c','_ifcv_remove_model_c','_ifcv_set_model_matrix_c','_ifcv_set_false_origin_matrix_c','_ifcv_set_model_fade_c','_ifcv_set_atmosphere_c','_ifcv_set_backface_culling_c','_ifcv_backface_culling_is_on_c','_ifcv_set_section_caps_c','_ifcv_section_caps_is_on_c','_ifcv_set_section_cap_style_c']"
+    "-sEXPORTED_FUNCTIONS=['_main','_malloc','_free','_raf_tick_c','_ifcv_request_redraw_c','_ifcv_destroy_c','_load_ifcview_from_source_c','_ifcv_stream_begin_c','_ifcv_stream_shape_c','_ifcv_stream_end_c','_ifcv_stream_cancel_c','_clear_scene_c','_ifcv_on_range_done','_ifcv_chunks_resident_c','_ifcv_chunks_total_c','_ifcv_model_count_c','_ifcv_model_resident_c','_ifcv_model_total_c','_ifcv_bytes_total_c','_ifcv_bytes_needed_c','_ifcv_bytes_loaded_c','_view_all_c','_frame_selection_c','_toggle_projection_c','_projection_is_ortho_c','_standard_view_c','_toggle_fly_c','_fly_is_active_c','_hide_selected_c','_isolate_selected_c','_show_all_c','_hide_all_c','_toggle_xray_c','_xray_is_active_c','_toggle_section_c','_clear_section_c','_ifcv_set_section_planes_c','_ifcv_get_section_planes_c','_section_is_active_c','_ifcv_get_camera_c','_ifcv_set_camera_c','_ifcv_set_ortho_c','_ifcv_set_fov_c','_ifcv_get_fov_c','_ifcv_set_nav_preset_c','_ifcv_set_background_c','_ifcv_snapshot_c','_ifcv_set_render_mode_c','_ifcv_get_render_mode_c','_ifcv_get_shading_c','_ifcv_set_shading_c','_ifcv_get_edges_c','_ifcv_set_edges_c','_ifcv_get_ao_c','_ifcv_set_ao_c','_ifcv_get_shadows_c','_ifcv_set_shadows_c','_ifcv_get_ground_c','_ifcv_set_ground_c','_ifcv_get_sky_c','_ifcv_set_sky_c','_ifcv_set_oit_c','_ifcv_get_oit_c','_ifcv_get_selection_c','_ifcv_get_active_object_c','_ifcv_apply_selection_c','_ifcv_set_selection_groups_c','_ifcv_clear_selection_groups_c','_ifcv_set_assembly_selection_c','_ifcv_get_assembly_selection_c','_ifcv_selection_levels_c','_ifcv_set_visible_c','_ifcv_remove_objects_c','_ifcv_get_hidden_c','_ifcv_set_color_c','_ifcv_clear_colors_c','_ifcv_set_material_c','_ifcv_clear_materials_c','_ifcv_set_offset_c','_ifcv_clear_offsets_c','_ifcv_set_rotation_c','_ifcv_set_corner_axis_visible_c','_ifcv_corner_axis_visible_c','_ifcv_clear_rotations_c','_ifcv_request_objects_c','_ifcv_set_selection_outline_c','_ifcv_selection_outline_is_on_c','_ifcv_set_federation_unit_c','_ifcv_set_false_origin_c','_ifcv_get_false_origin_c','_ifcv_clear_false_origin_c','_ifcv_world_origin_c','_ifcv_project_world_c','_ifcv_pick_surface_c','_ifcv_measure_c','_ifcv_volume_c','_set_grid_visible_c','_grid_is_visible_c','_toggle_grid_c','_grid_upsert_c','_grid_remove_c','_grid_clear_c','_set_origin_axes_visible_c','_origin_axes_visible_c','_toggle_origin_axes_c','_set_origin_axes_size_c','_origin_axes_size_c','_set_fog_c','_set_fog_enabled_c','_fog_is_enabled_c','_toggle_fog_c','_get_fog_c','_ifcv_set_model_transform_c','_ifcv_clear_model_transform_c','_ifcv_set_model_name_c','_ifcv_get_model_georef_c','_ifcv_get_frame_stats_c','_ifcv_unload_model_c','_ifcv_load_model_c','_ifcv_model_unloaded_c','_ifcv_model_vram_bytes_c','_ifcv_set_model_hidden_c','_ifcv_set_model_prefetch_c','_ifcv_source_chunks_c','_ifcv_remove_model_c','_ifcv_set_model_matrix_c','_ifcv_set_false_origin_matrix_c','_ifcv_set_model_fade_c','_ifcv_set_atmosphere_c','_ifcv_set_backface_culling_c','_ifcv_backface_culling_is_on_c','_ifcv_set_section_caps_c','_ifcv_section_caps_is_on_c','_ifcv_set_section_cap_style_c']"
     # ccall: the host page (web/ifcviewer.js) passes the ?model URL string to load_ifcview_from_url_c,
     # and the nav-preset name to ifcv_set_nav_preset_c.
     # HEAPU8: lets tooling/tests read the wasm heap size (e.g. to verify a large
     # .ifcview streams by range instead of loading whole). HEAPU32/HEAPF32: the
     # scripting API marshals object-id arrays and the camera state through them.
-    "-sEXPORTED_RUNTIME_METHODS=['ccall','HEAPU8','HEAPU32','HEAPF32','HEAPF64','UTF8ToString']"
+    "-sEXPORTED_RUNTIME_METHODS=['ccall','FS','HEAPU8','HEAPU32','HEAPF32','HEAPF64','UTF8ToString']"
     # main() points the "!canvas" special target at Module.canvas, so each
     # module instance finds its own canvas (several viewers on one page).
     "-sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE=['$specialHTMLTargets']"
@@ -135,21 +135,22 @@ target_link_options(IfcViewerWeb PRIVATE
     # file path (#88) reads byte ranges via Blob.slice and does NOT need
     # this; it's retained for the remote-URL Range backend (follow-up).
     "-sFETCH=1"
-    # Bundle a small sample .ifcview into Emscripten's MEMFS so the page
-    # renders something on first load without a user pick. The @ separator
-    # mounts the file at the virtual path the wasm fopen()s. User-picked
-    # files instead stream via Blob.slice byte ranges (load_ifcview_from_blob_c).
-    "--embed-file=${CMAKE_CURRENT_SOURCE_DIR}/sample.ifcview@/sample.ifcview"
+    # Bundle the sample models into Emscripten's MEMFS, so a page shows
+    # something with no download: sample.ifcview (a slab, a wall, a beam) and
+    # bunny.ifcview (the mascot). The page reads one as a File (sampleFile)
+    # and adds it like any other model.
+    "--embed-file=${CMAKE_CURRENT_SOURCE_DIR}/sample.ifcview@/samples/sample.ifcview"
+    "--embed-file=${CMAKE_CURRENT_SOURCE_DIR}/bunny.ifcview@/samples/bunny.ifcview"
 )
 # MODULARIZE emits IfcViewerWeb.js (the createIfcViewer factory) + .wasm.
 set_target_properties(IfcViewerWeb PROPERTIES SUFFIX ".js")
 
 # --embed-file above is a link-time input, but it lives inside a link OPTION, so
-# CMake cannot see it as a dependency: regenerating sample.ifcview (make_sample.py)
-# would otherwise leave the previous model baked into the wasm with ninja
-# reporting "no work to do". Name it explicitly so a changed sample relinks.
+# CMake cannot see it as a dependency: a changed sample would otherwise leave
+# the previous model baked into the wasm with ninja reporting "no work to do".
+# Name each one explicitly so a changed sample relinks.
 set_property(TARGET IfcViewerWeb APPEND
-    PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/sample.ifcview")
+    PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/sample.ifcview;${CMAKE_CURRENT_SOURCE_DIR}/bunny.ifcview")
 
 # Copy the static example pages + the JS integration helper next to the wasm so
 # a plain `python3 -m http.server --directory build-web` serves the whole demo:

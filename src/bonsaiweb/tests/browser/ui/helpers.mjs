@@ -1,6 +1,6 @@
 // This file was generated with the assistance of an AI coding tool.
 //
-// Opens an app (Rabbit when no path is given) and waits until the context is shown (window.bonsai). Collects
+// Opens an app (Bunny when no path is given) and waits until the context is shown (window.bonsai). Collects
 // the console errors and page errors, so a test can check that there are
 // none.
 

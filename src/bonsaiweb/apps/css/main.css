@@ -10,3 +10,41 @@ body {
 	color: var(--dui-color-text);
 	font-family: var(--dui-font-ui);
 }
+
+/* The dialog of unsaved sessions (apps/shared/src/sessions.ts). */
+.SessionList {
+	display: flex;
+	flex-direction: column;
+	gap: 0.25rem;
+	max-height: 50vh;
+	overflow: auto;
+}
+
+.SessionList-item {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.4rem 0.5rem;
+	border-radius: 4px;
+	background: var(--dui-color-bg);
+}
+
+.SessionList-text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.SessionList-text span {
+	overflow: hidden;
+	opacity: 0.75;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.SessionList-actions {
+	display: flex;
+	justify-content: flex-end;
+	margin-top: 0.75rem;
+}

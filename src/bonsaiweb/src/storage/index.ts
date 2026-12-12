@@ -13,6 +13,6 @@ export { autosave } from './autosave.js';
 export { saveContextZip, writeContext } from './save.js';
 export type { ContextFiles } from './save.js';
 export type { ZipFile } from '../context/files/zip.js';
-export { download, downloadStorage, fileSystemStorage, opfsStorage, pickFile } from './storages.js';
-export type { FileSystemStorage, OpfsStorage, Storage } from './storages.js';
+export { download, downloadStorage, fileSystemStorage, opfsStorage, pickFile, recoveryCopies } from './storages.js';
+export type { FileSystemStorage, OpfsStorage, RecoveryCopy, Storage } from './storages.js';
 export { opfsViewCache } from './view-cache.js';

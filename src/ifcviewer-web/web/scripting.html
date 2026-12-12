@@ -810,11 +810,13 @@
 
     $('browse-btn').onclick = () => $('file-input').click();
     $('sample-btn').onclick = async () => {
-      if (!viewer.loadSample()) {
+      const sid = await viewer.loadSample();
+      if (sid == null) {
         $('scene-hint').textContent = 'This build has no embedded sample.';
         return;
       }
       models.push('sample.ifcview');
+      rememberSource(sid, 'sample.ifcview');
       await refreshObjects();
     };
     $('file-input').onchange = async (ev) => {

@@ -780,14 +780,6 @@ public:
                             const std::vector<MeshGpu>& mesh_gpu,
                             const std::vector<InstanceGpu>& inst_gpu);
 
-    // Qt-free .ifcview load: readIfcViewMetadata + applyCachedModel.
-    // Used by the web build (and any other non-Qt embedder) so the
-    // public ViewportWindow::loadIfcView's QString + QFile triage
-    // tilde-expansion doesn't have to be replicated. Returns 0 on
-    // any failure (device not ready, file missing, magic / version
-    // mismatch) and the freshly-assigned session_model_id on success.
-    std::uint32_t loadIfcViewFromPath(const std::string& path);
-
 #if defined(__EMSCRIPTEN__)
     // Web byte-range load (#88). Streams a .ifcview from a JS-side source
     // WITHOUT copying the whole file into the wasm heap: head + tail metadata

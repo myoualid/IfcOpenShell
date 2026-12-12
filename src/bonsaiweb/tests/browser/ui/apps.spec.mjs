@@ -4,11 +4,17 @@
 //
 //   Zero      an .ifc draws with the worker and no live file; an .ifcview
 //             draws with no worker; the page asks for no file of ifcopenshell
-//   Rabbit    a model draws with no live file; the user opens it, edits it
-//             with ifcopenshell/api in a step, undoes, and closes it
+//   Bunny     the visit starts with the bunny; a model draws with no live
+//             file; the user opens it, edits it with ifcopenshell/api in a
+//             step, undoes, and closes it
+//   Sessions  the start of an app lists the unsaved work of earlier visits
 //   World     a tileset streams on the globe: the finer tiles replace their
 //             parent near the ground; the page asks for no file of
 //             ifcopenshell and starts no worker
+//   Coordinate  a clash set runs in the worker; the clash shows in the view,
+//             a key sets its status, the spreadsheet edits it, and the
+//             check box of a group changes all its clashes
+//   Entry page  each site has a page and a plan; the plan shows with the pointer
 //   Review    the programme of an IFC with no viewer; the progress entered
 //             is in the context; with no model, the tabs show empty
 
@@ -57,13 +63,16 @@ test( 'Zero draws an .ifc and an .ifcview, and the page asks for no file of ifco
 
 } );
 
-test( 'Rabbit keeps one model live and edits it in a step with ifcopenshell/api', async ( { page } ) => {
+test( 'Bunny keeps one model live and edits it in a step with ifcopenshell/api', async ( { page } ) => {
 
-	const app = await openApp( page, '/apps/rabbit/index.html' );
+	const app = await openApp( page, '/apps/bunny/index.html' );
+	// a visit that starts with no model shows the bunny of the viewer, which is no unsaved work
+	await expect.poll( () => drawn( page ) ).toEqual( [ { drawn: true, live: false } ] );
+	expect( await page.evaluate( () => window.bonsai.lib.isDirty( window.bonsai.context ) ) ).toBe( false );
 	await loadSample( page );
-	// the first model opens its live file, and its Edit switch does not close it
-	await expect.poll( () => drawn( page ) ).toEqual( [ { drawn: true, live: true } ] );
-	const edit = page.locator( '[aria-label="models"]' ).getByRole( 'switch' );
+	// the first model with an .ifc opens its live file, and its Edit switch does not close it
+	await expect.poll( () => drawn( page ) ).toEqual( [ { drawn: true, live: false }, { drawn: true, live: true } ] );
+	const edit = page.locator( '[aria-label="models"]' ).getByRole( 'switch' ).last();
 	await expect( edit ).toBeChecked();
 	await expect( edit ).toBeDisabled();
 
@@ -71,7 +80,7 @@ test( 'Rabbit keeps one model live and edits it in a step with ifcopenshell/api'
 	const guid = await page.evaluate( async () => {
 
 		const { lib, context } = window.bonsai;
-		const wall = lib.liveFile( context, context.models[ 0 ].id ).byType( 'IfcWall' )[ 0 ].get( 'GlobalId' );
+		const wall = lib.liveFile( context, context.models[ 1 ].id ).byType( 'IfcWall' )[ 0 ].get( 'GlobalId' );
 		await lib.reveal( context, wall );
 		return wall;
 
@@ -82,6 +91,53 @@ test( 'Rabbit keeps one model live and edits it in a step with ifcopenshell/api'
 	await expect.poll( reviewed ).toBe( 'Reviewed' );
 	await page.evaluate( () => window.bonsai.lib.undo( window.bonsai.context ) );
 	await expect.poll( reviewed ).toBe( before );
+
+	expect( app.errors() ).toEqual( [] );
+
+} );
+
+test( 'an app shows the unsaved sessions of earlier visits, and the user opens one or starts a new one', async ( { page } ) => {
+
+	const app = await openApp( page, '/apps/bunny/index.html' );
+	await loadSample( page );
+	// the copy that autosave writes for this visit
+	await page.evaluate( () => window.bonsai.lib.writeContext( window.bonsai.context, window.bonsai.lib.opfsStorage( 'autosave-1' ) ) );
+
+	const sessions = page.getByRole( 'dialog' ).filter( { hasText: 'Unsaved work' } );
+	const rows = sessions.locator( '.SessionList-item' );
+	const reload = async () => {
+
+		await page.reload();
+		await expect( sessions ).toBeVisible();
+
+	};
+
+	const models = () => page.evaluate( () => window.bonsai.context.models.length );
+
+	await reload();
+	await expect( rows ).toHaveCount( 1 );
+	await expect( rows.first() ).toContainText( 'window_wall.ifc' );
+	await rows.first().getByRole( 'button', { name: 'Open' } ).click();
+	await expect( sessions ).toBeHidden();
+	// the bunny of the start and the sample
+	await expect.poll( models ).toBe( 2 );
+
+	// a new session keeps the copy
+	await reload();
+	await sessions.getByRole( 'button', { name: 'New session' } ).click();
+	await expect( sessions ).toBeHidden();
+	await page.waitForFunction( () => window.bonsai?.ready === true );
+	// a new session starts with the bunny
+	await expect.poll( models ).toBe( 1 );
+
+	// Delete removes it, and the dialog closes with the last row
+	await reload();
+	await rows.first().getByRole( 'button', { name: 'Delete this unsaved work' } ).click();
+	await expect( sessions ).toBeHidden();
+	await page.reload();
+	await page.waitForFunction( () => window.bonsai?.ready === true );
+	await expect( sessions ).toHaveCount( 0 );
+	expect( await page.evaluate( async () => ( await window.bonsai.lib.recoveryCopies() ).length ) ).toBe( 0 );
 
 	expect( app.errors() ).toEqual( [] );
 
@@ -107,6 +163,70 @@ test( 'World streams a tileset on the globe, with no ifcopenshell and no worker'
 	expect( workerFiles( asked ) ).toEqual( [] );
 	expect( ifcopenshellFiles( asked ) ).toEqual( [] );
 	expect( app.errors() ).toEqual( [] );
+
+} );
+
+test( 'Coordinate finds a clash in the worker, shows it, and edits one clash or a group', async ( { page } ) => {
+
+	const app = await openApp( page, '/apps/coordinate/index.html?src=../files/ifc/window_wall.ifc' );
+	await expect.poll( () => drawn( page ), { timeout: 60_000 } ).toEqual( [ { drawn: true, live: false } ] );
+
+	await page.getByRole( 'button', { name: 'New clash set' } ).click();
+	await page.getByRole( 'button', { name: 'Run clash set' } ).click();
+	// the sample: the window goes 50 mm into its wall; the first clash shows at once
+	const row = page.locator( '.Review .Sheet-row' );
+	await expect( row ).toHaveCount( 1, { timeout: 60_000 } );
+	await expect( page.locator( '.Inspector .Lead' ) ).toHaveText( 'Window protrudes into Wall' );
+	await expect( page.locator( '.Tag' ) ).toHaveText( '50 mm' );
+	await expect( page.locator( '.Kpi.k-open .Kpi-value' ) ).toHaveText( '1' );
+	// grouped by storey: one header above the row
+	await expect( page.locator( '.Review .Sheet-group' ) ).toHaveText( /My Storey/ );
+
+	// a key sets the status; a cell of the spreadsheet takes a name
+	await page.locator( 'body' ).press( '3' );
+	await expect( row.locator( '.Status' ) ).toHaveText( 'Reviewed' );
+	const assignee = row.locator( 'td' ).nth( 7 );
+	await assignee.dblclick();
+	await page.locator( '.Review .Sheet-edit' ).fill( 'Sam' );
+	await page.locator( '.Review .Sheet-edit' ).press( 'Enter' );
+	await expect( assignee ).toHaveText( 'Sam' );
+
+	// the box of the group checks its clashes; the bar changes them all
+	await page.locator( '.Review .Sheet-group .Sheet-check' ).check();
+	await expect( page.locator( '.Batch-count' ) ).toHaveText( '1 clash checked' );
+	await page.locator( '.Batch select' ).selectOption( 'approved' );
+	await expect( row.locator( '.Status' ) ).toHaveText( 'Approved' );
+	await expect( page.locator( '.Kpi.k-approved .Kpi-value' ) ).toHaveText( '1' );
+
+	// H hides the panels
+	await page.locator( 'body' ).press( 'h' );
+	await expect( page.locator( '.Hud' ) ).toHaveClass( /is-hidden/ );
+	expect( app.errors() ).toEqual( [] );
+
+} );
+
+test( 'the entry page gives a page and a plan for each site', async ( { page, request } ) => {
+
+	await page.goto( '/index.html' );
+	const sites = page.locator( '.Site' );
+	const names = await sites.evaluateAll( ( items ) => items.map( ( item ) => item.dataset.site ) );
+	expect( names ).toEqual( [ 'zero', 'bunny', 'coordinate', 'world', 'construction' ] );
+
+	for ( const name of names ) {
+
+		const site = page.locator( `.Site[data-site="${ name }"]` );
+		for ( const link of await site.locator( 'a' ).all() ) {
+
+			const address = new URL( await link.getAttribute( 'href' ), page.url() );
+			expect( address.pathname ).toBe( `/apps/${ name }/` );
+			expect( ( await request.get( `${ address.origin }${ address.pathname }index.html` ) ).ok(), address.pathname ).toBe( true );
+
+		}
+
+		await site.hover();
+		await expect( page.locator( '.Plan.is-on' ) ).toHaveAttribute( 'data-site', name );
+
+	}
 
 } );
 

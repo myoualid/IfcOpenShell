@@ -16,6 +16,8 @@
       "types": "./types/shell/gui.d.ts",
       "default": "./dist/gui.js"
     },
+    "./gui.css": "./dist/gui.css",
+    "./fonts.css": "./dist/fonts.css",
     "./package.json": "./package.json"
   },
   "sideEffects": false,

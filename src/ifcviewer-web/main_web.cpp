@@ -879,30 +879,6 @@ extern "C" EMSCRIPTEN_KEEPALIVE void clear_scene_c() {
     g_app->federation.clear();
 }
 
-// Load the embedded sample .ifcview (mounted into MEMFS via --embed-file in
-// CMakeLists.txt). It stays on the synchronous MEMFS read and bypasses the
-// source registry, so it has no source id.
-static bool loadEmbeddedSample(AppState* app) {
-    const std::uint32_t sample_id = app->core.loadIfcViewFromPath("/sample.ifcview");
-    if (!sample_id) {
-        Log::warn() << "ifcviewer-web: sample .ifcview load failed";
-        return false;
-    }
-    // Tell the federation directly, otherwise the first-model false-origin
-    // guess never runs for a page that only ever shows the sample.
-    app->federation.onModelLoadedWithoutSource(sample_id);
-    return true;
-}
-
-// Append the embedded sample. The viewer starts empty: the host page calls
-// this for create({ showSample: true }) or a Load sample button.
-extern "C" EMSCRIPTEN_KEEPALIVE int load_sample_c() {
-    if (!g_app || !g_app->ready) return 0;
-    const bool ok = loadEmbeddedSample(g_app);
-    g_app->host.requestFrame();
-    return ok ? 1 : 0;
-}
-
 // Viewport-navigation entry points for the the host page (web/ifcviewer.js) toolbar (buttons that
 // mirror the keyboard hotkeys). Each schedules a frame.
 extern "C" EMSCRIPTEN_KEEPALIVE void view_all_c() {

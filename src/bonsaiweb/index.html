@@ -1,46 +1,212 @@
 <!DOCTYPE html>
 <!-- This file was generated with the assistance of an AI coding tool. -->
-<!-- The entry page of the Bonsai Web site: it links the two apps and the docs.
-     npm run serve shows it at /; the publish workflow puts it at the root of the site. -->
-<html lang="en">
+<!-- The entry page of the Bonsai Web site: the choice of a site. Each app is a site of its own, and the
+     page shows the plan of its layout. npm run serve shows it at /; the publish workflow puts it at the
+     root of the site. -->
+<html lang="en" data-theme="dark">
 	<head>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, initial-scale=1.0">
 		<title>Bonsai Web</title>
 		<link rel="icon" href="apps/files/favicon.ico">
+		<!-- the fonts and the --dui- variables of the apps -->
+		<link rel="stylesheet" href="dist/fonts.css">
+		<link rel="stylesheet" href="dist/gui.css">
 		<style>
-			body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #e8e8e8; background: #1d1f22; }
-			main { max-width: 960px; margin: 0 auto; padding: 48px 24px; }
-			h1 { margin: 0 0 4px; font-size: 32px; }
-			.apps { display: grid; grid-template-columns: repeat( auto-fit, minmax( 300px, 1fr ) ); gap: 16px; margin: 32px 0; }
-			.app { padding: 20px; border: 1px solid #3a3d42; border-radius: 8px; background: #26292d; }
-			.app h2 { margin: 0 0 8px; font-size: 20px; }
-			.app p { margin: 0 0 16px; color: #b8bcc2; }
-			a { color: #7fb8ff; }
-			.open { display: inline-block; margin-right: 12px; padding: 6px 14px; border-radius: 6px; background: #3b6fd1; color: #fff; text-decoration: none; }
+			html, body { height: 100%; margin: 0; background: var(--dui-viewport-shell-bg); color: var(--dui-color-text); font-family: var(--dui-font-ui); font-size: var(--dui-font-size-md); line-height: 1.45; }
+			h1, h2, p { margin: 0; }
+			a { color: inherit; text-decoration: none; }
+			a:focus-visible { outline: 2px solid var(--dui-color-accent); outline-offset: 2px; }
+			code { font-family: var(--dui-font-mono); font-size: 1.05em; color: var(--dui-color-text-hover); }
+
+			.Page { height: 100%; display: grid; grid-template-rows: auto 1fr; }
+
+			/* the top bar, as the bar of Coordinate */
+			.Top { display: flex; align-items: center; gap: 16px; height: 40px; padding: 0 16px; background: var(--dui-color-bg); border-bottom: 1px solid var(--dui-color-border); }
+			.Brand { display: flex; align-items: center; gap: 8px; font-size: var(--dui-font-size-md); font-weight: 700; color: var(--dui-color-text-hover); }
+			.Brand img { width: 20px; height: 20px; }
+			.Top nav { margin-left: auto; display: flex; gap: 20px; }
+			.Top nav a { color: var(--dui-color-text-muted); }
+			.Top nav a:hover { color: var(--dui-color-text-hover); }
+
+			.Cols { display: grid; grid-template-columns: minmax(380px, 34%) 1fr; min-height: 0; }
+
+			/* the sites */
+			.Sites { display: flex; flex-direction: column; min-height: 0; overflow: auto; background: var(--dui-color-surface); border-right: 1px solid var(--dui-color-border); }
+			.Lead { padding: 28px 28px 20px; color: var(--dui-color-text-muted); max-width: 44ch; }
+			.Site { position: relative; padding: 16px 28px 18px; border-top: 1px solid var(--dui-color-border); border-left: 3px solid transparent; }
+			.Site.is-on { background: var(--dui-color-surface-selected); border-left-color: var(--dui-color-accent); }
+			.Site h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; font-size: var(--dui-font-size-lg); font-weight: 400; color: var(--dui-color-text); }
+			.Site-link { font-size: 2.25rem; font-weight: 800; line-height: 1.1; letter-spacing: -.01em; color: var(--dui-color-text); transition: color var(--dui-transition-fast); }
+			/* the whole row opens the site */
+			.Site-link::after { content: ""; position: absolute; inset: 0; }
+			.Site.is-on .Site-link { color: var(--dui-color-text-hover); }
+			.Site p { margin-top: 6px; max-width: 46ch; color: var(--dui-color-text-muted); }
+			.Site-sample { position: relative; z-index: 1; display: inline-block; margin-top: 8px; color: var(--dui-color-accent); }
+			.Site-sample:hover { color: var(--dui-color-accent-hover); }
+			.Foot { margin-top: auto; padding: 20px 28px 24px; border-top: 1px solid var(--dui-color-border); color: var(--dui-color-text-subtle); font-size: var(--dui-font-size-sm); }
+
+			/* the plan of the site that is on: zones with a name (b) and rows (i) with values (u) */
+			.Stage { display: grid; place-items: center; min-width: 0; min-height: 0; padding: 40px; overflow: hidden; }
+			.Plan { display: none; width: min(100%, 132vh - 260px); }
+			.Plan.is-on { display: block; }
+			.Plan-address { margin-bottom: 10px; font-family: var(--dui-font-mono); color: var(--dui-color-text-muted); }
+			.Plan-frame { aspect-ratio: 16 / 10; display: grid; gap: 1px; background: var(--dui-color-border); border: 1px solid var(--dui-color-border-strong); border-radius: var(--dui-radius); overflow: hidden; box-shadow: var(--dui-shadow-overlay); font-size: var(--dui-font-size-sm); }
+			.Plan-frame > div { display: flex; flex-direction: column; gap: 5px; padding: 10px 12px; background: var(--dui-color-surface); min-width: 0; overflow: hidden; white-space: nowrap; }
+			.Plan-frame b { font-weight: 700; color: var(--dui-color-text-hover); }
+			.Plan-frame i { display: flex; align-items: center; gap: 10px; font-style: normal; color: var(--dui-color-text-muted); }
+			.Plan-frame u { margin-left: auto; text-decoration: none; color: var(--dui-color-text); font-family: var(--dui-font-mono); }
+			.Plan-frame u + u { margin-left: 0; }
+			.Plan-frame u.Edit { padding: 0 6px; border: 1px solid var(--dui-color-accent); border-radius: var(--dui-radius); background: var(--dui-color-accent-soft); color: var(--dui-color-text-hover); }
+			.Plan-frame u.Mark { padding: 0 6px; border: 1px solid #ffd43b; border-radius: var(--dui-radius); color: #ffd43b; }
+			.Plan-frame > .Bar { flex-direction: row; align-items: center; gap: 24px; background: var(--dui-color-bg); }
+			.Plan-frame > .Bar b { font-weight: 600; color: var(--dui-color-text); }
+			.Plan-frame > .View { position: relative; padding: 0; background: var(--dui-viewport-shell-bg); }
+			.View svg { position: absolute; inset: 12% 18%; width: 64%; height: 76%; }
+
+			.Plan-shell { grid-template: 12% 1fr / 24% 1fr 26%; }
+			.Plan-shell > .Bar { grid-column: 1 / -1; }
+			.Plan-coordinate { grid-template: 8% 1fr 1fr 28% / 32% 1fr; }
+			.Plan-coordinate > .Bar { grid-column: 1 / -1; }
+			.Plan-coordinate > .View { grid-area: 2 / 2 / 4 / 3; }
+			/* the mark of the clash, on the window of the model */
+			.Plan-coordinate { --clash: #ffd43b; --clash-width: 2; }
+			.Plan-world { grid-template: 1fr / 1fr; }
+			.Plan-world > .View { background: #000; }
+			.Plan-world svg { inset: 0; width: 100%; height: 100%; }
+			.Plan-world .Hud { position: absolute; left: 20px; top: 14px; display: grid; color: var(--dui-color-text-muted); }
+			.Plan-world .Hud b { font-size: 1.75rem; font-weight: 500; line-height: 1.2; }
+			.Plan-construction { grid-template: 12% 1fr 30% / 1.4fr 1fr 1fr; }
+			.Plan-construction > .Bar, .Plan-construction > .View { grid-column: 1 / -1; }
+			.Gantt i { display: grid; grid-template-columns: 46% 1fr; }
+			.Gantt s { height: 8px; border-radius: 2px; background: var(--dui-color-accent); }
+
+			@media (max-width: 860px) {
+				html, body { height: auto; }
+				.Cols { grid-template-columns: 1fr; }
+				.Sites { border-right: 0; overflow: visible; }
+				.Stage { display: none; }
+			}
+			@media (prefers-reduced-motion: reduce) { .Site-link { transition: none; } }
 		</style>
 	</head>
 	<body>
-		<main>
-			<h1>Bonsai Web</h1>
-			<p>BIM apps in the browser. Each app opens IFC files on your computer: the files stay in your browser. The apps need WebGPU: use Edge or Chrome.</p>
+		<div class="Page">
+			<header class="Top">
+				<h1 class="Brand"><img src="apps/files/images/BonsaiWeb.svg" alt="">Bonsai Web</h1>
+				<nav>
+					<a href="docs/">Docs</a>
+					<a href="docs/#/guides/shell">Build your own app</a>
+				</nav>
+			</header>
 
-			<div class="apps">
-				<section class="app">
-					<h2>Zero</h2>
-					<p>A viewer. It opens <code>.ifc</code>, <code>.ifcview</code> and <code>.ifcfed</code> files, and does not edit them.</p>
-					<a class="open" href="apps/zero/">Open</a>
-					<a href="apps/zero/?src=../files/ifc/window_wall.ifc">With a sample model</a>
-				</section>
-				<section class="app">
-					<h2>Rabbit</h2>
-					<p>An editor. Each model shows first with no IFC data. Open the IFC data of a model to read and edit its properties.</p>
-					<a class="open" href="apps/rabbit/">Open</a>
-					<a href="apps/rabbit/?src=../files/ifc/window_wall.ifc">With a sample model</a>
-				</section>
+			<div class="Cols">
+				<main class="Sites">
+					<p class="Lead">BIM in the browser, as five sites. Each site does one job on your IFC files.</p>
+
+					<section class="Site is-on" data-site="zero">
+						<h2><a class="Site-link" href="apps/zero/">Zero</a> Look at a model</h2>
+						<p>Opens <code>.ifc</code>, <code>.ifcview</code> and <code>.ifcfed</code> files. It does not change them.</p>
+						<a class="Site-sample" href="apps/zero/?src=../files/ifc/window_wall.ifc">Start with the sample model</a>
+					</section>
+					<section class="Site" data-site="bunny">
+						<h2><a class="Site-link" href="apps/bunny/">Bunny</a> Edit a model</h2>
+						<p>Open the IFC data of a model, then read and change its properties.</p>
+						<a class="Site-sample" href="apps/bunny/?src=../files/ifc/window_wall.ifc">Start with the sample model</a>
+					</section>
+					<section class="Site" data-site="coordinate">
+						<h2><a class="Site-link" href="apps/coordinate/">Coordinate</a> Find the clashes</h2>
+						<p>Tests clash sets between models, and keeps the status of each clash from run to run.</p>
+						<a class="Site-sample" href="apps/coordinate/?src=../files/ifc/window_wall.ifc">Start with the sample model</a>
+					</section>
+					<section class="Site" data-site="world">
+						<h2><a class="Site-link" href="apps/world/">World</a> See models on the globe</h2>
+						<p>Streams tilesets of <code>.ifcview</code> tiles: the detail comes as you go near the ground.</p>
+					</section>
+					<section class="Site" data-site="construction">
+						<h2><a class="Site-link" href="apps/construction/">Construction</a> Plan and cost the work</h2>
+						<p>The schedule, the costs and the resources of an IFC file, next to the model.</p>
+						<a class="Site-sample" href="apps/construction/?src=../files/ifc/window_wall.ifc">Start with the sample model</a>
+					</section>
+
+					<p class="Foot">Your files stay in your browser. The sites need WebGPU: use Edge or Chrome.</p>
+				</main>
+
+				<!-- the plans: a drawing of the layout of each site with the sample model, not for a screen reader -->
+				<div class="Stage" aria-hidden="true">
+					<svg width="0" height="0">
+						<symbol id="Model" viewBox="0 0 205 130">
+							<polygon points="20,40 110,75 110,120 20,85" fill="#8b90a0"/>
+							<polygon points="110,75 185,45 185,90 110,120" fill="#b4b8c8"/>
+							<polygon points="38,60.5 51.5,65.75 51.5,97.25 38,92" fill="#24262b"/>
+							<polygon points="132.5,76.5 143.75,71 143.75,106.5 132.5,111" fill="#24262b"/>
+							<polygon points="158.75,60.25 170,54.25 170,70 158.75,76" fill="#5d7f86" stroke="#24262b"/>
+							<polygon points="69.5,70.5 87.5,77.5 87.5,93.25 69.5,86.25" fill="#5d7f86" style="stroke: var(--clash, #24262b); stroke-width: var(--clash-width, 1)"/>
+						</symbol>
+					</svg>
+
+					<div class="Plan is-on" data-site="zero">
+						<div class="Plan-address">apps/zero/</div>
+						<div class="Plan-frame Plan-shell">
+							<div class="Bar"><b>Open</b><b>Display</b><b>Navigate</b></div>
+							<div><b>Models</b><i>window_wall.ifc</i></div>
+							<div class="View"><svg viewBox="0 0 205 130"><use href="#Model"/></svg></div>
+							<div><b>Properties</b><i>Name<u>Wall</u></i><i>Height<u>3000 mm</u></i><i>Fire rating<u>EI 60</u></i></div>
+						</div>
+					</div>
+					<div class="Plan" data-site="bunny">
+						<div class="Plan-address">apps/bunny/</div>
+						<div class="Plan-frame Plan-shell">
+							<div class="Bar"><b>Open</b><b>Save</b><b>Undo</b><b>Review</b></div>
+							<div><b>Models</b><i>window_wall.ifc<u class="Edit">Edit</u></i></div>
+							<div class="View"><svg viewBox="0 0 205 130"><use href="#Model"/></svg></div>
+							<div><b>Properties</b><i>Name<u>Wall</u></i><i>Height<u>3000 mm</u></i><i>Fire rating<u class="Edit">EI 90</u></i></div>
+						</div>
+					</div>
+					<div class="Plan" data-site="coordinate">
+						<div class="Plan-address">apps/coordinate/</div>
+						<div class="Plan-frame Plan-coordinate">
+							<div class="Bar"><b>Coordinate</b></div>
+							<div><b>1 Models</b><i>window_wall.ifc</i></div>
+							<div class="View"><svg viewBox="0 0 205 130"><use href="#Model"/></svg></div>
+							<div><b>2 Clash sets</b><i>Windows and walls<u>Hard</u></i></div>
+							<div><b>3 Run</b><i>1 clash</i></div>
+							<div><b>Clashes</b><i>Window protrudes into Wall<u>50 mm</u><u class="Mark">New</u></i></div>
+						</div>
+					</div>
+					<div class="Plan" data-site="world">
+						<div class="Plan-address">apps/world/</div>
+						<div class="Plan-frame Plan-world">
+							<div class="View">
+								<svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice"><circle cx="160" cy="330" r="250" fill="#4a9ad4"/><path d="M60,104 C110,84 150,96 190,88 C230,84 262,100 286,116 C240,150 120,160 60,104Z" fill="#c5c8c0"/><rect x="168" y="106" width="9" height="6" fill="#d1a340"/></svg>
+								<span class="Hud"><b>2.6 km</b>34.0200°, -6.8400°</span>
+							</div>
+						</div>
+					</div>
+					<div class="Plan" data-site="construction">
+						<div class="Plan-address">apps/construction/</div>
+						<div class="Plan-frame Plan-construction">
+							<div class="Bar"><b>Open</b><b>Save</b><b>Construction</b></div>
+							<div class="View"><svg viewBox="0 0 205 130"><use href="#Model"/></svg></div>
+							<div class="Gantt"><b>Schedule</b><i>Slabs<s style="margin-left: 0; width: 22%"></s></i><i>Walls<s style="margin-left: 22%; width: 30%"></s></i><i>Windows and doors<s style="margin-left: 52%; width: 16%"></s></i></div>
+							<div><b>Costs</b><i>Slabs<u>12 400</u></i><i>Walls<u>18 900</u></i><i>Windows and doors<u>6 300</u></i></div>
+							<div><b>Resources</b><i>Concrete crew</i><i>Masons</i><i>Joiners</i></div>
+						</div>
+					</div>
+				</div>
 			</div>
+		</div>
 
-			<p><a href="docs/">Docs</a>: install the package, build your own app, and the reference of each function.</p>
-		</main>
+		<script>
+			// the site under the pointer or with the focus shows its plan, and stays on
+			const marked = () => document.querySelectorAll( '.Site, .Plan' );
+			for ( const site of document.querySelectorAll( '.Site' ) ) {
+
+				const show = () => marked().forEach( ( item ) => item.classList.toggle( 'is-on', item.dataset.site === site.dataset.site ) );
+				site.addEventListener( 'pointerenter', show );
+				site.addEventListener( 'focusin', show );
+
+			}
+		</script>
 	</body>
 </html>

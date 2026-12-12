@@ -22,6 +22,7 @@ const ALLOWED: Record<string, string[]> = {
 	object: [ 'context', 'ifc', 'engine' ],
 	view: [ 'context', 'ifc', 'engine' ],
 	geo: [ 'context', 'engine' ],
+	clash: [ 'context', 'engine', 'object', 'view', 'shell' ],
 	shell: [ 'context', 'ifc', 'engine', 'undo', 'storage', 'model', 'object', 'view' ],
 };
 

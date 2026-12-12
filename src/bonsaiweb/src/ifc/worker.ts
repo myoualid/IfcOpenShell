@@ -11,19 +11,27 @@
 //        → { type: 'shapes', shapes }*  { type: 'progress', ratio }*
 //        → { type: 'result', ok, georef, shapeCount, timings }
 //        or { type: 'result', ok: false, fatal?, bytes?, error }
+//
+//   { type: 'clash', id, models: [ { id, bytes, filename } ], rule }
+//        → { type: 'result', ok, hits, elements, ms }   (clash.ts)
 
+import { detectClashes } from './clash.js';
+import type { ClashRule } from '../clash/types.js';
 import { openIfc } from './runtime.js';
 import { streamShapes } from './stream.js';
 import type { Part, Shape } from './stream.js';
 
 export interface WorkerRequest {
 	id: number;
-	type: 'stream';
+	/** 'clash' finds the clashes of `rule` in `models` (clash.ts) */
+	type: 'stream' | 'clash';
 	bytes?: Uint8Array;
 	filename?: string;
 	part?: Part;
 	/** the kernels of the engine option; the default is KERNEL_PLUGINS */
 	kernels?: string[];
+	models?: Array<{ id: string, bytes: Uint8Array, filename: string }>;
+	rule?: ClashRule;
 }
 
 type Post = ( message: object, transfer?: Transferable[] ) => void;
@@ -109,6 +117,23 @@ async function stream( id: number, bytes: Uint8Array, filename: string, part: Pa
 
 }
 
+// Opens the models of a clash run, finds the clashes, closes the models.
+async function clash( models: NonNullable<WorkerRequest[ 'models' ]>, rule: ClashRule ) {
+
+	const open = [];
+	try {
+
+		for ( const model of models ) open.push( { id: model.id, file: await openIfc( model.bytes, model.filename, { lazy: true } ) } );
+		return await detectClashes( open, rule );
+
+	} finally {
+
+		for ( const { file } of open ) file.dispose();
+
+	}
+
+}
+
 /**
  * The handler of one worker: a crash poisons it, and it refuses every later
  * job with the bytes back, for a retry on a new worker.
@@ -122,7 +147,25 @@ export function createHandler( post: Post ): ( request: WorkerRequest ) => Promi
 
 	};
 
-	return async ( { id, bytes, filename = 'model.ifc', part, kernels } ) => {
+	return async ( { id, type, bytes, filename = 'model.ifc', part, kernels, models, rule } ) => {
+
+		if ( type === 'clash' ) {
+
+			if ( poisoned ) return refuse( id, undefined, 'convert worker runtime crashed earlier' );
+			try {
+
+				post( { id, type: 'result', ok: true, ...( await clash( models ?? [], rule! ) ) } );
+
+			} catch ( error ) {
+
+				poisoned = isFatalWasmError( error );
+				post( { id, type: 'result', ok: false, fatal: poisoned, error: ( error as Error )?.message ?? String( error ) } );
+
+			}
+
+			return;
+
+		}
 
 		if ( poisoned || ! bytes ) {
 

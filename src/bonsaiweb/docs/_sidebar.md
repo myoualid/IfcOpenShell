@@ -12,6 +12,7 @@
   - [Save and open](/guides/save-and-open.md)
   - [Scripts with no viewer](/guides/headless.md)
   - [The globe](/guides/globe.md)
+  - [Clash coordination](/guides/clash.md)
 
 - Reference
   - [Index](/reference/README.md)
