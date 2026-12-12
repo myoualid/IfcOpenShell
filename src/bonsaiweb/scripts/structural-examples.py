@@ -18,8 +18,6 @@ from __future__ import annotations
 import uuid
 from pathlib import Path
 
-import numpy as np
-
 import ifcopenshell
 import ifcopenshell.api.aggregate
 import ifcopenshell.api.context
@@ -31,6 +29,7 @@ import ifcopenshell.api.root
 import ifcopenshell.api.spatial
 import ifcopenshell.api.structural
 import ifcopenshell.guid
+import numpy as np
 
 OUT = Path(__file__).resolve().parent.parent / "apps" / "files" / "ifc"
 STEEL = {"E": 210e9, "G": 81e9, "density": 7850.0, "fy": 355e6}  # S355
@@ -72,8 +71,15 @@ class Frame:
 
     def member(self, name, start, end, section, pinned=False):
         a, b = self.nodes[start], self.nodes[end]
-        self.members[name] = {"start": start, "end": end, "section": section, "pinned": pinned,
-                              "L": float(np.linalg.norm(b - a)), "R": axes(a, b)}
+        self.members[name] = {
+            "start": start,
+            "end": end,
+            "section": section,
+            "pinned": pinned,
+            "L": float(np.linalg.norm(b - a)),
+            "R": axes(a, b),
+        }
+
 
 # ---------------------------------------------------------------- the IFC file
 
@@ -86,39 +92,72 @@ class Model:
         ifcopenshell.api.root.create_entity(f, ifc_class="IfcProject", name=project)
         units = [
             f.create_entity("IfcSIUnit", UnitType=t, Name=n, Prefix=p)
-            for t, n, p in (("LENGTHUNIT", "METRE", None), ("AREAUNIT", "SQUARE_METRE", None), ("VOLUMEUNIT", "CUBIC_METRE", None),
-                            ("FORCEUNIT", "NEWTON", None), ("PRESSUREUNIT", "PASCAL", None), ("MASSUNIT", "GRAM", "KILO"),
-                            ("PLANEANGLEUNIT", "RADIAN", None))
+            for t, n, p in (
+                ("LENGTHUNIT", "METRE", None),
+                ("AREAUNIT", "SQUARE_METRE", None),
+                ("VOLUMEUNIT", "CUBIC_METRE", None),
+                ("FORCEUNIT", "NEWTON", None),
+                ("PRESSUREUNIT", "PASCAL", None),
+                ("MASSUNIT", "GRAM", "KILO"),
+                ("PLANEANGLEUNIT", "RADIAN", None),
+            )
         ]
         f.by_type("IfcProject")[0].UnitsInContext = f.create_entity("IfcUnitAssignment", Units=units)
         model_context = ifcopenshell.api.context.add_context(f, context_type="Model")
-        self.body = ifcopenshell.api.context.add_context(f, context_type="Model", context_identifier="Body", target_view="MODEL_VIEW", parent=model_context)
-        self.reference = ifcopenshell.api.context.add_context(f, context_type="Model", context_identifier="Reference", target_view="GRAPH_VIEW", parent=model_context)
+        self.body = ifcopenshell.api.context.add_context(
+            f, context_type="Model", context_identifier="Body", target_view="MODEL_VIEW", parent=model_context
+        )
+        self.reference = ifcopenshell.api.context.add_context(
+            f, context_type="Model", context_identifier="Reference", target_view="GRAPH_VIEW", parent=model_context
+        )
         self.analysis = ifcopenshell.api.structural.add_structural_analysis_model(f)
         self.analysis.Name = name
         self.analysis.PredefinedType = "LOADING_3D"
         self.analysis.SharedPlacement = self.placement()
         self.steel = ifcopenshell.api.material.add_material(f, name="S355", category="steel")
         pset = ifcopenshell.api.pset.add_pset(f, product=self.steel, name="Pset_MaterialMechanical")
-        ifcopenshell.api.pset.edit_pset(f, pset=pset, properties={"YoungModulus": STEEL["E"], "ShearModulus": STEEL["G"], "PoissonRatio": 0.3})
+        ifcopenshell.api.pset.edit_pset(
+            f, pset=pset, properties={"YoungModulus": STEEL["E"], "ShearModulus": STEEL["G"], "PoissonRatio": 0.3}
+        )
         pset = ifcopenshell.api.pset.add_pset(f, product=self.steel, name="Pset_MaterialCommon")
         ifcopenshell.api.pset.edit_pset(f, pset=pset, properties={"MassDensity": STEEL["density"]})
         pset = ifcopenshell.api.pset.add_pset(f, product=self.steel, name="Pset_MaterialSteel")
         ifcopenshell.api.pset.edit_pset(f, pset=pset, properties={"YieldStress": STEEL["fy"]})
         self.concrete = ifcopenshell.api.material.add_material(f, name="C30/37", category="concrete")
-        self.profile_sets, self.vertices, self.connections, self.members, self.cases, self.combinations = {}, {}, {}, {}, {}, {}
+        self.profile_sets, self.vertices, self.connections, self.members, self.cases, self.combinations = (
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+        )
 
     def placement(self, matrix=None):
         f = self.f
         if matrix is None:
-            return f.create_entity("IfcLocalPlacement", RelativePlacement=f.create_entity("IfcAxis2Placement3D", Location=f.create_entity("IfcCartesianPoint", Coordinates=(0.0, 0.0, 0.0))))
+            return f.create_entity(
+                "IfcLocalPlacement",
+                RelativePlacement=f.create_entity(
+                    "IfcAxis2Placement3D", Location=f.create_entity("IfcCartesianPoint", Coordinates=(0.0, 0.0, 0.0))
+                ),
+            )
         location = f.create_entity("IfcCartesianPoint", Coordinates=tuple(float(v) for v in matrix[:3, 3]))
         axis = f.create_entity("IfcDirection", DirectionRatios=tuple(float(v) for v in matrix[:3, 2]))
         ref = f.create_entity("IfcDirection", DirectionRatios=tuple(float(v) for v in matrix[:3, 0]))
-        return f.create_entity("IfcLocalPlacement", RelativePlacement=f.create_entity("IfcAxis2Placement3D", Location=location, Axis=axis, RefDirection=ref))
+        return f.create_entity(
+            "IfcLocalPlacement",
+            RelativePlacement=f.create_entity("IfcAxis2Placement3D", Location=location, Axis=axis, RefDirection=ref),
+        )
 
     def topology(self, rep_type, item):
-        rep = self.f.create_entity("IfcTopologyRepresentation", ContextOfItems=self.reference, RepresentationIdentifier="Reference", RepresentationType=rep_type, Items=[item])
+        rep = self.f.create_entity(
+            "IfcTopologyRepresentation",
+            ContextOfItems=self.reference,
+            RepresentationIdentifier="Reference",
+            RepresentationType=rep_type,
+            Items=[item],
+        )
         return self.f.create_entity("IfcProductDefinitionShape", Representations=[rep])
 
     def profile(self, s):
@@ -127,11 +166,23 @@ class Model:
         f = self.f
         if s["kind"] == "I":
             h, b, tw, tf = s["dims"]
-            profile = f.create_entity("IfcIShapeProfileDef", ProfileType="AREA", ProfileName=s["name"], OverallWidth=b, OverallDepth=h, WebThickness=tw, FlangeThickness=tf)
+            profile = f.create_entity(
+                "IfcIShapeProfileDef",
+                ProfileType="AREA",
+                ProfileName=s["name"],
+                OverallWidth=b,
+                OverallDepth=h,
+                WebThickness=tw,
+                FlangeThickness=tf,
+            )
         else:
             d, t = s["dims"]
-            profile = f.create_entity("IfcCircleHollowProfileDef", ProfileType="AREA", ProfileName=s["name"], Radius=d / 2, WallThickness=t)
-        profile_set = ifcopenshell.api.material.add_material_set(f, name=f"{s['name']} S355", set_type="IfcMaterialProfileSet")
+            profile = f.create_entity(
+                "IfcCircleHollowProfileDef", ProfileType="AREA", ProfileName=s["name"], Radius=d / 2, WallThickness=t
+            )
+        profile_set = ifcopenshell.api.material.add_material_set(
+            f, name=f"{s['name']} S355", set_type="IfcMaterialProfileSet"
+        )
         ifcopenshell.api.material.add_profile(f, profile_set=profile_set, material=self.steel, profile=profile)
         self.profile_sets[s["name"]] = (profile_set, profile)
         return self.profile_sets[s["name"]]
@@ -139,51 +190,102 @@ class Model:
     def add_frame(self, frame: Frame):
         f = self.f
         for name, xyz in frame.nodes.items():
-            vertex = f.create_entity("IfcVertexPoint", VertexGeometry=f.create_entity("IfcCartesianPoint", Coordinates=tuple(float(v) for v in xyz)))
+            vertex = f.create_entity(
+                "IfcVertexPoint",
+                VertexGeometry=f.create_entity("IfcCartesianPoint", Coordinates=tuple(float(v) for v in xyz)),
+            )
             connection = ifcopenshell.api.root.create_entity(f, ifc_class="IfcStructuralPointConnection", name=name)
             connection.ObjectPlacement = self.placement()
             connection.Representation = self.topology("Vertex", vertex)
             self.vertices[name], self.connections[name] = vertex, connection
         for name, m in frame.members.items():
-            member = ifcopenshell.api.root.create_entity(f, ifc_class="IfcStructuralCurveMember", name=name,
-                                                         predefined_type="PIN_JOINED_MEMBER" if m["pinned"] else "RIGID_JOINED_MEMBER")
+            member = ifcopenshell.api.root.create_entity(
+                f,
+                ifc_class="IfcStructuralCurveMember",
+                name=name,
+                predefined_type="PIN_JOINED_MEMBER" if m["pinned"] else "RIGID_JOINED_MEMBER",
+            )
             member.ObjectPlacement = self.placement()
             member.Axis = f.create_entity("IfcDirection", DirectionRatios=tuple(float(v) for v in m["R"][2]))
             edge = f.create_entity("IfcEdge", EdgeStart=self.vertices[m["start"]], EdgeEnd=self.vertices[m["end"]])
             member.Representation = self.topology("Edge", edge)
-            ifcopenshell.api.material.assign_material(f, products=[member], type="IfcMaterialProfileSet", material=self.profile(m["section"])[0])
+            ifcopenshell.api.material.assign_material(
+                f, products=[member], type="IfcMaterialProfileSet", material=self.profile(m["section"])[0]
+            )
             for node in (m["start"], m["end"]):
-                rel = ifcopenshell.api.structural.add_structural_member_connection(f, relating_structural_member=member, related_structural_connection=self.connections[node])
+                rel = ifcopenshell.api.structural.add_structural_member_connection(
+                    f, relating_structural_member=member, related_structural_connection=self.connections[node]
+                )
                 if m["pinned"]:
                     rel.AppliedCondition = self.condition("Hinge", (True, True, True, False, False, False))
             self.members[name] = member
         for node, fixity in frame.supports.items():
             self.connections[node].AppliedCondition = self.condition(
-                {(1,) * 6: "Fixed", (1, 1, 1, 0, 0, 0): "Pinned"}.get(tuple(int(v) for v in fixity), "Bearing"), fixity)
-        ifcopenshell.api.structural.assign_structural_analysis_model(f, products=[*self.members.values(), *self.connections.values()], structural_analysis_model=self.analysis)
+                {(1,) * 6: "Fixed", (1, 1, 1, 0, 0, 0): "Pinned"}.get(tuple(int(v) for v in fixity), "Bearing"), fixity
+            )
+        ifcopenshell.api.structural.assign_structural_analysis_model(
+            f, products=[*self.members.values(), *self.connections.values()], structural_analysis_model=self.analysis
+        )
 
     def condition(self, name, fixity):
-        keys = ("TranslationalStiffnessX", "TranslationalStiffnessY", "TranslationalStiffnessZ", "RotationalStiffnessX", "RotationalStiffnessY", "RotationalStiffnessZ")
-        return self.f.create_entity("IfcBoundaryNodeCondition", Name=name, **{k: self.f.create_entity("IfcBoolean", bool(v)) for k, v in zip(keys, fixity)})
+        keys = (
+            "TranslationalStiffnessX",
+            "TranslationalStiffnessY",
+            "TranslationalStiffnessZ",
+            "RotationalStiffnessX",
+            "RotationalStiffnessY",
+            "RotationalStiffnessZ",
+        )
+        return self.f.create_entity(
+            "IfcBoundaryNodeCondition",
+            Name=name,
+            **{k: self.f.create_entity("IfcBoolean", bool(v)) for k, v in zip(keys, fixity)},
+        )
 
     def surface(self, name, corners, thickness, nodes=()):
         f = self.f
-        points = [f.create_entity("IfcVertexPoint", VertexGeometry=f.create_entity("IfcCartesianPoint", Coordinates=tuple(float(v) for v in c))) for c in corners]
-        edges = [f.create_entity("IfcOrientedEdge", EdgeElement=f.create_entity("IfcEdge", EdgeStart=a, EdgeEnd=b), Orientation=True) for a, b in zip(points, points[1:] + points[:1])]
-        face = f.create_entity("IfcFace", Bounds=[f.create_entity("IfcFaceOuterBound", Bound=f.create_entity("IfcEdgeLoop", EdgeList=edges), Orientation=True)])
-        member = ifcopenshell.api.root.create_entity(f, ifc_class="IfcStructuralSurfaceMember", name=name, predefined_type="SHELL")
+        points = [
+            f.create_entity(
+                "IfcVertexPoint",
+                VertexGeometry=f.create_entity("IfcCartesianPoint", Coordinates=tuple(float(v) for v in c)),
+            )
+            for c in corners
+        ]
+        edges = [
+            f.create_entity(
+                "IfcOrientedEdge", EdgeElement=f.create_entity("IfcEdge", EdgeStart=a, EdgeEnd=b), Orientation=True
+            )
+            for a, b in zip(points, points[1:] + points[:1])
+        ]
+        face = f.create_entity(
+            "IfcFace",
+            Bounds=[
+                f.create_entity(
+                    "IfcFaceOuterBound", Bound=f.create_entity("IfcEdgeLoop", EdgeList=edges), Orientation=True
+                )
+            ],
+        )
+        member = ifcopenshell.api.root.create_entity(
+            f, ifc_class="IfcStructuralSurfaceMember", name=name, predefined_type="SHELL"
+        )
         member.ObjectPlacement = self.placement()
         member.Thickness = thickness
         member.Representation = self.topology("Face", face)
         ifcopenshell.api.material.assign_material(f, products=[member], type="IfcMaterial", material=self.concrete)
         for node in nodes:
-            ifcopenshell.api.structural.add_structural_member_connection(f, relating_structural_member=member, related_structural_connection=self.connections[node])
-        ifcopenshell.api.structural.assign_structural_analysis_model(f, products=[member], structural_analysis_model=self.analysis)
+            ifcopenshell.api.structural.add_structural_member_connection(
+                f, relating_structural_member=member, related_structural_connection=self.connections[node]
+            )
+        ifcopenshell.api.structural.assign_structural_analysis_model(
+            f, products=[member], structural_analysis_model=self.analysis
+        )
         self.members[name] = member
         return member
 
     def case(self, name, action_type, source, self_weight=None):
-        case = ifcopenshell.api.structural.add_structural_load_case(self.f, name=name, action_type=action_type, action_source=source)
+        case = ifcopenshell.api.structural.add_structural_load_case(
+            self.f, name=name, action_type=action_type, action_source=source
+        )
         if self_weight:
             case.SelfWeightCoefficients = tuple(float(v) for v in self_weight)
         self.cases[name] = case
@@ -191,15 +293,26 @@ class Model:
 
     def action(self, case, on, kind, values, name):
         f = self.f
-        cls = {"point": "IfcStructuralLoadSingleForce", "line": "IfcStructuralLoadLinearForce", "area": "IfcStructuralLoadPlanarForce"}[kind]
+        cls = {
+            "point": "IfcStructuralLoadSingleForce",
+            "line": "IfcStructuralLoadLinearForce",
+            "area": "IfcStructuralLoadPlanarForce",
+        }[kind]
         load = ifcopenshell.api.structural.add_structural_load(f, name=name, ifc_class=cls)
         for key, value in values.items():
             setattr(load, key, float(value))
         item = self.connections.get(on) or self.members[on]
         action = ifcopenshell.api.structural.add_structural_activity(
-            f, applied_load=load, structural_member=item,
-            ifc_class={"point": "IfcStructuralPointAction", "line": "IfcStructuralLinearAction", "area": "IfcStructuralPlanarAction"}[kind],
-            predefined_type="NOTDEFINED" if kind == "point" else "CONST")
+            f,
+            applied_load=load,
+            structural_member=item,
+            ifc_class={
+                "point": "IfcStructuralPointAction",
+                "line": "IfcStructuralLinearAction",
+                "area": "IfcStructuralPlanarAction",
+            }[kind],
+            predefined_type="NOTDEFINED" if kind == "point" else "CONST",
+        )
         action.GlobalOrLocal = "GLOBAL_COORDS"
         if kind != "point":
             action.ProjectedOrTrue = "TRUE_LENGTH"
@@ -208,11 +321,23 @@ class Model:
     def combination(self, name, purpose, factors):
         # the released ifcopenshell has no add_structural_load_combination yet: the same entities
         f = self.f
-        combination = f.create_entity("IfcStructuralLoadGroup", GlobalId=ifcopenshell.guid.new(), Name=name, PredefinedType="LOAD_COMBINATION",
-                                      ActionType="NOTDEFINED", ActionSource="NOTDEFINED", Purpose=purpose)
+        combination = f.create_entity(
+            "IfcStructuralLoadGroup",
+            GlobalId=ifcopenshell.guid.new(),
+            Name=name,
+            PredefinedType="LOAD_COMBINATION",
+            ActionType="NOTDEFINED",
+            ActionSource="NOTDEFINED",
+            Purpose=purpose,
+        )
         for factor in sorted(set(factors.values()), reverse=True):
-            f.create_entity("IfcRelAssignsToGroupByFactor", GlobalId=ifcopenshell.guid.new(), RelatingGroup=combination, Factor=factor,
-                            RelatedObjects=[self.cases[case] for case, value in factors.items() if value == factor])
+            f.create_entity(
+                "IfcRelAssignsToGroupByFactor",
+                GlobalId=ifcopenshell.guid.new(),
+                RelatingGroup=combination,
+                Factor=factor,
+                RelatedObjects=[self.cases[case] for case, value in factors.items() if value == factor],
+            )
         self.combinations[name] = (combination, factors)
 
     def element(self, ifc_class, name, section, start, end, container, member):
@@ -226,8 +351,12 @@ class Model:
         matrix[:3, 3] = start
         ifcopenshell.api.geometry.edit_object_placement(f, product=product, matrix=matrix, is_si=True)
         profile_set, profile = self.profile(section)
-        ifcopenshell.api.material.assign_material(f, products=[product], type="IfcMaterialProfileSet", material=profile_set)
-        shape = ifcopenshell.api.geometry.add_profile_representation(f, context=self.body, profile=profile, depth=float(np.linalg.norm(np.array(end) - np.array(start))))
+        ifcopenshell.api.material.assign_material(
+            f, products=[product], type="IfcMaterialProfileSet", material=profile_set
+        )
+        shape = ifcopenshell.api.geometry.add_profile_representation(
+            f, context=self.body, profile=profile, depth=float(np.linalg.norm(np.array(end) - np.array(start)))
+        )
         ifcopenshell.api.geometry.assign_representation(f, product=product, representation=shape)
         ifcopenshell.api.spatial.assign_container(f, products=[product], relating_structure=container)
         ifcopenshell.api.structural.assign_product(f, relating_product=product, related_object=self.members[member])
@@ -254,7 +383,12 @@ class Model:
 def office_frame():
     """A steel office building: 3 x 2 bays, 3 storeys, a concrete slab on each floor, with its building elements."""
     xs, ys, levels = (0.0, 6.0, 12.0, 18.0), (0.0, 7.5, 15.0), (0.0, 3.5, 7.0, 10.5)
-    column, girder, tie, brace = i_section("HEB300", 0.3, 0.3, 0.011, 0.019), i_section("IPE450", 0.45, 0.19, 0.0094, 0.0146), i_section("IPE360", 0.36, 0.17, 0.008, 0.0127), chs_section("CHS139.7x6.3", 0.1397, 0.0063)
+    column, girder, tie, brace = (
+        i_section("HEB300", 0.3, 0.3, 0.011, 0.019),
+        i_section("IPE450", 0.45, 0.19, 0.0094, 0.0146),
+        i_section("IPE360", 0.36, 0.17, 0.008, 0.0127),
+        chs_section("CHS139.7x6.3", 0.1397, 0.0063),
+    )
     frame = Frame()
     grid = lambda i, j, k: f"{'ABCD'[i]}{j + 1}-{k}"
     for k, z in enumerate(levels):
@@ -294,7 +428,9 @@ def office_frame():
     ifcopenshell.api.aggregate.assign_object(f, products=[building], relating_object=site)
     storeys = []
     for k, z in enumerate(levels):
-        storey = ifcopenshell.api.root.create_entity(f, ifc_class="IfcBuildingStorey", name=["Ground floor", "Level 1", "Level 2", "Roof"][k])
+        storey = ifcopenshell.api.root.create_entity(
+            f, ifc_class="IfcBuildingStorey", name=["Ground floor", "Level 1", "Level 2", "Roof"][k]
+        )
         storey.Elevation = z
         storeys.append(storey)
     ifcopenshell.api.aggregate.assign_object(f, products=storeys, relating_object=building)
@@ -309,12 +445,16 @@ def office_frame():
         name = "Roof slab" if k == 3 else f"Slab level {k}"
         corners = [(0, 0, z), (18, 0, z), (18, 15, z), (0, 15, z)]
         model.surface(name, corners, 0.2, [grid(0, 0, k), grid(3, 0, k), grid(3, 2, k), grid(0, 2, k)])
-        slab = ifcopenshell.api.root.create_entity(f, ifc_class="IfcSlab", name=name, predefined_type="ROOF" if k == 3 else "FLOOR")
+        slab = ifcopenshell.api.root.create_entity(
+            f, ifc_class="IfcSlab", name=name, predefined_type="ROOF" if k == 3 else "FLOOR"
+        )
         matrix = np.eye(4)
         matrix[:3, 3] = (9.0, 7.5, z - 0.2 + 0.0)
         ifcopenshell.api.geometry.edit_object_placement(f, product=slab, matrix=matrix, is_si=True)
         rectangle = f.create_entity("IfcRectangleProfileDef", ProfileType="AREA", XDim=18.0, YDim=15.0)
-        shape = ifcopenshell.api.geometry.add_profile_representation(f, context=model.body, profile=rectangle, depth=0.2)
+        shape = ifcopenshell.api.geometry.add_profile_representation(
+            f, context=model.body, profile=rectangle, depth=0.2
+        )
         ifcopenshell.api.geometry.assign_representation(f, product=slab, representation=shape)
         ifcopenshell.api.material.assign_material(f, products=[slab], type="IfcMaterial", material=model.concrete)
         ifcopenshell.api.spatial.assign_container(f, products=[slab], relating_structure=storeys[k])
@@ -328,17 +468,32 @@ def office_frame():
     model.case("S Snow", "VARIABLE_Q", "SNOW_S")
     model.case("WX Wind along X", "VARIABLE_Q", "WIND_W")
     model.case("WY Wind along Y", "VARIABLE_Q", "WIND_W")
-    pressures = {"G2 Slabs and finishes": {1: 6500, 2: 6500, 3: 6000}, "Q Offices": {1: 3000, 2: 3000}, "S Snow": {3: 800}}
+    pressures = {
+        "G2 Slabs and finishes": {1: 6500, 2: 6500, 3: 6000},
+        "Q Offices": {1: 3000, 2: 3000},
+        "S Snow": {3: 800},
+    }
     for case, by_level in pressures.items():
         for k, pressure in by_level.items():
-            model.action(case, slabs[k], "area", {"PlanarForceZ": -pressure}, f"{case.split(' ', 1)[1]} on {slabs[k].lower()}")
-    for case, axis, windward, leeward, widths in (("WX Wind along X", 0, 0, 3, (3.75, 7.5, 3.75)), ("WY Wind along Y", 1, 0, 2, (3.0, 6.0, 6.0, 3.0))):
+            model.action(
+                case, slabs[k], "area", {"PlanarForceZ": -pressure}, f"{case.split(' ', 1)[1]} on {slabs[k].lower()}"
+            )
+    for case, axis, windward, leeward, widths in (
+        ("WX Wind along X", 0, 0, 3, (3.75, 7.5, 3.75)),
+        ("WY Wind along Y", 1, 0, 2, (3.0, 6.0, 6.0, 3.0)),
+    ):
         for line, pressure, side in ((windward, 800, "pressure"), (leeward, 500, "suction")):
             for n, width in enumerate(widths):
                 i, j = (line, n) if axis == 0 else (n, line)
                 for k in range(1, 4):
                     member = f"C {grid(i, j, k)}"
-                    model.action(case, member, "line", {f"LinearForce{'XY'[axis]}": pressure * width}, f"Wind {side} on {'ABCD'[i]}{j + 1}")
+                    model.action(
+                        case,
+                        member,
+                        "line",
+                        {f"LinearForce{'XY'[axis]}": pressure * width},
+                        f"Wind {side} on {'ABCD'[i]}{j + 1}",
+                    )
 
     # EN 1990, 6.10: ψ0 = 0.7 offices, 0.5 snow, 0.6 wind; ψ1 = 0.5 offices, 0.2 wind; ψ2 = 0.3 offices
     G = {"G1 Self weight": 1.35, "G2 Slabs and finishes": 1.35}
@@ -363,7 +518,11 @@ def office_frame():
 def footbridge():
     """A steel truss footbridge, 30 m in 10 panels: two Pratt trusses 3 m apart, an analysis model only."""
     panels, panel, height, width = 10, 3.0, 3.0, 3.0
-    chord, post, diagonal = i_section("HEB200", 0.2, 0.2, 0.009, 0.015), i_section("HEB160", 0.16, 0.16, 0.008, 0.013), chs_section("CHS114.3x6.3", 0.1143, 0.0063)
+    chord, post, diagonal = (
+        i_section("HEB200", 0.2, 0.2, 0.009, 0.015),
+        i_section("HEB160", 0.16, 0.16, 0.008, 0.013),
+        chs_section("CHS114.3x6.3", 0.1143, 0.0063),
+    )
     cross, bracing = i_section("IPE240", 0.24, 0.12, 0.0062, 0.0098), chs_section("CHS76.1x4", 0.0761, 0.004)
     frame = Frame()
     for side, y in (("S", 0.0), ("N", width)):
@@ -377,7 +536,9 @@ def footbridge():
         for i in range(1, panels - 1):
             frame.member(f"{side} top chord {i + 1}", f"{side}T{i}", f"{side}T{i + 1}", chord)
         for i in range(1, panels):
-            frame.member(f"{side} post {i}", f"{side}B{i}", f"{side}T{i}", post)  # with the cross beam and the strut: a U-frame
+            frame.member(
+                f"{side} post {i}", f"{side}B{i}", f"{side}T{i}", post
+            )  # with the cross beam and the strut: a U-frame
         frame.member(f"{side} end post W", f"{side}B0", f"{side}T1", post)
         frame.member(f"{side} end post E", f"{side}B{panels}", f"{side}T{panels - 1}", post)
         for i in range(1, panels - 1):  # Pratt: the diagonals go down to the middle, in tension under the deck load
@@ -394,13 +555,28 @@ def footbridge():
         a, b = (f"ST{i}", f"NT{i + 1}") if i % 2 else (f"NT{i}", f"ST{i + 1}")
         frame.member(f"Top bracing {i + 1}", a, b, bracing, pinned=True)
     # bearings: one fixed point, one guided along X, two free to slide
-    frame.supports = {"SB0": (1, 1, 1, 0, 0, 0), "NB0": (1, 0, 1, 0, 0, 0), f"SB{panels}": (0, 1, 1, 0, 0, 0), f"NB{panels}": (0, 0, 1, 0, 0, 0)}
+    frame.supports = {
+        "SB0": (1, 1, 1, 0, 0, 0),
+        "NB0": (1, 0, 1, 0, 0, 0),
+        f"SB{panels}": (0, 1, 1, 0, 0, 0),
+        f"NB{panels}": (0, 0, 1, 0, 0, 0),
+    }
 
     model = Model("Footbridge", "Truss footbridge")
     model.add_frame(frame)
     half = panels // 2
-    model.surface("Deck west half", [(0, 0, 0), (half * panel, 0, 0), (half * panel, width, 0), (0, width, 0)], 0.08, ["SB0", f"SB{half}", f"NB{half}", "NB0"])
-    model.surface("Deck east half", [(half * panel, 0, 0), (panels * panel, 0, 0), (panels * panel, width, 0), (half * panel, width, 0)], 0.08, [f"SB{half}", f"SB{panels}", f"NB{panels}", f"NB{half}"])
+    model.surface(
+        "Deck west half",
+        [(0, 0, 0), (half * panel, 0, 0), (half * panel, width, 0), (0, width, 0)],
+        0.08,
+        ["SB0", f"SB{half}", f"NB{half}", "NB0"],
+    )
+    model.surface(
+        "Deck east half",
+        [(half * panel, 0, 0), (panels * panel, 0, 0), (panels * panel, width, 0), (half * panel, width, 0)],
+        0.08,
+        [f"SB{half}", f"SB{panels}", f"NB{panels}", f"NB{half}"],
+    )
 
     model.case("G1 Self weight", "PERMANENT_G", "DEAD_LOAD_G", (0, 0, -1))
     model.case("G2 Deck and parapets", "PERMANENT_G", "COMPLETION_G1")
@@ -409,12 +585,20 @@ def footbridge():
     model.case("Q3 Service vehicle", "VARIABLE_Q", "TRANSPORT")
     model.case("W Wind across", "VARIABLE_Q", "WIND_W")
     for name in ("Deck west half", "Deck east half"):
-        model.action("G2 Deck and parapets", name, "area", {"PlanarForceZ": -2000}, f"Deck and surfacing, {name.split(' ', 1)[1]}")
+        model.action(
+            "G2 Deck and parapets",
+            name,
+            "area",
+            {"PlanarForceZ": -2000},
+            f"Deck and surfacing, {name.split(' ', 1)[1]}",
+        )
         model.action("Q1 Crowd, full span", name, "area", {"PlanarForceZ": -5000}, f"Crowd, {name.split(' ', 1)[1]}")
     model.action("Q2 Crowd, west half", "Deck west half", "area", {"PlanarForceZ": -5000}, "Crowd, west half")
     for node in (f"SB{half}", f"NB{half}"):  # the axles of a 10 kN vehicle at mid-span
         model.action("Q3 Service vehicle", node, "point", {"ForceZ": -5000}, f"Vehicle wheel at {node}")
-    for name in [f"S bottom chord {i + 1}" for i in range(panels)] + [f"S top chord {i + 1}" for i in range(1, panels - 1)]:
+    for name in [f"S bottom chord {i + 1}" for i in range(panels)] + [
+        f"S top chord {i + 1}" for i in range(1, panels - 1)
+    ]:
         model.action("W Wind across", name, "line", {"LinearForceY": 1200}, f"Wind on {name.split(' ', 1)[1]}")
 
     # EN 1990 A2, footbridges: γQ = 1.35 for the crowd, 1.5 for the wind; ψ0 = 0.4 crowd, 0.3 wind; ψ1 = 0.4 crowd
