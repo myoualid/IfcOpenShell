@@ -9,3 +9,36 @@ html[data-cp-theme="day"], html[data-cp-theme="day"] body { background: #f7f8fa;
 
 #Status { z-index: 10; background: #0b0c0a; }
 #Status[hidden] { display: none; }
+
+/* A small screen (.is-compact, from the GUI): the tabs are a line of their
+   own, the list takes the width, and the details of the selection show under
+   it. With nothing selected, the list has the whole page. */
+.cp-review.is-compact { --rv-label: 150px; --rv-when: 48px; }
+.cp-review.is-compact.is-schedule { --rv-label: 170px; }
+.is-compact .cp-review-head { padding: 6px 0 2px; }
+.is-compact .cp-review-head .cp-review-row { padding: 4px 10px; gap: 6px; row-gap: 6px; }
+.is-compact .cp-review-head .cp-review-row > * { flex-shrink: 0; }
+.is-compact .cp-review-head .cp-review-row.is-global > .cp-review-tabs { flex: 1 0 100%; overflow-x: auto; scrollbar-width: none; }
+.is-compact .cp-review-tab { white-space: nowrap; }
+.is-compact .cp-review-head .cp-review-row.is-global > .cp-review-search { flex: 1 1 140px; min-width: 0; }
+.is-compact .cp-review-page-title { font-size: 15px; }
+/* the title, the look, the currency and the less used tools stay on a computer */
+.is-compact .cp-review-title, .is-compact .cp-review-spacer, .is-compact .cp-fx, .is-compact .is-look, .is-compact .cp-rv-cols, .is-compact .cp-review-check,
+.is-compact .cp-review-row.is-global > .cp-review-lbl,
+.is-compact .cp-review-row.is-global > select.cp-review-select ~ select.cp-review-select { display: none !important; }
+.is-compact .cp-review-body { flex-direction: column; }
+.is-compact .cp-review-split { display: none; }
+.is-compact .cp-review-inspector { width: auto; max-height: 42vh; border-top: 1px solid var(--rv-line); }
+.is-compact .cp-review-body:not(:has(.cp-review-main.has-selection)) .cp-review-inspector { display: none; }
+/* a project with a side menu: the menu is a strip of its short names, as when it is closed */
+.cp-review.is-compact .cp-review-nav { --rv-nav: 56px; padding: 10px 6px; }
+.is-compact .cp-nav-text, .is-compact .cp-nav-foot { display: none; }
+.is-compact .cp-nav-item { justify-content: center; padding: 6px 0; }
+.is-compact .cp-nav-brand { justify-content: center; padding: 0; }
+.is-compact .cp-nav-short { display: inline; font-size: 14px; }
+
+/* a finger is wider than a mouse pointer */
+@media (pointer: coarse) {
+	.cp-review-tab, .cp-review-seg button { padding: 8px 12px; }
+	.cp-review-icon, .cp-review-search, .cp-review-select { height: 34px; }
+}

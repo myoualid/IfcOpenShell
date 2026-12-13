@@ -69,6 +69,10 @@ h1, h2, p { margin: 0; }
 .Glass .Sheet-table th, .Glass .Sheet-table td { border-color: var(--glass-line); border-right: 0; }
 .Glass .Sheet-group td { background: rgba(255, 255, 255, 0.04); }
 .Sheet-row.is-gone td { opacity: .5; }
+.Hud > .SheetBar { background: var(--glass); border: 1px solid var(--glass-line); border-radius: var(--round); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+
+/* a button for a small screen only */
+.Phone-only { display: none !important; }
 
 /* THE SIDEBAR */
 .Side { grid-column: 1; grid-row: 1 / 4; width: 340px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
@@ -169,4 +173,30 @@ h1, h2, p { margin: 0; }
 	.Side { width: 290px; }
 	.Inspector { width: 290px; }
 	.Hint { display: none; }
+}
+
+/* A SMALL SCREEN (.is-compact, from the GUI): the view fills the page. The
+   numbers are one row at the top, which scrolls. The sheet bar at the foot
+   opens the clash sets or the review over the view, and the clash covers
+   them while one is selected. */
+.Hud.is-compact { --gap: 8px; inset: 8px; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto; }
+.is-compact .Kpis { grid-column: 1; grid-row: 1; justify-self: stretch; scrollbar-width: none; }
+.is-compact .Kpis > * { flex: none; }
+.is-compact .Kpis-name { min-width: 0; }
+.is-compact .Kpi { min-width: 64px; padding: 6px 10px; }
+.is-compact .Rail { display: none; }
+.is-compact .Welcome, .is-compact .Busy { grid-column: 1; grid-row: 2; }
+.is-compact .Welcome { padding: 20px; }
+.is-compact .Side, .is-compact .Review, .is-compact .Inspector { grid-column: 1; grid-row: 3; width: auto; max-height: 55vh; }
+.is-compact .Review { height: 55vh; justify-self: stretch; }
+.is-compact .Inspector.is-empty { display: none; }
+.is-compact .Phone-only { display: inline-flex !important; }
+.is-compact .Facts { grid-template-columns: repeat(2, 1fr); }
+.is-compact .Toolbar .InputSearch { width: 100%; }
+.is-compact .Hint { display: none; }
+.is-compact .SheetBar { grid-column: 1; grid-row: 4; }
+
+@media (pointer: coarse) {
+	.Segment { height: 36px; }
+	.Toggle { height: 34px; }
 }

@@ -323,6 +323,8 @@ export function renderHead( view: View, m: Review ): void {
 		icon( day ? '☾ Night' : '☀ Day', day ? 'Change to night mode' : 'Change to day mode', () => view.setPrefs( { theme: day ? 'night' : 'day' } ) ),
 		icon( prefs.sideHidden ? 'Show details' : 'Hide details', 'Show or hide the details panel at the right', () => view.setPrefs( { sideHidden: ! prefs.sideHidden } ), ! prefs.sideHidden ),
 	];
+	// a phone has no room for the look: it keeps the tabs and the tools
+	for ( const item of lookButtons ) item.classList.add( 'is-look' );
 	// With the side bar, the currency, the unit and the look are at its foot: the header keeps the tabs and the tools.
 	if ( sectioned ) renderNav( view, sections, ui.tab === home ? null : section, tabList, { home, controls: [ fxBox, unitBox ], day } );
 	else view.nav.hidden = true;
