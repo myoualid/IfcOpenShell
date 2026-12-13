@@ -1,0 +1,223 @@
+/* This file was generated with the assistance of an AI coding tool. */
+
+/* Bonsai Web Drawings, laid out as a PDF reader:
+
+     top bar                                                   (file, pages, zoom, undo, find, 3D)
+     book   | tool bar (groups, ▾ menus)        | (3D model) | comments
+            | the page on a grey desk           |            | properties
+
+   Light, quiet chrome; the page is white paper with a shadow. The drawing
+   has its own stylesheet (DRAWING_STYLE) in its SVG. */
+
+:root {
+	color-scheme: light;
+	--ink: #1f2328;
+	--muted: #656d76;
+	--line: #d8dee4;
+	--chrome: #f6f8fa;
+	--desk: #e4e7eb;
+	--accent: #0b63ce;
+	--accent-soft: #e6f0fc;
+	--danger: #c92a2a;
+	--round: 6px;
+}
+
+[hidden] { display: none !important; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--chrome); color: var(--ink); font: 14px/1.4 var(--dui-font-ui, system-ui, sans-serif); }
+h1, h2, p { margin: 0; }
+button, input, select, textarea { font: inherit; color: inherit; }
+
+.App { position: fixed; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
+.TopBar, .ToolBar { min-width: 0; overflow: hidden; }
+.Body { display: grid; grid-template-columns: 200px minmax(0, 1fr) 0 300px; min-height: 0; }
+.App.is-3d .Body { grid-template-columns: 200px minmax(0, 1fr) minmax(320px, 36%) 300px; }
+.App.is-empty .Body { grid-template-columns: 0 minmax(0, 1fr) 0 0; }
+.App.is-empty .Pages, .App.is-empty .Side { visibility: hidden; }
+.Pages { grid-column: 1; }
+.Middle { grid-column: 2; }
+.Model3D { grid-column: 3; }
+.Side { grid-column: 4; }
+
+/* buttons: an icon, and a word where the word helps */
+.Btn, .Tool { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; border: 1px solid transparent; border-radius: var(--round); background: none; cursor: pointer; white-space: nowrap; }
+.Btn:hover:not(:disabled), .Tool:hover { background: #eaeef2; }
+.Btn:disabled { opacity: .35; cursor: default; }
+.Btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.Btn.Primary { background: var(--accent); color: #fff; }
+.Btn.Primary:hover { background: #0a56b3; }
+.Btn.Big { height: 40px; padding: 0 18px; border-color: var(--line); font-weight: 500; }
+.Btn .material-symbols-outlined, .Tool .material-symbols-outlined, .Btn .icon, .Tool .icon { font-size: 20px; }
+.Row { display: flex; flex-wrap: wrap; gap: 6px; }
+.Row .Btn { border-color: var(--line); background: #fff; }
+.Row.Center { justify-content: center; }
+.Muted { color: var(--muted); }
+.Small { font-size: 12px; }
+
+/* THE TOP BAR */
+.TopBar { display: flex; align-items: center; gap: 4px; height: 48px; padding: 0 8px; background: #fff; border-bottom: 1px solid var(--line); }
+.TopBar .Group { display: flex; align-items: center; gap: 2px; padding: 0 6px; border-right: 1px solid var(--line); }
+.TopBar .Group:last-of-type { border-right: 0; }
+.Title { flex: 1; min-width: 80px; padding: 0 10px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.PageNumber { width: 40px; height: 28px; text-align: center; border: 1px solid var(--line); border-radius: 4px; }
+.Zoom { min-width: 64px; justify-content: center; font-variant-numeric: tabular-nums; }
+.FindBox { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; margin: 0 6px; border: 1px solid var(--line); border-radius: var(--round); background: var(--chrome); color: var(--muted); }
+.FindBox input { width: 160px; border: 0; background: none; outline: none; color: var(--ink); }
+
+/* THE PAGES */
+.Pages { display: flex; flex-direction: column; min-height: 0; background: var(--chrome); border-right: 1px solid var(--line); }
+.PanelHead { display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 0 12px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.NewWrap { position: relative; padding: 0 12px 8px; }
+.NewPage { width: 100%; justify-content: center; }
+.Thumbs { flex: 1; overflow: auto; padding: 4px 12px 16px; display: flex; flex-direction: column; gap: 14px; }
+.Thumb { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 6px; border: 2px solid transparent; border-radius: var(--round); background: none; cursor: pointer; text-align: left; }
+.Thumb:hover { background: #eaeef2; }
+.Thumb[aria-current="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.ThumbPicture { display: grid; place-items: center; aspect-ratio: 1.414; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); overflow: hidden; color: var(--muted); }
+.ThumbPicture svg { width: 100%; height: 100%; pointer-events: none; }
+.ThumbPicture .material-symbols-outlined { font-size: 32px; opacity: .5; }
+.ThumbName { display: flex; gap: 6px; font-size: 12px; }
+.ThumbName span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ThumbName .Ref { flex: none; margin-left: auto; padding: 0 5px; border-radius: 8px; background: #fff; border: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+.BookHead { margin: 6px 0 -8px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.BookHead:first-child { margin-top: 0; }
+.Thumb[draggable="true"] { cursor: grab; }
+
+.Menu { position: absolute; z-index: 10; left: 12px; top: 40px; width: 280px; padding: 6px; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .15); }
+.MenuItem { display: flex; align-items: center; }
+.MenuItem button { flex: 1; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 8px; border: 0; border-radius: 4px; background: none; cursor: pointer; text-align: left; }
+.MenuItem button:hover { background: var(--accent-soft); }
+.MenuItem .Inline { display: flex; align-items: center; gap: 4px; padding-right: 8px; color: var(--muted); }
+.MenuItem .Height { width: 56px; height: 26px; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.MenuSep { height: 1px; margin: 6px 0; background: var(--line); }
+.MenuHead { padding: 4px 8px 2px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.MenuNote { padding: 4px 8px; }
+.Menu kbd { margin-left: auto; padding: 0 5px; border: 1px solid var(--line); border-radius: 3px; font: 11px var(--dui-font-ui, system-ui, sans-serif); color: var(--muted); }
+.ToolMenu, .PrintMenu { width: 240px; }
+.ToolMenu { position: fixed; }
+.ToolMenu > button, .PrintMenu > button { display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; padding: 0 8px; border: 0; border-radius: 4px; background: none; cursor: pointer; text-align: left; }
+.ToolMenu > button:hover, .PrintMenu > button:hover { background: var(--accent-soft); }
+.PrintWrap { position: relative; }
+.PrintMenu { left: 0; top: 38px; width: 260px; }
+
+/* THE MIDDLE: the tool bar over the desk */
+.Middle { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--desk); }
+.ToolBar { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 2px; padding: 6px; background: #fff; border-bottom: 1px solid var(--line); }
+.Tool { flex-direction: column; justify-content: center; gap: 0; height: 48px; min-width: 58px; font-size: 11px; color: var(--muted); }
+.Tool[aria-pressed="true"] { background: var(--accent-soft); border-color: #b6d4f7; color: var(--accent); }
+.ToolGroup { position: relative; display: flex; align-items: stretch; }
+.ToolGroup:has(.ToolMore) .Tool { padding-right: 14px; }
+.ToolMore { position: absolute; right: 0; bottom: 2px; width: 16px; height: 18px; padding: 0; border: 0; border-radius: 3px; background: none; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
+.ToolMore:hover { background: #dfe4ea; color: var(--ink); }
+.ToolMore .material-symbols-outlined { font-size: 18px; }
+.ToolBar .Sep { width: 1px; height: 32px; margin: 0 6px; background: var(--line); }
+.ToolHelp { padding: 4px 12px; font-size: 12px; color: var(--muted); text-align: center; background: #fff; border-bottom: 1px solid var(--line); }
+.Desk { flex: 1; min-height: 0; overflow: auto; padding: 32px; }
+.Page { position: relative; width: max-content; margin: 0 auto; }
+.Page > svg { display: block; background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, .25); user-select: none; touch-action: none; }
+.Blank { padding: 80px; color: var(--muted); }
+
+/* the cursor says what a click does */
+.App[data-tool="select"] .Page g[ifc\:guid] { cursor: pointer; }
+.App[data-tool="select"] .Page g.IfcAnnotation { cursor: move; }
+.App[data-tool="hand"] .Page, .App.is-space .Page { cursor: grab; }
+.App.is-grabbing .Page { cursor: grabbing; }
+.App[data-tool="text"] .Page { cursor: text; }
+.App[data-tool="tag"] .Page { cursor: copy; }
+.App:is([data-tool="callout"], [data-tool="dimension"], [data-tool="chain"], [data-tool="angle"], [data-tool="level"], [data-tool="line"], [data-tool="rectangle"], [data-tool="fill"], [data-tool="cloud"], [data-tool="pen"], [data-tool="section"], [data-tool="detail"]) .Page { cursor: crosshair; }
+.App:is([data-tool="north"], [data-tool="scalebar"]) .Page { cursor: copy; }
+.App[data-tool="select"] .Page .marker { cursor: pointer; }
+
+
+/* on the page */
+.Page .Hit { stroke: transparent !important; stroke-width: 3 !important; fill: none !important; }
+.Page .Preview path { fill: none; stroke: var(--accent); stroke-width: .35; stroke-dasharray: 1.2 .8; }
+.Page .Preview text { font: 3px sans-serif; fill: var(--accent); }
+.Page .Preview .Snap { fill: none; stroke: #e8590c; stroke-width: .3; stroke-dasharray: none; }
+.Page .Preview .SectionLine { stroke-width: .5; stroke-dasharray: 4 1 1 1; }
+.Page .marker:hover path, .Page .marker:hover circle { stroke: var(--accent); }
+.Page .selected path:not(.Hit) { stroke: var(--accent) !important; }
+.Page .selected text { fill: var(--accent) !important; }
+.Page .found path:not(.Hit) { stroke: #e8590c !important; }
+.Page .found text { fill: #e8590c !important; }
+
+/* the crop frame: dashed, with handles on the sides and corners; it may go past the page */
+.CropBox { position: absolute; z-index: 5; border: 1.5px dashed var(--accent); box-shadow: 0 0 0 9999px rgba(30, 40, 60, .12); pointer-events: none; }
+.CropMove { position: absolute; inset: 8px; cursor: move; pointer-events: auto; }
+.CropHandle { position: absolute; width: 12px; height: 12px; margin: -6px; border: 1.5px solid var(--accent); border-radius: 2px; background: #fff; pointer-events: auto; }
+.CropHandle.n, .CropHandle.s { left: 50%; cursor: ns-resize; }
+.CropHandle.e, .CropHandle.w { top: 50%; cursor: ew-resize; }
+.CropHandle.n, .CropHandle.ne, .CropHandle.nw { top: 0; }
+.CropHandle.s, .CropHandle.se, .CropHandle.sw { top: 100%; }
+.CropHandle.w, .CropHandle.nw, .CropHandle.sw { left: 0; }
+.CropHandle.e, .CropHandle.ne, .CropHandle.se { left: 100%; }
+.CropHandle.ne, .CropHandle.sw { cursor: nesw-resize; }
+.CropHandle.nw, .CropHandle.se { cursor: nwse-resize; }
+.CropNote { position: sticky; z-index: 6; bottom: 12px; left: 0; display: flex; align-items: center; gap: 10px; width: max-content; margin: 8px auto 0; padding: 4px 4px 4px 12px; border-radius: var(--round); background: var(--ink); color: #fff; font-size: 13px; }
+.CropNote .Btn { height: 28px; background: #fff; color: var(--ink); }
+
+/* the align bar over the picked views of a sheet: small and quiet */
+.AlignBar { position: absolute; z-index: 5; display: flex; align-items: center; gap: 1px; padding: 3px; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 14px rgba(0, 0, 0, .12); }
+.AlignBar .Btn { height: 30px; padding: 0 5px; }
+.AlignBar .Btn .material-symbols-outlined { font-size: 19px; }
+.AlignNote { padding: 0 8px 0 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.Page .Picks rect { fill: none; stroke: var(--accent); stroke-width: .4; stroke-dasharray: 2 1; pointer-events: none; }
+.Page .Preview .Guide { stroke: #e8590c; stroke-width: .25; stroke-dasharray: 1.5 1; }
+.Page svg g.placed { cursor: move; }
+.Page .ViewHit { fill: transparent; stroke: none; }
+.Page svg g.placed:hover .ViewHit { fill: rgba(11, 99, 206, .04); }
+.Model3D .PanelHead { gap: 6px; }
+.HeadTools { display: flex; align-items: center; gap: 2px; text-transform: none; letter-spacing: 0; font-weight: 400; }
+.Look { height: 28px; padding: 0 4px; border: 1px solid var(--line); border-radius: var(--round); background: #fff; font-size: 12px; color: var(--ink); }
+
+.Editor { position: fixed; z-index: 20; min-width: 180px; padding: 2px 4px; border: 1px solid var(--accent); border-radius: 3px; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .2); resize: none; transform: translateY(-100%); outline: none; font-family: 'Liberation Sans', Arial, sans-serif; }
+
+/* THE 3D MODEL: out of sight when closed, but the same size, so the viewer keeps its surface */
+.Model3D { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--line); background: #fff; }
+.App:not(.is-3d) .Model3D { position: fixed; left: -10000px; top: 0; width: 600px; height: 400px; }
+.Viewer { position: relative; flex: 1; min-height: 0; }
+
+/* THE COMMENTS AND THE PROPERTIES */
+.Side { overflow: auto; background: #fff; border-left: 1px solid var(--line); }
+.SideSection { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-bottom: 1px solid var(--line); }
+.SideSection h2 { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.Field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.Field input, .Field select { height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--round); background: #fff; color: var(--ink); font-size: 14px; }
+.Field input:focus, .Field select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+.Pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.RefModel { display: grid; gap: 4px; margin-bottom: 8px; }
+.RefModel .Pair select { min-width: 0; }
+.Swatch { display: inline-flex; vertical-align: middle; }
+.Swatch svg { display: block; }
+.Check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.Facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 13px; }
+.Facts dt { color: var(--muted); }
+.Facts dd { margin: 0; word-break: break-all; }
+.Comments { list-style: none; margin: 0 -6px; padding: 0; }
+.Comments button { display: grid; grid-template-columns: 22px 70px 1fr; align-items: center; gap: 6px; width: 100%; padding: 6px; border: 0; border-radius: 4px; background: none; cursor: pointer; text-align: left; }
+.Comments button:hover { background: var(--chrome); }
+.Comments button[aria-current="true"] { background: var(--accent-soft); }
+.CommentKind { font-weight: 500; }
+.CommentText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.Value { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.Checks { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow: auto; }
+.Columns, .Revisions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.Columns li { display: flex; align-items: center; gap: 2px; padding: 2px 2px 2px 8px; border-radius: 4px; background: var(--chrome); }
+.Columns .Btn { height: 26px; padding: 0 3px; }
+.Columns .Btn .material-symbols-outlined { font-size: 16px; }
+.ColumnName { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.ColumnName small { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.SideSection > select { height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--round); background: #fff; }
+.Revisions li { display: grid; grid-template-columns: 18px 92px 1fr 28px; align-items: center; gap: 4px; }
+.Revisions input { height: 28px; min-width: 0; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; font-size: 13px; }
+.Revisions .Btn { height: 28px; padding: 0 4px; }
+
+/* THE WELCOME, THE NOTES */
+.Welcome { position: absolute; inset: 0; margin: auto; width: min(480px, 90%); height: max-content; padding: 32px; display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; background: #fff; border-radius: 12px; box-shadow: 0 4px 24px rgba(0, 0, 0, .12); }
+.Welcome h1 { font-size: 22px; }
+.Welcome p { color: var(--muted); line-height: 1.6; }
+.WelcomeIcon { font-size: 48px; color: var(--accent); }
+.Busy, .Toast { position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); padding: 8px 16px; border-radius: var(--round); background: var(--ink); color: #fff; box-shadow: 0 4px 16px rgba(0, 0, 0, .2); }
+.Busy { top: 60px; }
+.Toast { bottom: 24px; max-width: 520px; }
+.PrintFrame { position: fixed; width: 0; height: 0; border: 0; }
