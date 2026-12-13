@@ -96,6 +96,7 @@ h3 { font-size: var(--dui-font-size-sm); font-weight: 600; color: var(--dui-colo
 .Glass .Sheet-num { background: transparent; }
 .Glass .Sheet-table th, .Glass .Sheet-table td { border-color: var(--glass-line); border-right: 0; }
 .Glass .Sheet-group td { background: rgba(255, 255, 255, 0.04); }
+.SheetBar.Glass, .Hud > .SheetBar { background: var(--glass); border: 1px solid var(--glass-line); border-radius: var(--round); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
 
 /* THE SIDEBAR */
 .Side { grid-column: 1; grid-row: 1 / 3; width: 320px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
@@ -175,4 +176,33 @@ input[type="range"] { width: 100%; accent-color: var(--dui-color-accent); }
 .Muted a {
 	color: inherit;
 	text-decoration: underline;
+}
+
+/* a narrow window that is not small: narrower panels */
+@media (max-width: 1100px) {
+	.Side, .Inspector { width: 270px; }
+	.Range { min-width: 0; }
+}
+
+/* A SMALL SCREEN (.is-compact, from the GUI): the view fills the page. The
+   toolbar is one row at the top, which scrolls. The sheet bar at the foot
+   opens the model or the tables over the view, and the inspector covers
+   them while a node, member or load is selected. */
+.Hud.is-compact { --gap: 8px; inset: 8px; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto; }
+.is-compact .Toolbar { grid-column: 1; grid-row: 1; justify-self: stretch; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.is-compact .Toolbar > * { flex: none; }
+.is-compact .Set-choice { max-width: 150px; }
+.is-compact .Welcome, .is-compact .Busy { grid-column: 1; grid-row: 2; }
+.is-compact .Busy { margin-top: 0; }
+.is-compact .Range { display: none; }
+.is-compact .Side, .is-compact .Tables, .is-compact .Inspector { grid-column: 1; grid-row: 3; width: auto; max-height: 52vh; }
+.is-compact .Tables { height: 46vh; }
+.is-compact .Block .Sheet { max-height: 180px; }
+.is-compact .SheetBar { grid-column: 1; grid-row: 4; }
+.is-compact .Examples { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* a finger is wider than a mouse pointer */
+@media (pointer: coarse) {
+	.Overlay .Hit { stroke-width: 28; }
+	.Tool { min-width: 40px; height: 36px; }
 }

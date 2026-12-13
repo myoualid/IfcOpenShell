@@ -20,6 +20,7 @@
 // other people as an issue (BCF) is a different task, for a module of its own.
 //
 //   ?src=<address of an .ifc>   open this model at the start (repeat for more)
+//   ?example                    open the example: an office frame and its services, with a clash set run
 
 import * as lib from '@aeco-dev/bonsaiweb';
 import {
@@ -28,7 +29,7 @@ import {
 	setClashStatus, setShading, showAll, showClash, subscribe, toIfcClashJson, undo,
 } from '@aeco-dev/bonsaiweb';
 import type { Clash, ClashChanges, ClashGroup, ClashMode, ClashRule, ClashStatus } from '@aeco-dev/bonsaiweb';
-import { button, checkbox, dropdown, el, field, icon, iconButton, isTyping, labeled, numberInput, searchInput, section, spreadsheet, textInput } from '@aeco-dev/bonsaiweb/gui';
+import { button, checkbox, dropdown, el, field, icon, iconButton, isTyping, labeled, numberInput, searchInput, section, sheetBar, spreadsheet, textInput } from '@aeco-dev/bonsaiweb/gui';
 import type { SheetColumn } from '@aeco-dev/bonsaiweb/gui';
 
 declare global {
@@ -39,7 +40,9 @@ declare global {
 
 // THE WORDS
 
-const SAMPLE = new URL( '../../files/ifc/window_wall.ifc', import.meta.url ).href;
+// the example: the structure of an office and its ducts and pipes, some of them in the structure
+const EXAMPLE = [ 'office_frame.ifc', 'office_services.ifc' ].map( ( name ) => new URL( `../../files/ifc/${ name }`, import.meta.url ).href );
+const EXAMPLE_SET = { name: 'Services and structure', a: { models: [], classes: 'IfcDuctSegment, IfcPipeSegment' }, b: { models: [], classes: 'IfcBeam, IfcColumn, IfcMember, IfcSlab' } };
 
 const MODES: Array<{ mode: ClashMode, title: string, help: string }> = [
 	{ mode: 'intersection', title: 'Hard', help: 'Elements that go into each other.' },
@@ -180,6 +183,15 @@ async function busy<T>( note: string, work: () => Promise<T> ): Promise<T | unde
 async function open( files: Array<File | string> ): Promise<void> {
 
 	for ( const file of files ) await busy( `Opening ${ typeof file === 'string' ? decodeURIComponent( file.split( '/' ).pop() ?? '' ) : file.name }…`, () => loadModel( context, file ) );
+
+}
+
+/** Opens the example models, adds the clash set of the example and runs it. */
+async function openExample(): Promise<void> {
+
+	await open( EXAMPLE );
+	state.ruleId = addClashRule( context, EXAMPLE_SET );
+	await run( [ state.ruleId ] );
 
 }
 
@@ -541,6 +553,13 @@ overlay.classList.add( 'Overlay' );
 const tag = el( 'div', { class: 'Tag', hidden: true } );
 const busyNote = el( 'div', { class: 'Busy Glass', hidden: true } );
 const inspector = el( 'aside', { class: 'Inspector Glass' } );
+const phoneOnly = <T extends HTMLElement>( element: T ): T => {
+
+	element.classList.add( 'Phone-only' );
+	return element;
+
+};
+
 const people = el( 'datalist', { id: 'people' } );
 
 const toolButton = ( label: string, iconName: string, key: 'xray' | 'only', action: ( on: boolean ) => unknown ): HTMLButtonElement => button( label, async () => {
@@ -556,6 +575,7 @@ function paintInspector(): void {
 	const current = rule();
 	const item = active();
 	inspector.hidden = ! current || ! runOf( current.id );
+	inspector.classList.toggle( 'is-empty', ! item );
 	if ( ! current || inspector.hidden ) return;
 	const list = order();
 	const at = item ? list.indexOf( item ) : - 1;
@@ -563,6 +583,13 @@ function paintInspector(): void {
 		el( 'span', { class: 'Muted Grow' }, item ? `${ at < 0 ? '–' : at + 1 } of ${ list.length }` : `${ list.length } shown` ),
 		iconButton( 'chevron_left', 'Previous clash (K)', () => step( - 1 ) ),
 		iconButton( 'chevron_right', 'Next clash (J)', () => step( 1 ) ),
+		// on a phone the clash covers the list: this goes back to it
+		phoneOnly( iconButton( 'close', 'Back to the list', () => {
+
+			state.active = null;
+			paint();
+
+		} ) ),
 	);
 	if ( ! panels.inspector || ! item ) {
 
@@ -777,7 +804,7 @@ function paintReview(): void {
 	const label = state.filter === 'all' ? '' : ` · ${ state.filter === 'open' ? 'Open' : STATUS[ state.filter ] }`;
 	reviewHead.replaceChildren( panelHead( 'Review', 'review', el( 'span', { class: 'Muted Grow' }, `${ list.length } of ${ plural( all.length, 'clash' ) }${ label }` ) ) );
 	reviewPanel.classList.toggle( 'is-collapsed', ! panels.review );
-	reviewBody.hidden = ! panels.review;
+	reviewBody.hidden = ! panels.review && sheets.opened !== 'review';
 	// many clashes: the groups start closed, and the user opens one
 	const group = state.groupBy === 'none' ? undefined : groupOf[ state.groupBy ];
 	review.update( list, { selected: state.active, group, groupsClosed: Boolean( group ) && list.length > 150 } );
@@ -792,12 +819,28 @@ function paintReview(): void {
 const welcome = el( 'div', { class: 'Welcome Glass' },
 	el( 'h1', {}, 'Clash review' ),
 	el( 'p', {}, 'Open the IFC models of the project, make clash sets, and run them. Then review each clash and give it a status. The files stay on this computer.' ),
-	el( 'div', { class: 'Row' }, primary( button( 'Open IFC files', () => fileInput.click(), 'folder_open' ) ), button( 'Load example', () => void open( [ SAMPLE ] ) ) ),
+	el( 'div', { class: 'Row' }, primary( button( 'Open IFC files', () => fileInput.click(), 'folder_open' ) ), button( 'Load example', () => void openExample() ) ),
 );
 
 // ALL TOGETHER
 
 const hud = el( 'div', { class: 'Hud' }, side, rail, kpis, inspector, busyNote, welcome, reviewPanel );
+// on a small screen the view fills the page, and the bar opens one panel at a time; the clash covers it
+const sheets = sheetBar( {
+	root: hud,
+	items: [
+		{ id: 'side', label: 'Clash sets', icon: 'tune', panel: side },
+		{ id: 'review', label: 'Review', icon: 'table_rows', panel: reviewPanel },
+	],
+	covered: () => ! inspector.hidden && Boolean( active() ),
+	onChange: () => {
+
+		state.active = null;
+		paint();
+
+	},
+} );
+hud.append( sheets );
 
 function paint(): void {
 
@@ -808,7 +851,7 @@ function paint(): void {
 	modelsSheet.update( models.map( ( model ) => ( { id: model.id, name: model.displayName, count: open.filter( ( item ) => item.a.model === model.id || item.b.model === model.id ).length } ) ) );
 	setsSheet.update( rules(), { selected: state.ruleId } );
 	hud.classList.toggle( 'is-hidden', state.hidden );
-	side.hidden = ! panels.side;
+	side.hidden = ! panels.side && sheets.opened !== 'side';
 	rail.hidden = panels.side;
 	welcome.hidden = models.length > 0 || Boolean( state.busy );
 	busyNote.hidden = ! state.busy;
@@ -818,6 +861,7 @@ function paint(): void {
 	paintReview();
 	paintKpis();
 	paintInspector();
+	sheets.refresh();
 
 }
 
@@ -854,8 +898,10 @@ window.bonsai = { engine, context, lib, ready: true };
 
 // the models of the link, or the work of the last visit
 const storage = opfsStorage( 'coordinate' );
-const sources = new URLSearchParams( location.search ).getAll( 'src' );
-if ( sources.length ) await open( sources.map( ( src ) => new URL( src, location.href ).href ) );
+const query = new URLSearchParams( location.search );
+const sources = query.getAll( 'src' );
+if ( query.has( 'example' ) ) await openExample();
+else if ( sources.length ) await open( sources.map( ( src ) => new URL( src, location.href ).href ) );
 else if ( storage.supported ) {
 
 	const saved = await storage.read();

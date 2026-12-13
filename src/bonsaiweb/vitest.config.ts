@@ -12,6 +12,8 @@ export default defineConfig( {
 	test: {
 		environment: 'node',
 		include: [ 'tests/**/*.test.ts', 'docs/examples/**/*.test.ts' ],
+		// the stylesheets of the drawings come in as text (?raw): Vitest gives them, not an empty module
+		css: { include: [ /assets\/default\.css/, /drawing\/drawing\.css/ ] },
 		testTimeout: 60_000,
 		hookTimeout: 60_000,
 		server: {

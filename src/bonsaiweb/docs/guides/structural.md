@@ -4,13 +4,13 @@
 
 The structural functions read the structural analysis model of an IFC file (`IfcStructuralAnalysisModel`), and edit its load cases, combinations, loads and supports. They analyse the model, check the members and make a calculation report. They use `api/structural` and `util/structural` of IfcOpenShell. They work on any IFC file, also in Node, with no viewer.
 
-The app **Structural** (`apps/structural`) shows the analysis model over the 3D view. It is also an example of an app with its own layout and no shell: read `apps/structural/src/main.ts`.
+The app **Structural** (`apps/structural`) shows the analysis model over the 3D view. It is also an example of an app with its own layout and no shell: read `apps/structural/src/main.ts`. On a small screen it uses `sheetBar()` of `@aeco-dev/bonsaiweb/gui`: the view fills the page, and a bar at the foot opens one panel at a time.
 
 ## The app
 
 1. Select an example, or click **Open IFC file** and open an IFC file with a structural analysis model. The examples:
    - **Office building**: a steel frame of three storeys. The columns, beams, braces and slabs are building elements, and each one has its member in the analysis model. Click a building element to select its member.
-   - **Truss footbridge**: two trusses of 30 m. It is an analysis model with no building elements. The crowd is on all of the span in one load case, and on half of it in another.
+   - **Truss footbridge**: two trusses of 30 m on two concrete abutments. It has the members of the trusses, the deck and their analysis model. The crowd is on all of the span in one load case, and on half of it in another.
    - **Portal frame**: two columns and a beam.
 
    The office building and the footbridge each have six load cases and eight combinations of EN 1990 (ultimate and serviceability), with results for each case and each combination.
@@ -77,7 +77,7 @@ The edits change the IFC file. In an app, put each edit in a `step()`: it is one
 
 ### Another solver
 
-The app has a **Solver** field: Bonsai Web, or Frame3DD. Frame3DD is an open-source frame solver in C. The library `@aeco-dev/frame3dd-wasm` (GPL-3, built in the fork [myoualid/frame3dd](https://github.com/myoualid/frame3dd)) runs it as WebAssembly, and the app loads it only when you pick it. `analyseFrame3dd( model, runFrame3dd )` writes the model as a Frame3DD input file, gives it to `runFrame3dd` of the library, and reads the output files back as results. The package `@aeco-dev/bonsaiweb` (LGPL-3) does not import the library: a page that uses Frame3DD imports it, and gives `runFrame3dd`. The library is an optional peer dependency: install it only to use Frame3DD.
+The app has a **Solver** field: Bonsai Web, or Frame3DD. Frame3DD is an open-source frame solver in C. The library `@aeco-dev/frame3dd-wasm` (GPL-3, built in the fork [myoualid/frame3dd](https://github.com/myoualid/frame3dd)) runs it as WebAssembly, and the app loads it only when you pick it. `analyseFrame3dd( model, runFrame3dd )` writes the model as a Frame3DD input file, gives it to `runFrame3dd` of the library, and reads the output files back as results. The package `@aeco-dev/bonsaiweb` (GPL-3) does not import the library: a page that uses Frame3DD imports it, and gives `runFrame3dd`. The library is an optional peer dependency: install it only to use Frame3DD.
 
 ```sh
 npm install @aeco-dev/frame3dd-wasm

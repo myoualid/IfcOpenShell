@@ -84,10 +84,15 @@ async function copyAssets() {
 }
 
 // `import css from './file.css?inline'` or `'pkg/file.css?inline'`: the
-// file's text, its @imports bundled in.
+// file's text, its @imports bundled in. `import text from './file.svg?raw'`:
+// the file's text as it is, as Vite gives it (the stylesheet and the
+// symbols of Bonsai, with their licence notice).
 const inlineCss = ( minify ) => ( {
 	name: 'inline-css',
 	setup( build ) {
+
+		build.onResolve( { filter: /\?raw$/ }, ( args ) => ( { path: resolve( args.resolveDir, args.path.replace( /\?raw$/, '' ) ), namespace: 'raw-text' } ) );
+		build.onLoad( { filter: /.*/, namespace: 'raw-text' }, async ( args ) => ( { contents: `export default ${ JSON.stringify( await readFile( args.path, 'utf8' ) ) };`, loader: 'js', watchFiles: [ args.path ] } ) );
 
 		build.onResolve( { filter: /\?inline$/ }, ( args ) => {
 

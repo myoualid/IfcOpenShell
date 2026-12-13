@@ -174,7 +174,9 @@ def get_bbox_centroid(geometry: W.triangulation) -> tuple[float, float, float]:
     :return: A tuple representing the XYZ centroid
     """
     vertices_array = get_vertices(geometry)
-    return (np.min(vertices_array, axis=0) + np.max(vertices_array, axis=0)) / 2
+    lowest: npt.NDArray[np.float64] = np.min(vertices_array, axis=0)
+    highest: npt.NDArray[np.float64] = np.max(vertices_array, axis=0)
+    return (lowest + highest) / 2
 
 
 def get_vert_centroid(geometry: W.triangulation) -> tuple[float, float, float]:

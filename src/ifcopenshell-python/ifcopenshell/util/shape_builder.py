@@ -758,16 +758,16 @@ class ShapeBuilder:
             "OuterCurve": outer_curve,
         }
 
-        if inner_curves:
-            if not isinstance(inner_curves, collections.abc.Iterable):
-                inner_curves = [inner_curves]
-                if any(curve.Dim != 2 for curve in inner_curves):
-                    raise Exception(
-                        "WARNING. InnerCurve for IfcIfcArbitraryProfileDefWithVoid sould be 2D to be valid, "
-                        "currently on one of the inner curves is using different amount of dimensions.\n"
-                        "Ref: https://ifc43-docs.standards.buildingsmart.org/IFC/RELEASE/IFC4x3/HTML/lexical/IfcArbitraryClosedProfileDef.htm#8.15.3.1.4-Formal-propositions"
-                    )
+        if not isinstance(inner_curves, collections.abc.Iterable):
+            inner_curves = [inner_curves]
+            if any(curve.Dim != 2 for curve in inner_curves):
+                raise Exception(
+                    "WARNING. InnerCurve for IfcIfcArbitraryProfileDefWithVoid sould be 2D to be valid, "
+                    "currently on one of the inner curves is using different amount of dimensions.\n"
+                    "Ref: https://ifc43-docs.standards.buildingsmart.org/IFC/RELEASE/IFC4x3/HTML/lexical/IfcArbitraryClosedProfileDef.htm#8.15.3.1.4-Formal-propositions"
+                )
 
+        if inner_curves:
             profile = self.file.create_entity("IfcArbitraryProfileDefWithVoids", InnerCurves=inner_curves, **kwargs)
         else:
             profile = self.file.create_entity("IfcArbitraryClosedProfileDef", **kwargs)

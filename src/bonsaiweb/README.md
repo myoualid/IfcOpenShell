@@ -39,3 +39,7 @@ npm run check    # all tests and checks
 ```
 
 [Contributing](docs/contributing.md) gives the rules and the local dependencies. [RELEASE.md](RELEASE.md) gives the release and the workflows.
+
+## Licence
+
+GPL-3.0-or-later, as Bonsai: the drawings use the stylesheet, patterns, markers and symbols of Bonsai. See [COPYING](COPYING).

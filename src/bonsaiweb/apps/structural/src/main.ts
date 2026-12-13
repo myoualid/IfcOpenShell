@@ -25,7 +25,7 @@ import {
 	subscribe, undo, writeResults,
 } from '@aeco-dev/bonsaiweb';
 import type { Fixity, LoadValues, MemberCheck, StructuralLoad, StructuralMember, StructuralModel, StructuralNode, StructuralReaction, StructuralResult, Vec3 } from '@aeco-dev/bonsaiweb';
-import { button, checkbox, dropdown, el, field, iconButton, isTyping, numberInput, spreadsheet, tabs } from '@aeco-dev/bonsaiweb/gui';
+import { button, checkbox, dropdown, el, field, iconButton, isTyping, numberInput, sheetBar, spreadsheet, tabs } from '@aeco-dev/bonsaiweb/gui';
 
 declare global {
 
@@ -38,7 +38,7 @@ declare global {
 /** The example models: scripts/structural-examples.py makes the first two. */
 const EXAMPLES = [
 	{ file: 'office_frame.ifc', name: 'Office building', text: 'A steel frame of three storeys: columns, beams, braces and slabs as building elements, with their analysis model. 6 load cases, 8 combinations, results.' },
-	{ file: 'footbridge.ifc', name: 'Truss footbridge', text: 'Two trusses of 30 m: an analysis model with no building elements. A crowd on all or half of the span, a service vehicle and wind. 6 load cases, 8 combinations, results.' },
+	{ file: 'footbridge.ifc', name: 'Truss footbridge', text: 'Two trusses of 30 m on two abutments: the truss members, the deck and their analysis model. A crowd on all or half of the span, a service vehicle and wind. 6 load cases, 8 combinations, results.' },
 	{ file: 'portal_frame.ifc', name: 'Portal frame', text: 'Two columns and a beam. 2 load cases, 1 combination, results on the beam.' },
 ].map( ( item ) => ( {
 	...item,
@@ -1595,6 +1595,18 @@ const welcome = el( 'div', { class: 'Welcome Glass' },
 // ALL TOGETHER
 
 const hud = el( 'div', { class: 'Hud' }, side, toolbar, range, inspector, busyNote, welcome, tables );
+// on a small screen the view fills the page, and the bar opens one panel at a time; the inspector covers it
+const sheets = sheetBar( {
+	root: hud,
+	items: [
+		{ id: 'model', label: 'Model', icon: 'tune', panel: side },
+		{ id: 'tables', label: 'Tables', icon: 'table_rows', panel: tables, when: () => Boolean( model() ) },
+	],
+	actions: [ button( 'Fit', fit, 'fit_screen' ) ],
+	covered: () => ! inspector.hidden,
+	onChange: () => pick( null ),
+} );
+hud.append( sheets );
 
 function paint(): void {
 
@@ -1607,6 +1619,7 @@ function paint(): void {
 	paintRange();
 	paintInspector();
 	paintTables();
+	sheets.refresh();
 
 }
 

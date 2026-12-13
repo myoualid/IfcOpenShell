@@ -4,7 +4,7 @@
 
 The clash operations find the elements that clash, in one model or between models. They use the clash tree of IfcOpenShell, as IfcClash and Bonsai do. The tests run in the convert worker: the page stays responsive.
 
-The app **Coordinate** (`apps/coordinate`) is the clash review. It is also an example of an app with its own layout and no shell: read `apps/coordinate/src/main.ts`.
+The app **Coordinate** (`apps/coordinate`) is the clash review. It is also an example of an app with its own layout and no shell: read `apps/coordinate/src/main.ts`. On a small screen it uses `sheetBar()` of `@aeco-dev/bonsaiweb/gui`: the view fills the page, and a bar at the foot opens one panel at a time.
 
 This module is the review: find the clashes, decide on each one, and keep the decision from run to run. To send a clash to other people as an issue (BCF) is a different task. Bonsai Web does not have it yet.
 

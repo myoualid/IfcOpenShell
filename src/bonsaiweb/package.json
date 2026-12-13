@@ -1,8 +1,8 @@
 {
   "name": "@aeco-dev/bonsaiweb",
-  "version": "0.0.0-alpha.20261212.3",
+  "version": "0.0.0-alpha.20261213",
   "description": "Browser BIM library in TypeScript: a context of plain data, an engine (IfcOpenShell and a WebGPU viewer), and plain functions over them. One entry; a page pays only for what it imports.",
-  "license": "LGPL-3.0-or-later",
+  "license": "GPL-3.0-or-later",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -25,7 +25,8 @@
     "dist",
     "types",
     "README.md",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "COPYING"
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -43,7 +44,7 @@
   },
   "peerDependencies": {
     "@aeco-dev/frame3dd-wasm": "^0.0.0-alpha.20261212",
-    "@aeco-dev/ifcopenshell": "^0.0.0-alpha.20261212"
+    "@aeco-dev/ifcopenshell": "^0.0.0-alpha.20261213"
   },
   "peerDependenciesMeta": {
     "@aeco-dev/frame3dd-wasm": {
@@ -58,6 +59,7 @@
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.64.1",
     "@types/node": "^22.20.7",
+    "clipper2-ts": "3.0.0",
     "esbuild": "^0.25.10",
     "eslint": "^10.12.0",
     "eslint-config-mdcs": "^5.0.0",
