@@ -20,8 +20,10 @@ import { codeOptions, root } from './build.mjs';
 
 // The size of the entry at once, gzipped, in bytes: the size of 2026-12-10
 // plus 10 %, plus the geo module of 2026-12-12, plus the clash operations of
-// 2026-12-12 (about 3 kB). Raise it only with a reason in the commit.
-const BUDGET = 39_500;
+// 2026-12-12 (about 3 kB), plus the drawing and authoring functions of
+// 2026-12-13 (about 6 kB: the cameras, the sheet layout and the title block
+// are plain code of the entry). Raise it only with a reason in the commit.
+const BUDGET = 46_000;
 
 // The sources that load only on use.
 const ON_USE = [ /^src\/ifc\/(?!helpers|index)/, /^src\/structural\/(solve|checks|report|combinations|frame3dd)\.ts$/, /^src\/shell\/(shell|drop|ribbon|gui|panels\/(?!index))/, /\/dist\/gui\.js$/ ];

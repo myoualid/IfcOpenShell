@@ -12,6 +12,8 @@
 		"src/ifc/index.ts",
 		"src/geo/index.ts",
 		"src/structural/index.ts",
+		"src/drawing/index.ts",
+		"src/author/index.ts",
 		"src/shell/index.ts"
 	],
 	"tsconfig": "tsconfig.build.json",

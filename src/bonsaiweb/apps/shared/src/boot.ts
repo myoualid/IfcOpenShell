@@ -37,8 +37,8 @@ export interface App {
 	context: Context;
 }
 
-/** The sample model of the apps, a small house with a window and a wall. */
-export const SAMPLE_IFC_URL = new URL( '../../files/ifc/window_wall.ifc', import.meta.url ).href;
+/** The sample model of the apps: the steel frame of an office building of three storeys. */
+export const SAMPLE_IFC_URL = new URL( '../../files/ifc/office_frame.ifc', import.meta.url ).href;
 
 /** A ribbon group with one button that loads the sample model. */
 export const sampleGroup = {

@@ -39,6 +39,8 @@ Each folder of `src/` imports only the folders above it in the table. `tests/pac
 | `shell/` | The GUI: ribbon, panels, plugins, drops, keyboard | all folders |
 | `clash/` | Clash coordination: the clash sets, the runs, the review. The test itself is `ifc/clash.ts`, in the worker | context, engine, object, view, shell |
 | `structural/` | The structural analysis model: read it, edit its load cases, combinations, loads and supports, analyse it, check the members and make a report. The IFC code is `ifc/structural.ts`; the analysis, the checks and the report load on use | ifc (dynamic import) |
+| `author/` | Types, materials and elements as Bonsai makes them: walls, slabs, columns, beams, doors, windows. The IFC code is `ifc/author.ts`. `authorStep` puts an edit in an undo step and draws it again | context, engine, undo; ifc (dynamic import) |
+| `drawing/` | Drawings, comments and sheets as Bonsai stores them, and their SVG: cameras, the sheet layout and the stylesheet. The IFC code is `ifc/drawing.ts` (entities) and `ifc/drawing-svg.ts` (the SVG serializer, joins with Clipper2) | ifc (dynamic import) |
 
 `src/index.ts` is the one entry. It exports the `index.ts` of each folder. Inside `src/`, a folder imports the modules of another folder, not its `index.ts`.
 

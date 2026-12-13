@@ -3,7 +3,8 @@
 // The layers of docs/architecture.md: each folder of src/ imports only the
 // folders its row gives, and never the index.ts of another folder. A type
 // import is left out: it is not in the built code. The engine loads ifc/
-// only by dynamic import.
+// only by dynamic import. A file outside src/ (the assets of Bonsai) comes
+// in only as text, with ?raw.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
@@ -24,6 +25,7 @@ const ALLOWED: Record<string, string[]> = {
 	geo: [ 'context', 'engine' ],
 	clash: [ 'context', 'engine', 'object', 'view', 'shell' ],
 	structural: [],
+	author: [ 'context', 'engine', 'undo' ],
 	shell: [ 'context', 'ifc', 'engine', 'undo', 'storage', 'model', 'object', 'view' ],
 };
 
@@ -50,6 +52,14 @@ it( 'each folder imports only the folders above it, never their index.ts', () =>
 
 			const other = target.split( '/' )[ 0 ]!;
 			if ( other === folder ) continue;
+			// a file outside src/, such as the stylesheet of Bonsai, comes in only as text
+			if ( other === '..' ) {
+
+				if ( ! target.endsWith( '?raw' ) ) faults.push( `${ file } imports ${ target }, outside src/, as code` );
+				continue;
+
+			}
+
 			if ( ! ALLOWED[ folder ]!.includes( other ) ) faults.push( `${ file } imports ${ target }` );
 			else if ( target === `${ other }/index.js` ) faults.push( `${ file } imports the index of ${ other }` );
 
