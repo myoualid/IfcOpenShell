@@ -98,11 +98,11 @@ describe( 'reading the examples', () => {
 
 	} );
 
-	it( 'reads the footbridge: an analysis model with no building elements, loads on half the span', async () => {
+	it( 'reads the footbridge: a building element for each member, loads on half the span', async () => {
 
 		const [ model ] = readStructural( await open( FOOTBRIDGE ) );
 		expect( [ model!.nodes.length, model!.members.length, model!.cases.length, model!.combinations.length ] ).toEqual( [ 40, 114, 6, 8 ] );
-		expect( model!.members.some( ( member ) => member.elements.length ) ).toBe( false );
+		expect( model!.members.every( ( member ) => member.elements.length === 1 ) ).toBe( true );
 		expect( model!.members.filter( ( member ) => member.type === 'PIN_JOINED_MEMBER' ).length ).toBe( 34 ); // the diagonals and the bracing
 		// a crowd of 5 kN/m² on the deck of 30 m by 3 m, then on its west half
 		expect( lift( model!, 'Q1 Crowd, full span' ) ).toBeCloseTo( 5000 * 90, - 1 );

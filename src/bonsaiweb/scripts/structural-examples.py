@@ -1,10 +1,12 @@
 # This file was generated with the assistance of an AI coding tool.
 
-"""Make the structural example models of the Structural app: apps/files/ifc/office_frame.ifc and footbridge.ifc.
+"""Make the example models of the apps: apps/files/ifc/office_frame.ifc, footbridge.ifc and office_services.ifc.
 
     python scripts/structural-examples.py
 
-Each model has an analysis model with load cases and EN 1990 load combinations, and no results. Then
+The office frame and the footbridge have their building elements and an analysis model with load cases and EN 1990
+load combinations, and no results. The services of the office (ducts and pipes) are a second model for Coordinate:
+some of them go into the structure. Then
 scripts/structural-results.mjs adds the results of the analysis of Bonsai Web (src/structural/solve.ts):
 
     npm run build && node scripts/structural-results.mjs
@@ -18,6 +20,8 @@ from __future__ import annotations
 import uuid
 from pathlib import Path
 
+import numpy as np
+
 import ifcopenshell
 import ifcopenshell.api.aggregate
 import ifcopenshell.api.context
@@ -29,7 +33,6 @@ import ifcopenshell.api.root
 import ifcopenshell.api.spatial
 import ifcopenshell.api.structural
 import ifcopenshell.guid
-import numpy as np
 
 OUT = Path(__file__).resolve().parent.parent / "apps" / "files" / "ifc"
 STEEL = {"E": 210e9, "G": 81e9, "density": 7850.0, "fy": 355e6}  # S355
@@ -87,7 +90,7 @@ class Frame:
 class Model:
     """An IFC file with an analysis model, built from a Frame and its loads."""
 
-    def __init__(self, project, name):
+    def __init__(self, project, name=None):
         self.f = f = ifcopenshell.file(schema="IFC4")
         ifcopenshell.api.root.create_entity(f, ifc_class="IfcProject", name=project)
         units = [
@@ -110,10 +113,12 @@ class Model:
         self.reference = ifcopenshell.api.context.add_context(
             f, context_type="Model", context_identifier="Reference", target_view="GRAPH_VIEW", parent=model_context
         )
-        self.analysis = ifcopenshell.api.structural.add_structural_analysis_model(f)
-        self.analysis.Name = name
-        self.analysis.PredefinedType = "LOADING_3D"
-        self.analysis.SharedPlacement = self.placement()
+        self.analysis = None
+        if name:  # a model with no name has no analysis model
+            self.analysis = ifcopenshell.api.structural.add_structural_analysis_model(f)
+            self.analysis.Name = name
+            self.analysis.PredefinedType = "LOADING_3D"
+            self.analysis.SharedPlacement = self.placement()
         self.steel = ifcopenshell.api.material.add_material(f, name="S355", category="steel")
         pset = ifcopenshell.api.pset.add_pset(f, product=self.steel, name="Pset_MaterialMechanical")
         ifcopenshell.api.pset.edit_pset(
@@ -340,31 +345,61 @@ class Model:
             )
         self.combinations[name] = (combination, factors)
 
-    def element(self, ifc_class, name, section, start, end, container, member):
-        """A building element with a swept profile from start to end, that the member stands for."""
+    def sweep(self, ifc_class, name, profile, start, end, container, predefined_type=None):
+        """A building element with a profile swept from start to end: the depth of the profile up."""
         f = self.f
-        product = ifcopenshell.api.root.create_entity(f, ifc_class=ifc_class, name=name)
-        R = axes(np.array(start), np.array(end))
+        product = ifcopenshell.api.root.create_entity(
+            f, ifc_class=ifc_class, name=name, predefined_type=predefined_type
+        )
+        R = axes(np.array(start, dtype=float), np.array(end, dtype=float))
         matrix = np.eye(4)
-        matrix[:3, 2], matrix[:3, 1] = R[0], R[2]  # extrude along the member; the depth of the profile up
+        matrix[:3, 2], matrix[:3, 1] = R[0], R[2]
         matrix[:3, 0] = np.cross(R[2], R[0])
         matrix[:3, 3] = start
         ifcopenshell.api.geometry.edit_object_placement(f, product=product, matrix=matrix, is_si=True)
-        profile_set, profile = self.profile(section)
-        ifcopenshell.api.material.assign_material(
-            f, products=[product], type="IfcMaterialProfileSet", material=profile_set
-        )
         shape = ifcopenshell.api.geometry.add_profile_representation(
             f, context=self.body, profile=profile, depth=float(np.linalg.norm(np.array(end) - np.array(start)))
         )
         ifcopenshell.api.geometry.assign_representation(f, product=product, representation=shape)
         ifcopenshell.api.spatial.assign_container(f, products=[product], relating_structure=container)
-        ifcopenshell.api.structural.assign_product(f, relating_product=product, related_object=self.members[member])
+        return product
+
+    def block(self, ifc_class, name, centre, size, container, material, predefined_type=None):
+        """A box: centre of its bottom face and size (x, y, z)."""
+        f = self.f
+        product = ifcopenshell.api.root.create_entity(
+            f, ifc_class=ifc_class, name=name, predefined_type=predefined_type
+        )
+        matrix = np.eye(4)
+        matrix[:3, 3] = centre
+        ifcopenshell.api.geometry.edit_object_placement(f, product=product, matrix=matrix, is_si=True)
+        rectangle = f.create_entity(
+            "IfcRectangleProfileDef", ProfileType="AREA", XDim=float(size[0]), YDim=float(size[1])
+        )
+        shape = ifcopenshell.api.geometry.add_profile_representation(
+            f, context=self.body, profile=rectangle, depth=float(size[2])
+        )
+        ifcopenshell.api.geometry.assign_representation(f, product=product, representation=shape)
+        ifcopenshell.api.material.assign_material(f, products=[product], type="IfcMaterial", material=material)
+        ifcopenshell.api.spatial.assign_container(f, products=[product], relating_structure=container)
+        return product
+
+    def element(self, ifc_class, name, section, start, end, container, member):
+        """A building element with the profile of its section from start to end, that the member stands for."""
+        profile_set, profile = self.profile(section)
+        product = self.sweep(ifc_class, name, profile, start, end, container)
+        ifcopenshell.api.material.assign_material(
+            self.f, products=[product], type="IfcMaterialProfileSet", material=profile_set
+        )
+        ifcopenshell.api.structural.assign_product(
+            self.f, relating_product=product, related_object=self.members[member]
+        )
         return product
 
     def write(self, filename):
         f = self.f
-        self.analysis.LoadedBy = [*self.cases.values(), *(c for c, _ in self.combinations.values())]
+        if self.analysis:
+            self.analysis.LoadedBy = [*self.cases.values(), *(c for c, _ in self.combinations.values())]
         namespace = uuid.UUID("6f1d3a52-2c8e-4b7e-9d2a-5b0c0e57a000")
         for element in sorted(f.by_type("IfcRoot"), key=lambda e: e.id()):
             element.GlobalId = ifcopenshell.guid.compress(uuid.uuid5(namespace, f"{filename}:{element.id()}").hex)
@@ -372,17 +407,37 @@ class Model:
         f.header.file_name.time_stamp = "2026-12-12T00:00:00"
         f.header.file_name.author = ("",)
         f.header.file_name.organization = ("",)
-        f.header.file_name.originating_system = "Bonsai Web structural examples"
+        f.header.file_name.originating_system = "Bonsai Web examples"
         f.write(str(OUT / filename))
         return OUT / filename
 
 
 # ---------------------------------------------------------------- the office building
 
+OFFICE_LEVELS = (0.0, 3.5, 7.0, 10.5)
+
+
+def office_storeys(model):
+    """The site, the building and its storeys: the same in the frame and in the services."""
+    f = model.f
+    site = ifcopenshell.api.root.create_entity(f, ifc_class="IfcSite", name="Site")
+    building = ifcopenshell.api.root.create_entity(f, ifc_class="IfcBuilding", name="Office building")
+    ifcopenshell.api.aggregate.assign_object(f, products=[site], relating_object=f.by_type("IfcProject")[0])
+    ifcopenshell.api.aggregate.assign_object(f, products=[building], relating_object=site)
+    storeys = []
+    for k, z in enumerate(OFFICE_LEVELS):
+        storey = ifcopenshell.api.root.create_entity(
+            f, ifc_class="IfcBuildingStorey", name=["Ground floor", "Level 1", "Level 2", "Roof"][k]
+        )
+        storey.Elevation = z
+        storeys.append(storey)
+    ifcopenshell.api.aggregate.assign_object(f, products=storeys, relating_object=building)
+    return storeys
+
 
 def office_frame():
     """A steel office building: 3 x 2 bays, 3 storeys, a concrete slab on each floor, with its building elements."""
-    xs, ys, levels = (0.0, 6.0, 12.0, 18.0), (0.0, 7.5, 15.0), (0.0, 3.5, 7.0, 10.5)
+    xs, ys, levels = (0.0, 6.0, 12.0, 18.0), (0.0, 7.5, 15.0), OFFICE_LEVELS
     column, girder, tie, brace = (
         i_section("HEB300", 0.3, 0.3, 0.011, 0.019),
         i_section("IPE450", 0.45, 0.19, 0.0094, 0.0146),
@@ -422,18 +477,7 @@ def office_frame():
     model = Model("Office building", "Office frame")
     model.add_frame(frame)
     f = model.f
-    site = ifcopenshell.api.root.create_entity(f, ifc_class="IfcSite", name="Site")
-    building = ifcopenshell.api.root.create_entity(f, ifc_class="IfcBuilding", name="Office building")
-    ifcopenshell.api.aggregate.assign_object(f, products=[site], relating_object=f.by_type("IfcProject")[0])
-    ifcopenshell.api.aggregate.assign_object(f, products=[building], relating_object=site)
-    storeys = []
-    for k, z in enumerate(levels):
-        storey = ifcopenshell.api.root.create_entity(
-            f, ifc_class="IfcBuildingStorey", name=["Ground floor", "Level 1", "Level 2", "Roof"][k]
-        )
-        storey.Elevation = z
-        storeys.append(storey)
-    ifcopenshell.api.aggregate.assign_object(f, products=storeys, relating_object=building)
+    storeys = office_storeys(model)
     for ifc_class, name, member, k in elements:
         m = frame.members[member]
         model.element(ifc_class, name, m["section"], frame.nodes[m["start"]], frame.nodes[m["end"]], storeys[k], member)
@@ -445,19 +489,15 @@ def office_frame():
         name = "Roof slab" if k == 3 else f"Slab level {k}"
         corners = [(0, 0, z), (18, 0, z), (18, 15, z), (0, 15, z)]
         model.surface(name, corners, 0.2, [grid(0, 0, k), grid(3, 0, k), grid(3, 2, k), grid(0, 2, k)])
-        slab = ifcopenshell.api.root.create_entity(
-            f, ifc_class="IfcSlab", name=name, predefined_type="ROOF" if k == 3 else "FLOOR"
+        slab = model.block(
+            "IfcSlab",
+            name,
+            (9.0, 7.5, z - 0.2),
+            (18.0, 15.0, 0.2),
+            storeys[k],
+            model.concrete,
+            "ROOF" if k == 3 else "FLOOR",
         )
-        matrix = np.eye(4)
-        matrix[:3, 3] = (9.0, 7.5, z - 0.2 + 0.0)
-        ifcopenshell.api.geometry.edit_object_placement(f, product=slab, matrix=matrix, is_si=True)
-        rectangle = f.create_entity("IfcRectangleProfileDef", ProfileType="AREA", XDim=18.0, YDim=15.0)
-        shape = ifcopenshell.api.geometry.add_profile_representation(
-            f, context=model.body, profile=rectangle, depth=0.2
-        )
-        ifcopenshell.api.geometry.assign_representation(f, product=slab, representation=shape)
-        ifcopenshell.api.material.assign_material(f, products=[slab], type="IfcMaterial", material=model.concrete)
-        ifcopenshell.api.spatial.assign_container(f, products=[slab], relating_structure=storeys[k])
         ifcopenshell.api.structural.assign_product(f, relating_product=slab, related_object=model.members[name])
         slabs[k] = name
 
@@ -516,7 +556,7 @@ def office_frame():
 
 
 def footbridge():
-    """A steel truss footbridge, 30 m in 10 panels: two Pratt trusses 3 m apart, an analysis model only."""
+    """A steel truss footbridge, 30 m in 10 panels: two Pratt trusses 3 m apart, on two concrete abutments."""
     panels, panel, height, width = 10, 3.0, 3.0, 3.0
     chord, post, diagonal = (
         i_section("HEB200", 0.2, 0.2, 0.009, 0.015),
@@ -578,6 +618,39 @@ def footbridge():
         [f"SB{half}", f"SB{panels}", f"NB{panels}", f"NB{half}"],
     )
 
+    # the building elements: a member of the truss for each member of the analysis model, the deck on the cross beams
+    f = model.f
+    site = ifcopenshell.api.root.create_entity(f, ifc_class="IfcSite", name="Footbridge")
+    ifcopenshell.api.aggregate.assign_object(f, products=[site], relating_object=f.by_type("IfcProject")[0])
+    for name, m in frame.members.items():
+        ifc_class = "IfcBeam" if name.startswith(("Cross beam", "Top strut")) else "IfcMember"
+        label = name.replace("S ", "South ", 1).replace("N ", "North ", 1) if name[:2] in ("S ", "N ") else name
+        model.element(
+            ifc_class,
+            label[0].upper() + label[1:],
+            m["section"],
+            frame.nodes[m["start"]],
+            frame.nodes[m["end"]],
+            site,
+            name,
+        )
+    top = cross["dims"][0] / 2
+    for name, x in (("Deck west half", half * panel / 2), ("Deck east half", 1.5 * half * panel)):
+        deck = model.block(
+            "IfcSlab", name, (x, width / 2, top), (half * panel, width + 0.4, 0.08), site, model.concrete, "FLOOR"
+        )
+        ifcopenshell.api.structural.assign_product(f, relating_product=deck, related_object=model.members[name])
+    for name, x in (("West abutment", -0.6), ("East abutment", panels * panel + 0.6)):
+        model.block(
+            "IfcFooting",
+            name,
+            (x, width / 2, -2.5),
+            (2.0, width + 1.6, 2.5 - top),
+            site,
+            model.concrete,
+            "STRIP_FOOTING",
+        )
+
     model.case("G1 Self weight", "PERMANENT_G", "DEAD_LOAD_G", (0, 0, -1))
     model.case("G2 Deck and parapets", "PERMANENT_G", "COMPLETION_G1")
     model.case("Q1 Crowd, full span", "VARIABLE_Q", "LIVE_LOAD_Q")
@@ -618,6 +691,72 @@ def footbridge():
     return model.write("footbridge.ifc")
 
 
+# ---------------------------------------------------------------- the services of the office
+
+
+def office_services():
+    """Ducts and pipes under the slabs of the office frame. A few go into the structure: clashes for Coordinate."""
+    model = Model("Office building")
+    f = model.f
+    storeys = office_storeys(model)
+    steel = ifcopenshell.api.material.add_material(f, name="Galvanised steel", category="steel")
+    duct = lambda w, h: f.create_entity(
+        "IfcRectangleHollowProfileDef", ProfileType="AREA", XDim=w, YDim=h, WallThickness=0.001
+    )
+    pipe = lambda d: f.create_entity("IfcCircleHollowProfileDef", ProfileType="AREA", Radius=d / 2, WallThickness=0.004)
+    for k in (1, 2, 3):
+        z, storey = OFFICE_LEVELS[k], storeys[k - 1]
+        # the supply duct along the middle: on level 2 it is too high and goes into the beams across it
+        top = z - (0.15 if k == 2 else 0.5)
+        items = [
+            (
+                "IfcDuctSegment",
+                f"Supply duct L{k}",
+                duct(0.6, 0.3),
+                (1.0, 7.0, top - 0.15),
+                (17.0, 7.0, top - 0.15),
+                "RIGIDSEGMENT",
+            ),
+            (
+                "IfcDuctSegment",
+                f"Extract duct L{k}",
+                duct(0.4, 0.25),
+                (1.0, 11.0, z - 0.65),
+                (17.0, 11.0, z - 0.65),
+                "RIGIDSEGMENT",
+            ),
+        ]
+        for i, x in enumerate((3.0, 9.0, 15.0)):  # the branches across
+            items.append(
+                (
+                    "IfcDuctSegment",
+                    f"Supply branch {i + 1} L{k}",
+                    duct(0.3, 0.2),
+                    (x, 1.0, z - 0.6),
+                    (x, 7.0, z - 0.6),
+                    "FLEXIBLESEGMENT",
+                )
+            )
+        items.append(
+            (
+                "IfcPipeSegment",
+                f"Sprinkler main L{k}",
+                pipe(0.08),
+                (0.5, 3.0, z - 0.3),
+                (17.5, 3.0, z - 0.3),
+                "RIGIDSEGMENT",
+            )
+        )
+        for cls, name, profile, start, end, kind in items:
+            product = model.sweep(cls, name, profile, start, end, storey, kind)
+            ifcopenshell.api.material.assign_material(f, products=[product], type="IfcMaterial", material=steel)
+    # the risers: the slabs have no openings for them yet, and riser 2 is 1 cm into column B2
+    for name, x, y, d in (("Riser 1", 9.0, 13.0, 0.15), ("Riser 2", 6.2, 7.75, 0.12)):
+        product = model.sweep("IfcPipeSegment", name, pipe(d), (x, y, 0.1), (x, y, 10.4), storeys[0], "RIGIDSEGMENT")
+        ifcopenshell.api.material.assign_material(f, products=[product], type="IfcMaterial", material=steel)
+    return model.write("office_services.ifc")
+
+
 if __name__ == "__main__":
-    for path in (office_frame(), footbridge()):
+    for path in (office_frame(), footbridge(), office_services()):
         print(path, f"{path.stat().st_size / 1e6:.1f} MB")

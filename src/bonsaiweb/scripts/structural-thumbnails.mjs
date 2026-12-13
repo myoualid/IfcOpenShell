@@ -24,10 +24,10 @@ for ( const name of examples ) {
 	await page.goto( `${ server }/apps/structural/index.html?src=../files/ifc/${ name }.ifc` );
 	await page.waitForFunction( () => window.bonsai?.context.models[ 0 ]?.drawn && window.bonsai.state.analyses.length, null, { timeout: 120_000 } );
 	// the structure only: no result, no load, no name
-	await page.locator( 'select' ).filter( { has: page.locator( 'option[value="deformed"]' ) } ).selectOption( 'none' );
+	await page.locator( '.Toolbar' ).getByRole( 'button', { name: '–', exact: true } ).click();
 	for ( const label of [ 'Loads', 'Names' ] ) await page.getByRole( 'checkbox', { name: label } ).uncheck().catch( () => page.locator( 'label', { hasText: label } ).locator( 'input' ).uncheck() );
 	// no panel; the camera close on the model
-	await page.addStyleTag( { content: '.Hud { display: none !important; }' } );
+	await page.addStyleTag( { content: '.Hud, .Toolbar { display: none !important; }' } );
 	await page.evaluate( () => {
 
 		const { lib, context, state } = window.bonsai;
