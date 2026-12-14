@@ -71,6 +71,7 @@ export interface DrawingReference {
 	visible: boolean;
 }
 
+/** How a reference model shows under or over a drawing: grey lines, grey cuts, or halftone. */
 export type ReferenceStyle = 'LINES' | 'FILLED' | 'HALFTONE';
 
 /**
