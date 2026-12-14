@@ -53,6 +53,7 @@
 		"invalidLink": true,
 		"notDocumented": true
 	},
+	"intentionallyNotExported": [ "src/ifc/author.ts:Layer", "src/ifc/author.ts:__module" ],
 	"treatWarningsAsErrors": true,
 	"logLevel": "Warn",
 	"requiredToBeDocumented": [
