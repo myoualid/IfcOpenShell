@@ -7,6 +7,51 @@ Import it from `@aeco-dev/bonsaiweb`.
 
 ## Functions
 
+### appendType()
+
+```ts
+function appendType(
+   file, 
+   library, 
+   guid
+): Promise<EntityInstance>;
+```
+
+Copies a type (an IfcTypeProduct, such as a door type or a title block
+template) from another IFC file into a file, as IfcOpenShell's
+append_asset does: its shapes, its property sets, its materials, its
+styles. The two files can have different schemas and different length
+units: the lengths go to the unit of the file. A type with the same
+GlobalId in the file stays as it is; a material, a profile or a style with
+the same name in the file is used again. Returns the type of the file.
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `file` | `File` |
+| `library` | `File` |
+| `guid` | `string` |
+
+#### Returns
+
+`Promise`\<`EntityInstance`\>
+
+#### Example
+
+```ts
+import { readFile, writeFile } from 'node:fs/promises';
+import { appendType, openIfc } from '@aeco-dev/bonsaiweb';
+
+const ifc = await openIfc( new Uint8Array( await readFile( 'model.ifc' ) ), 'model.ifc' );
+const library = await openIfc( new Uint8Array( await readFile( 'library.ifc' ) ), 'library.ifc' );
+const doorType = library.byType( 'IfcDoorType' )[ 0 ]!;
+console.log( ( await appendType( ifc, library, String( doorType.get( 'GlobalId' ) ) ) ).get( 'Name' ) );
+await writeFile( 'model.ifc', ifc.toString() );
+```
+
+***
+
 ### assemblyTree()
 
 ```ts

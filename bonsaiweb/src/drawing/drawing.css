@@ -1,0 +1,62 @@
+/*
+ * The rules of Bonsai Web, after the stylesheet of Bonsai (default.css).
+ * Bonsai's rules style the classes that both write: cut, projection,
+ * material-*, IfcAnnotation, the patterns and the markers. These rules
+ * style what Bonsai Web adds: the layers of the linework, the joined cuts,
+ * the room stamps, the comments, the markers of the other drawings, the
+ * other models, and the selection. Line widths are in paper millimetres.
+ */
+
+/* the linework: thin projection lines, strong cut outlines, grey cuts */
+.linework path { fill: none; stroke: #000; stroke-width: 0.18; stroke-linejoin: round; stroke-linecap: round; vector-effect: none; }
+.projection path { stroke: #333; stroke-width: 0.13; }
+.cut path { stroke: #000; stroke-width: 0.5; fill: #d9d9d9; fill-rule: evenodd; }
+.cut.IfcDoor path, .cut.IfcWindow path { fill: #fff; stroke-width: 0.25; }
+
+/* the cut of a material: the patterns of Bonsai (patterns.svg), for the usual material names */
+.cut[class*="material-concrete" i] path, .cut[class*="material-beton" i] path { fill: url(#concrete); }
+.cut[class*="material-brick" i] path, .cut[class*="material-masonry" i] path, .cut[class*="material-block" i] path { fill: url(#brick); }
+.cut[class*="material-insulation" i] path { fill: url(#insulation); }
+.cut[class*="material-steel" i] path { fill: url(#steel); }
+.cut[class*="material-timber" i] path, .cut[class*="material-wood" i] path { fill: url(#wood); }
+.cut[class*="material-glass" i] path { fill: url(#glass); }
+.cut[class*="material-earth" i] path, .cut[class*="material-soil" i] path { fill: url(#earth); }
+.cut[class*="material-sand" i] path, .cut[class*="material-screed" i] path { fill: url(#sand); }
+
+/* the spaces, and their stamps */
+.linework .IfcSpace path { fill: none; stroke: #9aa5b1; stroke-width: 0.13; stroke-dasharray: 1 0.6; }
+.linework .stamp text { font-size: 2.5px; fill: #000; stroke: none; }
+.linework .stamp .name { font-weight: bold; }
+
+/* the comments */
+.annotation path { fill: none; stroke: #000; stroke-width: 0.18; }
+.annotation text { font-size: 2.5px; fill: #000; stroke: none; }
+.annotation .DIMENSION .tick { stroke-width: 0.35; }
+.annotation .REVISION_CLOUD path { stroke: #c92a2a; stroke-width: 0.35; }
+.annotation .FILL_AREA .fill { fill: #e8eef7; fill-opacity: 0.7; stroke: #000; stroke-width: 0.25; }
+.annotation .SECTION_LEVEL .mark { fill: #000; }
+.annotation .SYMBOL circle { fill: none; stroke: #000; stroke-width: 0.25; }
+.annotation .SYMBOL .dark, .annotation .SYMBOL rect.dark { fill: #000; }
+.annotation .SYMBOL rect { fill: #fff; stroke: #000; stroke-width: 0.18; }
+.annotation .SYMBOL text { font-size: 2.2px; }
+
+/* the other models: grey lines, grey cuts, or halftone */
+.reference.LINES path, .reference.FILLED path { fill: none !important; stroke: #8c8c8c !important; stroke-width: 0.13 !important; stroke-dasharray: none !important; }
+.reference.FILLED .cut path { fill: #e3e3e3 !important; stroke: #7a7a7a !important; stroke-width: 0.18 !important; }
+.reference.HALFTONE { opacity: 0.35; }
+.reference text { fill: #8c8c8c; }
+
+/* the markers of the other drawings: sections, elevations, details, storeys, parts */
+.markers path, .markers circle { fill: #fff; stroke: #000; stroke-width: 0.25; }
+.markers .line { fill: none; stroke-width: 0.35; stroke-dasharray: 6 1 1 1; }
+.markers .head { fill: #000; }
+.markers .mark { fill: #000; stroke: none; }
+.markers .STOREY .line { stroke-width: 0.18; stroke-dasharray: 3 1; }
+.markers .SPLIT .line { stroke-width: 0.5; stroke-dasharray: 8 2 2 2; }
+.markers .SPLIT text.part { font-size: 5px; font-weight: bold; }
+.markers .SPLIT text.match { font-size: 2.5px; font-weight: bold; letter-spacing: 0.2px; }
+.markers text { font-size: 2.5px; fill: #000; stroke: none; }
+
+/* the selection in the Drawings app */
+.selected path { stroke: #1f6feb !important; }
+.selected text { fill: #1f6feb; }

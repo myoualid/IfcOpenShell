@@ -17,3 +17,5 @@ export * from './geo/index.js';
 export * from './shell/index.js';
 export * from './clash/index.js';
 export * from './structural/index.js';
+export * from './author/index.js';
+export * from './drawing/index.js';

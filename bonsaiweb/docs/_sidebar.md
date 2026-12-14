@@ -14,6 +14,8 @@
   - [The globe](/guides/globe.md)
   - [Clash coordination](/guides/clash.md)
   - [Structural analysis model](/guides/structural.md)
+  - [Drawings and sheets](/guides/drawings.md)
+  - [Authoring](/guides/author.md)
 
 - Reference
   - [Index](/reference/README.md)
@@ -27,6 +29,8 @@
   - [ifc](/reference/ifc.md)
   - [geo](/reference/geo.md)
   - [structural](/reference/structural.md)
+  - [drawing](/reference/drawing.md)
+  - [author](/reference/author.md)
   - [shell](/reference/shell.md)
   - [File formats](/formats.md)
 

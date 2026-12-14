@@ -567,9 +567,9 @@ function loadsOf(file, tasks, weeks) {
   }
   return [...sections.values()];
 }
-function planFile(context) {
-  for (const model of context.models) {
-    const file = model.live ? liveFile2(context, model.id) : null;
+function planFile(context2) {
+  for (const model of context2.models) {
+    const file = model.live ? liveFile2(context2, model.id) : null;
     if (file && (file.byType("IfcWorkSchedule").length || file.byType("IfcCostSchedule").length)) return { modelId: model.id, file };
   }
   return null;
@@ -592,7 +592,7 @@ var init_plan_rows = __esm({
       IfcConstructionMaterialResource: "Materials \xB7 quantity a week",
       IfcConstructionProductResource: "Products \xB7 quantity a week"
     };
-    liveRevision = (context) => context.models.map((model) => `${model.id}:${model.live}:${model.revision}`).join("|");
+    liveRevision = (context2) => context2.models.map((model) => `${model.id}:${model.live}:${model.revision}`).join("|");
   }
 });
 
@@ -611,7 +611,7 @@ var init_schedule = __esm({
     schedule_default = definePanel({
       id: "construction-schedule",
       spec: { position: "bottom", label: "Schedule", icon: "view_timeline", title: "Schedule" },
-      mount({ context, run, watch }) {
+      mount({ context: context2, run, watch }) {
         const outputs = /* @__PURE__ */ new Map();
         const sheet = schedule2([], {
           onSelect: (key) => {
@@ -630,7 +630,7 @@ var init_schedule = __esm({
         root.style.height = "100%";
         root.append(head, sheet);
         const draw = () => {
-          const plan = planFile(context);
+          const plan = planFile(context2);
           const schedules = plan?.file.byType("IfcWorkSchedule") ?? [];
           const chosen = pick.value;
           pick.replaceChildren(...schedules.map((item) => new Option(String(item.Name ?? "Work schedule"), item.GlobalId)));
@@ -675,7 +675,7 @@ var init_costs = __esm({
     costs_default = definePanel2({
       id: "construction-costs",
       spec: { position: "bottom", label: "Costs", icon: "payments", title: "Costs", autoShow: false },
-      mount({ context, watch }) {
+      mount({ context: context2, watch }) {
         const sheet = costs([], {
           columns: [{ id: "quantity", title: "Quantity" }, { id: "rate", title: "Rate" }, { id: "budget", title: "Budget" }],
           money,
@@ -695,7 +695,7 @@ var init_costs = __esm({
         root.style.height = "100%";
         root.append(head, body);
         const draw = () => {
-          const plan = planFile(context);
+          const plan = planFile(context2);
           const schedules = plan?.file.byType("IfcCostSchedule") ?? [];
           const chosen = pick.value;
           pick.replaceChildren(...schedules.map((item) => new Option(String(item.Name ?? "Cost schedule"), item.GlobalId)));
@@ -734,10 +734,10 @@ var init_resources2 = __esm({
     resources_default = definePanel3({
       id: "construction-resources",
       spec: { position: "bottom", label: "Resources", icon: "engineering", title: "Resources", autoShow: false },
-      mount({ context, watch }) {
+      mount({ context: context2, watch }) {
         const sheet = loads([], { weeks: [], onSelect: (key) => sheet.update(void 0, { selected: key }) });
         const draw = () => {
-          const plan = planFile(context);
+          const plan = planFile(context2);
           const tasks = plan ? plan.file.byType("IfcWorkSchedule").flatMap(taskRows) : [];
           const dated = tasks.filter((task) => task.start && task.finish);
           if (!plan || !dated.length) {
@@ -755,7 +755,7 @@ var init_resources2 = __esm({
 });
 
 // apps/construction/src/main.ts
-import { defaultRibbon as defaultRibbon2 } from "@aeco-dev/bonsaiweb";
+import { defaultRibbon as defaultRibbon2, runOperation, subscribe } from "@aeco-dev/bonsaiweb";
 
 // apps/shared/src/boot.ts
 import * as lib from "@aeco-dev/bonsaiweb";
@@ -854,7 +854,7 @@ function chooseSession(copies) {
 }
 
 // apps/shared/src/boot.ts
-var SAMPLE_IFC_URL = new URL("../../files/ifc/window_wall.ifc", import.meta.url).href;
+var SAMPLE_IFC_URL = new URL("../../files/ifc/office_frame.ifc", import.meta.url).href;
 var sampleGroup = {
   id: "RG_Sample",
   type: "RibbonGroup",
@@ -865,30 +865,30 @@ var sampleGroup = {
 async function bootApp(container, { title, ribbon = defaultRibbon, plugins = [], keepLive = false, startSample }) {
   const shell = await createShell(container, { title, ribbon, keepLive, logo: new URL("../../files/images/BonsaiWeb.svg", import.meta.url).href });
   const engine = await createEngine(shell.canvas, { viewCache: opfsViewCache() });
-  const context = createContext(engine);
-  attachUndo(context);
-  await showContext(shell, context, { plugins, storage: fileSystemStorage() });
+  const context2 = createContext(engine);
+  attachUndo(context2);
+  await showContext(shell, context2, { plugins, storage: fileSystemStorage() });
   window.bonsai = {
     shell,
     engine,
-    context,
+    context: context2,
     // the package, for the console: bonsai.lib.fitAll( bonsai.context )
     lib,
-    measureReadout: () => measureReadout(context),
+    measureReadout: () => measureReadout(context2),
     togglePanel: (id, show) => togglePanel(shell, id, show),
     panelVisible: (id) => panelVisible(shell, id),
     requestPanel: (id, data) => requestPanel(shell, id, data),
     ready: true
   };
-  await recover(context, startSample);
-  return { shell, engine, context };
+  await recover(context2, startSample);
+  return { shell, engine, context: context2 };
 }
-async function recover(context, startSample) {
+async function recover(context2, startSample) {
   let backup = opfsStorage(`autosave-${Date.now()}`);
   const src = sharedSrc(location.search);
   if (src) {
     try {
-      await loadModel(context, await fetchSharedFile(src, document.baseURI));
+      await loadModel(context2, await fetchSharedFile(src, document.baseURI));
     } catch (error) {
       console.error(`[bonsai] shared link: ${error.message}`);
     }
@@ -897,19 +897,19 @@ async function recover(context, startSample) {
     const chosen = copies.length ? await chooseSession(copies) : null;
     const saved = chosen && await chosen.storage.read();
     if (chosen && saved) {
-      await loadModel(context, saved);
+      await loadModel(context2, saved);
       backup = chosen.storage;
     }
   }
-  const start = !context.models.length && startSample ? context.engine?.viewer?.sampleFile(startSample) : null;
+  const start = !context2.models.length && startSample ? context2.engine?.viewer?.sampleFile(startSample) : null;
   if (start) {
-    await loadModel(context, start);
-    markSaved(context);
+    await loadModel(context2, start);
+    markSaved(context2);
   }
   if (!backup.supported) return;
   const session = backup;
-  autosave(context, session);
-  on(context, "contextSaved", () => void session.clear());
+  autosave(context2, session);
+  on(context2, "contextSaved", () => void session.clear());
 }
 
 // apps/construction/src/plugin.ts
@@ -929,64 +929,105 @@ var addSamplePlan = defineOperation({
   id: "addSamplePlan",
   label: "Sample plan",
   undoable: true,
-  available: (context) => context.models.some((model) => model.live) ? true : "Load a model first",
-  run: (context) => {
-    const model = context.models.find((item) => item.live);
-    const file = model ? liveFile(context, model.id) : null;
+  available: (context2) => context2.models.some((model) => model.live) ? true : "Load a model first",
+  run: (context2) => {
+    const model = context2.models.find((item) => item.live);
+    const file = model ? liveFile(context2, model.id) : null;
     if (!file) throw bonsaiError("NOT_FOUND", "Load a model first");
     samplePlan(file);
   }
 });
+var FRAME = ["IfcColumn", "IfcBeam", "IfcMember", "IfcWall"];
+var SLABS = ["IfcSlab", "IfcFooting"];
+var isOf = (item, classes) => classes.some((name) => item.isA(name));
+function storeysOf(file, products) {
+  const storeyOf = /* @__PURE__ */ new Map();
+  for (const rel of file.byType("IfcRelContainedInSpatialStructure")) {
+    if (rel.RelatingStructure?.isA("IfcBuildingStorey")) for (const item of rel.RelatedElements ?? []) storeyOf.set(item.id(), rel.RelatingStructure);
+  }
+  const groups = /* @__PURE__ */ new Map();
+  for (const item of products) {
+    const storey = storeyOf.get(item.id()) ?? null;
+    groups.set(storey, [...groups.get(storey) ?? [], item]);
+  }
+  return [...groups].sort(([a], [b]) => (a ? Number(a.Elevation ?? 0) : Infinity) - (b ? Number(b.Elevation ?? 0) : Infinity)).map(([storey, items]) => ({ name: storey?.Name ?? "Building", products: items }));
+}
 function samplePlan(file) {
   const products = file.byType("IfcElement").filter((item) => !item.isA("IfcOpeningElement"));
-  const slabs = products.filter((item) => item.isA("IfcSlab") || item.isA("IfcFooting"));
-  const walls = products.filter((item) => item.isA("IfcWall") || item.isA("IfcColumn"));
-  const rest = products.filter((item) => !slabs.includes(item) && !walls.includes(item));
-  const plan = addWorkSchedule(file, { name: "Construction", start: "2027-03-01" });
-  const shell = addTask(file, { schedule: plan, name: "Shell", identification: "S" });
-  const pour = addTask(file, { parent: shell, name: "Pour the slab", duration: 3 });
-  const cure = addTask(file, { parent: shell, name: "Cure the slab", duration: 5 });
-  const build = addTask(file, { parent: shell, name: "Build the walls", duration: 8 });
-  const fit = addTask(file, { schedule: plan, name: "Fit out", identification: "F", duration: 10 });
-  const handover = addTask(file, { schedule: plan, name: "Handover", identification: "H", milestone: true });
-  linkTasks(file, pour, build, { lag: 2 });
-  linkTasks(file, pour, cure, { type: "START_START", lag: 1 });
-  linkTasks(file, build, fit);
-  linkTasks(file, fit, handover);
-  assignOutputs(file, pour, slabs);
-  assignOutputs(file, build, walls);
-  assignOutputs(file, fit, rest);
-  assignCalendar(file, addWorkCalendar(file, { weekdays: [1, 2, 3, 4, 5], holidays: ["2027-03-12"] }), [shell, fit, handover]);
+  const frameAll = products.filter((item) => isOf(item, FRAME));
+  const slabsAll = products.filter((item) => isOf(item, SLABS));
+  const rest = products.filter((item) => !frameAll.includes(item) && !slabsAll.includes(item));
+  const erectors = addResource(file, { ifcClass: "IfcCrewResource", name: "Steel erectors" });
+  const fixers = addResource(file, { name: "Erectors", parent: erectors });
+  setRates(file, fixers, [{ value: 42, per: "hour", category: "Labour" }]);
+  const crane = addResource(file, { ifcClass: "IfcConstructionEquipmentResource", name: "Mobile crane", parent: erectors });
+  setRates(file, crane, [{ value: 950, per: "day", category: "Plant" }]);
   const gang = addResource(file, { ifcClass: "IfcCrewResource", name: "Concrete gang" });
   const operatives = addResource(file, { name: "Operatives", parent: gang });
-  setWork(file, operatives, 4 * 11 * 8);
   setRates(file, operatives, [{ value: 38, per: "hour", category: "Labour" }]);
-  const concrete = addResource(file, { ifcClass: "IfcConstructionMaterialResource", name: "C30 concrete", parent: gang });
-  setResourceQuantity(file, concrete, { ifcClass: "IfcQuantityVolume", value: 23 });
+  const concrete = addResource(file, { ifcClass: "IfcConstructionMaterialResource", name: "C30/37 concrete", parent: gang });
+  setResourceQuantity(file, concrete, { ifcClass: "IfcQuantityVolume", value: 50 * Math.max(1, slabsAll.length) });
   setRates(file, concrete, [{ value: 115, per: "unit", category: "Material" }]);
+  const pump = addResource(file, { ifcClass: "IfcConstructionEquipmentResource", name: "Concrete pump", parent: gang });
+  setRates(file, pump, [{ value: 130, per: "day", category: "Plant" }]);
   const fitters = addResource(file, { name: "Fitters" });
   setRates(file, fitters, [{ value: 32, per: "hour", category: "Labour" }]);
-  const pump = addResource(file, { ifcClass: "IfcConstructionEquipmentResource", name: "Concrete pump" });
-  setRates(file, pump, [{ value: 130, per: "day", category: "Plant" }]);
-  assignToTask(file, pour, [operatives, pump, concrete]);
-  assignToTask(file, build, [operatives, concrete]);
-  assignToTask(file, fit, [fitters]);
+  const plan = addWorkSchedule(file, { name: "Construction", start: "2027-03-01" });
   const budget = addCostSchedule(file, { name: "Budget", status: "DRAFT" });
-  const frame = addCostItem(file, { schedule: budget, name: "Shell", identification: "1" });
-  const slabCost = addCostItem(file, { parent: frame, name: "Slab concrete", identification: "1.1" });
-  addQuantity(file, slabCost, { ifcClass: "IfcQuantityVolume", value: 12 });
-  addValues(file, slabCost, [{ value: 115, category: "Material" }, { value: 45, category: "Labour" }]);
-  assignCostItem(file, slabCost, [pour]);
-  const wallCost = addCostItem(file, { parent: frame, name: "Wall concrete", identification: "1.2" });
-  addQuantity(file, wallCost, { ifcClass: "IfcQuantityVolume", value: 11 });
-  addValues(file, wallCost, [{ value: 130, category: "Material" }, { value: 70, category: "Labour" }]);
-  assignCostItem(file, wallCost, [build]);
-  const fitCost = addCostItem(file, { schedule: budget, name: "Fit out", identification: "2" });
+  const calendar = addWorkCalendar(file, { weekdays: [1, 2, 3, 4, 5], holidays: ["2027-04-05"] });
+  const roots = [];
+  const firsts = [];
+  let previous = null;
+  for (const [i, storey] of storeysOf(file, [...frameAll, ...slabsAll]).entries()) {
+    const code = String(i + 1);
+    const frame = storey.products.filter((item) => isOf(item, FRAME));
+    const slabs = storey.products.filter((item) => isOf(item, SLABS));
+    const level = addTask(file, { schedule: plan, name: storey.name, identification: code });
+    const cost = addCostItem(file, { schedule: budget, name: storey.name, identification: code });
+    roots.push(level);
+    if (frame.length) {
+      const erect = addTask(file, { parent: level, name: "Erect the frame", duration: Math.max(2, Math.ceil(frame.length / 12)) });
+      assignOutputs(file, erect, frame);
+      assignToTask(file, erect, [fixers, crane]);
+      if (previous) linkTasks(file, previous, erect, { lag: 2 });
+      previous = erect;
+      firsts.push(erect);
+      const steel = addCostItem(file, { parent: cost, name: "Structural steel", identification: `${code}.1` });
+      addQuantity(file, steel, { ifcClass: "IfcQuantityCount", value: frame.length });
+      addValues(file, steel, [{ value: 1100, category: "Material" }, { value: 350, category: "Labour" }]);
+      assignCostItem(file, steel, [erect]);
+    }
+    if (slabs.length) {
+      const pour = addTask(file, { parent: level, name: "Pour the slab", duration: 2 * slabs.length });
+      const cure = addTask(file, { parent: level, name: "Cure the slab", duration: 5 });
+      assignOutputs(file, pour, slabs);
+      assignToTask(file, pour, [operatives, concrete, pump]);
+      if (previous) linkTasks(file, previous, pour);
+      linkTasks(file, pour, cure);
+      previous = cure;
+      firsts.push(pour);
+      const slab = addCostItem(file, { parent: cost, name: "Slab concrete", identification: `${code}.2` });
+      addQuantity(file, slab, { ifcClass: "IfcQuantityVolume", value: 50 * slabs.length });
+      addValues(file, slab, [{ value: 115, category: "Material" }, { value: 45, category: "Labour" }]);
+      assignCostItem(file, slab, [pour]);
+    }
+  }
+  setWork(file, fixers, 4 * 8 * Math.max(2, Math.ceil(frameAll.length / 12)));
+  setWork(file, operatives, 5 * 8 * 2 * Math.max(1, slabsAll.length));
+  const fit = addTask(file, { schedule: plan, name: "Fit out", identification: String(roots.length + 1), duration: 20 });
+  const handover = addTask(file, { schedule: plan, name: "Handover", identification: String(roots.length + 2), milestone: true });
+  if (previous) linkTasks(file, previous, fit);
+  linkTasks(file, fit, handover);
+  assignOutputs(file, fit, rest);
+  assignToTask(file, fit, [fitters]);
+  assignCalendar(file, calendar, [...roots, fit, handover]);
+  const fitCost = addCostItem(file, { schedule: budget, name: "Fit out", identification: String(roots.length + 1) });
   addQuantity(file, fitCost, { ifcClass: "IfcQuantityCount", value: Math.max(1, rest.length) });
   addValues(file, fitCost, [{ value: 450, category: "Products" }]);
   assignCostItem(file, fitCost, [fit]);
-  recordProgress(file, pour, { actualStart: "2027-03-01", actualFinish: "2027-03-04", statusDate: "2027-03-10" });
-  recordProgress(file, build, { actualStart: "2027-03-09", completion: 0.15, statusDate: "2027-03-10" });
+  const status = "2027-03-17";
+  if (firsts[0]) recordProgress(file, firsts[0], { actualStart: "2027-03-01", actualFinish: "2027-03-05", statusDate: status });
+  if (firsts[1]) recordProgress(file, firsts[1], { actualStart: "2027-03-08", completion: 0.6, statusDate: status });
   cascade(file, plan);
 }
 
@@ -1014,9 +1055,20 @@ var construction = definePlugin({
 });
 
 // apps/construction/src/main.ts
-await bootApp(document.body, {
+var { context } = await bootApp(document.body, {
   title: "Bonsai Web Construction",
   keepLive: true,
   plugins: [construction],
   ribbon: { ...defaultRibbon2, buttons: [...defaultRibbon2.buttons, sampleGroup] }
 });
+var isLive = () => context.models.some((model) => model.live);
+if (new URLSearchParams(location.search).has("plan")) {
+  if (isLive()) void runOperation(context, addSamplePlan);
+  else {
+    const stop = subscribe(context, isLive, (live) => {
+      if (!live) return;
+      stop();
+      void runOperation(context, addSamplePlan);
+    });
+  }
+}

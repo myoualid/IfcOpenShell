@@ -1,7 +1,7 @@
 // apps/review/src/main.ts
 import * as lib from "@aeco-dev/bonsaiweb";
 import { attachUndo, autosave, clearUndo, createContext, createEngine, liveFile, loadModel, opfsStorage, pickFile, psetValues, readContextData, redo, undo, update } from "@aeco-dev/bonsaiweb";
-import { isTyping } from "@aeco-dev/bonsaiweb/gui";
+import { isTyping, watchCompact } from "@aeco-dev/bonsaiweb/gui";
 
 // apps/review/src/project.ts
 async function fetchProject(address, base = document.baseURI) {
@@ -3045,6 +3045,7 @@ function renderHead(view, m) {
     icon(day ? "\u263E Night" : "\u2600 Day", day ? "Change to night mode" : "Change to day mode", () => view.setPrefs({ theme: day ? "night" : "day" })),
     icon(prefs.sideHidden ? "Show details" : "Hide details", "Show or hide the details panel at the right", () => view.setPrefs({ sideHidden: !prefs.sideHidden }), !prefs.sideHidden)
   ];
+  for (const item of lookButtons) item.classList.add("is-look");
   if (sectioned) renderNav(view, sections, ui.tab === home ? null : section, tabList, { home, controls: [fxBox, unitBox], day });
   else view.nav.hidden = true;
   const global = el(
@@ -6986,9 +6987,10 @@ async function show(project, source, params = new URLSearchParams(), empty = fal
   const extraTabs = json ? createBusinessTabs({ json, context, assumptions: project.business }) : [];
   const rates = await dollarRate(file, review2().cost?.root ?? null);
   shown2?.root.remove();
+  shown2?.stopCompact();
   status.hidden = true;
   const mounted = mountReview({ context, programme, review: review2, project, rates, extraTabs, progress, openFile });
-  shown2 = { root: mounted.root, context };
+  shown2 = { root: mounted.root, context, stopCompact: watchCompact(mounted.root) };
   mounted.open(params.get("select"));
   const tab = params.get("tab");
   if (tab) mounted.showTab(tab);

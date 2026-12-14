@@ -99,7 +99,7 @@ function chooseSession(copies) {
 }
 
 // apps/shared/src/boot.ts
-var SAMPLE_IFC_URL = new URL("../../files/ifc/window_wall.ifc", import.meta.url).href;
+var SAMPLE_IFC_URL = new URL("../../files/ifc/office_frame.ifc", import.meta.url).href;
 var sampleGroup = {
   id: "RG_Sample",
   type: "RibbonGroup",

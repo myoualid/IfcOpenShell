@@ -30,8 +30,9 @@ import {
   toIfcClashJson,
   undo
 } from "@aeco-dev/bonsaiweb";
-import { button, checkbox, dropdown, el, field, icon, iconButton, isTyping, labeled, numberInput, searchInput, section, spreadsheet, textInput } from "@aeco-dev/bonsaiweb/gui";
-var SAMPLE = new URL("../../files/ifc/window_wall.ifc", import.meta.url).href;
+import { button, checkbox, dropdown, el, field, icon, iconButton, isTyping, labeled, numberInput, searchInput, section, sheetBar, spreadsheet, textInput } from "@aeco-dev/bonsaiweb/gui";
+var EXAMPLE = ["office_frame.ifc", "office_services.ifc"].map((name) => new URL(`../../files/ifc/${name}`, import.meta.url).href);
+var EXAMPLE_SET = { name: "Services and structure", a: { models: [], classes: "IfcDuctSegment, IfcPipeSegment" }, b: { models: [], classes: "IfcBeam, IfcColumn, IfcMember, IfcSlab" } };
 var MODES = [
   { mode: "intersection", title: "Hard", help: "Elements that go into each other." },
   { mode: "collision", title: "Touch", help: "Elements that touch or go into each other." },
@@ -133,6 +134,11 @@ async function busy(note, work) {
 }
 async function open(files) {
   for (const file of files) await busy(`Opening ${typeof file === "string" ? decodeURIComponent(file.split("/").pop() ?? "") : file.name}\u2026`, () => loadModel(context, file));
+}
+async function openExample() {
+  await open(EXAMPLE);
+  state.ruleId = addClashRule(context, EXAMPLE_SET);
+  await run([state.ruleId]);
 }
 async function show(key) {
   const current = rule();
@@ -416,6 +422,10 @@ overlay.classList.add("Overlay");
 var tag = el("div", { class: "Tag", hidden: true });
 var busyNote = el("div", { class: "Busy Glass", hidden: true });
 var inspector = el("aside", { class: "Inspector Glass" });
+var phoneOnly = (element) => {
+  element.classList.add("Phone-only");
+  return element;
+};
 var people = el("datalist", { id: "people" });
 var toolButton = (label, iconName, key, action) => button(label, async () => {
   state[key] = !state[key];
@@ -426,6 +436,7 @@ function paintInspector() {
   const current = rule();
   const item = active();
   inspector.hidden = !current || !runOf(current.id);
+  inspector.classList.toggle("is-empty", !item);
   if (!current || inspector.hidden) return;
   const list = order();
   const at = item ? list.indexOf(item) : -1;
@@ -434,7 +445,12 @@ function paintInspector() {
     "inspector",
     el("span", { class: "Muted Grow" }, item ? `${at < 0 ? "\u2013" : at + 1} of ${list.length}` : `${list.length} shown`),
     iconButton("chevron_left", "Previous clash (K)", () => step(-1)),
-    iconButton("chevron_right", "Next clash (J)", () => step(1))
+    iconButton("chevron_right", "Next clash (J)", () => step(1)),
+    // on a phone the clash covers the list: this goes back to it
+    phoneOnly(iconButton("close", "Back to the list", () => {
+      state.active = null;
+      paint();
+    }))
   );
   if (!panels.inspector || !item) {
     inspector.replaceChildren(head, panels.inspector ? el("p", { class: "Muted Pad" }, "Select a clash in the review, or press J.") : "");
@@ -621,7 +637,7 @@ function paintReview() {
   const label = state.filter === "all" ? "" : ` \xB7 ${state.filter === "open" ? "Open" : STATUS[state.filter]}`;
   reviewHead.replaceChildren(panelHead("Review", "review", el("span", { class: "Muted Grow" }, `${list.length} of ${plural(all.length, "clash")}${label}`)));
   reviewPanel.classList.toggle("is-collapsed", !panels.review);
-  reviewBody.hidden = !panels.review;
+  reviewBody.hidden = !panels.review && sheets.opened !== "review";
   const group = state.groupBy === "none" ? void 0 : groupOf[state.groupBy];
   review.update(list, { selected: state.active, group, groupsClosed: Boolean(group) && list.length > 150 });
   state.checked = review.checked();
@@ -633,9 +649,22 @@ var welcome = el(
   { class: "Welcome Glass" },
   el("h1", {}, "Clash review"),
   el("p", {}, "Open the IFC models of the project, make clash sets, and run them. Then review each clash and give it a status. The files stay on this computer."),
-  el("div", { class: "Row" }, primary(button("Open IFC files", () => fileInput.click(), "folder_open")), button("Load example", () => void open([SAMPLE])))
+  el("div", { class: "Row" }, primary(button("Open IFC files", () => fileInput.click(), "folder_open")), button("Load example", () => void openExample()))
 );
 var hud = el("div", { class: "Hud" }, side, rail, kpis, inspector, busyNote, welcome, reviewPanel);
+var sheets = sheetBar({
+  root: hud,
+  items: [
+    { id: "side", label: "Clash sets", icon: "tune", panel: side },
+    { id: "review", label: "Review", icon: "table_rows", panel: reviewPanel }
+  ],
+  covered: () => !inspector.hidden && Boolean(active()),
+  onChange: () => {
+    state.active = null;
+    paint();
+  }
+});
+hud.append(sheets);
 function paint() {
   if (state.active && !active()) state.active = null;
   state.ruleId = rule()?.id ?? null;
@@ -644,7 +673,7 @@ function paint() {
   modelsSheet.update(models.map((model) => ({ id: model.id, name: model.displayName, count: open2.filter((item) => item.a.model === model.id || item.b.model === model.id).length })));
   setsSheet.update(rules(), { selected: state.ruleId });
   hud.classList.toggle("is-hidden", state.hidden);
-  side.hidden = !panels.side;
+  side.hidden = !panels.side && sheets.opened !== "side";
   rail.hidden = panels.side;
   welcome.hidden = models.length > 0 || Boolean(state.busy);
   busyNote.hidden = !state.busy;
@@ -654,6 +683,7 @@ function paint() {
   paintReview();
   paintKpis();
   paintInspector();
+  sheets.refresh();
 }
 document.body.append(el("div", { class: "App" }, viewer, overlay, tag, hud, people));
 subscribe(context, (data) => data.plugins.clash, paint);
@@ -680,8 +710,10 @@ window.addEventListener("keydown", (event) => {
 });
 window.bonsai = { engine, context, lib, ready: true };
 var storage = opfsStorage("coordinate");
-var sources = new URLSearchParams(location.search).getAll("src");
-if (sources.length) await open(sources.map((src) => new URL(src, location.href).href));
+var query = new URLSearchParams(location.search);
+var sources = query.getAll("src");
+if (query.has("example")) await openExample();
+else if (sources.length) await open(sources.map((src) => new URL(src, location.href).href));
 else if (storage.supported) {
   const saved = await storage.read();
   if (saved) await busy("Opening the last session\u2026", () => loadModel(context, saved));

@@ -104,6 +104,8 @@ The apps show what the layers make possible. Each app is a short file on top of 
 | [Scripts with no viewer](guides/headless.md) | Read IFC files in Node, in a worker or in a test |
 | [The globe](guides/globe.md) | Tilesets of `.ifcview` tiles on the earth, flights, pins |
 | [Clash coordination](guides/clash.md) | Clash sets, the status of each clash, the IfcClash JSON |
+| [Authoring](guides/author.md) | Types with layers, profiles and constituents; walls, slabs, columns, beams, doors and windows |
+| [Drawings and sheets](guides/drawings.md) | Plans, sections and elevations as semantic SVG; comments, tags and dimensions; sheets |
 
 ## Reference
 

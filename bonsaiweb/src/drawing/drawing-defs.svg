@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+<!-- The patterns and markers of Bonsai Web that Bonsai's assets do not have. -->
+<pattern id="insulation" patternUnits="userSpaceOnUse" width="3" height="3"><rect width="3" height="3" fill="#fff"/><path d="M0,3 Q0.75,0 1.5,1.5 T3,0" fill="none" stroke="#000" stroke-width="0.1"/></pattern>
+<marker id="leader" markerWidth="4" markerHeight="4" refX="0" refY="2" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M4,0 L0,2 L4,4 Z" fill="#000"/></marker>
+</svg>

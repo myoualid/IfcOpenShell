@@ -23,7 +23,7 @@
 import * as lib from '@aeco-dev/bonsaiweb';
 import { attachUndo, autosave, clearUndo, createContext, createEngine, liveFile, loadModel, opfsStorage, pickFile, psetValues, readContextData, redo, undo, update } from '@aeco-dev/bonsaiweb';
 import type { Context } from '@aeco-dev/bonsaiweb';
-import { isTyping } from '@aeco-dev/bonsaiweb/gui';
+import { isTyping, watchCompact } from '@aeco-dev/bonsaiweb/gui';
 import type { File as IfcFile } from '@aeco-dev/ifcopenshell';
 import { fetchProject } from './project.js';
 import type { ReviewProject } from './project.js';
@@ -145,7 +145,7 @@ async function dollarRate( file: IfcFile, root: string | null ): Promise<Record<
 }
 
 // The review shown, and its context: Ctrl+Z and Ctrl+Y act on it.
-let shown: { root: HTMLElement, context: Context } | null = null;
+let shown: { root: HTMLElement, context: Context, stopCompact: () => void } | null = null;
 
 // Opens the review of an IFC: in place of the review shown, if there is one.
 // An empty model has no data of its own to keep.
@@ -187,9 +187,11 @@ async function show( project: ReviewProject, source: Blob & { name: string }, pa
 	const rates = await dollarRate( file, review().cost?.root ?? null );
 
 	shown?.root.remove();
+	shown?.stopCompact();
 	status.hidden = true;
 	const mounted = mountReview( { context, programme, review, project, rates, extraTabs, progress, openFile } );
-	shown = { root: mounted.root, context };
+	// a small screen has the class is-compact (css/page.css)
+	shown = { root: mounted.root, context, stopCompact: watchCompact( mounted.root ) };
 	mounted.open( params.get( 'select' ) );
 	const tab = params.get( 'tab' );
 	if ( tab ) mounted.showTab( tab );
