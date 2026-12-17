@@ -1331,8 +1331,8 @@ public:
     // selection, and show all does not bring them back. Object ids are never
     // reused, so a model loaded later cannot be affected. A model left with no
     // object is removed with its GPU memory; its session ids are returned.
-    // The geometry of a removed object in a model that keeps other objects
-    // stays on the GPU until that model goes.
+    // In a model that keeps other objects, geometry leaves the GPU by chunk:
+    // when every object of a chunk is removed.
     std::vector<std::uint32_t> removeObjects(const std::vector<std::uint32_t>& object_ids);
     bool isObjectRemoved(std::uint32_t object_id) const { return visibility_.isRemoved(object_id); }
     bool isObjectHidden(std::uint32_t object_id) const { return visibility_.isHidden(object_id); }
@@ -1382,6 +1382,12 @@ public:
     void setObjectsRotation(const std::vector<std::uint32_t>& object_ids,
                             const float origin[3], const float axis[3], float angle_rad);
     void clearObjectRotations();
+
+    // Move objects for good: `matrix` (4x4, column-major, metres) goes before
+    // the placement of each one, in the frame of its file. The mesh stays; the
+    // bounds follow, so culling and picking use the new place. For an edit of
+    // a placement; setObjectsOffset is the animation aid.
+    void moveObjects(const std::vector<std::uint32_t>& object_ids, const double matrix[16]);
 
     // Global X-ray: translucent everything. Flips the frame uniform's alpha cap;
     // the cull classifier routes every instance through the transparent pass.

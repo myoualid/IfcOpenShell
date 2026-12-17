@@ -1755,6 +1755,15 @@
       clearRotations: function () {
         if (typeof Module._ifcv_clear_rotations_c === 'function') Module._ifcv_clear_rotations_c();
       },
+      // Move objects for good, after an edit of their placements: `matrix`
+      // (4x4, column-major, metres) goes before the placement of each one, in
+      // the frame of its file. No mesh is made again; culling and picking use
+      // the new place.
+      moveObjects: function (x, matrix) {
+        withDoubles(matrix, 16, function (mp) {
+          withIdArray(resolveIds(x), function (ptr, n) { Module._ifcv_move_objects_c(ptr, n, mp); });
+        });
+      },
 
       // ---- Scripted section planes ----------------------------------------------
 

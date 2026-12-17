@@ -7810,7 +7810,7 @@ std::vector<std::uint32_t> ViewportCore::removeObjects(const std::vector<std::ui
     // A model whose every object is now removed leaves the scene. Instances
     // with object_id 0 cannot be removed, so they keep their model.
     std::vector<std::uint32_t> emptied;
-    for (const auto& [session_model_id, m] : models_gpu_) {
+    for (auto& [session_model_id, m] : models_gpu_) {
         if (m.instances.empty()) continue;
         bool touched = false;
         bool all = true;
@@ -7821,6 +7821,15 @@ std::vector<std::uint32_t> ViewportCore::removeObjects(const std::vector<std::ui
             ++removed_instance_count_;
         }
         if (all && touched) emptied.push_back(session_model_id);
+        if (all || !touched) continue;
+        // A chunk with only removed objects is never drawn again.
+        for (std::size_t ci = 0; ci < m.chunks.size(); ++ci) {
+            const auto& ids = m.chunks[ci].instance_ids;
+            const bool gone = !ids.empty() && std::all_of(ids.begin(), ids.end(), [&](std::uint32_t i) {
+                return i < m.instances.size() && visibility_.isRemoved(m.instances[i].object_id);
+            });
+            if (gone) unloadChunk(m, ci);
+        }
     }
     for (std::uint32_t session_model_id : emptied) removeModel(session_model_id);
     Log::info().noquote().nospace() << "[wgpu] removed " << wanted.size() << " objects, "
@@ -7929,6 +7938,25 @@ void ViewportCore::clearObjectRotations() {
     shadow_dirty_ = true;
     line_accum_count_ = 0;
     host_->requestFrame();
+}
+
+void ViewportCore::moveObjects(const std::vector<std::uint32_t>& object_ids,
+                               const double matrix[16]) {
+    if (object_ids.empty()) return;
+    const std::unordered_set<std::uint32_t> wanted(object_ids.begin(), object_ids.end());
+    const Eigen::Map<const Eigen::Matrix4d> move(matrix);
+    for (auto& [session_model_id, m] : models_gpu_) {
+        bool touched = false;
+        for (InstanceInfo& inst : m.instances) {
+            if (wanted.find(inst.object_id) == wanted.end()) continue;
+            Eigen::Map<Eigen::Matrix4d> placement(inst.placement_transformation);
+            placement = (move * placement).eval();
+            touched = true;
+        }
+        if (touched) recomposeAndUploadModel(session_model_id);
+    }
+    shadow_dirty_ = true;
+    line_accum_count_ = 0;
 }
 
 void ViewportCore::clearObjectMaterials() {
