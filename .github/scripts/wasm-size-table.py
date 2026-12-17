@@ -1,0 +1,309 @@
+# /// script
+# ///
+"""Print the sizes of a native WASM build as Markdown tables.
+
+Used by `.github/workflows/build-ifcopenshell-native-wasm.yml`. The tables go
+to stdout and, when GITHUB_STEP_SUMMARY is set, to the job summary.
+
+For each `.wasm`: file size, gzip size, and the code, data, import, export
+and custom sections, with the number of imports and exports and the bytes of
+their names. For each glue file: size, gzip size, and the bytes of mangled
+C++ names in it.
+
+It also checks that each plugin finds its imports: in the exports of the main
+module, in the exports of the plugins it depends on (transitively, from the
+manifest), or in the JS imports of the glue. The loader passes
+`allowUndefined: true`, so a missing function fails only when it is called.
+"""
+
+from __future__ import annotations
+
+import argparse
+import gzip
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+SECTION_NAMES = {
+    0: "custom", 1: "type", 2: "import", 3: "function", 4: "table", 5: "memory",
+    6: "global", 7: "export", 8: "start", 9: "element", 10: "code", 11: "data",
+    12: "datacount", 13: "tag",
+}
+
+# Provided by the dynamic linker itself, not by an export.
+LINKER_PROVIDED = {
+    "memory", "__indirect_function_table", "__memory_base", "__table_base",
+    "__stack_pointer", "__stack_high", "__stack_low", "__heap_base",
+}
+
+GLUE_FILES = ["ifcopenshell_wasm.mjs", "ifcopenshell_wasm.node.mjs", "ifcopenshell_api.mjs"]
+MANGLED = re.compile(r"\b_{1,3}Z[A-Za-z0-9_$]+")
+
+
+def uleb(buf: bytes, pos: int) -> tuple[int, int]:
+    result = shift = 0
+    while True:
+        byte = buf[pos]
+        pos += 1
+        result |= (byte & 0x7F) << shift
+        if not byte & 0x80:
+            return result, pos
+        shift += 7
+
+
+def name(buf: bytes, pos: int) -> tuple[str, int]:
+    length, pos = uleb(buf, pos)
+    return buf[pos:pos + length].decode("utf-8", "replace"), pos + length
+
+
+def limits(buf: bytes, pos: int) -> int:
+    flags = buf[pos]
+    _, pos = uleb(buf, pos + 1)
+    if flags & 1:
+        _, pos = uleb(buf, pos)
+    return pos
+
+
+class Wasm:
+    def __init__(self, path: Path):
+        self.path = path
+        data = path.read_bytes()
+        self.size = len(data)
+        self.gzip = len(gzip.compress(data, 6))
+        self.sections: dict[str, int] = {}
+        self.custom: dict[str, int] = {}
+        self.imports: list[tuple[str, str, int]] = []
+        self.exports: list[tuple[str, int]] = []
+        if data[:4] != b"\0asm":
+            raise ValueError(f"{path} is not a wasm module")
+        pos = 8
+        while pos < len(data):
+            sid = data[pos]
+            size, body = uleb(data, pos + 1)
+            end = body + size
+            label = SECTION_NAMES.get(sid, f"id{sid}")
+            if sid == 0:
+                custom_name, _ = name(data, body)
+                self.custom[custom_name] = self.custom.get(custom_name, 0) + (end - pos)
+            self.sections[label] = self.sections.get(label, 0) + (end - pos)
+            if sid == 2:
+                self._imports(data, body)
+            elif sid == 7:
+                self._exports(data, body)
+            pos = end
+
+    def _imports(self, data: bytes, pos: int) -> None:
+        count, pos = uleb(data, pos)
+        for _ in range(count):
+            module, pos = name(data, pos)
+            field, pos = name(data, pos)
+            kind = data[pos]
+            pos += 1
+            if kind == 0:
+                _, pos = uleb(data, pos)
+            elif kind == 1:
+                pos = limits(data, pos + 1)
+            elif kind == 2:
+                pos = limits(data, pos)
+            elif kind == 3:
+                pos += 2
+            elif kind == 4:
+                _, pos = uleb(data, pos + 1)
+            else:
+                raise ValueError(f"unknown import kind {kind} in {self.path}")
+            self.imports.append((module, field, kind))
+
+    def _exports(self, data: bytes, pos: int) -> None:
+        count, pos = uleb(data, pos)
+        for _ in range(count):
+            field, pos = name(data, pos)
+            kind = data[pos]
+            _, pos = uleb(data, pos + 1)
+            self.exports.append((field, kind))
+
+    @property
+    def import_name_bytes(self) -> int:
+        return sum(len(m.encode()) + len(f.encode()) for m, f, _ in self.imports)
+
+    @property
+    def export_name_bytes(self) -> int:
+        return sum(len(f.encode()) for f, _ in self.exports)
+
+    def export_names(self) -> set[str]:
+        return {f for f, _ in self.exports}
+
+
+def mb(value: int) -> str:
+    return f"{value / 1e6:.2f}"
+
+
+def glue_imports(text: str) -> set[str]:
+    """Keys of the `wasmImports` object, which the dynamic linker searches."""
+    match = re.search(r"\bwasmImports\s*=\s*\{", text)
+    if not match:
+        return set()
+    end = text.find("}", match.end())
+    return set(re.findall(r"([A-Za-z_$][\w$]*)\s*:", text[match.end():end]))
+
+
+def wasm_table(rows: list[Wasm], root: Path) -> list[str]:
+    lines = [
+        "| file | size MB | gzip MB | code MB | data MB | imports | import names MB | exports | export names MB | custom MB |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    total = {"size": 0, "gzip": 0, "code": 0, "data": 0, "in": 0, "inb": 0, "ex": 0, "exb": 0, "custom": 0}
+    for w in rows:
+        custom = w.sections.get("custom", 0)
+        lines.append(
+            f"| {w.path.relative_to(root).as_posix()} | {mb(w.size)} | {mb(w.gzip)} | {mb(w.sections.get('code', 0))} "
+            f"| {mb(w.sections.get('data', 0))} | {len(w.imports)} | {mb(w.import_name_bytes)} "
+            f"| {len(w.exports)} | {mb(w.export_name_bytes)} | {mb(custom)} |"
+        )
+        total["size"] += w.size
+        total["gzip"] += w.gzip
+        total["code"] += w.sections.get("code", 0)
+        total["data"] += w.sections.get("data", 0)
+        total["in"] += len(w.imports)
+        total["inb"] += w.import_name_bytes
+        total["ex"] += len(w.exports)
+        total["exb"] += w.export_name_bytes
+        total["custom"] += custom
+    lines.append(
+        f"| **all .wasm** | **{mb(total['size'])}** | **{mb(total['gzip'])}** | {mb(total['code'])} | {mb(total['data'])} "
+        f"| {total['in']} | {mb(total['inb'])} | {total['ex']} | {mb(total['exb'])} | {mb(total['custom'])} |"
+    )
+    return lines
+
+
+def glue_table(root: Path) -> tuple[list[str], int]:
+    lines = [
+        "| glue file | size MB | gzip MB | mangled names | mangled name MB |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    total = 0
+    for file in GLUE_FILES:
+        path = root / file
+        if not path.is_file():
+            continue
+        data = path.read_bytes()
+        names = MANGLED.findall(data.decode("utf-8", "replace"))
+        total += len(data)
+        lines.append(
+            f"| {file} | {mb(len(data))} | {mb(len(gzip.compress(data, 6)))} | {len(names)} "
+            f"| {mb(sum(len(n) for n in names))} |"
+        )
+    return lines, total
+
+
+def resolve_check(root: Path, main: Wasm, plugins: dict[str, Wasm], manifest: dict) -> tuple[list[str], dict[str, list[str]]]:
+    provided_js: set[str] = set()
+    for file in GLUE_FILES[:2]:
+        path = root / file
+        if path.is_file():
+            provided_js |= glue_imports(path.read_text("utf-8", "replace"))
+
+    deps: dict[str, list[str]] = {}
+    for kind, entries in manifest.items():
+        for pid, entry in entries.items():
+            deps[f"{kind}:{pid}"] = list(entry.get("depends", []))
+
+    def closure(key: str, seen: set[str]) -> set[str]:
+        for dep in deps.get(key, []):
+            if dep not in seen:
+                seen.add(dep)
+                closure(dep, seen)
+        return seen
+
+    main_exports = main.export_names()
+    missing: dict[str, list[str]] = {}
+    lines = [
+        f"Plugin imports that nothing provides (main module exports, dependency plugin exports, "
+        f"or one of the {len(provided_js)} JS imports of the glue):",
+        "",
+        "| plugin | imports | unresolved |",
+        "|---|---:|---:|",
+    ]
+    for key, wasm in plugins.items():
+        provided = set(main_exports) | provided_js
+        for dep in closure(key, set()):
+            if dep in plugins:
+                provided |= plugins[dep].export_names()
+        own = wasm.export_names()
+        unresolved = sorted({
+            field for module, field, _ in wasm.imports
+            if field not in LINKER_PROVIDED and field not in provided and field not in own
+            and module in ("env", "GOT.mem", "GOT.func")
+        })
+        missing[key] = unresolved
+        lines.append(f"| {key} | {len(wasm.imports)} | {len(unresolved)} |")
+    return lines, missing
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("wasm_dir", type=Path)
+    parser.add_argument("--title", default="WASM sizes")
+    parser.add_argument("--missing-out", type=Path, help="write the unresolved imports as JSON")
+    args = parser.parse_args()
+    root: Path = args.wasm_dir
+    if not root.is_dir():
+        print(f"{root} does not exist", file=sys.stderr)
+        return 1
+
+    manifest_path = root / "ifcopenshell_plugins.json"
+    manifest = json.loads(manifest_path.read_text()) if manifest_path.is_file() else {}
+
+    wasm_files = sorted(root.rglob("*.wasm"), key=lambda p: (p.parent != root, p.as_posix()))
+    rows = [Wasm(p) for p in wasm_files]
+    lines = [f"### {args.title}", "", f"`{root}`", ""]
+    lines += wasm_table(rows, root)
+    lines.append("")
+    glue_lines, glue_total = glue_table(root)
+    lines += glue_lines
+    lines.append("")
+    wasm_total = sum(w.size for w in rows)
+    lines.append(f"Total of the .wasm files and the glue files: **{mb(wasm_total + glue_total)} MB**")
+    lines.append("")
+
+    main_wasm = next((w for w in rows if w.path.name == "ifcopenshell_wasm.wasm"), None)
+    if main_wasm:
+        names = [f for f, _ in main_wasm.exports]
+        settings = [n for n in names if "settings_container" in n]
+        lines.append(
+            f"Main module exports: {len(names)}; of these {len(settings)} are `settings_container` "
+            f"({mb(sum(len(n) for n in settings))} MB of names), "
+            f"{sum(1 for n in names if n.startswith('_Z'))} are mangled C++ names."
+        )
+        lines.append("")
+        by_file = {w.path.relative_to(root).as_posix(): w for w in rows}
+        plugins: dict[str, Wasm] = {}
+        for kind, entries in manifest.items():
+            for pid, entry in entries.items():
+                wasm = by_file.get(entry["wasm"])
+                if wasm:
+                    plugins[f"{kind}:{pid}"] = wasm
+        if plugins:
+            check_lines, missing = resolve_check(root, main_wasm, plugins, manifest)
+            lines += check_lines
+            lines.append("")
+            if args.missing_out:
+                args.missing_out.write_text(json.dumps(missing, indent=1))
+            for key, names_missing in missing.items():
+                if names_missing:
+                    print(f"::group::{key}: {len(names_missing)} unresolved imports")
+                    print("\n".join(names_missing))
+                    print("::endgroup::")
+
+    text = "\n".join(lines) + "\n"
+    print(text)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as handle:
+            handle.write(text)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
