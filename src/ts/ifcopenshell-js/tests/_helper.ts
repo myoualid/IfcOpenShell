@@ -10,7 +10,7 @@ const wasmDir = process.env.IFCOPENSHELL_WASM_DIR
 
 export const wasmAvailable = wasmDir !== null
   && existsSync(resolve(wasmDir, 'ifcopenshell_api.mjs'))
-  && existsSync(resolve(wasmDir, 'ifcopenshell_wasm.node.mjs'))
+  && existsSync(resolve(wasmDir, 'ifcopenshell_wasm.mjs'))
   && existsSync(resolve(wasmDir, 'ifcopenshell_wasm.wasm'))
   && existsSync(resolve(wasmDir, 'ifcopenshell_plugins.json'));
 

@@ -2186,7 +2186,7 @@ if NATIVE_WASM:
     )
 
     logger.info("\rBuilding wasm modules...   ")
-    cmake_build(ifcos_build_dir, ["ifcopenshell_wasm", "ifcopenshell_wasm_node"])
+    cmake_build(ifcos_build_dir, ["ifcopenshell_wasm"])
 
 Dependencies.write_install_dirs_json()
 

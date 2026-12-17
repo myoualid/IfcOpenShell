@@ -36,7 +36,7 @@
         log('exports:', Object.keys(wasm).join(', '));
       } catch (error) {
         log('failed to load ./wasm/ifcopenshell_wasm.mjs:', error.message);
-        log('try ./wasm/ifcopenshell_wasm.node.mjs or inspect the declarations in wasm/ifcopenshell_api.d.ts');
+        log('inspect the declarations in wasm/ifcopenshell_api.d.ts');
       }
 
       window.fixture = [

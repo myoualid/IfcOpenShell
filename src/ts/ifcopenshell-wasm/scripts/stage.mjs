@@ -17,7 +17,6 @@ const DEFAULT_SOURCES = [
 
 const REQUIRED = [
   'ifcopenshell_wasm.mjs',
-  'ifcopenshell_wasm.node.mjs',
   'ifcopenshell_wasm.wasm',
   'ifcopenshell_api.mjs',
   'ifcopenshell_api.d.ts',
@@ -118,7 +117,6 @@ copyRequiredArtifacts(source);
 await Promise.all([
   minifyModule('ifcopenshell_api.mjs'),
   minifyModule('ifcopenshell_wasm.mjs'),
-  minifyModule('ifcopenshell_wasm.node.mjs'),
 ]);
 writeAssetManifest();
 console.log(`Staged IfcOpenShell WASM assets from ${source} -> ${DEST}`);

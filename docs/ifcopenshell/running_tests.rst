@@ -159,7 +159,7 @@ JavaScript/TypeScript package's tests:
    npm test
 
 Set ``IFCOPENSHELL_WASM_DIR`` to the directory containing
-``ifcopenshell_api.mjs``, ``ifcopenshell_wasm.node.mjs``,
+``ifcopenshell_api.mjs``, ``ifcopenshell_wasm.mjs``,
 ``ifcopenshell_wasm.wasm``, and ``ifcopenshell_plugins.json`` before running
 the tests. Tests requiring native WASM artifacts are skipped when this
 variable is unset or the required files are absent.

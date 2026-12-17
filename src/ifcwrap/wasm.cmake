@@ -104,11 +104,10 @@ function(ifcopenshell_configure_wasm_main TARGET ENVIRONMENT OUTPUT_NAME)
     )
 endfunction()
 
+# One glue file for browsers, workers and Node. A Node-only build gave a
+# second glue file that differs from this one only in the environment code.
 add_executable(ifcopenshell_wasm "${IFCOPENSHELL_WASM_ENTRYPOINT}")
-ifcopenshell_configure_wasm_main(ifcopenshell_wasm "web,worker" "ifcopenshell_wasm")
-
-add_executable(ifcopenshell_wasm_node "${IFCOPENSHELL_WASM_ENTRYPOINT}")
-ifcopenshell_configure_wasm_main(ifcopenshell_wasm_node "node" "ifcopenshell_wasm.node")
+ifcopenshell_configure_wasm_main(ifcopenshell_wasm "web,worker,node" "ifcopenshell_wasm")
 
 # Collect plugin targets and manifest entries. Each plugin target copies its
 # output to the plugins directory via an aggregate custom target so that the
@@ -120,7 +119,6 @@ foreach(plugin_target IN LISTS schema_libraries kernel_libraries tree_libraries 
         continue()
     endif()
     add_dependencies(ifcopenshell_wasm ${plugin_target})
-    add_dependencies(ifcopenshell_wasm_node ${plugin_target})
 
     ifcopenshell_wasm_plugin_manifest_entry(${plugin_target} plugin_entry)
     if(plugin_entry)
@@ -168,7 +166,6 @@ add_custom_target(ifcopenshell_wasm_plugins_bundle
     VERBATIM
 )
 add_dependencies(ifcopenshell_wasm ifcopenshell_wasm_plugins_bundle)
-add_dependencies(ifcopenshell_wasm_node ifcopenshell_wasm_plugins_bundle)
 
 # Generate the plugin manifest JSON after all plugins have been copied.
 add_custom_target(ifcopenshell_wasm_plugin_manifest
@@ -180,4 +177,3 @@ add_custom_target(ifcopenshell_wasm_plugin_manifest
     VERBATIM
 )
 add_dependencies(ifcopenshell_wasm ifcopenshell_wasm_plugin_manifest)
-add_dependencies(ifcopenshell_wasm_node ifcopenshell_wasm_plugin_manifest)

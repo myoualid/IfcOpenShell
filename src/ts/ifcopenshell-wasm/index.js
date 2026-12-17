@@ -9,7 +9,6 @@ const WASM_ROOT = join(__dirname, 'wasm');
 
 const REQUIRED_FILES = [
   'ifcopenshell_wasm.mjs',
-  'ifcopenshell_wasm.node.mjs',
   'ifcopenshell_wasm.wasm',
   'ifcopenshell_api.mjs',
   'ifcopenshell_plugins.json',
@@ -56,7 +55,7 @@ export async function resolveWasmAssets(root = WASM_ROOT) {
   }
 
   const manifest = loadManifest(root);
-  const wasmModulePath = join(root, 'ifcopenshell_wasm.node.mjs');
+  const wasmModulePath = join(root, 'ifcopenshell_wasm.mjs');
   const wasmModuleUrl = pathToFileURL(wasmModulePath).href;
   const moduleFactory = (await import(wasmModuleUrl)).default;
   const wasmPath = join(root, 'ifcopenshell_wasm.wasm');

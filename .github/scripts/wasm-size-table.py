@@ -36,7 +36,7 @@ SECTION_NAMES = {
 # __stack_pointer included, comes from the main module's exports or the glue.
 LINKER_PROVIDED = {"memory", "__indirect_function_table", "__memory_base", "__table_base"}
 
-GLUE_FILES = ["ifcopenshell_wasm.mjs", "ifcopenshell_wasm.node.mjs", "ifcopenshell_api.mjs"]
+GLUE_FILES = ["ifcopenshell_wasm.mjs", "ifcopenshell_wasm.node.mjs", "ifcopenshell_api.mjs"]  # .node.mjs: builds before one glue
 MANGLED = re.compile(r"\b_{1,3}Z[A-Za-z0-9_$]+")
 
 

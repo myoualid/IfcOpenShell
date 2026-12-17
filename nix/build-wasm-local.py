@@ -197,7 +197,7 @@ def main() -> int:
              f"-DSCHEMA_VERSIONS={args.schemas}",
              f"-DCMAKE_FIND_ROOT_PATH={';'.join(str(path) for path in prefix)}", "-DCMAKE_PREFIX_PATH=//",
              f"-DBOOST_ROOT={boost}"], env)
-    run(["cmake", "--build", str(build), "--target", "ifcopenshell_wasm", "ifcopenshell_wasm_node"], env)
+    run(["cmake", "--build", str(build), "--target", "ifcopenshell_wasm"], env)
 
     log(f"built: {build / 'ifcwrap' / 'wasm'}")
     log("stage it with: IFCOPENSHELL_WASM_DIR=<that> npm run stage (src/ts/ifcopenshell-wasm)")

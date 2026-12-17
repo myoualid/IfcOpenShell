@@ -31,7 +31,6 @@ EXPECTED_PLUGINS = {
 ARTIFACTS = [
     "ifcopenshell_wasm.wasm",
     "ifcopenshell_wasm.mjs",
-    "ifcopenshell_wasm.node.mjs",
     "ifcopenshell_api.mjs",
     "ifcopenshell_api.d.ts",
     "ifcopenshell_plugins.json",

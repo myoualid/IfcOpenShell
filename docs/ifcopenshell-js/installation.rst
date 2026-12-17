@@ -101,7 +101,7 @@ default ``build/Linux/wasm`` or ``build/Darwin/wasm`` layout. The repository's
 native WASM BuildKit cache.
 
 ``npm run stage`` is what fills ``src/ts/ifcopenshell-wasm/wasm``. Until that
-directory contains ``ifcopenshell_api.mjs``, ``ifcopenshell_wasm.node.mjs``,
+directory contains ``ifcopenshell_api.mjs``, ``ifcopenshell_wasm.mjs``,
 ``ifcopenshell_wasm.wasm``, and ``ifcopenshell_plugins.json``, ``init()``
 reports that the WASM artifacts are missing.
 
