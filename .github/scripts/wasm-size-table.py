@@ -225,6 +225,15 @@ def resolve_check(root: Path, main: Wasm, plugins: dict[str, Wasm], manifest: di
         "| plugin | imports | unresolved |",
         "|---|---:|---:|",
     ]
+    # The main module starts with no plugin loaded: only the glue and its own
+    # exports provide its imports.
+    main_unresolved = sorted({
+        field for module, field, _ in main.imports
+        if field not in LINKER_PROVIDED and field not in provided_js and field not in main_exports
+        and module in ("env", "GOT.mem", "GOT.func")
+    })
+    missing["main"] = main_unresolved
+    lines.append(f"| main module | {len(main.imports)} | {len(main_unresolved)} |")
     for key, wasm in plugins.items():
         provided = set(main_exports) | provided_js
         for dep in closure(key, set()):
