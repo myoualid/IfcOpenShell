@@ -32,11 +32,9 @@ SECTION_NAMES = {
     12: "datacount", 13: "tag",
 }
 
-# Provided by the dynamic linker itself, not by an export.
-LINKER_PROVIDED = {
-    "memory", "__indirect_function_table", "__memory_base", "__table_base",
-    "__stack_pointer", "__stack_high", "__stack_low", "__heap_base",
-}
+# Given to each module by the dynamic linker when it loads it. Everything else,
+# __stack_pointer included, comes from the main module's exports or the glue.
+LINKER_PROVIDED = {"memory", "__indirect_function_table", "__memory_base", "__table_base"}
 
 GLUE_FILES = ["ifcopenshell_wasm.mjs", "ifcopenshell_wasm.node.mjs", "ifcopenshell_api.mjs"]
 MANGLED = re.compile(r"\b_{1,3}Z[A-Za-z0-9_$]+")
@@ -144,8 +142,24 @@ def glue_imports(text: str) -> set[str]:
     match = re.search(r"\bwasmImports\s*=\s*\{", text)
     if not match:
         return set()
-    end = text.find("}", match.end())
-    return set(re.findall(r"([A-Za-z_$][\w$]*)\s*:", text[match.end():end]))
+    # Entries such as `__stack_pointer: new WebAssembly.Global({...})` hold
+    # braces: keep only the keys at the object's own depth.
+    keys: set[str] = set()
+    depth = 0
+    start = match.end()
+    for pos in range(start, len(text)):
+        char = text[pos]
+        if char in "({[":
+            depth += 1
+        elif char in ")}]":
+            if depth == 0:
+                break
+            depth -= 1
+        elif depth == 0 and (pos == start or text[pos - 1] in ",{\n \t"):
+            key = re.match(r"\s*([A-Za-z_$][\w$]*)\s*:", text[pos:pos + 200])
+            if key:
+                keys.add(key.group(1))
+    return keys
 
 
 def wasm_table(rows: list[Wasm], root: Path) -> list[str]:
