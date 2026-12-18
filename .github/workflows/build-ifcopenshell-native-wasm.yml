@@ -1,7 +1,7 @@
 name: Build IfcOpenShell Native WASM
 
 # Scratch branch wasm/cgal-pr-test: no wasm build. Runs the CGAL kernels of the
-# wasm built for IfcOpenShell PR 10431 (fork run 50273406716) in Node, with the
+# wasm built for IfcOpenShell PR 10431 (rebased on v0.9.0, fork run 50283122574) in Node, with the
 # PR's own ifcopenshell-wasm and ifcopenshell-js packages.
 
 permissions:
@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           path: IfcOpenShell
-          ref: 28a0b6b4166c1c8c7663921a60c1eb77c14e0da2
+          ref: 7638871e913b245f1afa5656d7ff5a2595c0ddf4
           persist-credentials: false
           sparse-checkout: |
             src/ts
@@ -44,7 +44,7 @@ jobs:
         with:
           name: ifcopenshell-native-wasm
           path: build
-          run-id: 50273406716
+          run-id: 50283122574
           github-token: ${{ github.token }}
 
       - name: Load and run the CGAL kernels
