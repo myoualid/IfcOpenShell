@@ -264,11 +264,48 @@ def resolve_check(root: Path, main: Wasm, plugins: dict[str, Wasm], manifest: di
     return lines, missing
 
 
+def demangle(names: list[str]) -> list[str]:
+    """Readable C++ names, when c++filt is on the PATH."""
+    import shutil
+    import subprocess
+    tool = shutil.which("c++filt")
+    if not tool or not names:
+        return names
+    result = subprocess.run([tool], input="\n".join(names), capture_output=True, text=True)
+    out = result.stdout.splitlines()
+    return out if result.returncode == 0 and len(out) == len(names) else names
+
+
+def names_section(missing: dict[str, list[str]]) -> list[str]:
+    lines = ["#### Unresolved imports per module", ""]
+    for key, names in missing.items():
+        if not names:
+            continue
+        readable = demangle(names)
+        lines.append(f"<details><summary><code>{key}</code>: {len(names)}</summary>")
+        lines.append("")
+        lines.append("| import | demangled |")
+        lines.append("|---|---|")
+        for raw, nice in list(zip(names, readable))[:300]:
+            nice_text = nice.replace("|", "\\|") if nice != raw else ""
+            lines.append(f"| `{raw}` | {nice_text} |")
+        if len(names) > 300:
+            lines.append(f"| ... {len(names) - 300} more | |")
+        lines.append("")
+        lines.append("</details>")
+        lines.append("")
+    if len(lines) == 2:
+        lines.append("None.")
+        lines.append("")
+    return lines
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("wasm_dir", type=Path)
     parser.add_argument("--title", default="WASM sizes")
     parser.add_argument("--missing-out", type=Path, help="write the unresolved imports as JSON")
+    parser.add_argument("--names-in-summary", action="store_true", help="list the unresolved names per plugin")
     args = parser.parse_args()
     root: Path = args.wasm_dir
     if not root.is_dir():
@@ -313,6 +350,8 @@ def main() -> int:
             lines.append("")
             if args.missing_out:
                 args.missing_out.write_text(json.dumps(missing, indent=1))
+            if args.names_in_summary:
+                lines += names_section(missing)
             for key, names_missing in missing.items():
                 if names_missing:
                     print(f"::group::{key}: {len(names_missing)} unresolved imports")

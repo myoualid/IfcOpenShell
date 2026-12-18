@@ -1,149 +1,93 @@
 name: Build IfcOpenShell Native WASM
 
-permissions: {}
+# Scratch branch wasm/upstream-proof: this file holds a proof job that builds
+# nothing. It keeps this file name because workflow_dispatch needs a workflow
+# file that exists on the default branch.
+#
+# It checks the published packages @ifcopenshell/wasm 0.9.0 and
+# @aeco-dev/ifcopenshell 0.0.0-alpha.20261213: plugin imports that nothing
+# provides (static), the errors of real calls in Node (runtime), and links to
+# the upstream source lines that cause them.
+
+permissions:
+  contents: read
 
 on:
   workflow_dispatch:
-  # Publish @aeco-dev packages builds the wasm of @aeco-dev/ifcopenshell with this workflow.
-  workflow_call:
-    secrets:
-      BUILD_REPO_TOKEN:
-        required: false
+
+env:
+  UPSTREAM_SHA: ae1200db8d22395b3c4a20ebd16030746fc35ce9
+  IFC4_FILE: src/ifcopenshell-python/test/fixtures/geom/advanced_brep_through_hole_9570.ifc
+  IFC4X3_FILE: src/ifcopenshell-python/test/fixtures/geom/simple_sweep_1.ifc
 
 jobs:
-  build:
+  proof:
     runs-on: ubuntu-22.04
-
     steps:
-      - name: Set up uv
-        uses: astral-sh/setup-uv@v10.3.3
-
-      - name: Install Python
-        # Installs latest Python version so it's preferred by uv over system Python.
-        run: uv python install
-
-      - name: Install Clang
-        # The binding generator's `clang` bindings are pinned in pyproject.toml and
-        # need a matching libclang, which is newer than the runner's distribution
-        # Clang, so the LLVM repository's Clang is registered as the default one.
-        run: |
-          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
-          sudo add-apt-repository -y "deb http://apt.llvm.org/jammy/ llvm-toolchain-jammy-21 main"
-          sudo apt-get update
-          sudo apt-get install -y clang-21 libclang-21-dev
-          sudo update-alternatives --install /usr/bin/clang++ clang++ /usr/lib/llvm-21/bin/clang++ 200
+      - name: Checkout scripts and test files
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts
+            src/ifcopenshell-python/test/fixtures/geom
 
       - name: Set up Node
-        # For the basic I/O tests, which drive the built artifacts through the
-        # TypeScript API on Node.
         uses: actions/setup-node@v7.1.0
         with:
           node-version: '24'
 
-      - name: Checkout Repository
-        uses: actions/checkout@v7.0.1
-        with:
-          submodules: recursive
-          path: IfcOpenShell
-          persist-credentials: false
-
-      - name: Checkout Build Repository
-        uses: actions/checkout@v7.0.1
-        with:
-          repository: IfcOpenShell/build-outputs
-          path: ifcopenshell_build
-          ref: wasm-native
-          lfs: true
-          # A fork has no BUILD_REPO_TOKEN, and an empty token stops the checkout. The
-          # build repository is public: the token of the run can read it. The push
-          # below then fails, which that step permits.
-          token: ${{ secrets.BUILD_REPO_TOKEN || github.token }}
-          persist-credentials: true
-
-      - name: Read pinned emsdk version
-        id: emsdk
-        run: echo "version=$(jq -r .emsdk.version IfcOpenShell/nix/sources.lock.json)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache emsdk
-        uses: actions/cache@v6.1.0
-        with:
-          path: ifcopenshell_build/Linux/wasm/emsdk
-          key: emsdk-${{ steps.emsdk.outputs.version }}-${{ runner.os }}
-
-      - name: Unpack Dependencies
+      - name: Fetch the packages
         run: |
-          cd ifcopenshell_build
-          uv run ../IfcOpenShell/nix/cache_dependencies.py unpack
+          mkdir -p "$RUNNER_TEMP/pkgs/up" "$RUNNER_TEMP/pkgs/aeco"
+          cd "$RUNNER_TEMP/pkgs/up" && npm pack @ifcopenshell/wasm@0.9.0 && tar xzf ./*.tgz
+          npm view @ifcopenshell/wasm@0.9.0 gitHead
+          cd "$RUNNER_TEMP/pkgs/aeco" && npm pack @aeco-dev/ifcopenshell@0.0.0-alpha.20261213 && tar xzf ./*.tgz
+          ls "$RUNNER_TEMP/pkgs/up/package/wasm" "$RUNNER_TEMP/pkgs/aeco/package/wasm/wasm"
+          {
+            echo "## Proof: plugin imports of the published wasm packages"
+            echo
+            echo "No build. \`@ifcopenshell/wasm@0.9.0\` was built from IfcOpenShell commit"
+            echo "[\`${UPSTREAM_SHA:0:10}\`](https://github.com/IfcOpenShell/IfcOpenShell/commit/$UPSTREAM_SHA) (npm \`gitHead\`)."
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: ccache
-        uses: hendrikmuhs/ccache-action@v1.2.24
-        with:
-          key: ubuntu-22.04-${{ runner.arch }}-wasm-native
-          # Distro ccache is < 4.10, too old for the job summary, install from GitHub releases.
-          install: binary
+      - name: Static check, @ifcopenshell/wasm 0.9.0
+        run: python3 .github/scripts/wasm-size-table.py "$RUNNER_TEMP/pkgs/up/package/wasm" --title "Static check: @ifcopenshell/wasm 0.9.0" --names-in-summary
 
-      - name: Build
-        env:
-          # Keep the dependency install dir inside the cached repository, matching the pyodide flow.
-          BUILD_DIR: ${{ github.workspace }}/ifcopenshell_build
-        # `--with` provides the bindgen extra to the interpreter that cmake uses
-        # to regenerate the C API bindings.
-        run: uv run --with clang==21.1.7 ./IfcOpenShell/nix/build-all.py -v --native-wasm --build-cfg Release
+      - name: Static check, @aeco-dev/ifcopenshell 0.0.0-alpha.20261213
+        run: python3 .github/scripts/wasm-size-table.py "$RUNNER_TEMP/pkgs/aeco/package/wasm/wasm" --title "Static check: @aeco-dev/ifcopenshell 0.0.0-alpha.20261213" --names-in-summary
 
-      - name: Verify artifacts
-        run: uv run IfcOpenShell/.github/scripts/verify-wasm-artifacts.py
-
-      - name: Measure the build output
-        # Sizes of each .wasm (code, data, import and export sections) and glue
-        # file, and the plugin imports that nothing provides, in the job summary.
-        run: uv run IfcOpenShell/.github/scripts/wasm-size-table.py ifcopenshell_build/Linux/wasm/build/ifcopenshell/build/ifcwrap/wasm --title "Build output"
-
-      - name: Run the basic I/O tests
-        # `tests/io.test.ts` is the port of `test/tests.py`; it runs against the
-        # artifacts built above, through the `ifcopenshell` package on Node.
-        env:
-          IFCOPENSHELL_WASM_DIR: ${{ github.workspace }}/ifcopenshell_build/Linux/wasm/build/ifcopenshell/build/ifcwrap/wasm
+      - name: Runtime check, ifcopenshell 0.9.0
         run: |
-          cd IfcOpenShell/src/ts/ifcopenshell-wasm
-          npm ci
-          npm run stage
-          cd ../ifcopenshell-js
-          npm ci
-          uv run --no-project --python 3.13 --no-binary-package mypy --with-requirements ../../transpiler/requirements.txt --with ifcopenshell==0.9.0.post1 python ../../transpiler/generate.py
-          npm run build
-          npm test -- tests/io.test.ts tests/plugins.test.ts
+          dir="$RUNNER_TEMP/run/up"
+          mkdir -p "$dir" && cd "$dir"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund ifcopenshell@0.9.0
+          npm ls --all @ifcopenshell/wasm ifcopenshell
+          cp "$GITHUB_WORKSPACE/.github/scripts/wasm-runtime-probe.mjs" .
+          node wasm-runtime-probe.mjs ifcopenshell "$GITHUB_WORKSPACE/$IFC4_FILE" "$GITHUB_WORKSPACE/$IFC4X3_FILE" \
+            "Runtime check: ifcopenshell 0.9.0 with @ifcopenshell/wasm 0.9.0"
 
-      - name: Measure the staged package
-        # The package minifies the glue files when it stages them.
-        if: ${{ !cancelled() && hashFiles('IfcOpenShell/src/ts/ifcopenshell-wasm/wasm/ifcopenshell_plugins.json') != '' }}
-        run: uv run IfcOpenShell/.github/scripts/wasm-size-table.py IfcOpenShell/src/ts/ifcopenshell-wasm/wasm --title "Staged package"
-
-      - name: Upload Build Logs
-        if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: build-logs-native-wasm
-          path: |
-            ifcopenshell_build/*/*/logs/*.log
-          retention-days: 30
-
-      - name: Pack Dependencies
+      - name: Runtime check, @aeco-dev/ifcopenshell 0.0.0-alpha.20261213
         run: |
-          cd ifcopenshell_build
-          uv run ../IfcOpenShell/nix/cache_dependencies.py pack
+          dir="$RUNNER_TEMP/run/aeco"
+          mkdir -p "$dir" && cd "$dir"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund @aeco-dev/ifcopenshell@0.0.0-alpha.20261213
+          cp "$GITHUB_WORKSPACE/.github/scripts/wasm-runtime-probe.mjs" .
+          node wasm-runtime-probe.mjs @aeco-dev/ifcopenshell "$GITHUB_WORKSPACE/$IFC4_FILE" "$GITHUB_WORKSPACE/$IFC4X3_FILE" \
+            "Runtime check: @aeco-dev/ifcopenshell 0.0.0-alpha.20261213"
 
-      - name: Commit and Push Changes to Build Repository
+      - name: Links to the cause in upstream
         run: |
-          cd ifcopenshell_build
-          git config user.name "IfcOpenBot"
-          git config user.email "ifcopenbot@ifcopenshell.org"
-          git add */*/install/cache-*.tar.gz
-          git commit -m "Update build artifacts [skip ci]" || echo "No changes to commit"
-          git push || echo "Push failed"
-
-      - name: Upload WASM artifacts
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: ifcopenshell-native-wasm
-          path: ifcopenshell_build/Linux/wasm/build/ifcopenshell/build/ifcwrap/wasm
-          retention-days: 30
+          base="https://github.com/IfcOpenShell/IfcOpenShell/blob/$UPSTREAM_SHA"
+          {
+            echo "### Cause in upstream (commit \`${UPSTREAM_SHA:0:10}\`)"
+            echo
+            echo "- [src/ifcwrap/wasm.cmake#L25-L37]($base/src/ifcwrap/wasm.cmake#L25-L37):"
+            echo "  \`-Wl,--no-whole-archive\` after IfcParse ends the --whole-archive that MAIN_MODULE=1 opens;"
+            echo "  IfcGeom, plugin and the system libraries then give the main module only what it uses itself."
+            echo "- [src/ifcgeom/kernels/CMakeLists.txt#L133-L145]($base/src/ifcgeom/kernels/CMakeLists.txt#L133-L145):"
+            echo "  tree (and serializer) plugins do not link OCCT and expect the OpenCASCADE kernel to export all of it."
+          } >> "$GITHUB_STEP_SUMMARY"
