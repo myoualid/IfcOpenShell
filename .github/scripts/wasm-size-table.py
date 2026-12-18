@@ -222,6 +222,17 @@ def resolve_check(root: Path, main: Wasm, plugins: dict[str, Wasm], manifest: di
     for kind, entries in manifest.items():
         for pid, entry in entries.items():
             deps[f"{kind}:{pid}"] = list(entry.get("depends", []))
+    manifest_keys = set(deps)
+    # Mapping and document plugins read the schema classes of their schema. A
+    # manifest that does not list that schema plugin (upstream 0.9.0) relies on
+    # the application to load it first: count it as a dependency.
+    inferred = []
+    for key in deps:
+        kind, pid = key.split(":", 1)
+        schema = f"schema:{pid.rsplit('.', 1)[-1]}"
+        if kind in ("mapping", "document") and schema in manifest_keys and schema not in deps[key]:
+            deps[key].append(schema)
+            inferred.append(key)
 
     def closure(key: str, seen: set[str]) -> set[str]:
         for dep in deps.get(key, []):
@@ -234,7 +245,9 @@ def resolve_check(root: Path, main: Wasm, plugins: dict[str, Wasm], manifest: di
     missing: dict[str, list[str]] = {}
     lines = [
         f"Plugin imports that nothing provides (main module exports, dependency plugin exports, "
-        f"or one of the {len(provided_js)} JS imports of the glue):",
+        f"or one of the {len(provided_js)} JS imports of the glue)"
+        + (f". The manifest lists no schema plugin for {len(inferred)} mapping and document plugins: "
+           "they are checked with the schema plugin of their schema." if inferred else "."),
         "",
         "| plugin | imports | unresolved |",
         "|---|---:|---:|",

@@ -19,6 +19,7 @@ env:
   UPSTREAM_SHA: ae1200db8d22395b3c4a20ebd16030746fc35ce9
   IFC4_FILE: src/ifcopenshell-python/test/fixtures/geom/advanced_brep_through_hole_9570.ifc
   IFC4X3_FILE: src/ifcopenshell-python/test/fixtures/geom/simple_sweep_1.ifc
+  LOFT_FILE: src/ifcopenshell-python/test/fixtures/geom/function_sampling.ifc
 
 jobs:
   proof:
@@ -69,7 +70,7 @@ jobs:
           npm ls --all @ifcopenshell/wasm ifcopenshell
           cp "$GITHUB_WORKSPACE/.github/scripts/wasm-runtime-probe.mjs" .
           node wasm-runtime-probe.mjs ifcopenshell "$GITHUB_WORKSPACE/$IFC4_FILE" "$GITHUB_WORKSPACE/$IFC4X3_FILE" \
-            "Runtime check: ifcopenshell 0.9.0 with @ifcopenshell/wasm 0.9.0"
+            "Runtime check: ifcopenshell 0.9.0 with @ifcopenshell/wasm 0.9.0" "$GITHUB_WORKSPACE/$LOFT_FILE"
 
       - name: Runtime check, @aeco-dev/ifcopenshell 0.0.0-alpha.20261213
         run: |
@@ -79,7 +80,7 @@ jobs:
           npm install --no-audit --no-fund @aeco-dev/ifcopenshell@0.0.0-alpha.20261213
           cp "$GITHUB_WORKSPACE/.github/scripts/wasm-runtime-probe.mjs" .
           node wasm-runtime-probe.mjs @aeco-dev/ifcopenshell "$GITHUB_WORKSPACE/$IFC4_FILE" "$GITHUB_WORKSPACE/$IFC4X3_FILE" \
-            "Runtime check: @aeco-dev/ifcopenshell 0.0.0-alpha.20261213"
+            "Runtime check: @aeco-dev/ifcopenshell 0.0.0-alpha.20261213" "$GITHUB_WORKSPACE/$LOFT_FILE"
 
       - name: Links to the cause in upstream
         run: |
@@ -91,5 +92,5 @@ jobs:
             echo "  \`-Wl,--no-whole-archive\` after IfcParse ends the --whole-archive that MAIN_MODULE=1 opens;"
             echo "  IfcGeom, plugin and the system libraries then give the main module only what it uses itself."
             echo "- [src/ifcgeom/kernels/CMakeLists.txt#L133-L145]($base/src/ifcgeom/kernels/CMakeLists.txt#L133-L145):"
-            echo "  tree (and serializer) plugins do not link OCCT and expect the OpenCASCADE kernel to export all of it."
+            echo "  tree plugins (and the stp, igs and svg serializers) do not link OCCT and expect the OpenCASCADE kernel to export all of it."
           } >> "$GITHUB_STEP_SUMMARY"

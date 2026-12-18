@@ -8,10 +8,10 @@
 // is instantiated: a call that fails that way records the import's name.
 //
 // Usage: copy next to the package's node_modules, then
-// node wasm-runtime-probe.mjs <package> <ifc4 file> <ifc4x3 file> <title>
+// node wasm-runtime-probe.mjs <package> <ifc4 file> <ifc4x3 file> <title> [<ifc4x3 file with sectioned solids>]
 import { readFileSync, appendFileSync } from 'node:fs';
 
-const [pkg, ifc4Path, ifc4x3Path, title] = process.argv.slice(2);
+const [pkg, ifc4Path, ifc4x3Path, title, loftPath] = process.argv.slice(2);
 const missingCalls = [];
 
 const OriginalInstance = WebAssembly.Instance;
@@ -88,17 +88,21 @@ await step('init', async () => {
 });
 const raw = () => runtime?.raw ?? ifc.ifcopenshell;
 
+// As exportToBuffer in ifcopenshell 0.9.0: the preferred representation first,
+// then the other one. The first error is the one reported.
 function writeElement(iterator, serializer) {
-  const tri = () => {
-    const item = iterator.getAsTriangulationElement();
-    serializer.writeTriangulationElement(item);
-  };
-  const brep = () => {
-    const item = iterator.getAsBrepElement();
-    serializer.writeBrepElement(item);
-  };
-  if (serializer.isTesselated()) tri();
-  else brep();
+  const tri = () => serializer.writeTriangulationElement(iterator.getAsTriangulationElement());
+  const brep = () => serializer.writeBrepElement(iterator.getAsBrepElement());
+  const [first, second] = serializer.isTesselated() ? [tri, brep] : [brep, tri];
+  try {
+    first();
+  } catch (error) {
+    try {
+      second();
+    } catch {
+      throw error;
+    }
+  }
 }
 
 function iterate(file, kernel) {
@@ -120,6 +124,8 @@ function serialize(file, format, kernel) {
   const path = `/probe.${format}`;
   const serializer = raw().geom.createGeometrySerializerByPath(format, path, path, settings);
   if (!serializer || serializer.ptr === 0) throw new Error(`createGeometrySerializerByPath('${format}') returned nothing`);
+  // BRep serializers (SVG, STEP) need BRep elements: iterator-output NATIVE (1).
+  if (!serializer.isTesselated()) settings.set('iterator-output', 1);
   serializer.setFile(file);
   serializer.writeHeader();
   const iterator = raw().geom.createIterator(kernel, settings, file, 1);
@@ -159,6 +165,14 @@ if (runtime) {
     return ifc4x3.schema();
   });
   if (ifc4x3) await step('IFC4X3: iterate with opencascade', () => iterate(ifc4x3, 'opencascade'));
+  if (loftPath) {
+    let loft;
+    await step(`open ${loftPath.split('/').pop()}`, () => {
+      loft = ifc.open(readFileSync(loftPath), 'probe-loft.ifc');
+      return loft.schema();
+    });
+    if (loft) await step('IFC4X3 sectioned solids: iterate with opencascade', () => iterate(loft, 'opencascade'));
+  }
 }
 
 const escape = (text) => String(text).replace(/\|/g, '\\|').replace(/\n/g, ' ');
