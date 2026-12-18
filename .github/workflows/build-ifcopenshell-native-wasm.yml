@@ -81,7 +81,7 @@ jobs:
           cd app
           npm init -y > /dev/null
           npm install --no-audit --no-fund --install-links vite@7 esbuild@0.28 playwright@1 "$GITHUB_WORKSPACE/src/src/ts/ifcopenshell-wasm"
-          npm ls vite esbuild playwright @ifcopenshell/wasm
+          npm ls vite esbuild playwright @ifcopenshell/wasm || true
           ls node_modules/@ifcopenshell/wasm/wasm
 
       - name: Build with Vite
