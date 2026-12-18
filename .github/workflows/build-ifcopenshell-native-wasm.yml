@@ -53,10 +53,12 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Static check, @ifcopenshell/wasm 0.9.0
-        run: python3 .github/scripts/wasm-size-table.py "$RUNNER_TEMP/pkgs/up/package/wasm" --title "Static check: @ifcopenshell/wasm 0.9.0" --names-in-summary
+        run: |
+          python3 .github/scripts/wasm-size-table.py "$RUNNER_TEMP/pkgs/up/package/wasm" --title "Static check: @ifcopenshell/wasm 0.9.0" --names-in-summary
 
       - name: Static check, @aeco-dev/ifcopenshell 0.0.0-alpha.20261213
-        run: python3 .github/scripts/wasm-size-table.py "$RUNNER_TEMP/pkgs/aeco/package/wasm/wasm" --title "Static check: @aeco-dev/ifcopenshell 0.0.0-alpha.20261213" --names-in-summary
+        run: |
+          python3 .github/scripts/wasm-size-table.py "$RUNNER_TEMP/pkgs/aeco/package/wasm/wasm" --title "Static check: @aeco-dev/ifcopenshell 0.0.0-alpha.20261213" --names-in-summary
 
       - name: Runtime check, ifcopenshell 0.9.0
         run: |
