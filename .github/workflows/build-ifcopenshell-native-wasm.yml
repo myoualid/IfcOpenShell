@@ -85,6 +85,11 @@ jobs:
       - name: Verify artifacts
         run: uv run IfcOpenShell/.github/scripts/verify-wasm-artifacts.py
 
+      - name: Measure the build output
+        # Sizes of each .wasm (code, data, import and export sections) and glue
+        # file, and the plugin imports that nothing provides, in the job summary.
+        run: uv run IfcOpenShell/.github/scripts/wasm-size-table.py ifcopenshell_build/Linux/wasm/build/ifcopenshell/build/ifcwrap/wasm --title "Build output"
+
       - name: Run the basic I/O tests
         # `tests/io.test.ts` is the port of `test/tests.py`; it runs against the
         # artifacts built above, through the `ifcopenshell` package on Node.
@@ -97,7 +102,13 @@ jobs:
           cd ../ifcopenshell-js
           npm ci
           npm run build
-          npm test -- tests/io.test.ts
+          npm test -- tests/io.test.ts tests/plugins.test.ts
+
+      - name: Measure the staged package
+        # The package minifies the glue files when it stages them. Fails when a
+        # plugin misses a name that the main module should export.
+        if: ${{ !cancelled() && hashFiles('IfcOpenShell/src/ts/ifcopenshell-wasm/wasm/ifcopenshell_plugins.json') != '' }}
+        run: uv run IfcOpenShell/.github/scripts/wasm-size-table.py IfcOpenShell/src/ts/ifcopenshell-wasm/wasm --title "Staged package" --strict
 
       - name: Upload Build Logs
         if: always()

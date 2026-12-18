@@ -22,18 +22,46 @@ target_sources(ifcopenshell_capi PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/binding_ge
 function(ifcopenshell_configure_wasm_main TARGET ENVIRONMENT OUTPUT_NAME)
     ifcopenshell_wasm_main_module_link(${TARGET})
     add_dependencies(${TARGET} ifcopenshell_capi ifcopenshell_bindings_codegen)
-    # Keep IfcParse symbols in the main module for SIDE_MODULE plugins that import from it.
-    target_link_libraries(
-        ${TARGET}
-        PRIVATE
-            "-Wl,--whole-archive"
-            ifcopenshell_capi
-            IfcParse
-            "-Wl,--no-whole-archive"
-            plugin
-    )
+    # MAIN_MODULE=2 exports only EXPORTED_FUNCTIONS: what each plugin imports
+    # and neither it nor its dependencies define, and the C functions the API
+    # glue calls
+    # (cmake/wasm_main_exports.py, run before the link). JS library functions
+    # in that list go into the glue's imports, where plugins find them.
+    # Our own archives are linked whole, so their static registrations
+    # (embind, schemas) stay; wasm-ld then drops what nothing uses. The
+    # system libraries are linked whole by EMCC_FORCE_STDLIBS, so the libc
+    # and libc++ symbols that only plugins use are there to export.
+    # plugin comes last because IfcGeom depends on it.
+    set(main_libraries ifcopenshell_capi IfcParse)
     if(TARGET IfcGeom)
-        target_link_libraries(${TARGET} PRIVATE IfcGeom)
+        list(APPEND main_libraries IfcGeom)
+    endif()
+    target_link_libraries(${TARGET} PRIVATE "-Wl,--whole-archive" ${main_libraries} plugin "-Wl,--no-whole-archive")
+
+    set(exports_json "${CMAKE_CURRENT_BINARY_DIR}/${TARGET}.exports.json")
+    file(TO_CMAKE_PATH "${exports_json}" exports_json_link)
+    set(exports_script "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/wasm_main_exports.py")
+    if(CMAKE_HOST_WIN32)
+        set(exports_python py -3)
+    else()
+        set(exports_python python3)
+    endif()
+    add_custom_command(
+        TARGET ${TARGET} PRE_LINK
+        COMMAND ${exports_python} "${exports_script}"
+            --manifest "${IFCOPENSHELL_WASM_PLUGINS_JSON}"
+            --api-glue "${IFCOPENSHELL_WASM_API_MJS}"
+            --output "${exports_json}"
+        VERBATIM
+    )
+
+    # At -O3, -Os and -Oz emcc runs meta-DCE on the glue, which drops the JS
+    # library functions that only plugins import: it keeps them for side
+    # modules on the link line, not for EXPORTED_FUNCTIONS. Link at -O2 and
+    # shrink the wasm with the configured level as an extra wasm-opt pass.
+    set(main_optimization "${IFCOPENSHELL_WASM_LINK_OPTIMIZATION}")
+    if(main_optimization MATCHES "^-O(3|s|z)$")
+        set(main_optimization "-O2" "SHELL:-sBINARYEN_EXTRA_PASSES=${IFCOPENSHELL_WASM_LINK_OPTIMIZATION}")
     endif()
 
     target_compile_options(${TARGET} PRIVATE -fwasm-exceptions)
@@ -46,11 +74,11 @@ function(ifcopenshell_configure_wasm_main TARGET ENVIRONMENT OUTPUT_NAME)
             "SHELL:--bind"
             "SHELL:-fwasm-exceptions"
             "SHELL:-sWASM=1"
-            "SHELL:-sMAIN_MODULE=1"
+            "SHELL:-sMAIN_MODULE=2"
+            "SHELL:-sEXPORTED_FUNCTIONS=@${exports_json_link}"
             "SHELL:-sMODULARIZE=1"
             "SHELL:-sEXPORT_ES6=1"
             "SHELL:-sEXPORT_NAME=initIfcOpenShellWasmModule"
-            "SHELL:-sEXPORT_ALL=1"
             "SHELL:-sENVIRONMENT=${ENVIRONMENT}"
             "SHELL:--js-library=${IFCOPENSHELL_WASM_MATH_IMPORTS_JS}"
             "SHELL:-sEXPORTED_RUNTIME_METHODS=[\"stringToUTF8\",\"UTF8ToString\",\"lengthBytesUTF8\",\"getValue\",\"setValue\",\"HEAP32\",\"HEAPU32\",\"loadDynamicLibrary\",\"FS\"]"
@@ -68,7 +96,7 @@ function(ifcopenshell_configure_wasm_main TARGET ENVIRONMENT OUTPUT_NAME)
             "SHELL:-Wl,--export=__wasm_setjmp"
             "SHELL:-Wl,--export=isspace"
             "SHELL:-sSUPPORT_LONGJMP=wasm"
-            "${IFCOPENSHELL_WASM_LINK_OPTIMIZATION}"
+            ${main_optimization}
     )
     set_target_properties(${TARGET} PROPERTIES
         OUTPUT_NAME "${OUTPUT_NAME}"
