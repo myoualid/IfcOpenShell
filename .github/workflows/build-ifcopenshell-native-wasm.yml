@@ -1,12 +1,8 @@
 name: Build IfcOpenShell Native WASM
 
-# Scratch branch wasm/bundle-test: this file holds a test that builds no wasm.
-# It keeps this file name because workflow_dispatch needs a workflow file that
-# exists on the default branch.
-#
-# It bundles the staged @ifcopenshell/wasm package of two earlier runs for the
-# browser (two glue files: web and Node; one glue file for web, worker and
-# Node) with Vite and esbuild, and opens a small IFC4 file in headless Chromium.
+# Scratch branch wasm/cgal-pr-test: no wasm build. Runs the CGAL kernels of the
+# wasm built for IfcOpenShell PR 10431 (fork run 50273406716) in Node, with the
+# PR's own ifcopenshell-wasm and ifcopenshell-js packages.
 
 permissions:
   contents: read
@@ -14,43 +10,28 @@ permissions:
 on:
   workflow_dispatch:
 
-env:
-  IFC4_FILE: src/ifcopenshell-python/test/fixtures/geom/advanced_brep_through_hole_9570.ifc
-
 jobs:
-  bundle:
+  cgal:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       actions: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - key: two-glue
-            label: two glue files
-            commit: ae1eb254b0570f716e4f28ba21aa29a475c0e1e9
-            run: 50203368014
-          - key: one-glue
-            label: one glue file
-            commit: cffe5f10101006952f29f4abe34f0a03c345d203
-            run: 50203412969
     steps:
-      - name: Checkout the test files
+      - name: Checkout the test file
         uses: actions/checkout@v7.0.1
         with:
           path: tools
           persist-credentials: false
-          sparse-checkout: .github/scripts/bundle-test
+          sparse-checkout: .github/scripts/cgal-test
 
-      - name: Checkout the package sources of the measured commit
+      - name: Checkout the PR head
         uses: actions/checkout@v7.0.1
         with:
-          path: src
-          ref: ${{ matrix.commit }}
+          path: IfcOpenShell
+          ref: 28a0b6b4166c1c8c7663921a60c1eb77c14e0da2
           persist-credentials: false
           sparse-checkout: |
-            src/ts/ifcopenshell-wasm
+            src/ts
             src/ifcopenshell-python/test/fixtures/geom
 
       - name: Set up Node
@@ -58,103 +39,24 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Download the build output of the run
+      - name: Download the wasm build of the PR
         uses: actions/download-artifact@v8.0.2
         with:
           name: ifcopenshell-native-wasm
           path: build
-          run-id: ${{ matrix.run }}
+          run-id: 50273406716
           github-token: ${{ github.token }}
 
-      - name: Stage the package
-        working-directory: src/src/ts/ifcopenshell-wasm
+      - name: Load and run the CGAL kernels
+        env:
+          IFCOPENSHELL_WASM_DIR: ${{ github.workspace }}/build
+          PROBE_IFC: ${{ github.workspace }}/IfcOpenShell/src/ifcopenshell-python/test/fixtures/geom/advanced_brep_through_hole_9570.ifc
         run: |
+          cd IfcOpenShell/src/ts/ifcopenshell-wasm
           npm ci
-          IFCOPENSHELL_WASM_DIR="$GITHUB_WORKSPACE/build" npm run stage
-          ls -l wasm
-
-      - name: Make the test app
-        run: |
-          mkdir -p app/public
-          cp tools/.github/scripts/bundle-test/* app/
-          cp "src/$IFC4_FILE" app/public/probe.ifc
-          cd app
-          npm init -y > /dev/null
-          npm install --no-audit --no-fund --install-links vite@7 esbuild@0.28 playwright@1 "$GITHUB_WORKSPACE/src/src/ts/ifcopenshell-wasm"
-          npm ls vite esbuild playwright @ifcopenshell/wasm || true
-          ls node_modules/@ifcopenshell/wasm/wasm
-
-      - name: Build with Vite
-        working-directory: app
-        run: |
-          set +e
-          npx vite build > vite.log 2>&1
-          echo $? > vite.status
-          cat vite.log
-
-      - name: Build with esbuild
-        working-directory: app
-        run: |
-          set +e
-          npx esbuild main.js --bundle --format=esm --platform=browser --target=es2022 --minify \
-            --outdir=dist-esbuild --metafile=meta.json --log-level=warning > esbuild.log 2>&1
-          echo $? > esbuild.status
-          cat esbuild.log
-          # esbuild leaves new URL(..., import.meta.url) as is: serve the
-          # package's wasm folder next to the bundle.
-          if [ -f dist-esbuild/main.js ]; then
-            cp index.html public/probe.ifc dist-esbuild/
-            cp -r node_modules/@ifcopenshell/wasm/wasm dist-esbuild/wasm
-          fi
-
-      - name: Open the pages in headless Chromium
-        working-directory: app
-        run: |
-          npx playwright install --with-deps chromium > /dev/null
-          for bundler in vite esbuild; do
-            [ -f "dist-$bundler/index.html" ] || continue
-            npx vite preview --outDir "dist-$bundler" --port 4173 --strictPort > "preview-$bundler.log" 2>&1 &
-            server=$!
-            for i in $(seq 1 30); do curl -sf http://localhost:4173/ > /dev/null && break; sleep 1; done
-            node browser-check.mjs http://localhost:4173/ > "$bundler.browser.json" || true
-            cat "$bundler.browser.json"
-            kill $server
-            wait $server 2>/dev/null || true
-          done
-
-      - name: Measure the bundles
-        if: ${{ !cancelled() }}
-        run: |
-          python3 tools/.github/scripts/bundle-test/report.py app "${{ matrix.label }}" "rows-${{ matrix.key }}.json"
-          cat "rows-${{ matrix.key }}.json"
-          ls -l app/dist-vite/assets app/dist-esbuild || true
-
-      - name: Upload the rows
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: rows-${{ matrix.key }}
-          path: rows-${{ matrix.key }}.json
-          retention-days: 7
-
-  summary:
-    needs: bundle
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Checkout the test files
-        uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: .github/scripts/bundle-test
-
-      - name: Download the rows
-        uses: actions/download-artifact@v8.0.2
-        with:
-          pattern: rows-*
-          merge-multiple: true
-          path: rows
-
-      - name: Write the summary
-        run: |
-          python3 .github/scripts/bundle-test/summary.py rows/rows-two-glue.json rows/rows-one-glue.json | tee -a "$GITHUB_STEP_SUMMARY"
+          npm run stage
+          cd ../ifcopenshell-js
+          npm ci
+          npm run build
+          cp "$GITHUB_WORKSPACE/tools/.github/scripts/cgal-test/cgal.test.ts" tests/
+          npm test -- tests/cgal.test.ts tests/io.test.ts
