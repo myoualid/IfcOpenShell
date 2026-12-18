@@ -1,13 +1,12 @@
 name: Build IfcOpenShell Native WASM
 
-# Scratch branch wasm/upstream-proof: this file holds a proof job that builds
-# nothing. It keeps this file name because workflow_dispatch needs a workflow
-# file that exists on the default branch.
+# Scratch branch wasm/bundle-test: this file holds a test that builds no wasm.
+# It keeps this file name because workflow_dispatch needs a workflow file that
+# exists on the default branch.
 #
-# It checks the published packages @ifcopenshell/wasm 0.9.0 and
-# @aeco-dev/ifcopenshell 0.0.0-alpha.20261213: plugin imports that nothing
-# provides (static), the errors of real calls in Node (runtime), and links to
-# the upstream source lines that cause them.
+# It bundles the staged @ifcopenshell/wasm package of two earlier runs for the
+# browser (two glue files: web and Node; one glue file for web, worker and
+# Node) with Vite and esbuild, and opens a small IFC4 file in headless Chromium.
 
 permissions:
   contents: read
@@ -16,21 +15,42 @@ on:
   workflow_dispatch:
 
 env:
-  UPSTREAM_SHA: ae1200db8d22395b3c4a20ebd16030746fc35ce9
   IFC4_FILE: src/ifcopenshell-python/test/fixtures/geom/advanced_brep_through_hole_9570.ifc
-  IFC4X3_FILE: src/ifcopenshell-python/test/fixtures/geom/simple_sweep_1.ifc
-  LOFT_FILE: src/ifcopenshell-python/test/fixtures/geom/function_sampling.ifc
 
 jobs:
-  proof:
-    runs-on: ubuntu-22.04
+  bundle:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - key: two-glue
+            label: two glue files
+            commit: ae1eb254b0570f716e4f28ba21aa29a475c0e1e9
+            run: 50203368014
+          - key: one-glue
+            label: one glue file
+            commit: cffe5f10101006952f29f4abe34f0a03c345d203
+            run: 50203412969
     steps:
-      - name: Checkout scripts and test files
+      - name: Checkout the test files
         uses: actions/checkout@v7.0.1
         with:
+          path: tools
+          persist-credentials: false
+          sparse-checkout: .github/scripts/bundle-test
+
+      - name: Checkout the package sources of the measured commit
+        uses: actions/checkout@v7.0.1
+        with:
+          path: src
+          ref: ${{ matrix.commit }}
           persist-credentials: false
           sparse-checkout: |
-            .github/scripts
+            src/ts/ifcopenshell-wasm
             src/ifcopenshell-python/test/fixtures/geom
 
       - name: Set up Node
@@ -38,59 +58,103 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Fetch the packages
-        run: |
-          mkdir -p "$RUNNER_TEMP/pkgs/up" "$RUNNER_TEMP/pkgs/aeco"
-          cd "$RUNNER_TEMP/pkgs/up" && npm pack @ifcopenshell/wasm@0.9.0 && tar xzf ./*.tgz
-          npm view @ifcopenshell/wasm@0.9.0 gitHead
-          cd "$RUNNER_TEMP/pkgs/aeco" && npm pack @aeco-dev/ifcopenshell@0.0.0-alpha.20261213 && tar xzf ./*.tgz
-          ls "$RUNNER_TEMP/pkgs/up/package/wasm" "$RUNNER_TEMP/pkgs/aeco/package/wasm/wasm"
-          {
-            echo "## Proof: plugin imports of the published wasm packages"
-            echo
-            echo "No build. \`@ifcopenshell/wasm@0.9.0\` was built from IfcOpenShell commit"
-            echo "[\`${UPSTREAM_SHA:0:10}\`](https://github.com/IfcOpenShell/IfcOpenShell/commit/$UPSTREAM_SHA) (npm \`gitHead\`)."
-            echo
-          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Download the build output of the run
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: ifcopenshell-native-wasm
+          path: build
+          run-id: ${{ matrix.run }}
+          github-token: ${{ github.token }}
 
-      - name: Static check, @ifcopenshell/wasm 0.9.0
+      - name: Stage the package
+        working-directory: src/src/ts/ifcopenshell-wasm
         run: |
-          python3 .github/scripts/wasm-size-table.py "$RUNNER_TEMP/pkgs/up/package/wasm" --title "Static check: @ifcopenshell/wasm 0.9.0" --names-in-summary --missing-out "$RUNNER_TEMP/up-missing.json"
+          npm ci
+          IFCOPENSHELL_WASM_DIR="$GITHUB_WORKSPACE/build" npm run stage
+          ls -l wasm
 
-      - name: Static check, @aeco-dev/ifcopenshell 0.0.0-alpha.20261213
+      - name: Make the test app
         run: |
-          python3 .github/scripts/wasm-size-table.py "$RUNNER_TEMP/pkgs/aeco/package/wasm/wasm" --title "Static check: @aeco-dev/ifcopenshell 0.0.0-alpha.20261213" --names-in-summary
-
-      - name: Runtime check, ifcopenshell 0.9.0
-        run: |
-          dir="$RUNNER_TEMP/run/up"
-          mkdir -p "$dir" && cd "$dir"
+          mkdir -p app/public
+          cp tools/.github/scripts/bundle-test/* app/
+          cp "src/$IFC4_FILE" app/public/probe.ifc
+          cd app
           npm init -y > /dev/null
-          npm install --no-audit --no-fund ifcopenshell@0.9.0
-          npm ls --all @ifcopenshell/wasm ifcopenshell
-          cp "$GITHUB_WORKSPACE/.github/scripts/wasm-runtime-probe.mjs" .
-          PROBE_WATCH="$RUNNER_TEMP/up-missing.json" node wasm-runtime-probe.mjs ifcopenshell "$GITHUB_WORKSPACE/$IFC4_FILE" "$GITHUB_WORKSPACE/$IFC4X3_FILE" \
-            "Runtime check: ifcopenshell 0.9.0 with @ifcopenshell/wasm 0.9.0" "$GITHUB_WORKSPACE/$LOFT_FILE"
+          npm install --no-audit --no-fund --install-links vite@7 esbuild@0.28 playwright@1 "$GITHUB_WORKSPACE/src/src/ts/ifcopenshell-wasm"
+          npm ls vite esbuild playwright @ifcopenshell/wasm
+          ls node_modules/@ifcopenshell/wasm/wasm
 
-      - name: Runtime check, @aeco-dev/ifcopenshell 0.0.0-alpha.20261213
+      - name: Build with Vite
+        working-directory: app
         run: |
-          dir="$RUNNER_TEMP/run/aeco"
-          mkdir -p "$dir" && cd "$dir"
-          npm init -y > /dev/null
-          npm install --no-audit --no-fund @aeco-dev/ifcopenshell@0.0.0-alpha.20261213
-          cp "$GITHUB_WORKSPACE/.github/scripts/wasm-runtime-probe.mjs" .
-          node wasm-runtime-probe.mjs @aeco-dev/ifcopenshell "$GITHUB_WORKSPACE/$IFC4_FILE" "$GITHUB_WORKSPACE/$IFC4X3_FILE" \
-            "Runtime check: @aeco-dev/ifcopenshell 0.0.0-alpha.20261213" "$GITHUB_WORKSPACE/$LOFT_FILE"
+          set +e
+          npx vite build > vite.log 2>&1
+          echo $? > vite.status
+          cat vite.log
 
-      - name: Links to the cause in upstream
+      - name: Build with esbuild
+        working-directory: app
         run: |
-          base="https://github.com/IfcOpenShell/IfcOpenShell/blob/$UPSTREAM_SHA"
-          {
-            echo "### Cause in upstream (commit \`${UPSTREAM_SHA:0:10}\`)"
-            echo
-            echo "- [src/ifcwrap/wasm.cmake#L25-L37]($base/src/ifcwrap/wasm.cmake#L25-L37):"
-            echo "  \`-Wl,--no-whole-archive\` after IfcParse ends the --whole-archive that MAIN_MODULE=1 opens;"
-            echo "  IfcGeom, plugin and the system libraries then give the main module only what it uses itself."
-            echo "- [src/ifcgeom/kernels/CMakeLists.txt#L133-L145]($base/src/ifcgeom/kernels/CMakeLists.txt#L133-L145):"
-            echo "  tree plugins (and the stp, igs and svg serializers) do not link OCCT and expect the OpenCASCADE kernel to export all of it."
-          } >> "$GITHUB_STEP_SUMMARY"
+          set +e
+          npx esbuild main.js --bundle --format=esm --platform=browser --target=es2022 --minify \
+            --outdir=dist-esbuild --metafile=meta.json --log-level=warning > esbuild.log 2>&1
+          echo $? > esbuild.status
+          cat esbuild.log
+          # esbuild leaves new URL(..., import.meta.url) as is: serve the
+          # package's wasm folder next to the bundle.
+          if [ -f dist-esbuild/main.js ]; then
+            cp index.html public/probe.ifc dist-esbuild/
+            cp -r node_modules/@ifcopenshell/wasm/wasm dist-esbuild/wasm
+          fi
+
+      - name: Open the pages in headless Chromium
+        working-directory: app
+        run: |
+          npx playwright install --with-deps chromium > /dev/null
+          for bundler in vite esbuild; do
+            [ -f "dist-$bundler/index.html" ] || continue
+            npx vite preview --outDir "dist-$bundler" --port 4173 --strictPort > "preview-$bundler.log" 2>&1 &
+            server=$!
+            for i in $(seq 1 30); do curl -sf http://localhost:4173/ > /dev/null && break; sleep 1; done
+            node browser-check.mjs http://localhost:4173/ > "$bundler.browser.json" || true
+            cat "$bundler.browser.json"
+            kill $server
+            wait $server 2>/dev/null || true
+          done
+
+      - name: Measure the bundles
+        if: ${{ !cancelled() }}
+        run: |
+          python3 tools/.github/scripts/bundle-test/report.py app "${{ matrix.label }}" "rows-${{ matrix.key }}.json"
+          cat "rows-${{ matrix.key }}.json"
+          ls -l app/dist-vite/assets app/dist-esbuild || true
+
+      - name: Upload the rows
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: rows-${{ matrix.key }}
+          path: rows-${{ matrix.key }}.json
+          retention-days: 7
+
+  summary:
+    needs: bundle
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout the test files
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts/bundle-test
+
+      - name: Download the rows
+        uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: rows-*
+          merge-multiple: true
+          path: rows
+
+      - name: Write the summary
+        run: |
+          python3 .github/scripts/bundle-test/summary.py rows/rows-two-glue.json rows/rows-one-glue.json | tee -a "$GITHUB_STEP_SUMMARY"
