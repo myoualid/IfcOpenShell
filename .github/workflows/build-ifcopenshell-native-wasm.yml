@@ -55,7 +55,7 @@ jobs:
 
       - name: Static check, @ifcopenshell/wasm 0.9.0
         run: |
-          python3 .github/scripts/wasm-size-table.py "$RUNNER_TEMP/pkgs/up/package/wasm" --title "Static check: @ifcopenshell/wasm 0.9.0" --names-in-summary
+          python3 .github/scripts/wasm-size-table.py "$RUNNER_TEMP/pkgs/up/package/wasm" --title "Static check: @ifcopenshell/wasm 0.9.0" --names-in-summary --missing-out "$RUNNER_TEMP/up-missing.json"
 
       - name: Static check, @aeco-dev/ifcopenshell 0.0.0-alpha.20261213
         run: |
@@ -69,7 +69,7 @@ jobs:
           npm install --no-audit --no-fund ifcopenshell@0.9.0
           npm ls --all @ifcopenshell/wasm ifcopenshell
           cp "$GITHUB_WORKSPACE/.github/scripts/wasm-runtime-probe.mjs" .
-          node wasm-runtime-probe.mjs ifcopenshell "$GITHUB_WORKSPACE/$IFC4_FILE" "$GITHUB_WORKSPACE/$IFC4X3_FILE" \
+          PROBE_WATCH="$RUNNER_TEMP/up-missing.json" node wasm-runtime-probe.mjs ifcopenshell "$GITHUB_WORKSPACE/$IFC4_FILE" "$GITHUB_WORKSPACE/$IFC4X3_FILE" \
             "Runtime check: ifcopenshell 0.9.0 with @ifcopenshell/wasm 0.9.0" "$GITHUB_WORKSPACE/$LOFT_FILE"
 
       - name: Runtime check, @aeco-dev/ifcopenshell 0.0.0-alpha.20261213

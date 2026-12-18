@@ -13,6 +13,13 @@ import { readFileSync, appendFileSync } from 'node:fs';
 
 const [pkg, ifc4Path, ifc4x3Path, title, loftPath] = process.argv.slice(2);
 const missingCalls = [];
+// Optional: PROBE_WATCH names a JSON file of unresolved imports per plugin (the
+// --missing-out of wasm-size-table.py). A call to one of these is recorded even
+// when it does not fail with "is not a function".
+const watched = new Set(
+  process.env.PROBE_WATCH ? Object.values(JSON.parse(readFileSync(process.env.PROBE_WATCH, 'utf8'))).flat() : [],
+);
+const watchedCalls = [];
 
 const OriginalInstance = WebAssembly.Instance;
 function isSideModule(module) {
@@ -31,6 +38,7 @@ function wrapImports(module, imports) {
       if (typeof prop !== 'string' || !functions.has(prop) || typeof value !== 'function') return value;
       if (!cache.has(prop)) {
         cache.set(prop, function (...args) {
+          if (watched.has(prop)) watchedCalls.push(prop);
           try {
             return value.apply(this, args);
           } catch (error) {
@@ -70,12 +78,13 @@ function describe(error) {
 }
 async function step(name, fn) {
   missingCalls.length = 0;
+  watchedCalls.length = 0;
   try {
     const detail = await fn();
-    rows.push([name, 'ok', detail ?? '', [...new Set(missingCalls)].join(', ')]);
+    rows.push([name, 'ok', detail ?? '', [...new Set(missingCalls)].join(', '), [...new Set(watchedCalls)].join(', ')]);
     return true;
   } catch (error) {
-    rows.push([name, 'error', describe(error), [...new Set(missingCalls)].join(', ')]);
+    rows.push([name, 'error', describe(error), [...new Set(missingCalls)].join(', '), [...new Set(watchedCalls)].join(', ')]);
     return false;
   }
 }
@@ -176,9 +185,10 @@ if (runtime) {
 }
 
 const escape = (text) => String(text).replace(/\|/g, '\\|').replace(/\n/g, ' ');
-const lines = [`### ${title}`, '', `Package \`${pkg}\``, '', '| call | result | detail | missing functions called |', '|---|---|---|---|'];
-for (const [name, result, detail, missing] of rows) {
-  lines.push(`| ${escape(name)} | ${result} | ${escape(detail)} | ${missing ? `\`${escape(missing)}\`` : ''} |`);
+const lines = [`### ${title}`, '', `Package \`${pkg}\``, '', '| call | result | detail | missing functions called | statically unresolved functions called |', '|---|---|---|---|---|'];
+const code = (text) => (text ? `\`${escape(text)}\`` : '');
+for (const [name, result, detail, missing, called] of rows) {
+  lines.push(`| ${escape(name)} | ${result} | ${escape(detail)} | ${code(missing)} | ${watched.size ? code(called) || 'none' : 'not checked'} |`);
 }
 const text = `${lines.join('\n')}\n\n`;
 console.log(text);
