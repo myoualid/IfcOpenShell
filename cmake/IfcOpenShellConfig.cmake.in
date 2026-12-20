@@ -34,6 +34,8 @@ endif()
 set(Boost_COMPONENTS @BOOST_COMPONENTS@)
 find_dependency(Boost CONFIG COMPONENTS ${Boost_COMPONENTS})
 find_dependency(Eigen3 CONFIG)
+# IfcParse parses a large file on several threads.
+find_dependency(Threads)
 
 if(IFCOPENSHELL_WITH_ROCKSDB)
     find_dependency(zstd CONFIG)
