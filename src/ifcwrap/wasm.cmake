@@ -67,6 +67,24 @@ function(ifcopenshell_configure_wasm_main TARGET ENVIRONMENT OUTPUT_NAME)
             "SHELL:-sSUPPORT_LONGJMP=wasm"
             "${IFCOPENSHELL_WASM_LINK_OPTIMIZATION}"
     )
+    if(WASM_THREADS)
+        # mimalloc: dlmalloc takes one global lock in a threaded build.
+        # A pool of one worker for each core and one for the iterator's own
+        # thread, started with the module, so that a thread that the iterator
+        # creates never waits for the thread that blocks in initialize().
+        # A larger first heap: memory growth with shared memory makes JS check
+        # the heap views on each access.
+        target_link_options(${TARGET} PRIVATE
+            "SHELL:-sMALLOC=mimalloc"
+            "SHELL:-sPTHREAD_POOL_SIZE=navigator.hardwareConcurrency+1"
+            "SHELL:-sINITIAL_MEMORY=268435456"
+        )
+        add_custom_command(TARGET ${TARGET} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} "-DFILE=${IFCOPENSHELL_WASM_OUTPUT_DIR}/${OUTPUT_NAME}.mjs"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/wasm_threads_fixup.cmake"
+            VERBATIM
+        )
+    endif()
     set_target_properties(${TARGET} PROPERTIES
         OUTPUT_NAME "${OUTPUT_NAME}"
         SUFFIX ".mjs"
