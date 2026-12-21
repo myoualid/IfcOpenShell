@@ -142,6 +142,21 @@ public:
     size_t tell() const { return cursor_; }
 
     size_t size() const { return impl_->size(); }
+
+    // A paged reader's file and page settings, so that another thread can
+    // open its own reader on the same file.
+    const std::string& path() const {
+        static_assert(std::is_same_v<Impl, paged_file_impl>, "Only a paged reader has a path");
+        return impl_->path();
+    }
+    size_t page_size() const {
+        static_assert(std::is_same_v<Impl, paged_file_impl>, "Only a paged reader has pages");
+        return impl_->page_size();
+    }
+    size_t page_capacity() const {
+        static_assert(std::is_same_v<Impl, paged_file_impl>, "Only a paged reader has pages");
+        return impl_->capacity();
+    }
     IFC_READER_INLINE size_t remaining() const { return size() - cursor_; }
 
     // The current contiguous bytes, valid until the shared page cache evicts

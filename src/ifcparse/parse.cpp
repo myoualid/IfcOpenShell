@@ -1835,7 +1835,15 @@ bool ifcopenshell::file::initialize(const std::string& path, filetype ty, bool r
                 }
             }
             if (!indexed) {
-                if (paged_reading_) {
+#ifdef IFOPSH_PARALLEL_PARSE
+                // The parts of a parallel parse each read their own pages,
+                // so the file is never held whole in memory: in wasm a
+                // file of 1.67 GB took 1.67 GB of the 4 GB heap.
+                const bool paged = true;
+#else
+                const bool paged = paged_reading_;
+#endif
+                if (paged) {
                     file_reader<paged_file_impl> s(path, 64 << 10, 64);
                     std::get<impl::in_memory_file_storage>(storage_).read_from_stream(&s, schema_, max_id_, types_to_bypass_loading_);
                 } else {
@@ -3057,44 +3065,52 @@ bool is_spf_space(char c) {
     return c == ' ' || c == '\n' || c == '\r' || c == '\t';
 }
 
-// The ends of the parts of [data, data + length) to parse in parallel:
-// each part, except the last, ends just after the ';' of an instance, at a
-// line break that is followed by the next instance name ("#123="). A valid
-// string has no line break, so only a comment can make such a split
-// wrong, and then the parse of the part does not end at its end.
-std::vector<size_t> data_section_parts(const char* data, size_t length) {
+// The ends of the parts of the DATA section, from begin to the end of the
+// file, to parse in parallel: each part, except the last, ends just after
+// the ';' of an instance, at a line break that is followed by the next
+// instance name ("#123="). A valid string has no line break, so only a
+// comment can make such a split wrong, and then the parse of the part does
+// not end at its end. The reader only looks near each split, so this reads
+// a few pages of a paged file.
+template <typename Reader>
+std::vector<size_t> data_section_parts(Reader scan, size_t begin) {
     std::vector<size_t> ends;
+    const size_t length = scan.size() - begin;
     const size_t threads = (std::min)((size_t)(std::max)(1u, std::thread::hardware_concurrency()), (size_t)16);
     const size_t count = (std::min)(threads, length / parallel_parse_min_part_bytes);
     if (count < 2) {
         return ends;
     }
+    const auto at = [&](size_t i) {
+        scan.seek(begin + i);
+        return scan.peek();
+    };
     for (size_t k = 1; k < count; ++k) {
         size_t i = (std::max)(length * k / count, ends.empty() ? (size_t)0 : ends.back());
         for (; i < length; ++i) {
-            if (data[i] != ';') {
+            if (at(i) != ';') {
                 continue;
             }
             size_t j = i + 1;
             bool line_break = false;
-            while (j < length && is_spf_space(data[j])) {
-                line_break = line_break || data[j] == '\n';
+            while (j < length && is_spf_space(at(j))) {
+                line_break = line_break || at(j) == '\n';
                 ++j;
             }
-            if (!line_break || j >= length || data[j] != '#') {
+            if (!line_break || j >= length || at(j) != '#') {
                 continue;
             }
             size_t d = j + 1;
-            while (d < length && data[d] >= '0' && data[d] <= '9') {
+            while (d < length && at(d) >= '0' && at(d) <= '9') {
                 ++d;
             }
             if (d == j + 1) {
                 continue;
             }
-            while (d < length && is_spf_space(data[d])) {
+            while (d < length && is_spf_space(at(d))) {
                 ++d;
             }
-            if (d < length && data[d] == '=') {
+            if (d < length && at(d) == '=') {
                 break;
             }
         }
@@ -3108,6 +3124,17 @@ std::vector<size_t> data_section_parts(const char* data, size_t length) {
     }
     ends.push_back(length);
     return ends;
+}
+
+// A reader of its own for each part: a full buffer is shared, a paged
+// file is opened again, because its page cache serves one thread.
+template <typename Reader>
+Reader part_reader(const Reader& s) {
+    if constexpr (std::is_same_v<Reader, file_reader<paged_file_impl>>) {
+        return Reader(s.path(), s.page_size(), s.page_capacity());
+    } else {
+        return s.clone();
+    }
 }
 
 #endif
@@ -3221,17 +3248,17 @@ void ifcopenshell::impl::in_memory_file_storage::read_from_stream(Reader* s, con
 
 #ifdef IFOPSH_PARALLEL_PARSE
     if constexpr (std::is_same_v<Reader, file_reader<full_buffer_impl>>
+        || std::is_same_v<Reader, file_reader<paged_file_impl>>
 #ifdef USE_MMAP
         || std::is_same_v<Reader, file_reader<mmap_impl>>
 #endif
     ) {
-        const auto span = s->span();
         const size_t begin = s->tell();
-        const auto ends = span.first ? data_section_parts(span.first, span.second) : std::vector<size_t>{};
+        const auto ends = data_section_parts(part_reader(*s), begin);
         size_t start = begin;
         for (size_t k = 0; k < ends.size(); ++k) {
             part p;
-            p.stream = std::make_unique<Reader>(s->clone());
+            p.stream = std::make_unique<Reader>(part_reader(*s));
             p.stream->seek(start);
             p.log = std::make_unique<ifcopenshell::logger>();
             p.streamer = std::make_unique<part_streamer>(p.stream.get(), schema, file, *p.log);
@@ -3260,8 +3287,10 @@ void ifcopenshell::impl::in_memory_file_storage::read_from_stream(Reader* s, con
                 bool at_end = p.last;
                 if (!at_end && p.stream->tell() >= p.end) {
                     at_end = true;
-                    for (size_t i = p.end; i < p.stream->tell(); ++i) {
-                        at_end = at_end && is_spf_space(span.first[i - begin]);
+                    const size_t stop = p.stream->tell();
+                    for (size_t i = p.end; i < stop && at_end; ++i) {
+                        p.stream->seek(i);
+                        at_end = is_spf_space(p.stream->peek());
                     }
                 }
                 p.ok = at_end && p.streamer->status() == file_open_status::SUCCESS && p.log->max_severity() < ifcopenshell::logger::LOG_ERROR;
