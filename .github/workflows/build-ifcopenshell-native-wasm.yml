@@ -9,6 +9,15 @@ on:
         description: Build with pthreads (dependencies compiled again with -pthread)
         type: boolean
         default: false
+  # Build @aeco-dev/ifcopenshell calls this workflow once for each kind of wasm.
+  workflow_call:
+    inputs:
+      threads:
+        type: boolean
+        default: false
+    secrets:
+      BUILD_REPO_TOKEN:
+        required: false
 
 jobs:
   build:
@@ -54,7 +63,10 @@ jobs:
           path: ifcopenshell_build
           ref: wasm-native
           lfs: true
-          token: ${{ secrets.BUILD_REPO_TOKEN }}
+          # A fork has no BUILD_REPO_TOKEN, and an empty token stops the checkout. The
+          # build repository is public: the token of the run can read it. The push
+          # below then fails, which that step permits.
+          token: ${{ secrets.BUILD_REPO_TOKEN || github.token }}
           persist-credentials: true
 
       - name: Read pinned emsdk version
