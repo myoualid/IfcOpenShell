@@ -3001,6 +3001,7 @@ bool ifcopenshell::impl::in_memory_file_storage::index_lazily(const std::string&
     std::sort(lazy_bypassed_.begin(), lazy_bypassed_.end());
     std::sort(lazy_offsets_.begin(), lazy_offsets_.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
     byref_excl_.sort();
+    byref_excl_.shrink_to_fit();
     sort_type_lists();
     good_ = file_open_status::SUCCESS;
     return true;
@@ -3241,6 +3242,11 @@ void ifcopenshell::impl::in_memory_file_storage::read_from_stream(Reader* s, con
             start = p.end;
             parts.push_back(std::move(p));
         }
+        if (!parts.empty()) {
+            // Each part keeps its own records; the reserve made for a
+            // parse on one thread is not used.
+            streamer.inverses().shrink_to_fit();
+        }
         parallel_for(parts.size(), 1, [&](size_t k) {
             auto& p = parts[k];
             try {
@@ -3284,6 +3290,7 @@ void ifcopenshell::impl::in_memory_file_storage::read_from_stream(Reader* s, con
         if (!std::all_of(parts.begin(), parts.end(), [](const part& p) { return p.ok; })) {
             if (!parts.empty()) {
                 logger_.get().message(ifcopenshell::logger::LOG_NOTICE, "The parallel parse did not split the file correctly, so it is parsed on one thread");
+                streamer.inverses().reserve(s->size() / 32);
             }
             parts.clear();
         }
@@ -3377,6 +3384,10 @@ void ifcopenshell::impl::in_memory_file_storage::read_from_stream(Reader* s, con
         std::sort(bypassed.begin(), bypassed.end());
     }
     byref_excl_.sort();
+    // The reserve estimates one record per 32 bytes. A file of long numeric
+    // lists has far fewer, and in wasm the unused capacity counts against
+    // the 4 GB.
+    byref_excl_.shrink_to_fit();
     {
         std::vector<std::vector<express::base>*> lists;
         lists.reserve(bytype_excl_.size());

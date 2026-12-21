@@ -342,6 +342,11 @@ namespace ifcopenshell {
                 base_.reserve(size);
             }
 
+            // Gives back the capacity that a reserve made beyond the records.
+            void shrink_to_fit() {
+                base_.shrink_to_fit();
+            }
+
             // Moves the records of another index to the end of this one. Both
             // are still bulk loading: nothing sorted, no delta.
             void append(inverse_index&& other) {
