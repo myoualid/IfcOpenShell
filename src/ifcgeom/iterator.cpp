@@ -27,7 +27,11 @@ bool ifcopenshell::geom::iterator::initialize() {
 
 	time_points[0] = high_resolution_clock::now();
 	std::vector<ifcopenshell::geom::geometry_conversion_task> reps;
-	if (num_threads_ != 1) {
+	if (num_threads_ != 1 && settings_.get<ifcopenshell::geom::settings::NoParallelMapping>().get()) {
+		// Items mapped here go to the geometry threads, which must not share
+		// cached taxonomy items. Without NoParallelMapping each thread maps with
+		// its own converter, so the cache here is safe and makes this mapping
+		// pass twice as fast.
 		// @todo this shouldn't be necessary with properly immutable taxonomy items
 		converter_->mapping()->use_caching() = false;
 	}
