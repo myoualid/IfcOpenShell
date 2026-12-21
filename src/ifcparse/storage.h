@@ -440,6 +440,30 @@ namespace ifcopenshell {
                 }
             }
 
+            // For a load in parts: sorts the records and hands them over, which
+            // leaves this index empty. The parts sort on their own threads and
+            // the sorted runs are merged, which gives the order sort() gives.
+            std::vector<inverse_record> take_sorted_records() {
+                sort();
+                std::vector<inverse_record> records;
+                records.swap(base_);
+                sorted_ = false;
+                invalidate_materialized();
+                return records;
+            }
+
+            // Takes records already in record_less order as the base and ends
+            // bulk loading. The index must be empty.
+            void adopt_sorted_records(std::vector<inverse_record>&& records) {
+                base_ = std::move(records);
+                sorted_ = true;
+                invalidate_materialized();
+            }
+
+            static bool record_order(const inverse_record& a, const inverse_record& b) {
+                return record_less(a, b);
+            }
+
             // Finalizes bulk loading. Subsequent add() calls go to the delta.
             void sort() const {
                 if (!sorted_) {

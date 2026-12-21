@@ -3208,6 +3208,10 @@ void ifcopenshell::impl::in_memory_file_storage::read_from_stream(Reader* s, con
         std::unique_ptr<ifcopenshell::logger> log;
         std::unique_ptr<part_streamer> streamer;
         std::vector<std::pair<size_t, shared_pointer_type>> instances;
+        // Made on the thread of the part, so that adding the part to the file
+        // is mostly appending.
+        std::map<const ifcopenshell::declaration*, std::vector<express::base>> by_type;
+        std::vector<std::pair<std::array<char, 22>, express::base>> guids;
         size_t end = 0;
         bool last = false;
         bool ok = false;
@@ -3255,6 +3259,24 @@ void ifcopenshell::impl::in_memory_file_storage::read_from_stream(Reader* s, con
                     }
                 }
                 p.ok = at_end && p.streamer->status() == file_open_status::SUCCESS && p.log->max_severity() < ifcopenshell::logger::LOG_ERROR;
+                if (p.ok) {
+                    p.streamer->inverses().sort();
+                    for (const auto& [id, data] : p.instances) {
+                        express::base instance(data);
+                        if (instance.declaration().is(*ifcroot_type_)) {
+                            try {
+                                const std::string guid = instance.get_attribute_value(0);
+                                std::array<char, 22> key;
+                                if (guid_key(guid, key)) {
+                                    p.guids.emplace_back(key, instance);
+                                }
+                            } catch (const exception& ex) {
+                                p.log->message(ifcopenshell::logger::LOG_ERROR, ex.what());
+                            }
+                        }
+                        p.by_type[&instance.declaration()].push_back(instance);
+                    }
+                }
             } catch (...) {
                 p.ok = false;
             }
@@ -3284,11 +3306,65 @@ void ifcopenshell::impl::in_memory_file_storage::read_from_stream(Reader* s, con
     bypassed = streamer.bypassed_instances();
     mixed_references = std::move(streamer.references());
 
-    for (auto& p : parts) {
-        for (const auto& [id, data] : p.instances) {
-            add_instance(id, data);
+    if (!parts.empty()) {
+        size_t count = 0;
+        size_t guid_count = 0;
+        for (const auto& p : parts) {
+            count += p.instances.size();
+            guid_count += p.guids.size();
         }
-        byref_excl_.append(std::move(p.streamer->inverses()));
+        byid_.reserve(byid_.size() + count);
+        byguid_.reserve(byguid_.size() + guid_count);
+        for (auto& p : parts) {
+            for (const auto& [id, data] : p.instances) {
+                if (byid_.find(id) != byid_.end()) {
+                    logger_.get().message(ifcopenshell::logger::LOG_WARNING, "Overwriting instance with name #" + std::to_string(id));
+                }
+                byid_.insert({(uint32_t)id, data});
+                max_id = (std::max)(max_id, (unsigned int)id);
+            }
+            for (const auto& [key, instance] : p.guids) {
+                if (byguid_.count(key) != 0) {
+                    logger_.get().message(ifcopenshell::logger::LOG_WARNING, "Instance encountered with non-unique GlobalId " + std::string(key.data(), key.size()));
+                }
+                byguid_[key] = instance;
+            }
+            for (auto& [ty, instances] : p.by_type) {
+                auto& list = bytype_excl_[ty];
+                list.insert(list.end(), instances.begin(), instances.end());
+            }
+            p.instances.clear();
+            p.guids.clear();
+            p.by_type.clear();
+        }
+
+        // The sorted inverse records of the header and of each part, merged
+        // in pairs, each level on several threads.
+        std::vector<std::vector<inverse_record>> runs;
+        runs.push_back(byref_excl_.take_sorted_records());
+        for (auto& p : parts) {
+            runs.push_back(p.streamer->inverses().take_sorted_records());
+        }
+        while (runs.size() > 1) {
+            std::vector<std::vector<inverse_record>> merged((runs.size() + 1) / 2);
+            parallel_for(merged.size(), 1, [&](size_t i) {
+                if (2 * i + 1 == runs.size()) {
+                    merged[i] = std::move(runs[2 * i]);
+                    return;
+                }
+                auto& a = runs[2 * i];
+                auto& b = runs[2 * i + 1];
+                merged[i].resize(a.size() + b.size());
+                std::merge(a.begin(), a.end(), b.begin(), b.end(), merged[i].begin(), inverse_index::record_order);
+                std::vector<inverse_record>().swap(a);
+                std::vector<inverse_record>().swap(b);
+            });
+            runs.swap(merged);
+        }
+        byref_excl_.adopt_sorted_records(std::move(runs.front()));
+    }
+
+    for (auto& p : parts) {
         auto inline_values = p.streamer->steal_instances();
         read_simple_type_instances.insert(read_simple_type_instances.end(), inline_values.begin(), inline_values.end());
         const auto& part_bypassed = p.streamer->bypassed_instances();
@@ -3301,7 +3377,16 @@ void ifcopenshell::impl::in_memory_file_storage::read_from_stream(Reader* s, con
         std::sort(bypassed.begin(), bypassed.end());
     }
     byref_excl_.sort();
-    sort_type_lists();
+    {
+        std::vector<std::vector<express::base>*> lists;
+        lists.reserve(bytype_excl_.size());
+        for (auto& typed : bytype_excl_) {
+            lists.push_back(&typed.second);
+        }
+        parallel_for(lists.size(), 8, [&](size_t i) {
+            sort_type_list(*lists[i]);
+        });
+    }
 
     logger_.get().status("\rDone scanning file   ");
 
