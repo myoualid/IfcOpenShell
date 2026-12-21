@@ -18,6 +18,9 @@ file(WRITE "${IFCOPENSHELL_WASM_ENTRYPOINT}"
 
 target_sources(ifcopenshell_capi PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/binding_generator/targets/wasm/attribute_value.cpp")
 target_sources(ifcopenshell_capi PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/binding_generator/targets/wasm/settings.cpp")
+if(WASM_THREADS)
+    target_sources(ifcopenshell_capi PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/binding_generator/targets/wasm/threads.cpp")
+endif()
 
 function(ifcopenshell_configure_wasm_main TARGET ENVIRONMENT OUTPUT_NAME)
     ifcopenshell_wasm_main_module_link(${TARGET})
