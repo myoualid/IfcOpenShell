@@ -1,5 +1,8 @@
 #include "iterator.h"
 
+#include <atomic>
+#include <thread>
+
 /**
 * Initialize iterator's list of tasks.
 *
@@ -227,40 +230,25 @@ void ifcopenshell::geom::iterator::process_concurrently() {
 		kernel_pool.push_back(new ifcopenshell::geom::converter(std::unique_ptr<ifcopenshell::geom::kernels::abstract_kernel>(converter_->kernel()->clone(worker_logger)), ifc_file, settings_, worker_logger));
 	}
 
-	std::vector<std::future<geometry_conversion_result*>> threadpool;
-
-	for (auto& rep : tasks_) {
-		ifcopenshell::geom::converter* K = nullptr;
-		if (threadpool.size() < kernel_pool.size()) {
-			K = kernel_pool[threadpool.size()];
-		}
-
-		while (threadpool.size() == conc_threads) {
-			for (int i = 0; i < (int)threadpool.size(); i++) {
-				auto& fu = threadpool[i];
-				std::future_status status;
-				status = fu.wait_for(std::chrono::seconds(0));
-				if (status == std::future_status::ready) {
-					process_finished_rep(fu.get(), kernel_pool[i]);
-
-					std::swap(threadpool[i], threadpool.back());
-					threadpool.pop_back();
-					std::swap(kernel_pool[i], kernel_pool.back());
-					std::swap(worker_loggers_[i], worker_loggers_.back());
-					K = kernel_pool.back();
-					break;
-				} // if
-			}   // for
-		}	 // while
-
-		std::future<geometry_conversion_result*> fu = std::async(
-			std::launch::async, [this](
-				ifcopenshell::geom::converter* kernel,
-				ifcopenshell::geom::settings settings,
-				geometry_conversion_result* rep) {
+	// A fixed set of threads, each with its own kernel, takes the next task
+	// until none is left. A thread for each task started thousands of
+	// threads, and the dispatcher polled them without rest. In WebAssembly a
+	// finished thread returns to the pool only through the event loop of the
+	// main thread, which waits in initialize(), so the pool ran out.
+	std::atomic<size_t> next_task{ 0 };
+	const auto work = [this, &next_task](ifcopenshell::geom::converter* kernel) {
+		for (;;) {
+			if (terminating_) {
+				return;
+			}
+			const size_t index = next_task++;
+			if (index >= tasks_.size()) {
+				return;
+			}
+			geometry_conversion_result* rep = &tasks_[index];
 			// Catch exceptions to be safe from freezing the iterator.
 			try {
-				this->create_element_(kernel, settings, rep);
+				this->create_element_(kernel, settings_, rep);
 			} catch (const std::exception& e) {
 				kernel->logger().error("GEO", 52,
 					std::string("Exception '") + e.what() +
@@ -275,21 +263,17 @@ void ifcopenshell::geom::iterator::process_concurrently() {
 				);
 				had_error_processing_elements_ = true;
 			}
-			return rep;
-		},
-			K,
-			std::ref(settings_),
-			&rep);
-
-		if (terminating_) {
-			break;
+			process_finished_rep(rep, kernel);
 		}
+	};
 
-		threadpool.emplace_back(std::move(fu));
+	std::vector<std::thread> threads;
+	threads.reserve(conc_threads);
+	for (size_t i = 0; i < conc_threads; ++i) {
+		threads.emplace_back(work, kernel_pool[i]);
 	}
-
-	for (size_t i = 0; i < threadpool.size(); ++i) {
-		process_finished_rep(threadpool[i].get(), kernel_pool[i]);
+	for (auto& thread : threads) {
+		thread.join();
 	}
 
 	finished_ = true;
