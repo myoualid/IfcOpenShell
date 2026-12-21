@@ -14,6 +14,7 @@ import type {
   IfcOpenshellGeomTriangulationElement,
 } from '@ifcopenshell/wasm/api';
 import type { File } from '../file.js';
+import { refuseLazyFile } from '../geom/iterator.js';
 /** Serializer progress in native processing order. */
 export interface OperationProgress {
   phase: string;
@@ -67,6 +68,7 @@ export async function exportToBuffer(
     throw new IfcOpenShellError(`Unsupported serializer format: ${format as string}`);
   }
   throwIfAborted(options.signal);
+  refuseLazyFile(file);
   const kernel = options.kernel ?? 'passthrough';
   let obj: IfcOpenshellGeomBuffer | null = null;
   let mtl: IfcOpenshellGeomBuffer | null = null;

@@ -1,5 +1,6 @@
 import { beforeAll, expect, it } from 'vitest';
 import * as ifcopenshell from 'ifcopenshell';
+import { Iterator, Settings } from 'ifcopenshell/geom';
 import { IfcOpenshellFile, IfcOpenshellInstance } from '@ifcopenshell/wasm/api';
 import { createInstance, describeOrSkip } from './_helper.js';
 
@@ -214,6 +215,15 @@ END-ISO-10303-21;`);
     wall.set('Name', 'Edited');
     lazy.create('IfcWall', { Name: 'New' });
     expect(lazy.byType('IfcWall').map(item => item.get('Name'))).toEqual(['Edited', 'New']);
+  });
+
+  it('refuses geometry on a lazily opened file', async () => {
+    const bytes = model(`#1=IFCWALL('1kTvXnbbzCWw8lcMd1dR4o',$,'Wall',$,$,$,$,$,$);`);
+    using lazy = ifcopenshell.open(bytes, 'model.ifc', { lazy: true });
+    expect(lazy.lazyLoading()).toBe(true);
+    const settings = new Settings();
+    expect(() => new Iterator(settings, lazy)).toThrow('Geometry needs a full parse');
+    await expect(ifcopenshell.exportToBuffer(lazy, settings, 'obj')).rejects.toThrow('Geometry needs a full parse');
   });
 
   it('parses in full when the lazy index pass finds syntax it does not handle', () => {

@@ -14,6 +14,16 @@ export interface IteratorOptions {
   geometryLibrary?: string;
 }
 
+/**
+ * Refuse geometry on a lazily opened file. A lazy open is for reading and
+ * editing large files; geometry needs a full parse.
+ */
+export function refuseLazyFile(file: File): void {
+  if (file.lazyLoading()) {
+    throw new IfcOpenShellError('Geometry needs a full parse: open the file without { lazy: true }');
+  }
+}
+
 /** Synchronous native iterator. Load schema, mapping and kernel plugins before construction. */
 export class Iterator extends IfcOpenshellGeomIterator {
   private readonly sourceFile: File;
@@ -23,6 +33,7 @@ export class Iterator extends IfcOpenshellGeomIterator {
     file: File,
     options: IteratorOptions = {},
   ) {
+    refuseLazyFile(file);
     const { numThreads = 1, include, exclude, geometryLibrary = 'opencascade' } = options;
     if (include !== undefined && exclude !== undefined) {
       throw new IfcOpenShellError('Specify either include or exclude, not both');
