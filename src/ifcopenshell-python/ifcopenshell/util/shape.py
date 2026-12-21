@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 from math import cos, radians
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Literal, Optional, Union
 
 import numpy as np
@@ -77,7 +78,7 @@ def get_volume(geometry: W.triangulation) -> float:
     """
 
     # https://stackoverflow.com/questions/1406029/how-to-calculate-the-volume-of-a-3d-mesh-object-the-surface-of-which-is-made-up
-    def signed_triangle_volume(p1, p2, p3):
+    def signed_triangle_volume(p1: Sequence[float], p2: Sequence[float], p3: Sequence[float]) -> float:
         v321 = p3[0] * p2[1] * p1[2]
         v231 = p2[0] * p3[1] * p1[2]
         v312 = p3[0] * p1[1] * p2[2]
@@ -160,7 +161,8 @@ def get_shape_matrix(shape: ShapeElementType) -> MatrixType:
     :param shape: Shape output calculated by IfcOpenShell
     :return: A 4x4 numpy array representing the transformation matrix
     """
-    return np.frombuffer(shape.transformation_buffer, "d").reshape((4, 4), order="F")
+    # The buffer is column-major: reshape the rows, then transpose them into columns.
+    return np.frombuffer(shape.transformation_buffer, "d").reshape((4, 4)).T
 
 
 def get_bbox_centroid(geometry: W.triangulation) -> tuple[float, float, float]:
@@ -172,7 +174,9 @@ def get_bbox_centroid(geometry: W.triangulation) -> tuple[float, float, float]:
     :return: A tuple representing the XYZ centroid
     """
     vertices_array = get_vertices(geometry)
-    return (np.min(vertices_array, axis=0) + np.max(vertices_array, axis=0)) / 2
+    lowest: npt.NDArray[np.float64] = np.min(vertices_array, axis=0)
+    highest: npt.NDArray[np.float64] = np.max(vertices_array, axis=0)
+    return (lowest + highest) / 2
 
 
 def get_vert_centroid(geometry: W.triangulation) -> tuple[float, float, float]:
@@ -457,6 +461,9 @@ def get_area_vf(vertices: npt.NDArray[np.float64], faces: npt.NDArray[np.int32])
     :param faces: A list of faces, such as returned from get_faces.
     :return: The surface area.
     """
+    # The geometry library computes this in C++, when it has it.
+    if hasattr(ifcopenshell.ifcopenshell_wrapper, "mesh_area"):
+        return ifcopenshell.ifcopenshell_wrapper.mesh_area(np.ravel(vertices).tolist(), np.ravel(faces).tolist())
     # Calculate the triangle normal vectors
     v1 = vertices[faces[:, 1]] - vertices[faces[:, 0]]
     v2 = vertices[faces[:, 2]] - vertices[faces[:, 0]]
@@ -510,6 +517,10 @@ def get_side_area(
     """
     if direction is None:
         direction = {"X": (1.0, 0.0, 0.0), "Y": (0.0, 1.0, 0.0), "Z": (0.0, 0.0, 1.0)}[axis]
+
+    # The geometry library computes this in C++, when it has it.
+    if hasattr(geometry, "side_area"):
+        return geometry.side_area(*(float(d) for d in direction), float(angle))
 
     vertices = get_vertices(geometry)
     faces = get_faces(geometry)
@@ -575,6 +586,10 @@ def get_footprint_area(
     if direction is None:
         direction = {"X": (1.0, 0.0, 0.0), "Y": (0.0, 1.0, 0.0), "Z": (0.0, 0.0, 1.0)}[axis]
 
+    # The geometry library computes the same footprint in C++ (Boost.Geometry), when it has it.
+    if hasattr(geometry, "footprint_area"):
+        return geometry.footprint_area(*(float(d) for d in direction))
+
     vertices = get_vertices(geometry)
     faces = get_faces(geometry)
 
@@ -636,6 +651,10 @@ def get_outer_surface_area(geometry: W.triangulation) -> float:
     :param geometry: Geometry output calculated by IfcOpenShell
     :return: The surface area.
     """
+    # The geometry library computes this in C++, when it has it.
+    if hasattr(geometry, "outer_surface_area"):
+        return geometry.outer_surface_area(tol)
+
     vertices = get_vertices(geometry)
     faces = get_faces(geometry)
 
@@ -662,6 +681,10 @@ def get_footprint_perimeter(geometry: W.triangulation) -> float:
     :param geometry: Geometry output calculated by IfcOpenShell
     :return: The perimeter length
     """
+    # The geometry library computes this in C++, when it has it.
+    if hasattr(geometry, "footprint_perimeter"):
+        return geometry.footprint_perimeter(tol)
+
     vertices = get_vertices(geometry)
     faces = get_faces(geometry)
 
@@ -762,6 +785,10 @@ def get_total_edge_length(geometry: W.triangulation) -> float:
     :param geometry: Geometry output calculated by IfcOpenShell
     :return: The total length of all edges in the geometry.
     """
+    # The geometry library computes this in C++, when it has it.
+    if hasattr(geometry, "total_edge_length"):
+        return geometry.total_edge_length()
+
     vertices = get_vertices(geometry)
     vertices = vertices[get_edges(geometry)]
     return np.linalg.norm(vertices[:, 1] - vertices[:, 0], axis=1).sum().item()
@@ -805,6 +832,15 @@ def bisect_mesh_plane_vf(
     """
     if len(faces) == 0:
         return []
+    # The geometry library cuts the mesh in C++, when it has it.
+    if hasattr(ifcopenshell.ifcopenshell_wrapper, "bisect_mesh_plane"):
+        flat: list[float] = ifcopenshell.ifcopenshell_wrapper.bisect_mesh_plane(
+            np.ravel(verts).tolist(), np.ravel(faces).tolist(), float(plane_z), precision, float(extend)
+        )
+        points = [flat[i : i + 4] for i in range(0, len(flat), 4)]
+        if extend > 0:
+            return [([x0, y0], [x1, y1]) for x0, y0, x1, y1 in points]
+        return [[(x0, y0), (x1, y1)] for x0, y0, x1, y1 in points]
     v0 = verts[faces[:, 0]]
     v1 = verts[faces[:, 1]]
     v2 = verts[faces[:, 2]]

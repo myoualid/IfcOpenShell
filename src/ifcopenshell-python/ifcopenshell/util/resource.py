@@ -16,11 +16,13 @@
 # You should have received a copy of the GNU Lesser General Public License
 # along with IfcOpenShell.  If not, see <http://www.gnu.org/licenses/>.
 
-from typing import Any, Union
+import datetime
+from typing import Any, Optional, Union
 
 import ifcopenshell.util.cost
 import ifcopenshell.util.date
 import ifcopenshell.util.element
+import ifcopenshell.util.sequence
 
 PRODUCTIVITY_PSET_DATA = Union[dict[str, Any], None]
 # https://ifc43-docs.standards.buildingsmart.org/IFC/RELEASE/IFC4x3/HTML/lexical/IfcConstructionResource.htm#Table-7.3.3.7.1.3.H
@@ -57,7 +59,7 @@ def get_parent_productivity(resource: ifcopenshell.entity_instance) -> PRODUCTIV
 
 
 def get_unit_consumed(productivity: PRODUCTIVITY_PSET_DATA) -> Union[Any, None]:
-    duration = productivity.get("BaseQuantityConsumed", None)
+    duration: Optional[str] = productivity.get("BaseQuantityConsumed", None)
     if not duration:
         return
     return ifcopenshell.util.date.ifc2datetime(duration)
@@ -112,26 +114,50 @@ def get_task_assignments(resource: ifcopenshell.entity_instance) -> Union[ifcope
         return rel.RelatingProcess
 
 
+def get_calendar(resource: ifcopenshell.entity_instance) -> Union[ifcopenshell.entity_instance, None]:
+    """Get the work calendar of a resource
+
+    :param resource: The IfcConstructionResource.
+    :return: The IfcWorkCalendar assigned to the resource, else to its parent
+        resource, else the calendar of its task.
+    """
+    parent = resource
+    while parent:
+        if calendar := ifcopenshell.util.sequence.get_calendar(parent):
+            return calendar
+        parent = parent.Nests[0].RelatingObject if parent.Nests else None
+    if task := get_task_assignments(resource):
+        return ifcopenshell.util.sequence.derive_calendar(task)
+
+
 def get_resource_required_work(resource: ifcopenshell.entity_instance) -> Union[str, None]:
     productivity = get_productivity(resource)
     if productivity:
         quantity_produced = get_quantity_produced(productivity)
-        time_consumed = get_unit_consumed(productivity)
+        # An isodate Duration (ifc2datetime) or a timedelta: its timedelta part.
+        unit_consumed = get_unit_consumed(productivity)
+        time_consumed: Optional[datetime.timedelta] = getattr(unit_consumed, "tdelta", unit_consumed)
         quantity_name_in_process = get_quantity_produced_name(productivity)
         total_quantity_to_produce = get_total_quantity_produced(resource, quantity_name_in_process)
         if not time_consumed or not quantity_produced or not total_quantity_to_produce:
             return
         iso_string = ""
-        if "T" in productivity.get("BaseQuantityConsumed", ""):
+        base_quantity_consumed: str = productivity.get("BaseQuantityConsumed", "") or ""
+        if "T" in base_quantity_consumed:
             seconds = (time_consumed.days * 24 * 60 * 60) + time_consumed.seconds
             productivity_ratio = seconds / quantity_produced
             required_work = total_quantity_to_produce * productivity_ratio
-            iso_string = f"PT{required_work / 60 / 60}H"
+            iso_string = ifcopenshell.util.date.datetime2ifc(datetime.timedelta(seconds=required_work), "IfcDuration")
         else:
             days = time_consumed.days + (time_consumed.seconds / (24 * 60 * 60))
             productivity_ratio = days / quantity_produced
             required_work = total_quantity_to_produce * productivity_ratio
-            iso_string = f"P{required_work}D"
+            # IfcDuration allows decimals for the seconds only.
+            calendar = get_calendar(resource)
+            work_day = ifcopenshell.util.sequence.get_work_day_duration(get_task_assignments(resource), calendar)
+            days, part_of_day = divmod(required_work, 1)
+            duration = datetime.timedelta(days=days) + part_of_day * work_day
+            iso_string = ifcopenshell.util.date.datetime2ifc(duration, "IfcDuration")
         return iso_string
 
 
