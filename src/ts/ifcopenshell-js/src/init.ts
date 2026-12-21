@@ -55,9 +55,25 @@ export function init(
 
 /** Native module, available after awaiting init(). */
 export let ifcopenshell: IfcOpenshellModule;
-/** Retrieve the loaded schema declaration by its full identifier. */
+
+/**
+ * The native module, read when called. Modules of this package call this
+ * rather than importing the `ifcopenshell` binding: file.ts is in an import
+ * cycle with this module, and es-module-shims (which loads the package in
+ * workers, where import maps need a shim) does not keep bindings live across
+ * a cycle, so an imported binding can stay `undefined` after init().
+ */
+export function nativeModule(): IfcOpenshellModule {
+  return ifcopenshell;
+}
+/** The full identifier of a schema name: IFC4X3 is IFC4X3_ADD2, as in ifcopenshell.file(). */
+export function schemaIdentifier(name: string): string {
+  return name === 'IFC4X3' ? 'IFC4X3_ADD2' : name;
+}
+
+/** Retrieve the loaded schema declaration by its full identifier, or by IFC4X3. */
 export function schemaByName(name: string) {
-  return ifcopenshell.parse.schemaByName(name);
+  return ifcopenshell.parse.schemaByName(schemaIdentifier(name));
 }
 
 /** Emscripten filesystem, available after awaiting init(). */

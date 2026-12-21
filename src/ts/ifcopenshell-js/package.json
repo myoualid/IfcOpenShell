@@ -15,6 +15,7 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
+      "cdn": "./dist/browser/index.js",
       "import": "./dist/index.js"
     },
     "./core": {
@@ -23,38 +24,70 @@
     },
     "./geom": {
       "types": "./dist/geom/index.d.ts",
+      "cdn": "./dist/browser/geom/index.js",
       "import": "./dist/geom/index.js"
     },
     "./serializers": {
       "types": "./dist/serializers/index.d.ts",
+      "cdn": "./dist/browser/serializers/index.js",
       "import": "./dist/serializers/index.js"
+    },
+    "./helpers": {
+      "types": "./dist/helpers/index.d.ts",
+      "cdn": "./dist/browser/helpers/index.js",
+      "import": "./dist/helpers/index.js"
     },
     "./util": {
       "types": "./dist/util/index.d.ts",
+      "cdn": "./dist/browser/util/index.js",
       "import": "./dist/util/index.js"
+    },
+    "./util/*": {
+      "types": "./dist/util/*.d.ts",
+      "cdn": "./dist/browser/util/*.js",
+      "import": "./dist/util/*.js"
+    },
+    "./api": {
+      "types": "./dist/api/index.d.ts",
+      "cdn": "./dist/browser/api/index.js",
+      "import": "./dist/api/index.js"
+    },
+    "./api/*": {
+      "types": "./dist/api/*/index.d.ts",
+      "cdn": "./dist/browser/api/*/index.js",
+      "import": "./dist/api/*/index.js"
     }
   },
   "files": [
     "dist"
   ],
   "scripts": {
+    "prepare": "node scripts/setup-local.mjs",
+    "setup": "node scripts/setup-local.mjs --force",
     "clean": "node scripts/clean.mjs",
-    "build": "npm run clean && tsc",
+    "build": "npm run clean && tsc && node scripts/copy-python-data.mjs && tsc -p tsconfig.python.json && node scripts/build-browser.mjs",
+    "build:browser": "node scripts/build-browser.mjs",
+    "build:browser:local": "node scripts/build-browser.mjs --local",
+    "generate": "python ../../transpiler/generate.py",
     "docs": "typedoc",
     "docs:sphinx": "typedoc --options typedoc.sphinx.jsonc && node scripts/prepare-sphinx-docs.mjs",
     "docs:check": "typedoc --emit none",
     "lint": "eslint src",
+    "lint:docs": "cd ../../../docs/ifcopenshell/examples && eslint .",
     "prepack": "npm run build",
     "test": "vitest run",
     "test:browser": "vitest run --config vitest.browser.config.ts",
+    "test:report": "vitest run tests/generated --reporter=default --reporter=json --outputFile.json=../../transpiler/test-results.json",
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@ifcopenshell/wasm": "^0.1.0"
+    "@ifcopenshell/wasm": "^0.1.0",
+    "temporal-polyfill": "^1.0.8"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@vitest/browser-playwright": "^4.1.12",
+    "esbuild": "^0.25.10",
     "eslint": "^10.15.0",
     "playwright": "^1.55.1",
     "typedoc": "^0.28.20",
