@@ -86,9 +86,18 @@ namespace geom {
 			}
 		}
 		IfcSchema::IfcStyledItem find_style(const IfcSchema::IfcRepresentationItem&);
+
+		// For each declaration of the schema, by its index, the mappings of
+		// mapping.i that apply to it, in the order of mapping.i. map() tries
+		// them until one gives an item. Built once, so that map() does not
+		// test the instance against each of the 90 types in turn.
+		typedef void (POSTFIX_SCHEMA(mapping)::*process_fn)(bool&, taxonomy::ptr&, const express::base&);
+		std::vector<std::vector<process_fn>> dispatch_;
+		void build_dispatch_();
 	public:
 		POSTFIX_SCHEMA(mapping)(ifcopenshell::file* file, ifcopenshell::geom::settings& settings, ifcopenshell::logger& logger = ifcopenshell::logger::root()) : abstract_mapping(settings, logger), file_(file), placement_rel_to_type_(nullptr) {
 			initialize_units_();
+			build_dispatch_();
 		}
 		virtual ifcopenshell::geom::taxonomy::ptr map(const express::base&);
 		virtual void get_representations(std::vector<geometry_conversion_task>& tasks, std::vector<filter_function>& filters);

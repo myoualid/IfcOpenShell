@@ -749,6 +749,26 @@ taxonomy::ptr mapping::map_impl(const IfcSchema::IfcSurfaceStyle& style) {
     return surface_style;
 }
 
+void mapping::build_dispatch_() {
+    std::vector<std::pair<const ifcopenshell::declaration*, process_fn>> binds;
+#ifdef BIND
+#undef BIND
+#endif
+#define BIND(T) binds.emplace_back(&IfcSchema::T::Class(), &mapping::process_mapping<IfcSchema::T>);
+#include "mapping.i"
+#undef BIND
+    const auto& declarations = IfcSchema::get_schema().declarations();
+    dispatch_.resize(declarations.size());
+    for (const auto* declaration : declarations) {
+        auto& processes = dispatch_[declaration->index_in_schema()];
+        for (const auto& bind : binds) {
+            if (declaration->is(*bind.first)) {
+                processes.push_back(bind.second);
+            }
+        }
+    }
+}
+
 taxonomy::ptr mapping::map(const express::base& inst) {
     if (!inst) {
         logger_.error("GEO", 306, "Warning nullptr passed to map() function");
@@ -763,14 +783,17 @@ taxonomy::ptr mapping::map(const express::base& inst) {
         }
     }
     taxonomy::ptr item = nullptr;
-
-    // @todo we should check whether there is a notice performance impact on the large sequence
-    // of if-statements and whether a switch on e.g inst.declaration()->index_in_schema()
-    // isn't more efficient (which would disable inheritance though).
-
     bool matched = false;
 
-#include "bind_convert_impl.i"
+    const size_t index = inst.declaration().index_in_schema();
+    if (index < dispatch_.size()) {
+        for (auto process : dispatch_[index]) {
+            (this->*process)(matched, item, inst);
+            if (item) {
+                break;
+            }
+        }
+    }
 
     if (item) {
         if (use_caching_) {
