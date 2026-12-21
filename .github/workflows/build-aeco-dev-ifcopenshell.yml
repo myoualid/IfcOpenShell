@@ -1,0 +1,173 @@
+name: Build @aeco-dev/ifcopenshell
+
+# Builds @aeco-dev/ifcopenshell (src/ts/aeco-ifcopenshell) from this branch: the JS port
+# and two native wasm builds, the non-threaded one (the default) and the threaded one
+# (wasm-threads/). Tests the JS port, assembles the package, runs it in Node with each
+# wasm and uploads the .tgz.
+#
+# The version is the one in src/ts/aeco-ifcopenshell/package.json: 0.0.0-alpha.YYYYMMDD
+# (0.0.0-alpha.YYYYMMDD.2 for a second release on one day).
+#
+# publish true: also npm publish the .tgz with the dist-tag of the input tag (default
+# horsepower). Never latest: the latest release comes from aeco and has the api and util
+# modules that this branch does not have yet. A version that npm already has stops the
+# publish job.
+#
+# Authentication: repository secret EXPERIMENTALIFC, the npm token of the @aeco-dev scope.
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "npm publish the package"
+        required: false
+        type: boolean
+        default: false
+      tag:
+        description: "npm dist-tag of the publish (not latest)"
+        required: false
+        type: string
+        default: horsepower
+
+permissions: {}
+
+concurrency:
+  group: build-aeco-dev-ifcopenshell-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  wasm:
+    if: github.repository == 'myoualid/IfcOpenShell'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-ifcopenshell-native-wasm.yml # zizmor: ignore[self-repository] the ./ form is the documented reusable-workflow call
+    with:
+      threads: false
+    secrets:
+      BUILD_REPO_TOKEN: ${{ secrets.BUILD_REPO_TOKEN }}
+
+  wasm-threads:
+    if: github.repository == 'myoualid/IfcOpenShell'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-ifcopenshell-native-wasm.yml # zizmor: ignore[self-repository] the ./ form is the documented reusable-workflow call
+    with:
+      threads: true
+    secrets:
+      BUILD_REPO_TOKEN: ${{ secrets.BUILD_REPO_TOKEN }}
+
+  package:
+    needs: [wasm, wasm-threads]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            src/ts/ifcopenshell-js/package-lock.json
+            src/ts/ifcopenshell-wasm/package-lock.json
+
+      - name: Download the wasm
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: ifcopenshell-native-wasm
+          path: ${{ runner.temp }}/wasm
+
+      - name: Download the threaded wasm
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: ifcopenshell-native-wasm-threads
+          path: ${{ runner.temp }}/wasm-threads
+
+      - name: Build and test the JS port
+        working-directory: src/ts
+        run: |
+          (cd ifcopenshell-wasm && npm ci && IFCOPENSHELL_WASM_DIR="$RUNNER_TEMP/wasm" npm run stage)
+          (cd ifcopenshell-js && npm ci && npm run build && IFCOPENSHELL_WASM_DIR=../ifcopenshell-wasm/wasm npm test)
+
+      - name: Assemble the package
+        working-directory: src/ts/aeco-ifcopenshell
+        env:
+          AECO_WASM_THREADS_DIR: ${{ runner.temp }}/wasm-threads
+        run: npm run assemble
+
+      - name: Run the package with each wasm
+        working-directory: src/ts/aeco-ifcopenshell
+        run: |
+          file=../../bonsai/docs/tutorials/files/project0-openings.ifc
+          one=$(node scripts/smoke.mjs "$file" wasm | tail -1)
+          four=$(node scripts/smoke.mjs "$file" wasm-threads | tail -1)
+          echo "$one"; echo "$four"
+          node -e '
+            const [a, b] = process.argv.slice(1).map(JSON.parse);
+            if (a.threaded || !b.threaded) throw new Error("the wrong wasm ran");
+            if (a.shapes !== b.shapes) throw new Error(`shapes differ: ${a.shapes} and ${b.shapes}`);
+          ' "$one" "$four"
+
+      - name: Pack
+        run: |
+          mkdir -p "$RUNNER_TEMP/packs"
+          cd src/ts/aeco-ifcopenshell/package
+          npm pkg set gitHead="$GITHUB_SHA"
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/packs"
+          ls -l "$RUNNER_TEMP/packs"
+
+      - name: Upload the package
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: aeco-dev-ifcopenshell
+          path: ${{ runner.temp }}/packs
+          retention-days: 14
+
+  publish:
+    needs: package
+    if: ${{ inputs.publish }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Download the package
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: aeco-dev-ifcopenshell
+          path: packs
+
+      - name: Set up Node
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.EXPERIMENTALIFC }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "::error::The EXPERIMENTALIFC secret is empty."
+            exit 1
+          fi
+          if [ -z "$TAG" ] || [ "$TAG" = "latest" ]; then
+            echo "::error::Give a dist-tag other than latest: the latest release comes from aeco."
+            exit 1
+          fi
+          for file in packs/aeco-dev-ifcopenshell-*.tgz; do
+            version=$(tar -xzOf "$file" package/package.json | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).version')
+            if npm view "@aeco-dev/ifcopenshell@$version" version >/dev/null 2>&1; then
+              echo "::error::npm already has @aeco-dev/ifcopenshell@$version: set a new version in src/ts/aeco-ifcopenshell/package.json."
+              exit 1
+            fi
+            # "./": npm reads a bare "packs/x.tgz" as the GitHub repository packs/x.tgz.
+            npm publish "./$file" --access public --tag "$TAG"
+          done
