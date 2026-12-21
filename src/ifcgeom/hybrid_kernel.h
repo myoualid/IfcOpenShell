@@ -23,6 +23,8 @@
 #include "abstract_kernel.h"
 #include "kernel_registry.h"
 
+#include <iterator>
+
 namespace ifcopenshell {
 	namespace geom {
 		namespace kernels {
@@ -52,6 +54,14 @@ namespace ifcopenshell {
 				{
 					auto ops = mapping_->find_openings(item->instance);
 					bool has_openings = ops.size();
+					if (!has_openings && item->kind() == taxonomy::COLLECTION) {
+						// Fall back per child: one child that the first kernel cannot
+						// convert must not send the whole element to the next kernel.
+						// abstract_kernel converts the children through this convert().
+						// With openings, every child has to come from a kernel that
+						// can cut them, which the loop below decides for the whole item.
+						return abstract_kernel::convert(item, rs);
+					}
 					for (auto& k : kernels_) {
 						if (has_openings && !k->supports_boolean_operations()) {
 							// @todo this would fail later on in the find_openings() call, because we have a
@@ -65,13 +75,17 @@ namespace ifcopenshell {
 						if (has_openings && k->geometry_library() == "passthrough") {
 							continue;
 						}
+						// A kernel converts into its own list: what a failed kernel
+						// converted before it gave up is dropped with it, and a success
+						// is added to `rs`, which holds the children converted before
+						// this one when abstract_kernel::convert walks a collection.
 						std::vector<ifcopenshell::geom::conversion_result> results;
 						bool success = false;
 						try {
 							success = k->convert(item, results);
 						} catch (...) {}
 						if (success) {
-							rs = std::move(results);
+							rs.insert(rs.end(), std::make_move_iterator(results.begin()), std::make_move_iterator(results.end()));
 							return true;
 						}
 					}

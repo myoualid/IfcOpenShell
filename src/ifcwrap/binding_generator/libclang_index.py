@@ -73,9 +73,9 @@ def _configure_libclang(compiler: str):
         return cindex
 
 
-def _system_include_args(compiler: str) -> tuple[str, ...]:
+def _system_include_args(compiler: str, target_args: tuple[str, ...] = ()) -> tuple[str, ...]:
     proc = subprocess.run(
-        [compiler, "-E", "-x", "c++", "-", "-v"],
+        [compiler, *target_args, "-E", "-x", "c++", "-", "-v"],
         input="",
         capture_output=True,
         text=True,
@@ -326,7 +326,10 @@ def parse_translation_unit(command) -> ParsedTranslationUnit:
         if token in {"-c", source}:
             continue
         args.append(token)
-    args.extend(_system_include_args(command.arguments[0]))
+    # The search path depends on the target: a cross build (WASM on any host)
+    # must not get the host's system headers.
+    target_args = tuple(token for token in args if token.startswith(("--target=", "--sysroot=")))
+    args.extend(_system_include_args(command.arguments[0], target_args))
     translation_unit = cindex.Index.create().parse(
         source,
         args=args,

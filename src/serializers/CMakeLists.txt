@@ -8,7 +8,7 @@ list(REMOVE_ITEM SERIALIZERS_H_FILES ${CMAKE_CURRENT_SOURCE_DIR}/ifcview_seriali
 file(GLOB SERIALIZERS_S_H_FILES CONFIGURE_DEPENDS schema_dependent/*.h)
 
 function(add_document_serializer_plugin target output_name)
-    cmake_parse_arguments(PLUGIN "" "" "SOURCES;LIBRARIES;DEFINITIONS" ${ARGN})
+    cmake_parse_arguments(PLUGIN "" "WASM_DEPENDS" "SOURCES;LIBRARIES;DEFINITIONS" ${ARGN})
     string(REPLACE "." "_" plugin_output_name "${output_name}")
 
     add_library(${target} SHARED ${PLUGIN_SOURCES})
@@ -37,6 +37,7 @@ function(add_document_serializer_plugin target output_name)
             ID "${plugin_id}"
             SYMBOL_ID "${plugin_symbol_id}"
             EXPORT_SYMBOL "ifcopenshell_emscripten_register_document_serializer_${plugin_symbol_id}"
+            DEPENDS ${PLUGIN_WASM_DEPENDS}
         )
     endif()
 endfunction()
@@ -161,6 +162,7 @@ if(WITH_ZSTD AND NOT WASM_BUILD)
             ifcview_serializer.cpp
             ${ifcviewer_src_dir}/IfcViewAssembler.cpp
             ${ifcviewer_src_dir}/StreamedRecords.cpp
+            ${ifcviewer_src_dir}/StreamedRecordsIfcGeom.cpp
             ${ifcviewer_src_dir}/MeshDedup.cpp
             ${ifcviewer_src_dir}/IfcViewWriter.cpp
             ${ifcviewer_src_dir}/IfcViewLayout.cpp

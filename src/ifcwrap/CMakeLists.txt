@@ -221,6 +221,16 @@ if(BUILD_IFCAPI)
         if(WITH_ROCKSDB)
             list(APPEND IFCOPENSHELL_BINDINGS_DISCOVERY_DEFINE_ARGS --discovery-define IFOPSH_WITH_ROCKSDB)
         endif()
+        if(WASM_BUILD AND EMSCRIPTEN_SYSROOT)
+            # Discover with the types of the target, not the host: `size_t` is
+            # `unsigned long` on wasm32, `unsigned long long` on 64-bit Windows.
+            list(APPEND IFCOPENSHELL_BINDINGS_DISCOVERY_DEFINE_ARGS
+                "--discovery-clang-arg=--target=wasm32-unknown-emscripten"
+                "--discovery-clang-arg=--sysroot=${EMSCRIPTEN_SYSROOT}"
+                # emcc adds this; libc++ needs its xlocale.h.
+                "--discovery-clang-arg=-isystem${EMSCRIPTEN_SYSROOT}/include/compat"
+            )
+        endif()
 
         file(
             GLOB_RECURSE IFCOPENSHELL_BINDGEN_SOURCES
