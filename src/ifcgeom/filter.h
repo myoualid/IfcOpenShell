@@ -37,7 +37,10 @@
 #include <boost/algorithm/string/replace.hpp>
 #include <boost/algorithm/string/case_conv.hpp>
 
+#include <algorithm>
 #include <functional>
+#include <memory>
+#include <mutex>
 
 namespace ifcopenshell::geom {
 
@@ -218,18 +221,43 @@ namespace ifcopenshell::geom {
 			, entity_names(entity_names) {}
 
 		bool match(express::base prod) const {
-            // The set is iterated over to able to filter on subtypes.
-			for (auto& name : entity_names) {
-				if (prod.declaration().is(name)) {
-                    return true;
-                }
-            }
-            return false;
+			// The answer depends only on the declaration, so it is kept for
+			// each declaration of the schema: the names are compared once
+			// per declaration, not once per product and representation.
+			// The names are set before the filter is first used.
+			const auto& declaration = prod.declaration();
+			std::lock_guard<std::mutex> lock(matches_->mutex);
+			if (matches_->schema != declaration.schema()) {
+				matches_->schema = declaration.schema();
+				matches_->by_index.assign(declaration.schema()->declarations().size(), -1);
+			}
+			auto& known = matches_->by_index[declaration.index_in_schema()];
+			if (known < 0) {
+				// The set is iterated over to able to filter on subtypes.
+				known = std::any_of(entity_names.begin(), entity_names.end(), [&declaration](const std::string& name) {
+					return declaration.is(name);
+				});
+			}
+			return known == 1;
         }
 
 		bool operator()(express::base prod) const {
+			if (!traverse) {
+				return match(prod) == include;
+			}
             return filter::match(prod, std::bind(&entity_filter::match, this, std::placeholders::_1));
         }
+
+	private:
+		struct declaration_matches {
+			std::mutex mutex;
+			const ifcopenshell::schema_definition* schema = nullptr;
+			std::vector<signed char> by_index;
+		};
+		// Shared by the copies of the filter, which std::function makes.
+		std::shared_ptr<declaration_matches> matches_ = std::make_shared<declaration_matches>();
+
+	public:
 
 		void update_description() {
             std::stringstream ss;
