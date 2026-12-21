@@ -77,14 +77,17 @@ function(ifcopenshell_configure_wasm_main TARGET ENVIRONMENT OUTPUT_NAME)
     )
     if(WASM_THREADS)
         # mimalloc: dlmalloc takes one global lock in a threaded build.
-        # A pool of one worker for each core and one for the iterator's own
-        # thread, started with the module, so that a thread that the iterator
-        # creates never waits for the thread that blocks in initialize().
+        # A pool of one worker for each core, at most 16, and one for the
+        # iterator's own thread, started with the module, so that a thread that
+        # the iterator creates never waits for the thread that blocks in
+        # initialize(). The parse and the iterator use at most 16 threads:
+        # geometry is no faster on more, and each worker costs start-up time
+        # and memory.
         # A larger first heap: memory growth with shared memory makes JS check
         # the heap views on each access.
         target_link_options(${TARGET} PRIVATE
             "SHELL:-sMALLOC=mimalloc"
-            "SHELL:-sPTHREAD_POOL_SIZE=navigator.hardwareConcurrency+1"
+            "SHELL:-sPTHREAD_POOL_SIZE=Math.min(navigator.hardwareConcurrency,16)+1"
             "SHELL:-sINITIAL_MEMORY=268435456"
         )
         add_custom_command(TARGET ${TARGET} POST_BUILD

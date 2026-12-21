@@ -216,6 +216,11 @@ void ifcopenshell::geom::iterator::process_finished_rep(geometry_conversion_resu
 
 void ifcopenshell::geom::iterator::process_concurrently() {
 	size_t conc_threads = num_threads_;
+#ifdef __EMSCRIPTEN_PTHREADS__
+	// The worker pool holds min(cores, 16) threads for this. One more would
+	// wait for the event loop of the main thread, which waits in initialize().
+	conc_threads = (std::min)(conc_threads, (std::min)((size_t)(std::max)(1u, std::thread::hardware_concurrency()), (size_t)16));
+#endif
 	if (conc_threads > tasks_.size()) {
 		conc_threads = tasks_.size();
 	}
