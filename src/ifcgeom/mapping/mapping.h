@@ -9,6 +9,7 @@
 #include <mutex>
 #include <cstdint>
 #include <optional>
+#include <unordered_map>
 #include <unordered_set>
 
 #include INCLUDE_SCHEMA(../../ifcparse/schemas, IfcSchema)
@@ -24,7 +25,10 @@ namespace geom {
 		double length_unit_, angle_unit_;
 		std::string length_unit_name_;
 
-		std::map<uint32_t, ifcopenshell::geom::taxonomy::ptr> cache_;
+		// By instance identity. A hash table: map() looks up and adds an item for
+		// every instance, down to each point, and an ordered tree made that a walk
+		// of some 20 nodes each time on a large file.
+		std::unordered_map<uint32_t, ifcopenshell::geom::taxonomy::ptr> cache_;
       std::mutex cache_guard_; // provides mutually exclusive access to cache_
 
 		const ifcopenshell::declaration* placement_rel_to_type_;
@@ -100,6 +104,14 @@ namespace geom {
 		// test the instance against each of the 90 types in turn.
 		typedef void (POSTFIX_SCHEMA(mapping)::*process_fn)(bool&, taxonomy::ptr&, const express::base&);
 		std::vector<std::vector<process_fn>> dispatch_;
+		// For each declaration of the schema, by its index: not zero if map()
+		// does not keep the item in the cache. That is so for a poly loop and a
+		// face. Each belongs to one face or shell, which is itself kept, so the
+		// cache only held a second reference to it for as long as the mapping
+		// lives, and a face had to copy its loop to leave the kept one unchanged.
+		// An instance that two parents do refer to is mapped once for each, to
+		// equal items.
+		std::vector<char> uncached_;
 		void build_dispatch_();
 	public:
 		POSTFIX_SCHEMA(mapping)(ifcopenshell::file* file, ifcopenshell::geom::settings& settings, ifcopenshell::logger& logger = ifcopenshell::logger::root()) : abstract_mapping(settings, logger), file_(file), placement_rel_to_type_(nullptr) {

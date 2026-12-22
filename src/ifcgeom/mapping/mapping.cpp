@@ -772,7 +772,11 @@ void mapping::build_dispatch_() {
 #undef BIND
     const auto& declarations = IfcSchema::get_schema().declarations();
     dispatch_.resize(declarations.size());
+    uncached_.assign(declarations.size(), 0);
     for (const auto* declaration : declarations) {
+        if (declaration->is(IfcSchema::IfcPolyLoop::Class()) || declaration->is(IfcSchema::IfcFace::Class())) {
+            uncached_[declaration->index_in_schema()] = 1;
+        }
         auto& processes = dispatch_[declaration->index_in_schema()];
         for (const auto& bind : binds) {
             if (declaration->is(*bind.first)) {
@@ -788,7 +792,9 @@ taxonomy::ptr mapping::map(const express::base& inst) {
         return nullptr;
     }
     auto iden = inst.identity();
-    if (use_caching_) {
+    const size_t index = inst.declaration().index_in_schema();
+    const bool cached = use_caching_ && !(index < uncached_.size() && uncached_[index]);
+    if (cached) {
         std::lock_guard<std::mutex> guard(cache_guard_);
         auto it = cache_.find(iden);
         if (it != cache_.end()) {
@@ -798,7 +804,6 @@ taxonomy::ptr mapping::map(const express::base& inst) {
     taxonomy::ptr item = nullptr;
     bool matched = false;
 
-    const size_t index = inst.declaration().index_in_schema();
     if (index < dispatch_.size()) {
         for (auto process : dispatch_[index]) {
             (this->*process)(matched, item, inst);
@@ -809,7 +814,7 @@ taxonomy::ptr mapping::map(const express::base& inst) {
     }
 
     if (item) {
-        if (use_caching_) {
+        if (cached) {
             std::lock_guard<std::mutex> guard(cache_guard_);
             cache_.insert({iden, item});
         }

@@ -28,8 +28,13 @@ taxonomy::ptr mapping::map_impl(const IfcSchema::IfcFace& inst) {
 		if (auto r = taxonomy::cast<taxonomy::loop>(map(bound.Bound()))) {
 			// @todo check why loop sets external to true initially
 
-			// Make a copy for immutability
+			// Make a copy for immutability, unless this face is the only owner
+			// of the loop: then no other item can see the changes below.
+#ifdef TAXONOMY_USE_SHARED_PTR
+            auto s = r.use_count() == 1 ? r : decltype(r)(r->clone_());
+#else
             auto s = decltype(r)(r->clone_());
+#endif
             if (!bound.Orientation()) {
                 s->reverse();
             }
