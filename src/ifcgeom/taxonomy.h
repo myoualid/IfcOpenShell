@@ -1582,9 +1582,39 @@ typedef item const* ptr;
                 }
             };
 
+			// The kind() value of a class that no other class gives: an item with
+			// that kind is an object of exactly that class. -1 for the other
+			// classes. cast() and dcast() use it to give back an item that already
+			// has the asked class with one virtual call. Without it they first try
+			// every upgrade from another class, each a dynamic_cast that fails.
+			template <typename T> struct exact_kind { static constexpr int value = -1; };
+#define IFCOS_TAXONOMY_EXACT_KIND(T, K) template <> struct exact_kind<T> { static constexpr int value = K; };
+			IFCOS_TAXONOMY_EXACT_KIND(matrix4, MATRIX4)
+			IFCOS_TAXONOMY_EXACT_KIND(style, STYLE)
+			IFCOS_TAXONOMY_EXACT_KIND(point3, POINT3)
+			IFCOS_TAXONOMY_EXACT_KIND(direction3, DIRECTION3)
+			IFCOS_TAXONOMY_EXACT_KIND(line, LINE)
+			IFCOS_TAXONOMY_EXACT_KIND(circle, CIRCLE)
+			IFCOS_TAXONOMY_EXACT_KIND(ellipse, ELLIPSE)
+			IFCOS_TAXONOMY_EXACT_KIND(edge, EDGE)
+			IFCOS_TAXONOMY_EXACT_KIND(collection, COLLECTION)
+			IFCOS_TAXONOMY_EXACT_KIND(loop, LOOP)
+			IFCOS_TAXONOMY_EXACT_KIND(face, FACE)
+			IFCOS_TAXONOMY_EXACT_KIND(shell, SHELL)
+			IFCOS_TAXONOMY_EXACT_KIND(solid, SOLID)
+			IFCOS_TAXONOMY_EXACT_KIND(plane, PLANE)
+			IFCOS_TAXONOMY_EXACT_KIND(extrusion, EXTRUSION)
+			IFCOS_TAXONOMY_EXACT_KIND(boolean_result, BOOLEAN_RESULT)
+#undef IFCOS_TAXONOMY_EXACT_KIND
+
 #ifdef TAXONOMY_USE_SHARED_PTR
 			template <typename T, typename U>
 			std::shared_ptr<T> cast(const std::shared_ptr<U>& u) {
+				if constexpr (exact_kind<T>::value >= 0 && std::is_base_of_v<U, T>) {
+					if (u && u->kind() == exact_kind<T>::value) {
+						return std::static_pointer_cast<T>(u);
+					}
+				}
 				{
 					curve_to_edge_upgrade<T> upg(u);
 					if (upg) {
@@ -1629,6 +1659,11 @@ typedef item const* ptr;
 			}
 			template <typename T, typename U>
 			std::shared_ptr<T> dcast(const std::shared_ptr<U>& u) {
+				if constexpr (exact_kind<T>::value >= 0 && std::is_base_of_v<U, T>) {
+					if (u && u->kind() == exact_kind<T>::value) {
+						return std::static_pointer_cast<T>(u);
+					}
+				}
 				{
 					curve_to_edge_upgrade<T> upg(u);
 					if (upg) {
