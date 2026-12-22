@@ -23,6 +23,7 @@
 #include "../ifcgeom/conversion_settings.h"
 #include "../ifcgeom/conversion_result.h"
 
+#include <unordered_map>
 #include <map>
 
 namespace ifcopenshell::geom {
@@ -98,7 +99,24 @@ namespace ifcopenshell::geom {
 		private:
 			// A tuple of <item, material, x, y, z> to store as a key in a map.
 			typedef typename std::tuple<int, int, double, double, double> vertex_key;
-			typedef std::map<vertex_key, int> vertex_key_map;
+			// The hash of a welded vertex. Zero and minus zero are the same key,
+			// so they must give the same hash.
+			struct vertex_key_hash {
+				size_t operator()(const vertex_key& k) const {
+					size_t h = std::hash<int>{}(std::get<0>(k));
+					auto mix = [&h](size_t v) { h ^= v + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2); };
+					mix(std::hash<int>{}(std::get<1>(k)));
+					auto number = [](double d) { return d == 0. ? size_t(0) : std::hash<double>{}(d); };
+					mix(number(std::get<2>(k)));
+					mix(number(std::get<3>(k)));
+					mix(number(std::get<4>(k)));
+					return h;
+				}
+			};
+			// A hash table: the index of a vertex is its order of arrival, so
+			// the order of the keys has no use, and a tree cost two walks for
+			// each vertex.
+			typedef std::unordered_map<vertex_key, int, vertex_key_hash> vertex_key_map;
 			typedef std::pair<int, int> edge;
 
 			std::vector<double> verts_;

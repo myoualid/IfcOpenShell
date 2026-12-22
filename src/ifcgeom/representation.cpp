@@ -214,13 +214,13 @@ int ifcopenshell::geom::triangulation::addVertex(int item_id, int material_index
 	int i = (int)verts_.size() / 3;
 	if (settings().get<ifcopenshell::geom::settings::WeldVertices>().get()) {
 		const vertex_key key = std::make_tuple(item_id, material_index, X, Y, Z);
-		typename vertex_key_map::const_iterator it = welds.find(key);
-		if (it != welds.end()) {
+		// one lookup: the new index is put in if the key is not there yet
+		const auto inserted = welds.emplace(key, (int)(welds.size() + weld_offset_));
+		if (!inserted.second) {
 			// Return index for previously encountered point
-			return it->second;
+			return inserted.first->second;
 		}
-		i = (int)(welds.size() + weld_offset_);
-		welds[key] = i;
+		i = inserted.first->second;
 	}
 	verts_.push_back(X);
 	verts_.push_back(Y);
