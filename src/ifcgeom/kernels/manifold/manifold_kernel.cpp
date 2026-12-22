@@ -1212,7 +1212,9 @@ namespace {
         auto plane = taxonomy::cast<taxonomy::plane>(face->basis);
 
 		// @todo verify order
-        const auto transform = matrix_or_identity(solid->matrix) * matrix_or_identity(plane->matrix);
+        // A matrix and not auto: the Eigen product refers to its operands, which
+        // are temporaries here and gone after this statement.
+        const Eigen::Matrix4d transform = matrix_or_identity(solid->matrix) * matrix_or_identity(plane->matrix);
         const auto extrusion_dir = matrix_or_identity(solid->matrix).col(2).head<3>().eval();
 
 		Eigen::Vector3d x = transform.col(0).head<3>();
