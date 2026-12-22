@@ -113,6 +113,11 @@ namespace {
 		std::unordered_map<vertex_key, uint64_t, vertex_key_hash> vertex_map;
 		std::vector<uint64_t> tri_verts;
 		std::vector<uint64_t> face_ids;
+		// Triangles left out because two of their vertices are the same vertex.
+		size_t dropped_triangles = 0;
+		// Triangles thinner than the precision. A kernel that merges vertices
+		// within the precision removes such a triangle.
+		size_t sliver_triangles = 0;
 
 		explicit mesh_builder(double p) : precision(p > 0. ? p : 1.e-9) {}
 
@@ -137,7 +142,18 @@ namespace {
 
 		void add_triangle(uint64_t a, uint64_t b, uint64_t c, uint64_t face_id) {
 			if (a == b || b == c || c == a) {
+				++dropped_triangles;
 				return;
+			}
+			{
+				const Eigen::Vector3d ab = vertices[b] - vertices[a];
+				const Eigen::Vector3d ac = vertices[c] - vertices[a];
+				const Eigen::Vector3d bc = vertices[c] - vertices[b];
+				const double longest = std::sqrt((std::max)({ ab.squaredNorm(), ac.squaredNorm(), bc.squaredNorm() }));
+				// twice the area over the longest edge is the height on that edge
+				if (ab.cross(ac).norm() < precision * longest) {
+					++sliver_triangles;
+				}
 			}
 			tri_verts.push_back(a);
 			tri_verts.push_back(b);
@@ -750,7 +766,7 @@ namespace {
 
 	void log_solid_shell_transform_failure(ifcopenshell::logger& logger, const taxonomy::shell::ptr& shell, const part& before_part, const mesh_type& after_mesh, const taxonomy::matrix4::ptr& place, double precision, manifold::Manifold::Error before_status, manifold::Manifold::Error after_status) {
 		const auto shell_info = diagnose_shell(shell);
-		const auto before = diagnose_mesh(before_part.mesh, precision);
+		const auto before = diagnose_mesh(before_part.mesh(), precision);
 		const auto after = diagnose_mesh(after_mesh, precision);
 		logger.warning(
 			"Manifold kernel: solid shell manifold validation failed; before_transform=" +
@@ -987,11 +1003,17 @@ namespace {
 		return true;
 	}
 
-	bool shell_to_mesh(const taxonomy::shell::ptr& shell, double precision, mesh_type& mesh, double dilation, ifcopenshell::logger& logger) {
+	// `complete`, when given, tells whether the mesh has every face of the shell,
+	// as any kernel would give it: no face was skipped as degenerate, no triangle
+	// was left out and none is a sliver. Only a complete mesh shows the whole
+	// surface. An incomplete one is of use only as the input of the manifold
+	// check, which then refuses it.
+	bool shell_to_mesh(const taxonomy::shell::ptr& shell, double precision, mesh_type& mesh, double dilation, ifcopenshell::logger& logger, bool* complete = nullptr) {
 		mesh_builder builder(precision);
         builder.dilation = dilation;
 		uint64_t face_id = 0;
 		bool any = false;
+		size_t skipped_faces = 0;
 		for (const auto& face : shell->children) {
 			std::string failure;
 			bool degenerate;
@@ -999,6 +1021,7 @@ namespace {
 				if (degenerate) {
 					logger.warning("Manifold kernel: skipping degenerate shell face " + std::to_string(face_id) + "/" +
 						std::to_string(shell->children.size()) + ": " + failure, shell->instance);
+					++skipped_faces;
 					continue;
 				}
 				logger.error("Manifold kernel: shell face " + std::to_string(face_id) + "/" +
@@ -1015,6 +1038,9 @@ namespace {
 			return false;
 		}
 		mesh = builder.build();
+		if (complete) {
+			*complete = skipped_faces == 0 && builder.dropped_triangles == 0 && builder.sliver_triangles == 0;
+		}
 		return mesh.NumTri() > 0;
 	}
 
@@ -1461,6 +1487,15 @@ namespace {
 	}
 }
 
+namespace {
+	// Counts the operand nesting of the kernel for the lifetime of the guard.
+	struct operand_scope {
+		int& depth;
+		explicit operand_scope(int& d) : depth(d) { ++depth; }
+		~operand_scope() { --depth; }
+	};
+}
+
 bool manifold_kernel::convert_impl(const taxonomy::extrusion::ptr extrusion, std::vector<ifcopenshell::geom::conversion_result>& results) {
 	auto part = part_from_extrusion(extrusion, settings_.get<settings::Precision>().get(), dilation_hack, settings_);
 	if (!part) {
@@ -1497,21 +1532,40 @@ bool manifold_kernel::convert_impl(const taxonomy::solid::ptr solid, std::vector
 	std::vector<manifold::Manifold> shells;
 	for (const auto& shell : solid->children) {
 		const auto precision = settings_.get<settings::Precision>().get();
-		manifold::Manifold::Error before_status = manifold::Manifold::Error::NoError;
-		auto part = part_from_shell(shell, precision, dilation_hack, logger_, &before_status);
-		if (!part) {
+		// One mesh and one manifold for each shell: the faces become triangles,
+		// the placement of the shell moves them, and manifold validates the result.
+		mesh_type shell_mesh;
+		bool complete = false;
+		if (!shell_to_mesh(shell, precision, shell_mesh, dilation_hack, logger_, &complete)) {
 			logger_.warning("Manifold kernel: failed to convert solid shell, requires planar polygonal faces with explicit vertices", shell->instance);
 			return false;
 		}
 		auto place = shell->matrix ? shell->matrix : taxonomy::make<taxonomy::matrix4>();
-		auto transformed_mesh = transform_mesh(part->mesh, place);
-		manifold::Manifold::Error after_status = manifold::Manifold::Error::NoError;
-		auto transformed = part_from_mesh(transformed_mesh, true, &after_status);
-		if (!transformed || !transformed->solid) {
-			log_solid_shell_transform_failure(logger_, shell, *part, transformed_mesh, place, precision, before_status, after_status);
+		auto transformed_mesh = transform_mesh(shell_mesh, place);
+		manifold::Manifold candidate(transformed_mesh);
+		const auto status = candidate.Status();
+		if (status != manifold::Manifold::Error::NoError) {
+			if (complete && operand_depth == 0 && solid->children.size() == 1) {
+				// A closed shell of planar polygons that is not a valid manifold,
+				// such as a faceted B-rep with duplicate faces. Every face is in the
+				// mesh and nothing cuts it here, so draw its faces as a mesh. A mesh
+				// that lacks a face is refused, as before, and the next kernel
+				// converts the shell. The hybrid kernel also refuses this result
+				// when the element has openings.
+				logger_.notice("Manifold kernel: solid shell converted as mesh only (" + manifold_error_string(status) + ")", shell->instance);
+				results.emplace_back(ifcopenshell::geom::conversion_result(
+					solid->instance.id(),
+					solid->matrix,
+					new ifcopenshell::geom::manifold_shape(ifcopenshell::geom::manifold_part(transformed_mesh)),
+					solid->surface_style));
+				return true;
+			}
+			manifold::Manifold::Error before_status = manifold::Manifold::Error::NoError;
+			auto before = part_from_mesh(shell_mesh, false, &before_status);
+			log_solid_shell_transform_failure(logger_, shell, *before, transformed_mesh, place, precision, before_status, status);
 			return false;
 		}
-		shells.push_back(*transformed->solid);
+		shells.push_back(candidate);
 	}
 	if (shells.empty()) {
 		return false;
@@ -1565,6 +1619,7 @@ bool manifold_kernel::convert_impl(const taxonomy::boolean_result::ptr br, std::
 			}
 		} else {
 			std::vector<ifcopenshell::geom::conversion_result> converted;
+			operand_scope scope(operand_depth);
 			if (!abstract_kernel::convert(child, converted)) {
 				logger_.warning("Manifold kernel: failed to convert boolean operand", child->instance);
 				return false;
@@ -1617,6 +1672,7 @@ bool manifold_kernel::convert_openings(const express::base&, const std::vector<s
 	for (const auto& opening : openings) {
 		const auto relative = taxonomy::make<taxonomy::matrix4>(entity_trsf.ccomponents().inverse() * opening.second.ccomponents());
 		std::vector<ifcopenshell::geom::conversion_result> converted;
+		operand_scope scope(operand_depth);
 		if (!abstract_kernel::convert(opening.first, converted)) {
 			logger_.warning("Manifold kernel: failed to convert opening operand", opening.first->instance);
 			return false;

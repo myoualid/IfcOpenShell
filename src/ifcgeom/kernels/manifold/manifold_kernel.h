@@ -30,6 +30,11 @@ public:
 
 	double dilation_hack = 0.;
 
+	// Above zero while the kernel converts a boolean or opening operand. A
+	// closed shell that is not a valid manifold can then not be drawn as a
+	// mesh only, because the operation needs a solid.
+	int operand_depth = 0;
+
 	virtual bool convert_openings(const express::base& entity, const std::vector<std::pair<taxonomy::ptr, ifcopenshell::geom::taxonomy::matrix4>>& openings,
 		const std::vector<ifcopenshell::geom::conversion_result>& entity_shapes, const ifcopenshell::geom::taxonomy::matrix4& entity_trsf, std::vector<ifcopenshell::geom::conversion_result>& cut_shapes);
 };

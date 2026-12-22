@@ -325,7 +325,7 @@ namespace {
 	}
 
 	ifcopenshell::geom::manifold_part make_part(const manifold::Manifold& solid) {
-		return { solid.GetMeshGL64(), solid };
+		return ifcopenshell::geom::manifold_part(solid);
 	}
 
 	ifcopenshell::geom::manifold_part make_box_part(const manifold::Box& box) {
@@ -374,7 +374,7 @@ void ifcopenshell::geom::manifold_shape::triangulate(ifcopenshell::geom::setting
                               !settings.get<settings::DontEmitNormals>().get();
 
     for (const auto& part : parts_) {
-        auto mesh = transform_mesh(part.mesh, place);
+        auto mesh = transform_mesh(part.mesh(), place);
 
         // For non-manifold cases where we have only the IO layer we need to calculate ourselves.
         const bool split_edges = mesh.numProp == 3;
@@ -424,7 +424,7 @@ void ifcopenshell::geom::manifold_shape::serialize(const ifcopenshell::geom::tax
 	stream << std::setprecision(17);
 	size_t offset = 0;
 	for (const auto& part : parts_) {
-		auto mesh = transform_mesh(part.mesh, place);
+		auto mesh = transform_mesh(part.mesh(), place);
 		for (size_t i = 0; i < mesh.NumVert(); ++i) {
 			stream << "v "
 				<< mesh.vertProperties[i * mesh.numProp + 0] << " "
@@ -460,7 +460,7 @@ bool ifcopenshell::geom::manifold_shape::is_manifold() const {
 int ifcopenshell::geom::manifold_shape::num_vertices() const {
 	size_t total = 0;
 	for (const auto& part : parts_) {
-		total += part.mesh.NumVert();
+		total += part.mesh().NumVert();
 	}
 	return (int)total;
 }
@@ -468,7 +468,7 @@ int ifcopenshell::geom::manifold_shape::num_vertices() const {
 int ifcopenshell::geom::manifold_shape::num_edges() const {
 	int total = 0;
 	for (const auto& part : parts_) {
-		total += part.solid ? (int)part.solid->NumEdge() : mesh_edges(part.mesh);
+		total += part.solid ? (int)part.solid->NumEdge() : mesh_edges(part.mesh());
 	}
 	return total;
 }
@@ -476,7 +476,7 @@ int ifcopenshell::geom::manifold_shape::num_edges() const {
 int ifcopenshell::geom::manifold_shape::num_faces() const {
 	size_t total = 0;
 	for (const auto& part : parts_) {
-		total += part.solid ? part.solid->NumTri() : part.mesh.NumTri();
+		total += part.solid ? part.solid->NumTri() : part.mesh().NumTri();
 	}
 	return (int)total;
 }
@@ -489,7 +489,7 @@ double ifcopenshell::geom::manifold_shape::bounding_box(void*& box_ptr) const {
 		box_ptr = box;
 	}
 	for (const auto& part : parts_) {
-		auto bbox = part.solid ? part.solid->BoundingBox() : mesh_bbox(part.mesh);
+		auto bbox = part.solid ? part.solid->BoundingBox() : mesh_bbox(part.mesh());
 		if (!bbox.IsFinite()) {
 			continue;
 		}
@@ -536,7 +536,7 @@ void ifcopenshell::geom::manifold_shape::set_box(void* box_ptr) {
 opaque_number ifcopenshell::geom::manifold_shape::length() {
 	double total = 0.;
 	for (const auto& part : parts_) {
-		total += mesh_length(part.mesh);
+		total += mesh_length(part.mesh());
 	}
 	return opaque_number(total);
 }
@@ -544,7 +544,7 @@ opaque_number ifcopenshell::geom::manifold_shape::length() {
 opaque_number ifcopenshell::geom::manifold_shape::area() {
 	double total = 0.;
 	for (const auto& part : parts_) {
-		total += part.solid ? part.solid->SurfaceArea() : mesh_area(part.mesh);
+		total += part.solid ? part.solid->SurfaceArea() : mesh_area(part.mesh());
 	}
 	return opaque_number(total);
 }
@@ -552,7 +552,7 @@ opaque_number ifcopenshell::geom::manifold_shape::area() {
 opaque_number ifcopenshell::geom::manifold_shape::volume() {
 	double total = 0.;
 	for (const auto& part : parts_) {
-		total += part.solid ? part.solid->Volume() : mesh_volume(part.mesh);
+		total += part.solid ? part.solid->Volume() : mesh_volume(part.mesh());
 	}
 	return opaque_number(total);
 }
@@ -674,16 +674,19 @@ conversion_result_shape* ifcopenshell::geom::manifold_shape::moved(ifcopenshell:
 	std::vector<manifold_part> moved_parts;
 	moved_parts.reserve(parts_.size());
 	for (const auto& part : parts_) {
-		auto mesh = transform_mesh(part.mesh, *place);
-		auto solid = part.solid ? make_manifold(mesh) : std::nullopt;
-		if (part.solid && !solid) {
-			throw std::runtime_error("Failed to transform shape");
+		if (part.solid) {
+			// manifold moves a solid itself: no mesh, and no second validation
+			const auto& m = place->ccomponents();
+			manifold::mat3x4 transform;
+			for (int column = 0; column < 4; ++column) {
+				for (int row = 0; row < 3; ++row) {
+					transform[column][row] = m(row, column);
+				}
+			}
+			moved_parts.emplace_back(part.solid->Transform(transform));
+		} else {
+			moved_parts.emplace_back(transform_mesh(part.mesh(), *place));
 		}
-        if (solid) {
-            moved_parts.emplace_back(mesh, *solid);
-        } else {
-            moved_parts.emplace_back(mesh);
-        }
 	}
 	return new manifold_shape(std::move(moved_parts));
 }
@@ -691,7 +694,7 @@ conversion_result_shape* ifcopenshell::geom::manifold_shape::moved(ifcopenshell:
 bool ifcopenshell::geom::manifold_shape::surface_area_along_direction(double, const ifcopenshell::geom::taxonomy::matrix4::ptr& place, double& along_x, double& along_y, double& along_z) const {
 	along_x = along_y = along_z = 0.;
 	for (const auto& part : parts_) {
-		auto mesh = transform_mesh(part.mesh, *place);
+		auto mesh = transform_mesh(part.mesh(), *place);
 		for (size_t i = 0; i < mesh.NumTri(); ++i) {
 			auto point = [&](uint32_t v) {
 				return Eigen::Vector3d(

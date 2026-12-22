@@ -70,6 +70,17 @@ namespace ifcopenshell {
 						try {
 							success = k->convert(item, results);
 						} catch (...) {}
+						if (success && has_openings) {
+							// Openings are cut by the kernel that made the shapes. A
+							// manifold mesh that is not a solid cannot be cut, so the
+							// next kernel converts the element.
+							for (auto& r : results) {
+								if (r.shape()->backend_id() == "manifold" && !r.shape()->is_manifold()) {
+									success = false;
+									break;
+								}
+							}
+						}
 						if (success) {
 							rs = std::move(results);
 							return true;

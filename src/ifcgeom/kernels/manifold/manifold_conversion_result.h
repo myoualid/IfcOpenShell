@@ -6,21 +6,34 @@
 #include "../../../ifcgeom/conversion_result.h"
 #include "../../../ifcgeom/kernels/ifc_geomlibrary_api.h"
 
+#include <memory>
 #include <optional>
 
 namespace ifcopenshell {
 namespace geom {
 
 struct IFC_GEOMLIBRARY_API manifold_part {
-	manifold::MeshGL64 mesh;
 	std::optional<manifold::Manifold> solid;
 
-	manifold_part(const manifold::Manifold& s)
-		: mesh(s.CalculateNormals(0, 10).GetMeshGL64()), solid(s) {}
+	manifold_part(const manifold::Manifold& s) : solid(s) {}
 
-	manifold_part(const manifold::MeshGL64& s) : mesh(s) {}
+	manifold_part(const manifold::MeshGL64& s) : mesh_(std::make_shared<const manifold::MeshGL64>(s)) {}
 
 	manifold_part(const manifold::MeshGL64&, const manifold::Manifold& m) : manifold_part(m) {}
+
+	// The triangles of the part. For a solid they are made on the first call,
+	// with the normals that separate the smooth from the sharp edges: a solid
+	// that is only an operand of a boolean operation never needs them. Copies
+	// of a part share the mesh. Not safe to call on one part from two threads.
+	const manifold::MeshGL64& mesh() const {
+		if (!mesh_) {
+			mesh_ = std::make_shared<const manifold::MeshGL64>(solid->CalculateNormals(0, 10).GetMeshGL64());
+		}
+		return *mesh_;
+	}
+
+private:
+	mutable std::shared_ptr<const manifold::MeshGL64> mesh_;
 };
 
 class IFC_GEOMLIBRARY_API manifold_shape : public ifcopenshell::geom::conversion_result_shape {
