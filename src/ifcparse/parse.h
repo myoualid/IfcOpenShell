@@ -108,7 +108,7 @@ IFC_PARSE_API std::ostream& operator<<(std::ostream& stream, const ifcopenshell:
 namespace ifcopenshell {
 
 
-#if defined(__APPLE__) || defined(__EMSCRIPTEN__)
+#if defined(__APPLE__)
 IFC_PARSE_API double parse_double_c(const char* start, char** end);
 #endif
 
@@ -125,11 +125,13 @@ inline bool parse_num_(const char* pStart, size_t size, T& val) {
         }
     }
     if constexpr (std::is_floating_point_v<T>) {
-#if defined(__APPLE__) || defined(__EMSCRIPTEN__)
+#if defined(__APPLE__)
         // pStart is NUL-terminated at pStart + size (callers pass c_str()), so
         // strtod_l stops exactly at the end of a well-formed number. from_chars
-        // is not instantiated for double here — its float overload is =deleted
-        // in libc++ (Apple's and Emscripten's).
+        // is not instantiated for double here: its float overload is =deleted
+        // in Apple's libc++. Emscripten's libc++ has it, and its strtod_l
+        // computes in a 128-bit long double that WebAssembly does in software,
+        // which made it about 20 times slower than from_chars.
         char* pEnd = nullptr;
         const double result = parse_double_c(pStart, &pEnd);
         if (pEnd != pStart + size) {

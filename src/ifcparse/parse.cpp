@@ -157,7 +157,7 @@ std::string& spf_lexer<Reader>::get_temp_string() const {
 }
 
 
-#if defined(__APPLE__) || defined(__EMSCRIPTEN__)
+#if defined(__APPLE__)
 double ifcopenshell::parse_double_c(const char* start, char** end) {
     static const locale_t loc = newlocale(LC_NUMERIC_MASK, "C", (locale_t)0);
     return strtod_l(start, end, loc);
