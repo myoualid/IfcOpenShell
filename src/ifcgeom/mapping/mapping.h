@@ -8,6 +8,7 @@
 
 #include <mutex>
 #include <cstdint>
+#include <optional>
 #include <unordered_set>
 
 #include INCLUDE_SCHEMA(../../ifcparse/schemas, IfcSchema)
@@ -86,6 +87,12 @@ namespace geom {
 			}
 		}
 		IfcSchema::IfcStyledItem find_style(const IfcSchema::IfcRepresentationItem&);
+
+		// Whether the file has an IfcRelVoidsElement. Without one no element
+		// has an opening, and find_openings() has nothing to look up. Found on
+		// the first use, and again at each get_representations(), which starts
+		// an iterator pass.
+		std::optional<bool> file_has_voids_;
 
 		// For each declaration of the schema, by its index, the mappings of
 		// mapping.i that apply to it, in the order of mapping.i. map() tries

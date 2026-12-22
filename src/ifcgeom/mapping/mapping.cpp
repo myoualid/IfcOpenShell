@@ -170,6 +170,16 @@ bool mapping::reuse_ok_(const std::vector<IfcSchema::IfcProduct>& products) {
 std::vector<express::base> mapping::find_openings(const express::base& inst) {
     std::vector<express::base> openings;
 
+    // Every opening comes from an IfcRelVoidsElement, of the element or of an
+    // element that it is a part of. A file without one has no opening, so the
+    // inverse lookups below, two or more for each product, find nothing.
+    if (!file_has_voids_) {
+        file_has_voids_ = !file_->instances_by_type(&IfcSchema::IfcRelVoidsElement::Class()).empty();
+    }
+    if (!*file_has_voids_) {
+        return openings;
+    }
+
     if (auto rep = inst.as<IfcSchema::IfcRepresentation>()) {
         // @todo this is essentially only for hybrid kernel trying to guess
         // when not to use a simple kernel.
@@ -230,6 +240,9 @@ std::vector<express::base> mapping::find_openings(const express::base& inst) {
 
 
 void mapping::get_representations(std::vector<geometry_conversion_task>& tasks, std::vector<filter_function>& filters) {
+    // A new pass over the file: look again for IfcRelVoidsElement.
+    file_has_voids_.reset();
+
     std::vector<IfcSchema::IfcRepresentation> representations;
     const bool has_context_ids = settings_.get<settings::ContextIds>().has();
     const bool uses_priorities = !has_context_ids && settings_.get<settings::ContextPriorities>().has();
