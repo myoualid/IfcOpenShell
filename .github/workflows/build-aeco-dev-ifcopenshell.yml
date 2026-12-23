@@ -1,17 +1,15 @@
 name: Build @aeco-dev/ifcopenshell
 
 # Builds @aeco-dev/ifcopenshell (src/ts/aeco-ifcopenshell) from this branch: the JS port
-# and two native wasm builds, the non-threaded one (the default) and the threaded one
-# (wasm-threads/). Tests the JS port, assembles the package, runs it in Node with each
-# wasm and uploads the .tgz.
+# with the transpiled api and util, and two native wasm builds, the non-threaded one (the
+# default) and the threaded one (wasm-threads/), both gzipped. Tests the JS port,
+# assembles the package, runs it in Node with each wasm and uploads the .tgz.
 #
-# The version is the one in src/ts/aeco-ifcopenshell/package.json: 0.0.0-alpha.YYYYMMDD
-# (0.0.0-alpha.YYYYMMDD.2 for a second release on one day).
+# The version is the one in src/ts/aeco-ifcopenshell/package.json.
 #
 # publish true: also npm publish the .tgz with the dist-tag of the input tag (default
-# horsepower). Never latest: the latest release comes from aeco and has the api and util
-# modules that this branch does not have yet. A version that npm already has stops the
-# publish job.
+# horsepower). Never latest: the latest release comes from aeco. A version that npm
+# already has stops the publish job.
 #
 # Authentication: repository secret EXPERIMENTALIFC, the npm token of the @aeco-dev scope.
 
@@ -76,6 +74,13 @@ jobs:
           cache-dependency-path: |
             src/ts/ifcopenshell-js/package-lock.json
             src/ts/ifcopenshell-wasm/package-lock.json
+
+      - name: Generate the api and util modules
+        # The same command as in build-ifcopenshell-native-wasm.yml.
+        working-directory: src/transpiler
+        run: |
+          python3 -m pip install uv
+          python3 -m uv run --no-project --python 3.13 --no-binary-package mypy --with-requirements requirements.txt --with ifcopenshell==0.9.0.post1 python generate.py
 
       - name: Download the wasm
         uses: actions/download-artifact@v8.0.2
