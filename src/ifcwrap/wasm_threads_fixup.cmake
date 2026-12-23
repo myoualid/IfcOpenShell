@@ -13,7 +13,9 @@
 #   cmake -DFILE=<ifcopenshell_wasm.mjs> -P wasm_threads_fixup.cmake
 
 file(READ "${FILE}" content)
-string(REGEX REPLACE "Module\\[\"(HEAP[A-Z0-9]+)\"\\] = \\(growMemViews\\(\\), HEAP[A-Z0-9]+\\);" "Module[\"\\1\"] = \\1;" fixed "${content}")
-if(NOT fixed STREQUAL content)
-    file(WRITE "${FILE}" "${fixed}")
+# -Oz writes the JS without the spaces.
+string(REGEX REPLACE "Module\\[\"(HEAP[A-Z0-9]+)\"\\] ?= ?\\(growMemViews\\(\\), ?HEAP[A-Z0-9]+\\)" "Module[\"\\1\"]=\\1" fixed "${content}")
+if(fixed STREQUAL content)
+    message(FATAL_ERROR "${FILE}: no growMemViews() export to fix. The workers of a WASM_THREADS build would not start.")
 endif()
+file(WRITE "${FILE}" "${fixed}")
