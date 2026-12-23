@@ -1538,6 +1538,14 @@ namespace {
 		explicit operand_scope(int& d) : depth(d) { ++depth; }
 		~operand_scope() { --depth; }
 	};
+
+	// Switches the dilation of operands off at the end of an operation, also when
+	// the operation fails. Otherwise all later shapes are dilated.
+	struct dilation_scope {
+		double& dilation;
+		explicit dilation_scope(double& d) : dilation(d) {}
+		~dilation_scope() { dilation = 0.; }
+	};
 }
 
 bool manifold_kernel::convert_impl(const taxonomy::extrusion::ptr extrusion, std::vector<ifcopenshell::geom::conversion_result>& results) {
@@ -1632,11 +1640,11 @@ bool manifold_kernel::convert_impl(const taxonomy::boolean_result::ptr br, std::
 	std::optional<manifold::Box> first_bbox;
 	const auto precision = settings_.get<settings::Precision>().get();
 	bool first = true;
+	dilation_scope reset_dilation(dilation_hack);
 	for (const auto& child : br->children) {
 		std::optional<manifold::Manifold> operand;
 		auto solid = std::dynamic_pointer_cast<taxonomy::solid>(child);
         taxonomy::face::ptr face = solid ? halfspace_face(solid) : nullptr;
-		// @todo reset upon exceptions
         dilation_hack = first ? 0. : precision * 10.;
 		if (!first && br->operation == taxonomy::boolean_result::SUBTRACTION && face) {
 			if (!first_bbox) {
@@ -1691,7 +1699,6 @@ bool manifold_kernel::convert_impl(const taxonomy::boolean_result::ptr br, std::
 		operands.push_back(*operand);
 		first = false;
 	}
-    dilation_hack = 0.;
 	auto result = boolean_result_from_operands(operands, br->operation, logger_);
 	if (!result || result->IsEmpty()) {
 		logger_.warning("Manifold kernel: boolean operation produced no result", br->instance);
@@ -1712,6 +1719,7 @@ bool manifold_kernel::convert_openings(const express::base&, const std::vector<s
 		logger_.warning("Manifold kernel: host shape has no valid bounds for halfspace fitting");
 		return false;
 	}
+	dilation_scope reset_dilation(dilation_hack);
     dilation_hack = settings_.get<settings::Precision>().get() * 10.;
 	for (const auto& opening : openings) {
 		const auto relative = taxonomy::make<taxonomy::matrix4>(entity_trsf.ccomponents().inverse() * opening.second.ccomponents());
@@ -1736,7 +1744,6 @@ bool manifold_kernel::convert_openings(const express::base&, const std::vector<s
 			opening_operands.push_back(*operand);
 		}
 	}
-    dilation_hack = 0.;
 	if (opening_operands.empty()) {
 		return false;
 	}
