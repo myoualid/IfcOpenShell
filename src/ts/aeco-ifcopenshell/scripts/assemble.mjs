@@ -13,6 +13,9 @@
 // wasm entry stay. The browser build of ifcopenshell-js (dist/browser, its
 // "cdn" condition) is left out: its URLs name the upstream packages.
 //
+// Every .wasm file is gzipped, to .wasm.gz. The entry files that load them are the
+// ones in wasm-entry/, in place of those of ../ifcopenshell-wasm.
+//
 // With AECO_WASM_THREADS_DIR set to the output of a threaded build (its ifcwrap/wasm
 // folder), the package also holds wasm-threads/: the same wasm entry files, with the
 // threaded main module and plugins. Its generated API must be the same as the one of
@@ -22,10 +25,11 @@
 //   node scripts/assemble.mjs        then: cd package && npm publish
 
 import { execSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 
 const here = resolve( dirname( fileURLToPath( import.meta.url ) ), '..' );
 const js = resolve( here, '../ifcopenshell-js' );
@@ -71,9 +75,13 @@ for ( const pattern of wasmPackage.files ) {
 
 }
 
+cpSync( join( here, 'wasm-entry' ), join( out, 'wasm' ), { recursive: true } );
+
 // wasm-threads/: the threaded build, when there is one
 const threadsSource = process.env.AECO_WASM_THREADS_DIR ? resolve( process.env.AECO_WASM_THREADS_DIR ) : null;
 if ( threadsSource ) await assembleThreads( threadsSource );
+
+for ( const folder of threadsSource ? [ 'wasm', 'wasm-threads' ] : [ 'wasm' ] ) compress( join( out, folder ) );
 
 async function assembleThreads( source ) {
 
@@ -106,6 +114,33 @@ async function assembleThreads( source ) {
 		for ( const entry of Object.values( entries ) ) cpSync( join( source, entry.wasm ), join( target, 'wasm', entry.wasm ) );
 
 	}
+
+}
+
+// Gzips each .wasm file and changes its name in the plugin entries and manifests
+function compress( folder ) {
+
+	let before = 0, after = 0;
+	for ( const entry of readdirSync( folder, { recursive: true, withFileTypes: true } ) ) {
+
+		if ( ! entry.isFile() ) continue;
+		const path = join( entry.parentPath, entry.name );
+		if ( entry.name.endsWith( '.wasm' ) ) {
+
+			writeFileSync( `${ path }.gz`, gzipSync( readFileSync( path ), { level: 9 } ) );
+			before += statSync( path ).size;
+			after += statSync( `${ path }.gz` ).size;
+			rmSync( path );
+
+		} else if ( entry.name === 'asset-manifest.js' || entry.name === 'ifcopenshell_plugins.json' || basename( dirname( entry.parentPath ) ) === 'plugins' ) {
+
+			writeFileSync( path, readFileSync( path, 'utf8' ).replaceAll( '.wasm"', '.wasm.gz"' ) );
+
+		}
+
+	}
+
+	console.log( `${ basename( folder ) }: .wasm files ${ ( before / 1e6 ).toFixed( 1 ) } MB, gzipped ${ ( after / 1e6 ).toFixed( 1 ) } MB` );
 
 }
 
