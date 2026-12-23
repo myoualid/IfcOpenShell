@@ -1003,11 +1003,54 @@ namespace {
 		return true;
 	}
 
+	// Whether each edge of every loop ends where the next edge starts.
+	bool loops_are_closed(const taxonomy::shell::ptr& shell, double precision) {
+		for (const auto& face : shell->children) {
+			for (const auto& loop : face->children) {
+				const auto& edges = loop->children;
+				for (size_t i = 0; i < edges.size(); ++i) {
+					const auto& next = edges[(i + 1) % edges.size()];
+					if (edges[i]->end.index() != 1 || next->start.index() != 1) {
+						return false;
+					}
+					const auto& a = std::get<taxonomy::point3::ptr>(edges[i]->end)->ccomponents();
+					const auto& b = std::get<taxonomy::point3::ptr>(next->start)->ccomponents();
+					if ((a - b).squaredNorm() > precision * precision) {
+						return false;
+					}
+				}
+			}
+		}
+		return true;
+	}
+
+	// Whether triangles that share an edge disagree about which side is outside.
+	// A free edge, used an odd number of times, says nothing about that.
+	bool has_orientation_conflict(const std::vector<uint64_t>& tri_verts) {
+		std::unordered_map<edge_key, edge_use_count, edge_key_hash> edges;
+		edges.reserve(tri_verts.size());
+		for (size_t i = 0; i < tri_verts.size(); i += 3) {
+			for (size_t j = 0; j < 3; ++j) {
+				const auto a = tri_verts[i + j];
+				const auto b = tri_verts[i + (j + 1) % 3];
+				auto& use = edges[{ (std::min)(a, b), (std::max)(a, b) }];
+				++(a < b ? use.forward : use.reverse);
+			}
+		}
+		return std::any_of(edges.begin(), edges.end(), [](const auto& edge) {
+			const auto& use = edge.second;
+			return use.forward != use.reverse && (use.forward + use.reverse) % 2 == 0;
+		});
+	}
+
 	// `complete`, when given, tells whether the mesh has every face of the shell,
 	// as any kernel would give it: no face was skipped as degenerate, no triangle
 	// was left out and none is a sliver. Only a complete mesh shows the whole
 	// surface. An incomplete one is of use only as the input of the manifold
-	// check, which then refuses it.
+	// check, which then refuses it. The loops must also be closed: only the start
+	// of each edge is read, so a loop with a reversed edge lacks a vertex. And two
+	// faces must not run along their common edge in the same direction, because
+	// one of them then points the wrong way, which another kernel corrects.
 	bool shell_to_mesh(const taxonomy::shell::ptr& shell, double precision, mesh_type& mesh, double dilation, ifcopenshell::logger& logger, bool* complete = nullptr) {
 		mesh_builder builder(precision);
         builder.dilation = dilation;
@@ -1039,7 +1082,8 @@ namespace {
 		}
 		mesh = builder.build();
 		if (complete) {
-			*complete = skipped_faces == 0 && builder.dropped_triangles == 0 && builder.sliver_triangles == 0;
+			*complete = skipped_faces == 0 && builder.dropped_triangles == 0 && builder.sliver_triangles == 0 &&
+				loops_are_closed(shell, precision) && !has_orientation_conflict(builder.tri_verts);
 		}
 		return mesh.NumTri() > 0;
 	}
