@@ -890,6 +890,189 @@ TEST_CASE("Manifold skips degenerate faces and preserves valid faces", "[kernels
     REQUIRE_FALSE(kernel->convert(shell, converted));
     REQUIRE(log.str().find("unsupported face boundary") != std::string::npos);
 }
+
+namespace {
+
+namespace tx = ifcopenshell::geom::taxonomy;
+
+tx::loop::ptr closed_polygon(const std::vector<Eigen::Vector3d>& coordinates) {
+    std::vector<tx::point3::ptr> points;
+    for (const auto& coordinate : coordinates) {
+        points.push_back(tx::make<tx::point3>(coordinate));
+    }
+    points.push_back(points.front());
+    return ifcopenshell::geom::polygon_from_points(points);
+}
+
+// The box (0, 0, 0) - (4, 2, 3) minus an operand.
+ifcopenshell::geom::conversion_result subtract_from_box(const std::string& backend, const tx::geom_item::ptr& operand) {
+    using namespace ifcopenshell::geom;
+    hierarchy_helper<IfcSchema> file;
+    auto profile = tx::make<tx::face>();
+    profile->children = {closed_polygon({{0., 0., 0.}, {4., 0., 0.}, {4., 2., 0.}, {0., 2., 0.}})};
+    auto box = tx::make<tx::extrusion>(tx::make<tx::matrix4>(), profile, tx::make<tx::direction3>(0., 0., 1.), 3.);
+    box->instance = file.create<IfcSchema::IfcExtrudedAreaSolid>();
+
+    auto difference = tx::make<tx::boolean_result>();
+    difference->operation = tx::boolean_result::SUBTRACTION;
+    difference->children = {box, operand};
+    difference->instance = file.create<IfcSchema::IfcBooleanResult>();
+
+    settings settings;
+    settings.set("precision", 1.e-5);
+    auto kernel = kernels::construct(nullptr, backend, settings);
+    std::vector<conversion_result> converted;
+    REQUIRE(kernel->convert(difference, converted));
+    REQUIRE(converted.size() == 1);
+    return converted.front();
+}
+
+// The volume of that box minus a half space.
+double volume_after_halfspace(const std::string& backend, const Eigen::Vector3d& point, const Eigen::Vector3d& normal, bool agreement, const tx::loop::ptr& boundary = nullptr, const tx::matrix4::ptr& position = nullptr) {
+    hierarchy_helper<IfcSchema> file;
+    auto plane = tx::make<tx::plane>();
+    plane->matrix = tx::make<tx::matrix4>(point, normal);
+    auto face = tx::make<tx::face>();
+    face->basis = plane;
+    face->orientation.emplace(!agreement);
+    face->matrix = position;
+    if (boundary) {
+        face->children = {boundary};
+    }
+    auto shell = tx::make<tx::shell>();
+    shell->children = {face};
+    auto halfspace = tx::make<tx::solid>();
+    halfspace->children = {shell};
+    halfspace->instance = file.create<IfcSchema::IfcHalfSpaceSolid>();
+    return subtract_from_box(backend, halfspace).shape()->volume().to_double();
+}
+
+const std::vector<std::string> BOOLEAN_BACKENDS = {
+    "manifold",
+#ifdef TAXONOMY_TEST_OPENCASCADE
+    "opencascade",
+#endif
+};
+
+} // namespace
+
+TEST_CASE("Half spaces cut the side of the plane that they contain", "[kernels][manifold][halfspace]") {
+    // Each plane goes through the middle of the box in two directions, so its slope
+    // does not change the volumes: 6 below x = 1, 8 below y = 2 / 3 and 8 below z = 1.
+    const std::vector<std::tuple<Eigen::Vector3d, Eigen::Vector3d, double>> planes = {
+        {{1., 1., 1.5}, {1., 0., 0.}, 6.},
+        {{1., 1., 1.5}, {1., 0.3, 0.}, 6.},
+        {{1., 1., 1.5}, {1., -0.3, 0.2}, 6.},
+        {{2., 2. / 3., 1.5}, {0., 1., 0.}, 8.},
+        {{2., 2. / 3., 1.5}, {0.1, 1., -0.1}, 8.},
+        {{2., 1., 1.}, {0., 0., 1.}, 8.},
+        {{2., 1., 1.}, {0.2, -0.3, 1.}, 8.},
+    };
+    for (const auto& backend : BOOLEAN_BACKENDS) {
+        for (const auto& [point, normal, below] : planes) {
+            CAPTURE(backend, normal.x(), normal.y(), normal.z());
+            // The agreement flag is true when the normal points away from the half space.
+            CHECK(volume_after_halfspace(backend, point, normal, false) == Catch::Approx(below));
+            CHECK(volume_after_halfspace(backend, point, normal, true) == Catch::Approx(24. - below));
+            CHECK(volume_after_halfspace(backend, point, -normal, true) == Catch::Approx(below));
+            CHECK(volume_after_halfspace(backend, point, -normal, false) == Catch::Approx(24. - below));
+        }
+    }
+}
+
+TEST_CASE("Bounded half spaces follow the placement of their boundary", "[kernels][manifold][halfspace]") {
+    const auto square = [] { return closed_polygon({{0.5, 0.5, 0.}, {1.5, 0.5, 0.}, {1.5, 1.5, 0.}, {0.5, 1.5, 0.}}); };
+    for (const auto& backend : BOOLEAN_BACKENDS) {
+        CAPTURE(backend);
+        // Along z, above z = 1.
+        CHECK(volume_after_halfspace(backend, {0., 0., 1.}, {0., 0., 1.}, false, square(), tx::make<tx::matrix4>()) == Catch::Approx(22.).epsilon(0.001));
+        // Along z, and the plane x = 1 is parallel to the boundary.
+        CHECK(volume_after_halfspace(backend, {1., 0., 0.}, {1., 0., 0.}, false, square(), tx::make<tx::matrix4>()) == Catch::Approx(22.5).epsilon(0.001));
+        // Along x, beyond x = 1: the boundary lies in the plane x = 0.
+        const auto along_x = tx::make<tx::matrix4>(Eigen::Vector3d(0., 0., 0.), Eigen::Vector3d(1., 0., 0.), Eigen::Vector3d(0., 1., 0.));
+        CHECK(volume_after_halfspace(backend, {1., 0., 0.}, {1., 0., 0.}, false, square(), along_x) == Catch::Approx(21.).epsilon(0.001));
+    }
+}
+
+TEST_CASE("No film of material stays across a sloped cut", "[kernels][manifold][voids]") {
+    // A wedge that lies on the bottom of the box. Its sharp edge is at x = 3.5.
+    hierarchy_helper<IfcSchema> file;
+    auto profile = tx::make<tx::face>();
+    profile->children = {closed_polygon({{1., 0., 0.}, {3.5, 0., 0.}, {0.25, 0., 1.}})};
+    auto wedge = tx::make<tx::extrusion>(tx::make<tx::matrix4>(), profile, tx::make<tx::direction3>(0., 1., 0.), 2.);
+    wedge->instance = file.create<IfcSchema::IfcExtrudedAreaSolid>();
+    const double bottom = 2.5, back = 1.25, slope = std::sqrt(3.25 * 3.25 + 1.), triangle = 1.25;
+    for (const auto& backend : BOOLEAN_BACKENDS) {
+        CAPTURE(backend);
+        const auto result = subtract_from_box(backend, wedge);
+        CHECK(result.shape()->volume().to_double() == Catch::Approx(24. - 2. * triangle).epsilon(0.001));
+        CHECK(result.shape()->area().to_double() == Catch::Approx(52. - 2. * triangle + 2. * (back + slope - bottom)).epsilon(0.001));
+    }
+}
+
+TEST_CASE("Manifold does not damage parts that touch along an edge", "[kernels][manifold]") {
+    // The boxes (0, 0, 0) - (3, 1, 2) and (3, 1, 0) - (5, 2, 2): four faces share
+    // the edge between them. The order of the faces and of their points matters.
+    const std::vector<Eigen::Vector3d> points = {
+        {0., 0., 0.}, {3., 0., 0.}, {0., 1., 0.}, {3., 1., 0.}, {0., 0., 2.}, {3., 0., 2.}, {0., 1., 2.},
+        {3., 1., 2.}, {5., 1., 0.}, {3., 2., 0.}, {5., 2., 0.}, {5., 1., 2.}, {3., 2., 2.}, {5., 2., 2.}};
+    const std::vector<std::vector<int>> faces = {
+        {12, 3, 7}, {3, 10, 8}, {2, 0, 4, 6}, {3, 1, 0, 2}, {12, 9, 3}, {11, 8, 10, 13}, {4, 1, 5}, {7, 6, 4, 5},
+        {5, 1, 3, 7}, {9, 12, 13, 10}, {3, 9, 10}, {7, 3, 2, 6}, {4, 0, 1}, {7, 11, 13, 12}, {7, 3, 8, 11}};
+    auto shell = tx::make<tx::shell>();
+    for (const auto& indices : faces) {
+        std::vector<Eigen::Vector3d> corners;
+        for (const auto index : indices) {
+            corners.push_back(points[index]);
+        }
+        auto face = tx::make<tx::face>();
+        face->children = {closed_polygon(corners)};
+        shell->children.push_back(face);
+    }
+    hierarchy_helper<IfcSchema> file;
+    auto solid = tx::make<tx::solid>();
+    solid->children = {shell};
+    solid->instance = shell->instance = file.create<IfcSchema::IfcBuildingElementProxy>();
+    ifcopenshell::geom::settings settings;
+    settings.set("precision", 1.e-5);
+    auto kernel = ifcopenshell::geom::kernels::construct(nullptr, "manifold", settings);
+    std::vector<ifcopenshell::geom::conversion_result> converted;
+    // The kernel can refuse this shape, so that the next kernel converts it. What it
+    // must not give is another shape.
+    if (kernel->convert(solid, converted)) {
+        REQUIRE(converted.size() == 1);
+        CHECK(converted.front().shape()->volume().to_double() == Catch::Approx(10.));
+        CHECK(converted.front().shape()->area().to_double() == Catch::Approx(38.));
+    }
+}
+
+#ifdef TAXONOMY_TEST_OPENCASCADE
+TEST_CASE("The next kernel cuts the openings that manifold cannot make", "[kernels][manifold][voids]") {
+    hierarchy_helper<IfcSchema> file;
+    const auto wall = create_wall_with_voids(file, 1);
+    auto sphere = file.create<IfcSchema::IfcSphere>();
+    sphere.setPosition(file.addPlacement3d(0., 0., 600.));
+    sphere.setRadius(150.);
+    auto opening = file.instances_by_type<IfcSchema::IfcOpeningElement>().front();
+    opening.Representation().Representations().front().setItems({sphere});
+
+    const auto volume = [&](const std::string& backend) {
+        ifcopenshell::geom::settings settings;
+        ifcopenshell::logger log;
+        log.output_format(ifcopenshell::logger::FMT_INMEMORY);
+        ifcopenshell::geom::converter converter(
+            ifcopenshell::geom::kernels::construct(&file, backend, settings, log), &file, settings, log);
+        std::unique_ptr<ifcopenshell::geom::native_element> element(
+            converter.create_brep_for_representation_and_product(wall.Representation().Representations().back(), wall));
+        REQUIRE(element);
+        double result = 0.;
+        REQUIRE(element->geometry().calculate_volume(result));
+        return result;
+    };
+    const double sphere_volume = 4. / 3. * std::acos(-1.) * std::pow(0.15, 3);
+    CHECK(volume("hybrid-manifold-opencascade") == Catch::Approx(12. * 0.36 * 3. - sphere_volume).epsilon(1.e-5));
+}
+#endif
 #endif
 
 namespace {

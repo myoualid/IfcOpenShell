@@ -140,20 +140,22 @@ namespace {
 			return idx;
 		}
 
+		bool is_sliver(uint64_t a, uint64_t b, uint64_t c) const {
+			const Eigen::Vector3d ab = vertices[b] - vertices[a];
+			const Eigen::Vector3d ac = vertices[c] - vertices[a];
+			const Eigen::Vector3d bc = vertices[c] - vertices[b];
+			const double longest = std::sqrt((std::max)({ ab.squaredNorm(), ac.squaredNorm(), bc.squaredNorm() }));
+			// twice the area over the longest edge is the height on that edge
+			return ab.cross(ac).norm() < precision * longest;
+		}
+
 		void add_triangle(uint64_t a, uint64_t b, uint64_t c, uint64_t face_id) {
 			if (a == b || b == c || c == a) {
 				++dropped_triangles;
 				return;
 			}
-			{
-				const Eigen::Vector3d ab = vertices[b] - vertices[a];
-				const Eigen::Vector3d ac = vertices[c] - vertices[a];
-				const Eigen::Vector3d bc = vertices[c] - vertices[b];
-				const double longest = std::sqrt((std::max)({ ab.squaredNorm(), ac.squaredNorm(), bc.squaredNorm() }));
-				// twice the area over the longest edge is the height on that edge
-				if (ab.cross(ac).norm() < precision * longest) {
-					++sliver_triangles;
-				}
+			if (is_sliver(a, b, c)) {
+				++sliver_triangles;
 			}
 			tri_verts.push_back(a);
 			tri_verts.push_back(b);
@@ -165,31 +167,38 @@ namespace {
 			mesh_type mesh;
 			mesh.numProp = 3;
 
-			std::vector<size_t> vertex_use_count(vertices.size(), 0);
-            std::vector<Eigen::Vector3d> vertex_normals(vertices.size(), Eigen::Vector3d::Zero());
-
-			for (size_t i = 0; i < tri_verts.size(); i += 3) {
-                for (size_t j = 0; j < 3; ++j) {
-                    vertex_use_count[tri_verts[i + j]]++;
-                    // Calculate triangle normal
-                    Eigen::Vector3d normal = (vertices[tri_verts[i + 1]] - vertices[tri_verts[i]]).cross(vertices[tri_verts[i + 2]] - vertices[tri_verts[i]]) / 2.;
-                    vertex_normals[tri_verts[i + j]] += normal;
-                }
-            }
-
-			for (auto& v : vertex_normals) {
-				if (v.norm() > 0) {
-					v.normalize();
+			// Each vertex moves so that all faces around it move outwards by the
+			// dilation: the least squares solution of n . d = dilation for the
+			// normals n of these faces. The direction of the mean normal is not
+			// enough: at a sharp edge it moves the smaller face inwards, and a film
+			// of the host then stays across the opening. The damping limits the
+			// movement at very sharp edges.
+			std::vector<Eigen::Vector3d> movements(vertices.size(), Eigen::Vector3d::Zero());
+			if (dilation != 0.) {
+				std::vector<Eigen::Matrix3d> products(vertices.size(), Eigen::Matrix3d::Identity() * 1.e-3);
+				for (size_t i = 0; i < tri_verts.size(); i += 3) {
+					if (is_sliver(tri_verts[i], tri_verts[i + 1], tri_verts[i + 2])) {
+						continue; // its normal is noise
+					}
+					const auto& a = vertices[tri_verts[i]];
+					const Eigen::Vector3d normal = (vertices[tri_verts[i + 1]] - a).cross(vertices[tri_verts[i + 2]] - a).normalized();
+					for (size_t j = 0; j < 3; ++j) {
+						products[tri_verts[i + j]] += normal * normal.transpose();
+						movements[tri_verts[i + j]] += normal * dilation;
+					}
 				}
-            }
+				for (size_t i = 0; i < vertices.size(); ++i) {
+					movements[i] = products[i].ldlt().solve(movements[i]).eval();
+				}
+			}
 
 			mesh.vertProperties.reserve(vertices.size() * 3);
 
 			for (size_t i = 0; i < vertices.size(); ++i) {
-                auto slightly_dilated = vertices[i] + vertex_normals[i] * dilation;
-				mesh.vertProperties.push_back(slightly_dilated(0));
-				mesh.vertProperties.push_back(slightly_dilated(1));
-				mesh.vertProperties.push_back(slightly_dilated(2));
+				const Eigen::Vector3d moved = vertices[i] + movements[i];
+				mesh.vertProperties.push_back(moved(0));
+				mesh.vertProperties.push_back(moved(1));
+				mesh.vertProperties.push_back(moved(2));
 			}
 
 			mesh.triVerts = tri_verts;
@@ -1088,10 +1097,35 @@ namespace {
 		return mesh.NumTri() > 0;
 	}
 
+	double mesh_area(const mesh_type& mesh) {
+		double area = 0.;
+		for (size_t i = 0; i < mesh.triVerts.size(); i += 3) {
+			const auto a = mesh_vertex(mesh, mesh.triVerts[i]);
+			area += 0.5 * (mesh_vertex(mesh, mesh.triVerts[i + 1]) - a).cross(mesh_vertex(mesh, mesh.triVerts[i + 2]) - a).norm();
+		}
+		return area;
+	}
+
+	// The solid of a mesh. Where more than two faces share an edge, Manifold splits
+	// that edge and then collapses what it split. This can pull a triangle across
+	// the shape, and still the status is NoError. A solid that has not the area of
+	// its mesh is therefore refused, as not manifold.
+	manifold::Manifold solid_from_mesh(const mesh_type& mesh, manifold::Manifold::Error& status) {
+		manifold::Manifold solid(mesh);
+		status = solid.Status();
+		if (status == manifold::Manifold::Error::NoError) {
+			const auto area = mesh_area(mesh);
+			if (std::abs(solid.SurfaceArea() - area) > area * 1.e-5) {
+				status = manifold::Manifold::Error::NotManifold;
+			}
+		}
+		return solid;
+	}
+
 	std::optional<part> part_from_mesh(const mesh_type& mesh, bool require_manifold, manifold::Manifold::Error* status_ptr = nullptr) {
 		auto solid = std::optional<manifold::Manifold>{};
-		manifold::Manifold candidate(mesh);
-		auto status = candidate.Status();
+		auto status = manifold::Manifold::Error::NoError;
+		auto candidate = solid_from_mesh(mesh, status);
 		if (status_ptr) {
 			*status_ptr = status;
 		}
@@ -1181,10 +1215,23 @@ namespace {
 		};
 	}
 
-	struct halfspace_build_state {
-		bool unchanged = false;
-		double depth = 0.;
-	};
+	// The bounds of a box in the coordinates of a placement.
+	Eigen::AlignedBox3d box_in_placement(const manifold::Box& box, const Eigen::Matrix4d& place) {
+		const Eigen::Matrix4d inverse = place.inverse();
+		Eigen::AlignedBox3d bounds;
+		for (const auto& corner : box_corners(box)) {
+			bounds.extend(transform_point(inverse, corner));
+		}
+		return bounds;
+	}
+
+	manifold::Manifold transform_solid(const manifold::Manifold& solid, const Eigen::Matrix4d& place) {
+		manifold::mat3x4 m;
+		for (int column = 0; column < 4; ++column) {
+			m[column] = manifold::vec3(place(0, column), place(1, column), place(2, column));
+		}
+		return solid.Transform(m);
+	}
 
 	std::optional<part> part_from_polygon_extrusion(std::vector<loop_polygon> polygons, size_t outer_index, const Eigen::Vector3d& plane_normal, const Eigen::Vector3d& direction, double depth, double precision, double dilation) {
 		if (depth < precision || polygons.empty() || outer_index >= polygons.size()) {
@@ -1277,92 +1324,48 @@ namespace {
 		return part_from_mesh(builder.build(), true);
 	}
 
-	std::optional<part> part_from_halfspace_solid(halfspace_build_state& state, const taxonomy::solid::ptr& solid, const taxonomy::face::ptr& face,const manifold::Box& reference_box, double precision, double dilation) {
-
-        auto plane = taxonomy::cast<taxonomy::plane>(face->basis);
-
-		// @todo verify order
-        // A matrix and not auto: the Eigen product refers to its operands, which
-        // are temporaries here and gone after this statement.
-        const Eigen::Matrix4d transform = matrix_or_identity(solid->matrix) * matrix_or_identity(plane->matrix);
-        const auto extrusion_dir = matrix_or_identity(solid->matrix).col(2).head<3>().eval();
-
-		Eigen::Vector3d x = transform.col(0).head<3>();
-        Eigen::Vector3d y = transform.col(1).head<3>();
-        Eigen::Vector3d normal = transform.col(2).head<3>();
-        Eigen::Vector3d origin = transform.col(3).head<3>();
-
-		auto project_along_global_z = [&](const Eigen::Vector3d& p)
-            -> std::optional<loop_point> {
-            Eigen::Vector3d hit;
-
-            if (std::abs(normal.z()) > precision) {
-                const double t = normal.dot(origin - p) / normal.z();
-                hit = p + Eigen::Vector3d(0., 0., t);
-            } else {
-                return std::nullopt;
-            }
-
-            const auto delta = hit - origin;
-            return std::make_optional(loop_point{
-                hit,
-                manifold::vec2(delta.dot(x), delta.dot(y))});
-        };
-
-		const auto inside_sign = face->orientation.value_or(false) ? +1. : -1.;
-		double u_min = std::numeric_limits<double>::infinity();
-		double u_max = -std::numeric_limits<double>::infinity();
-		double v_min = std::numeric_limits<double>::infinity();
-		double v_max = -std::numeric_limits<double>::infinity();
-		double max_depth = 0.;
-		for (const auto& corner : box_corners(reference_box)) {
-			const auto delta = corner - origin;
-			const auto u = delta.dot(x);
-			const auto v = delta.dot(y);
-
-			u_min = std::min(u_min, u);
-			u_max = std::max(u_max, u);
-			v_min = std::min(v_min, v);
-			v_max = std::max(v_max, v);
-
-			// Keep in mind that extrusion direction is not necessarily parallel to plane normal, so we need to project corner onto plane along global z and measure distance along extrusion direction
-			if (auto proj = project_along_global_z(corner)) {
-                auto w = (corner - proj->xyz).dot(extrusion_dir);
-                max_depth = std::max(max_depth, inside_sign * w);
-            }
-        }
-		state.depth = max_depth;
-		if (max_depth <= precision * 20. || max_depth <= 0.00002) {
-			state.unchanged = true;
+	// The part of a half space that can reach the reference box. The half space is
+	// everything on one side of its plane, which can have any direction, so all is
+	// measured in the coordinates of the plane: the part is a box with one face on
+	// the plane. The boundary of an IfcPolygonalBoundedHalfSpace, extruded along the
+	// z axis of its own placement, limits that box. `unchanged` tells that the plane
+	// leaves the reference box whole.
+	std::optional<manifold::Manifold> solid_from_halfspace(const taxonomy::solid::ptr& solid, const taxonomy::face::ptr& face, const manifold::Box& reference_box, double precision, double dilation, const settings& polygon_settings, bool& unchanged) {
+		// Matrices and not auto: an Eigen product refers to its operands, which are
+		// temporaries here and gone after the statement.
+		const Eigen::Matrix4d solid_place = matrix_or_identity(solid->matrix);
+		const Eigen::Matrix4d plane_place = solid_place * matrix_or_identity(taxonomy::cast<taxonomy::plane>(face->basis)->matrix);
+		const bool along_normal = face->orientation.value_or(false);
+		auto bounds = box_in_placement(reference_box, plane_place);
+		const auto depth = along_normal ? bounds.max().z() : -bounds.min().z();
+		unchanged = depth <= std::max(precision * 20., 0.00002);
+		if (unchanged) {
 			return std::nullopt;
 		}
-		const auto diagonal = Eigen::Vector3d(reference_box.max[0] - reference_box.min[0], reference_box.max[1] - reference_box.min[1], reference_box.max[2] - reference_box.min[2]).norm();
-		const auto margin = std::max(precision * 100., diagonal * 1.e-6);
-		loop_polygon polygon;
+		const auto margin = std::max(precision * 100., bounds.diagonal().norm() * 1.e-6);
+		bounds.min().array() -= margin;
+		bounds.max().array() += margin;
+		(along_normal ? bounds.min() : bounds.max()).z() = 0.;
+		const Eigen::Vector3d size = bounds.sizes();
+		const auto box = transform_solid(
+			manifold::Manifold::Cube(manifold::vec3(size.x(), size.y(), size.z()))
+				.Translate(manifold::vec3(bounds.min().x(), bounds.min().y(), bounds.min().z())),
+			plane_place);
 		if (face->children.empty()) {
-			polygon = {
-				{ origin + x * (u_min - margin) + y * (v_min - margin), manifold::vec2(u_min - margin, v_min - margin) },
-				{ origin + x * (u_max + margin) + y * (v_min - margin), manifold::vec2(u_max + margin, v_min - margin) },
-				{ origin + x * (u_max + margin) + y * (v_max + margin), manifold::vec2(u_max + margin, v_max + margin) },
-				{ origin + x * (u_min - margin) + y * (v_max + margin), manifold::vec2(u_min - margin, v_max + margin) }
-			};
-        } else {
-            auto& loop = face->children.front();
-            for (auto& e : loop->children) {
-                if (auto point = explicit_point(e)) {
-                    auto transformed = transform_point(matrix_or_identity(face->matrix), *point);
-                    if (auto ppoint = project_along_global_z(transformed)) {
-                        polygon.push_back(*ppoint);
-                    } else {
-                        return std::nullopt;
-					}
-				} else {
-                    return std::nullopt;
-				}
-			}
+			return box;
 		}
 
-		return part_from_polygon_extrusion({std::move(polygon)}, 0, normal, extrusion_dir * -inside_sign, max_depth + margin, precision, dilation);
+		const Eigen::Matrix4d boundary_place = solid_place * matrix_or_identity(face->matrix);
+		const auto range = box_in_placement(reference_box, boundary_place);
+		auto boundary = taxonomy::make<taxonomy::face>();
+		boundary->children = face->children;
+		const auto prism = part_from_extrusion(
+			taxonomy::make<taxonomy::extrusion>(nullptr, boundary, taxonomy::make<taxonomy::direction3>(0., 0., 1.), range.sizes().z() + 2. * margin),
+			precision, dilation, polygon_settings);
+		if (!prism) {
+			return std::nullopt;
+		}
+		return box ^ transform_solid(prism->solid->Translate(manifold::vec3(0., 0., range.min().z() - margin)), boundary_place);
 	}
 
 	std::optional<part> part_from_extrusion(const taxonomy::extrusion::ptr& extrusion, double precision, double dilation, const settings& polygon_settings) {
@@ -1469,9 +1472,10 @@ namespace {
 		std::vector<manifold::Manifold> operands;
 		for (const auto& result : results) {
 			auto operand = result_to_manifold(result);
-			if (operand) {
-				operands.push_back(*operand);
+			if (!operand) {
+				return std::nullopt;
 			}
+			operands.push_back(*operand);
 		}
 		if (operands.empty()) {
 			return std::nullopt;
@@ -1594,8 +1598,8 @@ bool manifold_kernel::convert_impl(const taxonomy::solid::ptr solid, std::vector
 		}
 		auto place = shell->matrix ? shell->matrix : taxonomy::make<taxonomy::matrix4>();
 		auto transformed_mesh = transform_mesh(shell_mesh, place);
-		manifold::Manifold candidate(transformed_mesh);
-		const auto status = candidate.Status();
+		auto status = manifold::Manifold::Error::NoError;
+		const auto candidate = solid_from_mesh(transformed_mesh, status);
 		if (status != manifold::Manifold::Error::NoError) {
 			if (complete && operand_depth == 0 && solid->children.size() == 1) {
 				// A closed shell of planar polygons that is not a valid manifold,
@@ -1651,21 +1655,16 @@ bool manifold_kernel::convert_impl(const taxonomy::boolean_result::ptr br, std::
 				logger_.warning("Manifold kernel: cannot fit halfspace operand without a valid first operand bounds", child->instance);
 				return false;
 			}
-			halfspace_build_state state;
-            auto part = part_from_halfspace_solid(state, solid, face, *first_bbox, precision, dilation_hack);
-			if (!part) {
-				if (state.unchanged && br->operation == taxonomy::boolean_result::SUBTRACTION) {
-					logger_.warning("Manifold kernel: halfspace subtraction yields unchanged volume", child->instance);
-					continue;
-				}
+			bool unchanged = false;
+			operand = solid_from_halfspace(solid, face, *first_bbox, precision, dilation_hack, settings_, unchanged);
+			if (unchanged) {
+				logger_.warning("Manifold kernel: halfspace subtraction yields unchanged volume", child->instance);
+				continue;
+			}
+			if (!operand) {
 				logger_.warning("Manifold kernel: failed to fit halfspace boolean operand to first operand bounds", child->instance);
 				return false;
 			}
-			if (!part->solid) {
-				logger_.warning("Manifold kernel: fitted halfspace operand is not a valid manifold solid", child->instance);
-				return false;
-			}
-			operand = *part->solid;
 			if (!style && child->surface_style) {
 				style = child->surface_style;
 			}
@@ -1721,7 +1720,7 @@ bool manifold_kernel::convert_openings(const express::base&, const std::vector<s
 	}
 	dilation_scope reset_dilation(dilation_hack);
     dilation_hack = settings_.get<settings::Precision>().get() * 10.;
-	for (const auto& opening : openings) {
+	const auto add_operands = [&](const std::pair<taxonomy::ptr, taxonomy::matrix4>& opening) {
 		const auto relative = taxonomy::make<taxonomy::matrix4>(entity_trsf.ccomponents().inverse() * opening.second.ccomponents());
 		std::vector<ifcopenshell::geom::conversion_result> converted;
 		operand_scope scope(operand_depth);
@@ -1729,6 +1728,7 @@ bool manifold_kernel::convert_openings(const express::base&, const std::vector<s
 			logger_.warning("Manifold kernel: failed to convert opening operand", opening.first->instance);
 			return false;
 		}
+		std::vector<manifold::Manifold> operands;
 		for (const auto& result : converted) {
 			auto moved = std::unique_ptr<ifcopenshell::geom::conversion_result_shape>(result.shape()->moved(taxonomy::make<taxonomy::matrix4>(relative->ccomponents() * result.placement()->ccomponents())));
 			auto* shape = dynamic_cast<ifcopenshell::geom::manifold_shape*>(moved.get());
@@ -1741,7 +1741,16 @@ bool manifold_kernel::convert_openings(const express::base&, const std::vector<s
 				logger_.warning("Manifold kernel: opening result is not a valid manifold solid", opening.first->instance);
 				return false;
 			}
-			opening_operands.push_back(*operand);
+			operands.push_back(*operand);
+		}
+		opening_operands.insert(opening_operands.end(), operands.begin(), operands.end());
+		return true;
+	};
+	for (const auto& opening : openings) {
+		// The last kernel cuts the openings that it can. An earlier one leaves the
+		// element to the next kernel.
+		if (!add_operands(opening) && !partial_success_is_success) {
+			return false;
 		}
 	}
 	if (opening_operands.empty()) {
@@ -1760,6 +1769,10 @@ bool manifold_kernel::convert_openings(const express::base&, const std::vector<s
 		std::array<manifold::Manifold, 2> subtraction_operands = { *operand, opening_union };
 		auto subtraction_operands_unified = unify_parameter_count(subtraction_operands, unified_subtraction_operands, logger_);
 		auto result = subtraction_operands_unified ? unified_subtraction_operands.front() - unified_subtraction_operands.back() : subtraction_operands.front() - subtraction_operands.back();
+		if (result.Status() != manifold::Manifold::Error::NoError) {
+			logger_.warning("Manifold kernel: subtraction of openings failed (" + manifold_error_string(result.Status()) + ")");
+			return false;
+		}
 		cut_shapes.emplace_back(ifcopenshell::geom::conversion_result(
 			entity_shape.ItemId(),
 			new ifcopenshell::geom::manifold_shape(result),
