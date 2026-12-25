@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 class ViewportCore;
 
@@ -69,8 +70,10 @@ public:
     std::string modelName(int source_id) const;
 
     // Session model id for a source, or 0 when that source has not finished
-    // loading. Session ids start at 1, so 0 is unambiguous.
+    // loading. Session ids start at 1, so 0 is unambiguous. A source that holds
+    // several session models (a redraw adds one) answers with its first.
     std::uint32_t sessionModelId(int source_id) const;
+    std::vector<std::uint32_t> sessionModelIds(int source_id) const;
 
     // ---- Lifecycle -------------------------------------------------------
 
@@ -99,11 +102,12 @@ private:
     // since composing needs its georef.
     void applyModelTransformation(int source_id);
     // Position + grid-north heading that puts the first model near the origin
-    // instead of out at its surveyor coordinates.
-    void guessFalseOriginFrom(std::uint32_t session_model_id);
+    // instead of out at its surveyor coordinates. False when the model cannot
+    // give one.
+    bool guessFalseOriginFrom(std::uint32_t session_model_id);
 
     struct ModelState {
-        std::uint32_t       session_model_id = 0;  // 0 until loaded
+        std::vector<std::uint32_t> session_model_ids;
         std::string         name;
         ModelTransformation transformation;
         bool                has_transformation = false;

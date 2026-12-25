@@ -1144,25 +1144,36 @@ extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_get_frame_stats_c(double* out, int capa
 // Neither touches visibility.
 extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_unload_model_c(int source_id) {
     if (!g_app) return;
-    const std::uint32_t session_model_id = g_app->federation.sessionModelId(source_id);
-    if (session_model_id == 0) return;
-    g_app->core.unloadModel(session_model_id);
+    for (std::uint32_t session_model_id : g_app->federation.sessionModelIds(source_id)) {
+        g_app->core.unloadModel(session_model_id);
+    }
 }
 extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_load_model_c(int source_id) {
     if (!g_app) return 0;
-    const std::uint32_t session_model_id = g_app->federation.sessionModelId(source_id);
-    if (session_model_id == 0) return 0;
-    return g_app->core.loadModel(session_model_id) ? 1 : 0;
+    bool ok = true;
+    const auto ids = g_app->federation.sessionModelIds(source_id);
+    if (ids.empty()) return 0;
+    for (std::uint32_t session_model_id : ids) {
+        ok = g_app->core.loadModel(session_model_id) && ok;
+    }
+    return ok ? 1 : 0;
 }
 extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_model_unloaded_c(int source_id) {
     if (!g_app) return 0;
-    const std::uint32_t session_model_id = g_app->federation.sessionModelId(source_id);
-    return session_model_id != 0 && g_app->core.isModelUnloaded(session_model_id) ? 1 : 0;
+    const auto ids = g_app->federation.sessionModelIds(source_id);
+    if (ids.empty()) return 0;
+    for (std::uint32_t session_model_id : ids) {
+        if (!g_app->core.isModelUnloaded(session_model_id)) return 0;
+    }
+    return 1;
 }
 extern "C" EMSCRIPTEN_KEEPALIVE double ifcv_model_vram_bytes_c(int source_id) {
     if (!g_app) return 0.0;
-    const std::uint32_t session_model_id = g_app->federation.sessionModelId(source_id);
-    return session_model_id == 0 ? 0.0 : double(g_app->core.modelVramBytes(session_model_id));
+    double bytes = 0.0;
+    for (std::uint32_t session_model_id : g_app->federation.sessionModelIds(source_id)) {
+        bytes += double(g_app->core.modelVramBytes(session_model_id));
+    }
+    return bytes;
 }
 
 int main(int /*argc*/, char** /*argv*/) {

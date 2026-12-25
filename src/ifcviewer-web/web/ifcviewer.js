@@ -798,6 +798,7 @@
     Module.__ifcvOnModelLoaded = function (sourceId, sessionModelId) {
       const detail = { sourceId: sourceId | 0, sessionModelId: sessionModelId >>> 0 };
       const epoch = sceneEpoch;
+      objectsPromise = null;
       api.getObjects().then(function () {
         if (epoch !== sceneEpoch) return;
         emit(modelLoadedListeners, 'modelloaded', detail);
@@ -812,6 +813,7 @@
     // its heap); Done resolves with the accumulated rows.
     const pendingObjects = new Map();
     let objectsToken = 0;
+    let objectsPromise = null;
     Module.__ifcvOnObjectsBatch = function (token, json) {
       const pending = pendingObjects.get(token);
       if (!pending) return;
@@ -1002,13 +1004,18 @@
       // identity note at the top of the file. Asynchronous — the element tables
       // are fetched lazily per model so first paint never waits on them.
       // Resolving this is also what lets every other call accept GlobalIds; the
-      // result is cached for that.
+      // result is cached for that. An empty result is not cached: asked while
+      // a model is still settling into the scene, the table can come back
+      // empty, and caching that would hide the model's objects until the
+      // next load.
       getObjects: function () {
+        if (objectsPromise) return objectsPromise;
         const token = ++objectsToken;
-        return new Promise(function (resolve) {
+        const request = new Promise(function (resolve) {
           pendingObjects.set(token, { rows: [], resolve: resolve });
           Module._ifcv_request_objects_c(token);
         }).then(function (objects) {
+          if (!objects.length && objectsPromise === request) objectsPromise = null;
           objectIndex = new Map();
           objectsById = new Map();
           objects.forEach(function (o) {
@@ -1017,6 +1024,8 @@
           });
           return objects;
         });
+        objectsPromise = request;
+        return request;
       },
 
       // ---- Visibility ------------------------------------------------------
@@ -1074,6 +1083,8 @@
         ++sceneEpoch;
         objectIndex = null;
         objectsById = null;
+        objectsPromise = null;
+        Module.__ifcvSources = [];
         if (Module._clear_scene_c) Module._clear_scene_c();
       },
       toggleXray:   function () { Module._toggle_xray_c(); },
@@ -1412,9 +1423,9 @@
       // geometry in again on demand. loadModel resolves false when the
       // device cannot fit the model's buffers. This is the lever when
       // stats().workingSet.chunksMissing stays above zero.
-      unloadModel:    function (sourceId) { Module._ifcv_unload_model_c(sourceId | 0); },
-      loadModel:      function (sourceId) { return Module._ifcv_load_model_c(sourceId | 0) !== 0; },
-      modelUnloaded:  function (sourceId) { return Module._ifcv_model_unloaded_c(sourceId | 0) !== 0; },
+      unloadModel: function (sourceId) { Module._ifcv_unload_model_c(sourceId | 0); },
+      loadModel: function (sourceId) { return Module._ifcv_load_model_c(sourceId | 0) !== 0; },
+      modelUnloaded: function (sourceId) { return Module._ifcv_model_unloaded_c(sourceId | 0) !== 0; },
       modelVramBytes: function (sourceId) { return Module._ifcv_model_vram_bytes_c(sourceId | 0); },
 
       registerFileSource: registerFile,
@@ -1431,6 +1442,7 @@
         const sid = registerFile(file);
         if (o && o.name) this.setModelName(sid, o.name);
         Module._load_ifcview_from_source_c(sid);
+        objectsPromise = null;
         return sid;
       },
       // `cache: true` keeps a local OPFS copy filled from the viewer's own
@@ -1462,6 +1474,7 @@
         }
         if (o && o.name) this.setModelName(sid, o.name);
         Module._load_ifcview_from_source_c(sid);
+        objectsPromise = null;
         return sid;
       },
 
@@ -1603,8 +1616,9 @@
         xf = xf || {};
         const a = xf.a || [0, 0, 0], b = xf.b || [0, 0, 0];
         const r = xf.rotationDeg || [0, 0, 0], p = xf.pivot || [0, 0, 0];
+        const aFrame = xf.aFrame === 'local' ? 0 : 1;
         Module._ifcv_set_model_transform_c(
-          sourceId | 0, xf.aFrame === 'local' ? 0 : 1,
+          sourceId | 0, aFrame,
           a[0], a[1], a[2], b[0], b[1], b[2],
           r[0], r[1], r[2], p[0], p[1], p[2]);
       },
