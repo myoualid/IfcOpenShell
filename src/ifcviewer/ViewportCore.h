@@ -40,6 +40,7 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -94,6 +95,11 @@ struct FrameUniforms {
     float base_color[4];    // xyz = Technical / Clay surface colour (sRGB), w = smooth normals (0/1)
     float light_params[4];  // x = key, y = fill, z = ambient intensity
     float eye[4];           // xyz = camera position (world), w unused
+    float light_view_proj[16]; // world -> shadow map clip space (depth 0..1)
+    float shadow_params[4];    // x = on (0/1), y = strength, z = 1 / map size, w = softness (texels)
+    float shadow_bias[4];      // x = normal offset (world units), y = depth bias
+    float ground_params[4];    // x = on (0/1), y = height (z), z = radius, w = opacity
+    float ground_center[4];    // xy = centre of the ground disc
 };
 static_assert(sizeof(FrameUniforms)
                   == 16 * sizeof(float)
@@ -101,6 +107,8 @@ static_assert(sizeof(FrameUniforms)
                    + 4 * sizeof(int)
                    + kMaxSectionPlanes * 4 * sizeof(float)
                    + 4 * sizeof(float)
+                   + 4 * 4 * sizeof(float)
+                   + 16 * sizeof(float)
                    + 4 * 4 * sizeof(float),
               "FrameUniforms must match WGSL layout");
 
@@ -427,6 +435,48 @@ public:
     const EdgeSettings& edges() const { return edge_settings_; }
     void setAmbientOcclusion(const AoSettings& a);
     const AoSettings& ambientOcclusion() const { return ao_settings_; }
+
+    // ---- Sun shadows (ViewportShadow.cpp) -----------------------------------
+    //
+    // One shadow map from the key light (ShadingSettings::key_dir), fitted to
+    // the bounds of every loaded model. Every visible opaque instance casts,
+    // whether the camera sees it or not; transparent ones (glass, ghosted
+    // elements) do not. The map depends only on the scene and the light, so
+    // it is drawn again only when one of them changes, not because the
+    // camera moved (except with view_extent, below). Section planes cut the
+    // casters too.
+    struct ShadowSettings {
+        bool  enabled    = false;
+        int   resolution = 4096;   // texels per side, clamped to [512, 8192]
+        float strength   = 0.85f;  // 0 no shadow .. 1 the key light is fully blocked
+        float softness   = 1.5f;   // filter radius, in shadow-map texels
+        float normal_bias = 0.0f;  // world units; <= 0 picks two texels' width
+        // > 0: fit the map to the view instead of the scene, for a scene much
+        // larger than the part in view (a globe with a city on it). The map
+        // covers a square around the camera target, view_extent times the
+        // camera distance in half-width (at least view_min metres), and is
+        // drawn again when the camera moves by more than about a texel. Only
+        // casters within view_depth (<= 0: 4 × the half-width, at least
+        // 1000) of the target along the light cast.
+        float view_extent = 0.0f;
+        float view_min    = 30.0f;
+        float view_depth  = 0.0f;
+    };
+    void setShadows(const ShadowSettings& s);
+    const ShadowSettings& shadows() const { return shadow_settings_; }
+
+    // A ground that shows only the shadows falling on it: a disc under the
+    // scene, invisible except where the sun is blocked, fading out towards
+    // its rim. It blends over any background, transparent snapshots
+    // included. Drawn only while shadows are on.
+    struct GroundSettings {
+        bool  enabled = false;
+        float height  = std::numeric_limits<float>::quiet_NaN();  // z; NaN = bottom of the scene
+        float extent  = 3.0f;   // disc radius, in multiples of the scene's radius
+        float opacity = 1.0f;   // multiplies the shadow strength on the ground
+    };
+    void setGround(const GroundSettings& g);
+    const GroundSettings& ground() const { return ground_settings_; }
 
     // Frame the current selection: union the selected objects' world AABBs and
     // fit the camera to them (same 1.30 padding as the desktop "F" hotkey).
@@ -1610,6 +1660,45 @@ private:
     int                 ao_h_ = 0;
     bool buildPostPipelines();
     void releasePostResources();
+
+    // Sun shadow map (ViewportShadow.cpp).
+    ShadowSettings      shadow_settings_;
+    WGPUTexture         shadow_texture_          = nullptr;
+    WGPUTextureView     shadow_view_             = nullptr;
+    int                 shadow_size_             = 0;
+    WGPUSampler         shadow_sampler_          = nullptr;
+    WGPUBindGroupLayout shadow_frame_bgl_        = nullptr;
+    WGPUPipelineLayout  shadow_pipeline_layout_  = nullptr;
+    WGPURenderPipeline  shadow_pipeline_         = nullptr;
+    WGPUBindGroup       shadow_frame_bind_group_ = nullptr;
+    bool                shadow_dirty_            = true;
+    std::uint64_t       shadow_epoch_            = ~std::uint64_t(0);
+    float               shadow_light_vp_[16]     = {};
+    float               shadow_texel_world_      = 0.0f;
+    float               shadow_depth_bias_       = 0.0f;
+    float               shadow_scene_min_[3]     = {};
+    float               shadow_scene_max_[3]     = {};
+    GroundSettings      ground_settings_;
+    WGPUPipelineLayout  ground_pipeline_layout_  = nullptr;
+    WGPURenderPipeline  ground_pipeline_         = nullptr;
+    // Draw the shadow-catching ground into the main pass (after the opaque
+    // geometry, before the transparent one).
+    void encodeGround(WGPURenderPassEncoder pass);
+    std::vector<float>  shadow_key_;   // inputs the last map was drawn for
+    bool buildShadowPipeline();
+    void releaseShadowResources();
+    // (Re)create the map at `size` texels; 1 gives the placeholder the frame
+    // bind group samples while shadows are off.
+    void ensureShadowTexture(int size);
+    // Refit the light's orthographic frustum to the scene and mark the map
+    // dirty when the scene, the light or the settings changed since the last
+    // map. Called from updateFrameUniforms.
+    void updateShadowState();
+    void updateViewShadowState(const Eigen::Vector3f& light_dir, std::vector<float> key);
+    bool aabbInShadowBox(const float* mn, const float* mx) const;
+    bool shadow_view_fit_ = false;   // the current map is fitted to the view
+    // Draw the map when the scene or the light changed since the last one.
+    void encodeShadowPassIfDirty(WGPUCommandEncoder enc);
     void ensureAoTextures(int w, int h);
     void releaseAoTextures();
     // The G-buffer is drawn when feature edges or AO need it.
@@ -1726,6 +1815,9 @@ private:
     // from selection_ when it changes.
     WGPUBuffer    frame_uniform_buffer_     = nullptr;
     WGPUBindGroup frame_bind_group_         = nullptr;
+    // Builds frame_bind_group_ from the uniform, selection, hit-flag and
+    // shadow-map resources; called whenever one of them is replaced.
+    void buildFrameBindGroup();
     WGPUBuffer    selection_flags_buffer_   = nullptr;
     uint32_t      selection_flags_capacity_ = 0;  // u32 entries
     std::vector<uint32_t> selection_flags_scratch_;

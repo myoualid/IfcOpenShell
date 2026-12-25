@@ -894,6 +894,9 @@ IFCV_FLOAT_SETTINGS(edges, EdgeSettings, edges, setEdges,
     (s.enabled).e(s.mode, 1)(s.color)(s.opacity)(s.width_px)(s.crease_deg)(s.antialias))
 IFCV_FLOAT_SETTINGS(ao, AoSettings, ambientOcclusion, setAmbientOcclusion,
     (s.enabled)(s.radius)(s.intensity)(s.bias))
+IFCV_FLOAT_SETTINGS(ground, GroundSettings, ground, setGround, (s.enabled)(s.height)(s.extent)(s.opacity))
+IFCV_FLOAT_SETTINGS(shadows, ShadowSettings, shadows, setShadows,
+    (s.enabled)(s.resolution)(s.strength)(s.softness)(s.normal_bias)(s.view_extent)(s.view_min)(s.view_depth))
 
 // Offscreen snapshot at width × height device pixels. use_view_background 0
 // clears with (r, g, b, a) instead (sRGB in [0..1]; a = 0 is transparent).

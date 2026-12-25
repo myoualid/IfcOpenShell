@@ -981,6 +981,9 @@
     const edgesGroup = floatGroup('edges', [['enabled', 'b'], ['mode', EDGE_MODES], ['color', 'c'],
       ['opacity', 'n'], ['width', 'n'], ['creaseAngle', 'n'], ['antialias', 'b']]);
     const aoGroup = floatGroup('ao', [['enabled', 'b'], ['radius', 'n'], ['intensity', 'n'], ['bias', 'n']]);
+    const groundGroup = floatGroup('ground', [['enabled', 'b'], ['height', 'z'], ['extent', 'n'], ['opacity', 'n']]);
+    const shadowsGroup = floatGroup('shadows', [['enabled', 'b'], ['resolution', 'n'], ['strength', 'n'],
+      ['softness', 'n'], ['normalBias', 'n'], ['viewExtent', 'n'], ['viewMin', 'n'], ['viewDepth', 'n']]);
 
     api = {
       module: Module,
@@ -1119,9 +1122,37 @@
       //   edges    enabled, mode ('depth' | 'feature'); feature only: color,
       //            opacity, width (CSS px), creaseAngle (degrees), antialias
       //   ambient occlusion  enabled, radius (m; 0 follows the view), intensity, bias
+      //   ground   enabled, height (m; null = scene bottom), extent, opacity;
+      //            shows only the shadows on it
+      //   shadows  enabled, resolution (512..8192), strength (0..1), softness
+      //            (texels), normalBias (m; 0 = auto), viewExtent (> 0 fits the
+      //            map to a square of viewExtent x the camera distance, at least
+      //            viewMin m), viewDepth (m along the light; 0 = auto)
       getShading: shadingGroup.get, setShading: shadingGroup.set,
       getEdges: edgesGroup.get, setEdges: edgesGroup.set,
       getAmbientOcclusion: aoGroup.get, setAmbientOcclusion: aoGroup.set,
+      getGround: groundGroup.get, setGround: groundGroup.set,
+      getShadows: shadowsGroup.get, setShadows: shadowsGroup.set,
+
+      // Aim the key light at the real sun for { latitude, longitude, date,
+      // trueNorth } (trueNorth: model [x, y] of IFC TrueNorth, default [0, 1]).
+      // Returns { azimuth, elevation, direction }.
+      setSun: function (o) {
+        o = o || {};
+        if (o.latitude === undefined || o.longitude === undefined) {
+          throw new Error('setSun needs latitude and longitude');
+        }
+        const sun = sunPosition(o.date !== undefined ? new Date(o.date) : new Date(),
+                                +o.latitude, +o.longitude);
+        const tn = o.trueNorth || [0, 1];
+        const tl = Math.hypot(tn[0], tn[1]) || 1;
+        const nx = tn[0] / tl, ny = tn[1] / tl;   // true north in the model; east is (ny, -nx)
+        const r = Math.PI / 180, ce = Math.cos(sun.elevation * r);
+        const east = Math.sin(sun.azimuth * r) * ce, north = Math.cos(sun.azimuth * r) * ce;
+        const direction = [east * ny + north * nx, -east * nx + north * ny, Math.sin(sun.elevation * r)];
+        api.setShading({ keyDir: direction });
+        return { azimuth: sun.azimuth, elevation: sun.elevation, direction: direction };
+      },
 
       // ---- Snapshots -------------------------------------------------------
 
@@ -1979,5 +2010,40 @@
     return api;
   }
 
-  global.IfcViewer = { create: create, sizeUrl: sizeUrl, packColor: packColor };
+  // Where the sun is, seen from latitude / longitude (degrees, east and north
+  // positive) at `date` (a Date, or anything Date accepts; the UTC instant is
+  // what counts). Returns { azimuth, elevation } in degrees: azimuth clockwise
+  // from true north, elevation above the horizon (negative at night). NOAA's
+  // solar position equations, good to a few hundredths of a degree for the
+  // years architecture cares about.
+  function sunPosition(date, lat, lon) {
+    const rad = Math.PI / 180;
+    const jd = date.getTime() / 86400000 + 2440587.5;
+    const t = (jd - 2451545.0) / 36525;
+    const L0 = ((280.46646 + t * (36000.76983 + t * 0.0003032)) % 360 + 360) % 360;
+    const M = 357.52911 + t * (35999.05029 - 0.0001537 * t);
+    const e = 0.016708634 - t * (0.000042037 + 0.0000001267 * t);
+    const C = Math.sin(M * rad) * (1.914602 - t * (0.004817 + 0.000014 * t))
+            + Math.sin(2 * M * rad) * (0.019993 - 0.000101 * t) + Math.sin(3 * M * rad) * 0.000289;
+    const omega = 125.04 - 1934.136 * t;
+    const lambda = L0 + C - 0.00569 - 0.00478 * Math.sin(omega * rad);
+    const eps = 23 + (26 + (21.448 - t * (46.815 + t * (0.00059 - t * 0.001813))) / 60) / 60
+              + 0.00256 * Math.cos(omega * rad);
+    const decl = Math.asin(Math.sin(eps * rad) * Math.sin(lambda * rad));
+    const y = Math.pow(Math.tan(eps * rad / 2), 2);
+    const eqTime = 4 / rad * (y * Math.sin(2 * L0 * rad) - 2 * e * Math.sin(M * rad)
+                 + 4 * e * y * Math.sin(M * rad) * Math.cos(2 * L0 * rad)
+                 - 0.5 * y * y * Math.sin(4 * L0 * rad) - 1.25 * e * e * Math.sin(2 * M * rad));
+    const utcMin = date.getUTCHours() * 60 + date.getUTCMinutes() + date.getUTCSeconds() / 60;
+    const tst = (((utcMin + eqTime + 4 * lon) % 1440) + 1440) % 1440;
+    const ha = (tst / 4 - 180) * rad;
+    const latr = lat * rad;
+    const cosZ = Math.sin(latr) * Math.sin(decl) + Math.cos(latr) * Math.cos(decl) * Math.cos(ha);
+    const elevation = 90 - Math.acos(Math.max(-1, Math.min(1, cosZ))) / rad;
+    const az = Math.atan2(Math.sin(ha), Math.cos(ha) * Math.sin(latr) - Math.tan(decl) * Math.cos(latr));
+    const azimuth = ((az / rad + 180) % 360 + 360) % 360;
+    return { azimuth, elevation };
+  }
+
+  global.IfcViewer = { create: create, sizeUrl: sizeUrl, packColor: packColor, sunPosition: sunPosition };
 })(window);
