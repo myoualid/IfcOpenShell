@@ -998,6 +998,20 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_offset_c(const std::uint32_t* ids,
 extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_clear_offsets_c() {
     if (g_app && g_app->ready) g_app->core.clearObjectOffsets();
 }
+// A turn about an axis through a world point, angle in radians; see
+// ViewportCore::setObjectsRotation.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_rotation_c(const std::uint32_t* ids, int n,
+                                                         float ox, float oy, float oz,
+                                                         float ax, float ay, float az,
+                                                         float angle_rad) {
+    if (!g_app || !g_app->ready) return;
+    const float origin[3] = {ox, oy, oz};
+    const float axis[3]   = {ax, ay, az};
+    g_app->core.setObjectsRotation(idsFrom(ids, n), origin, axis, angle_rad);
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_clear_rotations_c() {
+    if (g_app && g_app->ready) g_app->core.clearObjectRotations();
+}
 
 // ---- Federation ---------------------------------------------------------
 //

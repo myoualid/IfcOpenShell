@@ -1142,14 +1142,36 @@ struct PerModel {
 // Per-object animation state, indexed by object id (setObjectsOffset).
 struct ObjectState {
     offset: vec4<f32>,
+    // Rotation (setObjectsRotation): xyz = a point on the axis, w = the
+    // angle in radians; then xyz = the unit axis.
+    pivot:  vec4<f32>,
+    axis:   vec4<f32>,
 };
 @group(0) @binding(5) var<storage, read> object_state: array<ObjectState>;
 
-// World position after the object's animation offset.
+// `v` turned by `angle` about the unit axis `k` (Rodrigues).
+fn rotateAbout(v: vec3<f32>, k: vec3<f32>, angle: f32) -> vec3<f32> {
+    let c = cos(angle);
+    return v * c + cross(k, v) * sin(angle) + k * (dot(k, v) * (1.0 - c));
+}
+
+// A world normal after the object's rotation.
+fn animatedNormal(object_id: u32, n: vec3<f32>) -> vec3<f32> {
+    if (object_id >= arrayLength(&object_state)) { return n; }
+    let s = object_state[object_id];
+    if (s.pivot.w == 0.0) { return n; }
+    return rotateAbout(n, s.axis.xyz, s.pivot.w);
+}
+
+// World position after the object's rotation and its animation offset.
 fn animatedWorld(object_id: u32, world: vec3<f32>) -> vec3<f32> {
     if (object_id >= arrayLength(&object_state)) { return world; }
     let s = object_state[object_id];
-    return world + s.offset.xyz;
+    var p = world;
+    if (s.pivot.w != 0.0) {
+        p = rotateAbout(world - s.pivot.xyz, s.axis.xyz, s.pivot.w) + s.pivot.xyz;
+    }
+    return p + s.offset.xyz;
 }
 
 // Sun shadow map (a 1x1 placeholder while shadows are off) and its
@@ -1282,7 +1304,7 @@ fn pullVertex(item: VisibleDraw, local_v: u32) -> VsOut {
 
     var out: VsOut;
     out.has_override = has_override;
-    out.normal    = (inst.transform * vec4<f32>(n_local, 0.0)).xyz;
+    out.normal    = animatedNormal(inst.object_id, (inst.transform * vec4<f32>(n_local, 0.0)).xyz);
     out.material  = inst.material;
     out.clip_pos  = u_frame.view_proj * world4;
     out.color     = color;
@@ -3923,7 +3945,12 @@ std::uint32_t ViewportCore::cullModelCpuCompute(
         // Per-instance frustum still needed: a partially-covered subtree
         // descended this far means *some* leaves are visible, but not
         // necessarily this one.
-        if (!aabbInFrustum(inst.aabb_min, inst.aabb_max, planes)) return;
+        // A rotated object is not where its bounds say, so it skips the
+        // bounds tests and is always drawn.
+        const bool rotated = rotated_count_ != 0
+                          && inst.object_id < object_state_.size()
+                          && object_state_[inst.object_id].pivot[3] != 0.0f;
+        if (!rotated && !aabbInFrustum(inst.aabb_min, inst.aabb_max, planes)) return;
 
         const std::uint32_t chunk_idx = inst.chunk_idx;
         ModelGpuData::Chunk& c = m.chunks[chunk_idx];
@@ -3972,7 +3999,7 @@ std::uint32_t ViewportCore::cullModelCpuCompute(
         // Contribution cull before HiZ: HiZ is by far the most expensive
         // per-instance test, so letting cheap contribution drops happen
         // first cuts the HiZ-tested population by ~5× on real scenes.
-        if (contrib_enabled && projected_px < min_radius_px) return;
+        if (!rotated && contrib_enabled && projected_px < min_radius_px) return;
 
         // Passed frustum + contribution (pre-HiZ). Streaming uses this to
         // decide what's worth fetching for the current view.
@@ -3985,7 +4012,7 @@ std::uint32_t ViewportCore::cullModelCpuCompute(
         // render() skipped anyway.
         if (!c.is_resident) return;
 
-        if (hiz_active
+        if (hiz_active && !rotated
             && hiz_occluded(inst.aabb_min, inst.aabb_max)) {
             ++hiz_rejects;
             return;
@@ -4048,7 +4075,9 @@ std::uint32_t ViewportCore::cullModelCpuCompute(
     // win, with zero traversal overhead.
     for (auto& c : m.chunks) {
         if (c.instance_ids.empty()) continue;
-        if (!aabbInFrustum(c.aabb_min, c.aabb_max, planes)) continue;
+        // With rotated objects about, a chunk off screen may still hold one
+        // that has turned into view; its instances are then tested one by one.
+        if (rotated_count_ == 0 && !aabbInFrustum(c.aabb_min, c.aabb_max, planes)) continue;
         for (std::uint32_t i : c.instance_ids) process_instance(i);
     }
 
@@ -7513,6 +7542,45 @@ void ViewportCore::setObjectsOffset(const std::vector<std::uint32_t>& object_ids
 
 void ViewportCore::clearObjectOffsets() {
     for (ObjectStateGpu& s : object_state_) s.offset[0] = s.offset[1] = s.offset[2] = 0.0f;
+    object_state_dirty_ = true;
+    shadow_dirty_ = true;
+    line_accum_count_ = 0;
+    host_->requestFrame();
+}
+
+void ViewportCore::setObjectsRotation(const std::vector<std::uint32_t>& object_ids,
+                                      const float origin[3], const float axis[3],
+                                      float angle_rad) {
+    const float len = std::sqrt(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
+    // No axis to turn about: treat as "back in place".
+    if (!(len > 1e-12f) || !std::isfinite(angle_rad)) angle_rad = 0.0f;
+    const float inv = angle_rad != 0.0f ? 1.0f / len : 0.0f;
+    const float pivot[4] = {origin[0], origin[1], origin[2], angle_rad};
+    const float unit[4]  = {axis[0] * inv, axis[1] * inv, axis[2] * inv, 0.0f};
+    bool changed = false;
+    for (std::uint32_t id : object_ids) {
+        if (id >= object_state_.size()) continue;
+        ObjectStateGpu& s = object_state_[id];
+        if (std::equal(pivot, pivot + 4, s.pivot) && std::equal(unit, unit + 4, s.axis)) continue;
+        if (s.pivot[3] == 0.0f && angle_rad != 0.0f) ++rotated_count_;
+        if (s.pivot[3] != 0.0f && angle_rad == 0.0f) --rotated_count_;
+        std::copy(pivot, pivot + 4, s.pivot);
+        std::copy(unit, unit + 4, s.axis);
+        changed = true;
+    }
+    if (!changed) return;
+    object_state_dirty_ = true;
+    shadow_dirty_ = true;
+    line_accum_count_ = 0;
+    host_->requestFrame();
+}
+
+void ViewportCore::clearObjectRotations() {
+    for (ObjectStateGpu& s : object_state_) {
+        std::fill(s.pivot, s.pivot + 4, 0.0f);
+        std::fill(s.axis, s.axis + 4, 0.0f);
+    }
+    rotated_count_ = 0;
     object_state_dirty_ = true;
     shadow_dirty_ = true;
     line_accum_count_ = 0;

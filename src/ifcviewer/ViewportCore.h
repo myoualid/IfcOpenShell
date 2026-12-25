@@ -1267,6 +1267,19 @@ public:
     void setObjectsOffset(const std::vector<std::uint32_t>& object_ids,
                           float dx, float dy, float dz);
     void clearObjectOffsets();
+
+    // Turn objects about an axis through `origin` (world, metres) by
+    // `angle_rad`, right-handed about `axis`; an angle of 0 puts them back.
+    // For moving parts: a crane's slewing unit, a jib, a gate leaf. Held
+    // beside the offset in the same GPU buffer and applied before it, so a
+    // turn and a shift together give any rigid move. A turned object is
+    // drawn without frustum, contribution or occlusion culling, because its
+    // stored bounds are those of the unturned object; picking and the
+    // shadow fit still use those bounds.
+    void setObjectsRotation(const std::vector<std::uint32_t>& object_ids,
+                            const float origin[3], const float axis[3], float angle_rad);
+    void clearObjectRotations();
+
     // Global X-ray: translucent everything. Flips the frame uniform's alpha cap;
     // the cull classifier routes every instance through the transparent pass.
     void toggleXray();
@@ -1906,11 +1919,16 @@ private:
     // flags and sized with them. Must match the WGSL ObjectState.
     struct ObjectStateGpu {
         float         offset[4];   // xyz = world offset (metres)
+        float         pivot[4];    // xyz = a point on the rotation axis, w = angle (radians)
+        float         axis[4];     // xyz = unit rotation axis
     };
-    static_assert(sizeof(ObjectStateGpu) == 16, "ObjectStateGpu must match the WGSL ObjectState");
+    static_assert(sizeof(ObjectStateGpu) == 48, "ObjectStateGpu must match the WGSL ObjectState");
 
     WGPUBuffer                  object_state_buffer_ = nullptr;
     std::vector<ObjectStateGpu> object_state_;
+    // How many objects have a rotation; the cull only looks for them when
+    // there are any.
+    std::size_t                 rotated_count_ = 0;
     bool                        object_state_dirty_  = false;
     void flushObjectState();
     std::vector<uint32_t> selection_flags_scratch_;

@@ -1430,6 +1430,30 @@
       },
       clearOffsets: function () { Module._ifcv_clear_offsets_c(); },
 
+      // Turn objects about an axis: { origin, axis, angle }. `origin` is a
+      // world point on the axis (metres), `axis` its direction (default
+      // [0, 0, 1], straight up) and `angle` is in degrees, right-handed about
+      // the axis. null, or an angle of 0, puts them back. For moving parts:
+      //   viewer.setRotation(slewingUnitIds, { origin: mastBase, angle: 120 });
+      // The turn is applied before setOffset, so the two together give any
+      // rigid move. Cheap enough to call every frame. A turned object is
+      // always drawn (no culling); picking keeps the unturned bounds.
+      setRotation: function (x, r) {
+        if (typeof Module._ifcv_set_rotation_c !== 'function') {
+          throw new Error('setRotation needs a newer IfcViewerWeb.wasm');
+        }
+        r = r || {};
+        const o = r.origin || [0, 0, 0];
+        const a = r.axis || [0, 0, 1];
+        const angle = (+r.angle || 0) * Math.PI / 180;
+        withIdArray(resolveIds(x), function (ptr, n) {
+          Module._ifcv_set_rotation_c(ptr, n, +o[0] || 0, +o[1] || 0, +o[2] || 0,
+                                      +a[0] || 0, +a[1] || 0, +a[2] || 0, angle);
+        });
+      },
+      clearRotations: function () {
+        if (typeof Module._ifcv_clear_rotations_c === 'function') Module._ifcv_clear_rotations_c();
+      },
       // ---- Scene -----------------------------------------------------------
 
       // Drops every model. The element table goes with them, so GlobalIds stop
