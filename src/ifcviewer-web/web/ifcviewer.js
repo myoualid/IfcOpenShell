@@ -557,13 +557,22 @@
       requestAnimationFrame(tick);
     }
 
+    // Per-frame '[info] [frame] … fps …' heartbeat lines come from
+    // ViewportCore.cpp (Log::info()) and fire every render tick. Silence
+    // them by default; opt back in with { verboseFrames: true }.
+    const verboseFrames = opts.verboseFrames === true;
+    const defaultPrintErr = function (t) {
+      if (!verboseFrames && typeof t === 'string' && t.startsWith('[info] [frame]')) return;
+      console.warn(t);
+    };
+
     const Module = await factory({
       canvas: opts.canvas,
       // Keep the runtime alive after main() returns so Dawn-web's async
       // adapter/device callbacks land (they set Module._app_ptr).
       noExitRuntime: true,
       print:    opts.print    || function (t) { console.log(t); },
-      printErr: opts.printErr || function (t) { console.warn(t); },
+      printErr: opts.printErr || defaultPrintErr,
       onRuntimeInitialized: function () { startLoop(this); },
     });
 
