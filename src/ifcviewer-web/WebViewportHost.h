@@ -35,7 +35,7 @@
 class WebViewportHost final : public ViewportHost {
 public:
     // `canvas_selector` is the CSS selector for the host <canvas> (e.g.
-    // "#viewer-canvas" — matches the host page (web/ifcviewer.js)). The string is stored;
+    // "!canvas", which main_web.cpp points at Module.canvas). The string is stored;
     // it must outlive the host.
     explicit WebViewportHost(std::string canvas_selector);
 

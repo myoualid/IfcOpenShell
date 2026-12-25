@@ -52,9 +52,11 @@
 
 namespace {
 
-// CSS selector for the host <canvas>; must match the host page (web/ifcviewer.js) + the
-// WebViewportHost selector below.
-constexpr const char* kCanvasSelector = "#viewer-canvas";
+// The host <canvas>, for the WebGPU surface and the input handlers. "!canvas"
+// is an Emscripten special target that main() points at Module.canvas, the
+// canvas the page passed to this module instance: each instance looks up its
+// own canvas, so a page can hold several viewers.
+constexpr const char* kCanvasSelector = "!canvas";
 
 // What a mouse drag drives, decided against the active nav preset's bindings.
 enum class NavKind { None, Orbit, Pan, Select };
@@ -149,7 +151,7 @@ int canvasCssHeight() {
 // (which the web lib doesn't have anyway).
 void showMarquee(int x, int y, int w, int h) {
     EM_ASM({
-        var m = document.getElementById('marquee');
+        var m = Module['marquee'];
         if (m) {
             m.style.display = 'block';
             m.style.left = $0 + 'px'; m.style.top    = $1 + 'px';
@@ -158,18 +160,18 @@ void showMarquee(int x, int y, int w, int h) {
     }, x, y, w, h);
 }
 void hideMarquee() {
-    EM_ASM({ var m = document.getElementById('marquee'); if (m) m.style.display = 'none'; });
+    EM_ASM({ var m = Module['marquee']; if (m) m.style.display = 'none'; });
 }
 
 // The canvas's top-left in window (client) coords. Window-targeted mouse events
 // are window-relative; subtract this to convert them to canvas-relative.
 void canvasClientOrigin(double& left, double& top) {
     left = EM_ASM_DOUBLE({
-        var c = document.getElementById('viewer-canvas');
+        var c = Module['canvas'];
         return c ? c.getBoundingClientRect().left : 0;
     });
     top = EM_ASM_DOUBLE({
-        var c = document.getElementById('viewer-canvas');
+        var c = Module['canvas'];
         return c ? c.getBoundingClientRect().top : 0;
     });
 }
@@ -483,9 +485,17 @@ void setFlyMode(AppState* app, bool on) {
 // Viewport hotkeys, matching the desktop bindings (ViewportWindow):
 //   Home view all · F zoom to selected · P ortho/persp · X/Y/Z (+Shift) views
 //   Shift+F enter fly · Esc exit fly · while flying: W/A/S/D/Q/E held + Shift.
+// Keys are window events, and a key handled here is prevented, so the viewer
+// must only act on keys meant for it. The host page (web/ifcviewer.js) decides:
+// the viewer owns the keyboard while the pointer is over its canvas or the
+// canvas holds the pointer lock, and not while a text field has the focus.
+bool ownsKeys() {
+    return EM_ASM_INT({ return Module.__ifcvOwnsKeys ? (Module.__ifcvOwnsKeys() ? 1 : 0) : 1; }) != 0;
+}
+
 EM_BOOL onKeyDown(int, const EmscriptenKeyboardEvent* e, void* user) {
     auto* app = static_cast<AppState*>(user);
-    if (!app->ready) return EM_FALSE;
+    if (!app->ready || !ownsKeys()) return EM_FALSE;
     const char* code = e->code;
     const bool  shift = e->shiftKey;
     // Shift+F toggles fly; Esc leaves it.
@@ -535,9 +545,12 @@ EM_BOOL onKeyDown(int, const EmscriptenKeyboardEvent* e, void* user) {
     return EM_TRUE;
 }
 
+// A release always updates the held-key state (the press may have been owned
+// even if the pointer has left since), but is only claimed while owned.
 EM_BOOL onKeyUp(int, const EmscriptenKeyboardEvent* e, void* user) {
     auto* app = static_cast<AppState*>(user);
-    return setFlyKey(app, e->code, false) ? EM_TRUE : EM_FALSE;
+    const bool owned = ownsKeys();
+    return setFlyKey(app, e->code, false) && owned ? EM_TRUE : EM_FALSE;
 }
 
 // Pointer-lock is the fly-look mechanism. When it's LOST (the browser eats the
@@ -568,10 +581,12 @@ void installInputHandlers(AppState* app) {
     emscripten_set_keyup_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, app, EM_FALSE, onKeyUp);
     emscripten_set_pointerlockchange_callback(EMSCRIPTEN_EVENT_TARGET_DOCUMENT, app, EM_FALSE,
                                               onPointerLockChange);
+    // Kept on Module so ifcv_destroy_c can take it off the canvas again.
     EM_ASM({
-        var c = document.querySelector(UTF8ToString($0));
-        if (c) c.addEventListener('contextmenu', function(ev) { ev.preventDefault(); });
-    }, kCanvasSelector);
+        var c = Module['canvas'];
+        Module.__ifcvNoContextMenu = function(ev) { ev.preventDefault(); };
+        if (c) c.addEventListener('contextmenu', Module.__ifcvNoContextMenu);
+    });
 }
 
 } // namespace
@@ -610,6 +625,29 @@ extern "C" EMSCRIPTEN_KEEPALIVE void raf_tick_c(void* user) {
     if (app->host.consumeFrameRequest()) {
         app->core.render();
     }
+}
+
+// End this viewer. The input handlers come off the canvas, the window and the
+// document, and ViewportCore::shutdown releases every GPU resource; dropping
+// the last reference to the device destroys it. The page (destroy() in
+// web/ifcviewer.js) stops its RAF loop first and drops the module after, which
+// frees the wasm heap. AppState stays in that heap: a readback that was in
+// flight still gets its callback and must find the object. Every other entry
+// point is a no-op once g_app is null.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_destroy_c() {
+    AppState* app = g_app;
+    if (!app) return;
+    if (app->fly_mode) setFlyMode(app, false);
+    g_app = nullptr;
+    app->ready = false;
+    emscripten_html5_remove_all_event_listeners();
+    app->core.shutdown();
+    EM_ASM({
+        var c = Module['canvas'];
+        if (c && Module.__ifcvNoContextMenu) c.removeEventListener('contextmenu', Module.__ifcvNoContextMenu);
+        Module._app_ptr = 0;
+        delete specialHTMLTargets["!canvas"];
+    });
 }
 
 // Draw on the next raf_tick_c although nothing in the scene changed. For
@@ -1444,12 +1482,22 @@ extern "C" EMSCRIPTEN_KEEPALIVE double ifcv_model_vram_bytes_c(int source_id) {
 
 int main(int /*argc*/, char** /*argv*/) {
     Log::info() << "ifcviewer-web: starting";
+    // Point the "!canvas" target (kCanvasSelector) at this instance's canvas
+    // before anything looks it up.
+    EM_ASM({ specialHTMLTargets["!canvas"] = Module['canvas']; });
     g_app = new AppState();
     // Default to the web mouse scheme: LMB orbit, MMB pan, RMB select/marquee.
     // Host pages override it with ifcv_set_nav_preset_c (IfcViewer.create's
     // `navPreset` option) — e.g. "blender" for MMB-orbit.
     g_app->core.setNavPreset("web");
-    g_app->core.initWgpuAsyncWeb([](bool ok) {
+    AppState* const app = g_app;
+    g_app->core.initWgpuAsyncWeb([app](bool ok) {
+        // ifcv_destroy_c ran while the device was being requested: release
+        // what arrived since.
+        if (g_app != app) {
+            app->core.shutdown();
+            return;
+        }
         if (!ok) {
             Log::warn() << "ifcviewer-web: wgpu init failed";
             return;

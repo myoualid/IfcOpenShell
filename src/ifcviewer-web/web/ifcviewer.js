@@ -19,10 +19,13 @@
 //     viewer.setNavPreset('rhino');             // or switch schemes later
 //     viewer.upsertGrid({ id: 'base', plane: 'xy', spacing: 1, divisions: 50 });
 //     viewer.setOriginAxes(1000);               // metres either side of the origin
+//     viewer.destroy();                         // release the GPU device and the wasm
 //   </script>
 //
-// The canvas element MUST have id="viewer-canvas" — the wasm side hard-codes
-// that selector for its WebGPU surface and input handlers.
+// Each viewer draws into the canvas it is given, so a page can hold several.
+// `marquee` is an optional element the box selection draws as a rectangle
+// (absolutely positioned over the canvas). Keys are window events: with
+// several viewers, the one the pointer last entered or clicked takes them.
 //
 // Model identity. addFile/addUrl return a source id: the handle for that model,
 // minted the moment it is registered and stable for the session. Objects come
@@ -43,6 +46,23 @@
 // so a handler can pass the model's GlobalIds at once.
 (function (global) {
   'use strict';
+
+  // The Module of the viewer the pointer is over, or null when it is over
+  // none. The viewport hotkeys are window events (main_web.cpp onKeyDown), so
+  // this, not the event target, is what keeps them off the rest of the page.
+  let keyViewer = null;
+
+  // An element that takes typed text: keys pressed while it has the focus are
+  // text, never viewport hotkeys. Follows the focus into shadow roots.
+  function typingIn(el) {
+    while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
+    if (!el) return false;
+    if (el.isContentEditable) return true;
+    const tag = el.tagName;
+    if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    if (tag !== 'INPUT') return false;
+    return !/^(button|checkbox|color|file|image|radio|range|reset|submit)$/i.test(el.type);
+  }
 
   // .ifcview head: magic, format version, endian. Native-endian; the web
   // build and the baker are both little-endian. Must match IfcViewFormat.h.
@@ -682,6 +702,8 @@
     // answers, false when this wasm build does not export it.
     let api = null;   // built below; the RAF loop only reads it after that
     let live = false;
+    let destroyed = false;
+    let rafId = 0;
     let resolveReady;
     const ready = new Promise(function (r) { resolveReady = r; });
 
@@ -709,6 +731,7 @@
     // the original web bring-up; kept here deliberately.
     function startLoop(Module) {
       function tick() {
+        if (destroyed) return;
         if (Module._app_ptr && Module._raf_tick_c) {
           if (!live) {
             live = true;
@@ -724,9 +747,9 @@
           }
           if (opts.onFrame) opts.onFrame(api);
         }
-        requestAnimationFrame(tick);
+        rafId = requestAnimationFrame(tick);
       }
-      requestAnimationFrame(tick);
+      rafId = requestAnimationFrame(tick);
     }
 
     // Per-frame '[info] [frame] … fps …' heartbeat lines come from
@@ -740,6 +763,8 @@
 
     const Module = await factory({
       canvas: opts.canvas,
+      // The box-selection rectangle; the wasm shows, places and hides it.
+      marquee: opts.marquee || null,
       // Keep the runtime alive after main() returns so Dawn-web's async
       // adapter/device callbacks land (they set Module._app_ptr).
       noExitRuntime: true,
@@ -747,6 +772,31 @@
       printErr: opts.printErr || defaultPrintErr,
       onRuntimeInitialized: function () { startLoop(this); },
     });
+
+    // Keyboard ownership (ownsKeys in main_web.cpp asks this before it acts
+    // on a key, and a key it acts on is prevented). The viewer owns the
+    // keyboard only while the pointer is over its canvas, or while the canvas
+    // holds the pointer lock (fly mode), and never while the focus is in a
+    // text field: everywhere else, keys belong to the page.
+    const canvas = opts.canvas;
+    const takeKeys = function () { keyViewer = Module; };
+    const dropKeys = function () { if (keyViewer === Module) keyViewer = null; };
+    // A press on the view moves the focus to it, out of any text field, so
+    // the next key is a hotkey rather than more text. -1: focusable by the
+    // pointer, not a Tab stop. The wasm prevents the press's default, which
+    // would otherwise move the focus, so it is moved here.
+    if (!canvas.hasAttribute('tabindex')) canvas.tabIndex = -1;
+    const focusView = function () {
+      takeKeys();
+      if (document.activeElement !== canvas) canvas.focus({ preventScroll: true });
+    };
+    canvas.addEventListener('pointerenter', takeKeys);
+    canvas.addEventListener('pointerleave', dropKeys);
+    canvas.addEventListener('pointerdown', focusView);
+    Module.__ifcvOwnsKeys = function () {
+      if (document.pointerLockElement === canvas) return true;
+      return keyViewer === Module && canvas.isConnected && !typingIn(document.activeElement);
+    };
 
     // ---- wasm heap marshalling ---------------------------------------------
     //
@@ -1022,6 +1072,31 @@
       ready: ready,
       sidecarFormatVersion: sidecarFormatVersion,
       isLive: function () { return live; },
+
+      // End this viewer and release what it holds: the frame loop, every
+      // listener (the page's and the viewer's own, on the canvas, the window
+      // and the document), the GPU resources and the WebGPU device. The wasm
+      // heap is freed once the page drops this object. The canvas stays in
+      // the page, blank; no other method does anything afterwards.
+      destroy: function () {
+        if (destroyed) return;
+        destroyed = true;
+        live = false;
+        cancelAnimationFrame(rafId);
+        canvas.removeEventListener('pointerenter', takeKeys);
+        canvas.removeEventListener('pointerleave', dropKeys);
+        canvas.removeEventListener('pointerdown', focusView);
+        dropKeys();
+        touchNav.destroy();
+        [selectListeners, selectionListeners, modelLoadedListeners,
+          frameListeners, userNavListeners].forEach(function (list) { list.length = 0; });
+        opts.onFrame = null;
+        Module._ifcv_destroy_c();
+        // A byte range that was being read still lands; it has nowhere to go.
+        Module._ifcv_on_range_done = function () {};
+        Module.__ifcvSources = [];
+        if (global.Module === Module) delete global.Module;
+      },
 
       // Draw the next frame although nothing in the scene changed. The viewer
       // renders on demand and already redraws after its own changes and after
@@ -2351,6 +2426,11 @@
           enable(o.enabled !== false);
         },
         state: function () { return Object.assign({}, cfg); },
+        destroy: function () {
+          enable(false);
+          canvas.removeEventListener('mousedown', onMouseNav);
+          canvas.removeEventListener('wheel', onMouseNav);
+        },
       };
     })();
     touchNav.configure(opts.touch);
