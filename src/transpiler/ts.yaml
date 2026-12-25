@@ -1831,8 +1831,8 @@ inference:
     when: name in ["hasattr", "isinstance", "bool", "len", "int", "float", "set", "sum", "sorted", "all", "any", "round", "frozenset"]
     output: '{{ {"hasattr": "boolean", "isinstance": "boolean", "bool": "boolean", "len": "number", "int": "number", "float": "number", "set": "set", "sum": "number", "sorted": "array", "all": "boolean", "any": "boolean", "round": "number", "frozenset": "set"}[name] }}'
   - input: {node: Call, func: {node: Attribute, attr: $method}, args: $args}
-    when: method in ["is_a", "get_inverse", "startswith", "endswith", "id", "get_total_inverses", "create_entity", "get_info"] or method.startswith("createIfc")
-    output: '{{ "string" if method == "is_a" and not args else "boolean" if method in ["is_a", "startswith", "endswith"] else "set" if method == "get_inverse" else "number" if method in ["id", "get_total_inverses"] else "dict" if method == "get_info" else "entity" }}'
+    when: method in ["is_a", "get_inverse", "startswith", "endswith", "optional", "id", "get_total_inverses", "create_entity", "get_info"] or method.startswith("createIfc")
+    output: '{{ "string" if method == "is_a" and not args else "boolean" if method in ["is_a", "startswith", "endswith", "optional"] else "set" if method == "get_inverse" else "number" if method in ["id", "get_total_inverses"] else "dict" if method == "get_info" else "entity" }}'
   - input: $value
     when: value.__class__.__name__ in ["Compare", "UnaryOp"] and (value.__class__.__name__ == "Compare" or value.op.__class__.__name__ == "Not")
     output: boolean
