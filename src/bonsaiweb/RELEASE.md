@@ -52,6 +52,8 @@ The site is at <https://myoualid.github.io/IfcOpenShell/bonsaiweb/>.
 gh workflow run publish-aeco-dev-from-run.yml --repo myoualid/IfcOpenShell --ref aeco -f run_id=<run id>
 ```
 
+With `-f only=viewer` it publishes only that package of the run. To publish one package, start the first workflow with `publish=false`, then this one.
+
 ## Browser tests in CI
 
 The step `@aeco-dev/bonsaiweb: browser tests` runs `npm run test:ui` in Chrome on a machine with no GPU. A failure in that step does not stop the release. Before a release, run `npm run test:ui` on a machine with a GPU.

@@ -17,6 +17,12 @@ on:
         description: "The id of the Publish @aeco-dev packages run (the number in its URL)"
         required: true
         type: string
+      only:
+        description: "Publish this package only"
+        required: false
+        type: choice
+        options: [all, ifcopenshell, viewer, gui, bonsaiweb]
+        default: all
 
 permissions: {}
 
@@ -61,6 +67,7 @@ jobs:
       - name: Publish in order
         env:
           NODE_AUTH_TOKEN: ${{ secrets.EXPERIMENTALIFC }}
+          ONLY: ${{ inputs.only }}
         run: |
           if [ -z "$NODE_AUTH_TOKEN" ]; then
             echo "::error::The EXPERIMENTALIFC secret is empty."
@@ -69,6 +76,7 @@ jobs:
           ls -l packs
           shopt -s nullglob
           for key in ifcopenshell viewer gui bonsaiweb; do
+            if [ "$ONLY" != "all" ] && [ "$ONLY" != "$key" ]; then continue; fi
             for file in packs/aeco-dev-"$key"-*.tgz; do
               version=${file#packs/aeco-dev-"$key"-}
               version=${version%.tgz}
