@@ -149,6 +149,7 @@ endif()
 set(IFCVIEWER_CORE_SOURCES
     AxisIndicatorRenderer.cpp
     BufferPool.cpp
+    GridHelperRenderer.cpp
     ViewportFog.cpp
     ChunkPlanner.cpp
     InstanceCompose.cpp
@@ -204,8 +205,10 @@ set(IFCVIEWER_CORE_HEADERS
     AxisIndicatorRenderer.h
     DepthConvention.h
     BufferPool.h
+    GridHelperRenderer.h
     ViewportFog.h
     ViewportFogWgsl.h
+    ViewportGridSpec.h
     CameraMath.h
     ChunkPlanner.h
     InstanceCompose.h
