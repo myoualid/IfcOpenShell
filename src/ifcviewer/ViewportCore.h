@@ -553,6 +553,15 @@ public:
     // host turns it on.
     void setOriginAxesVisible(bool visible);
     bool originAxesVisible() const { return origin_axes_visible_; }
+
+    // The small X/Y/Z gizmo in the corner of the view (on by default). A page
+    // that presents the model rather than edits it turns it off.
+    void setCornerAxisVisible(bool visible) {
+        if (corner_axis_visible_ == visible) return;
+        corner_axis_visible_ = visible;
+        host_->requestFrame();
+    }
+    bool cornerAxisVisible() const { return corner_axis_visible_; }
     void toggleOriginAxes();
     void setOriginAxesSize(float size_metres);
     float originAxesSize() const { return origin_axes_size_; }
@@ -1593,6 +1602,7 @@ private:
     float                 fog_density_      = 0.002f;
     bool                  pivot_indicator_visible_ = false;
     bool                  origin_axes_visible_     = false;
+    bool                  corner_axis_visible_     = true;
     float                 origin_axes_size_        = 1000.0f;
     // Only running while an afterglow is armed; a drag-held indicator leaves it
     // invalid so the triad stays up until the host clears it.

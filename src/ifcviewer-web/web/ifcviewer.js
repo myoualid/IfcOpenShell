@@ -1504,6 +1504,13 @@
       setOriginAxesVisible: function (visible) {
         if (Module._set_origin_axes_visible_c) Module._set_origin_axes_visible_c(visible ? 1 : 0);
       },
+      // The small X/Y/Z gizmo in the corner of the view.
+      setCornerAxisVisible: function (visible) {
+        if (Module._ifcv_set_corner_axis_visible_c) Module._ifcv_set_corner_axis_visible_c(visible ? 1 : 0);
+      },
+      cornerAxisVisible: function () {
+        return Module._ifcv_corner_axis_visible_c ? Module._ifcv_corner_axis_visible_c() !== 0 : true;
+      },
       originAxesVisible: function () {
         return Module._origin_axes_visible_c ? Module._origin_axes_visible_c() !== 0 : false;
       },

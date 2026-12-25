@@ -658,6 +658,12 @@ extern "C" EMSCRIPTEN_KEEPALIVE void toggle_grid_c() {
 extern "C" EMSCRIPTEN_KEEPALIVE void set_origin_axes_visible_c(int visible) {
     if (g_app && g_app->ready) g_app->core.setOriginAxesVisible(visible != 0);
 }
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_corner_axis_visible_c(int visible) {
+    if (g_app && g_app->ready) g_app->core.setCornerAxisVisible(visible != 0);
+}
+extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_corner_axis_visible_c() {
+    return (g_app && g_app->ready && g_app->core.cornerAxisVisible()) ? 1 : 0;
+}
 extern "C" EMSCRIPTEN_KEEPALIVE int origin_axes_visible_c() {
     return (g_app && g_app->ready && g_app->core.originAxesVisible()) ? 1 : 0;
 }

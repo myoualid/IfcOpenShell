@@ -9249,7 +9249,7 @@ int ViewportCore::encodeScene(WGPUCommandEncoder enc, WGPUTextureView view,
 
     // Corner axis gizmo on the resolved surface — shared renderer, ahead of the
     // host's own post-main overlays so marquee / labels still stack on top.
-    axis_indicator_.encodeCornerAxis(enc, view, overlay_frame);
+    if (corner_axis_visible_) axis_indicator_.encodeCornerAxis(enc, view, overlay_frame);
 
     // Remaining post-main overlays (marquee, labels) on the resolved surface.
     // QtViewportHost forwards to overlays_.X(); the web host no-ops.
