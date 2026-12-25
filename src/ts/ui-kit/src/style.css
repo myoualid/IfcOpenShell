@@ -1,0 +1,103 @@
+/* This file was generated with the assistance of an AI coding tool. */
+
+/* The look of the parts. It comes from ifcopenshell-js/examples/ifcviewer/index.html. A page that wants another
+   look changes the variables, or brings a style sheet of its own. The icons need the font Material
+   Symbols Rounded. */
+
+:root { --ink: #10151c; --dim: #434c58; --line: rgb(20 35 55 / 13%); --fill: rgb(80 95 115 / 15%); --accent: #0a6cff; --link: #0050c8; --on: #1a7f37; --off: #6b7683; --haze: #e4e9ed; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { font: 13px/1.45 -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; color: var(--ink); }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { opacity: 0.35; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; box-shadow: 0 0 0 5px #fff; } /* the white shows it over a dark model */
+h1, h2 { font-size: 13px; font-weight: 600; margin: 0; }
+small { font-size: 12px; color: var(--dim); }
+.icon { flex: none; width: 22px; height: 22px; overflow: hidden; font: 22px/1 'Material Symbols Rounded'; font-feature-settings: 'liga'; white-space: nowrap; }
+.icon svg { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+
+/* glass: bright where the light meets its rim, and bent at the edge by bendGlass(). Clear for the bars,
+   which have ink only, frosted for what is read. Less white than this and the text fades over a dark model. */
+.glass {
+	--blur: 3;
+	pointer-events: auto;
+	border-radius: 22px;
+	background: linear-gradient( rgb(255 255 255 / 62%), rgb(255 255 255 / 52%) );
+	backdrop-filter: blur( 12px ) saturate( 1.7 );
+	box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 70%), inset 1.5px 1.5px 1px -1px #fff, inset -1.5px -1.5px 1px -1px rgb(255 255 255 / 85%), 0 10px 30px rgb(20 40 70 / 16%), 0 1px 3px rgb(20 40 70 / 12%);
+}
+.frosted { --blur: 7; background: linear-gradient( rgb(255 255 255 / 88%), rgb(255 255 255 / 84%) ); }
+
+ui-bar { display: flex; align-items: center; gap: 2px; }
+ui-bar button { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 38px; height: 36px; padding: 0 8px; border-radius: 18px; transition: background 0.15s; }
+ui-bar button:hover:enabled { background: var(--fill); }
+ui-bar button[aria-pressed=true] { background: var(--accent); color: #fff; }
+ui-bar .text { padding: 0 13px; font-weight: 500; }
+ui-bar .split { margin-left: 11px; }
+ui-bar .split::before { content: ''; position: absolute; left: -7px; height: 20px; border-left: 1px solid var(--line); }
+#tip { position: fixed; z-index: 10; top: 0; left: 0; max-width: calc( 100% - 28px ); padding: 4px 10px; border-radius: 12px; background: rgb(255 255 255 / 94%); white-space: pre-wrap; box-shadow: 0 4px 14px rgb(20 40 70 / 18%); pointer-events: none; transition: opacity 0.15s; }
+@starting-style { #tip { opacity: 0; } }
+
+.field { font: inherit; color: inherit; min-width: 0; padding: 3px 9px; border: 0; border-radius: 9px; background: rgb(255 255 255 / 62%); box-shadow: inset 0 0 0 0.5px rgb(20 35 55 / 16%); }
+.field[type=number] { appearance: textfield; }
+.field[type=number]::-webkit-inner-spin-button { display: none; } /* it takes room, also when it does not show */
+.field[role=switch] { flex: none; appearance: none; width: 40px; height: 24px; margin: 0; padding: 2px; border-radius: 12px; background: var(--off); cursor: pointer; transition: background 0.2s; }
+.field[role=switch]::before { content: ''; display: block; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(20 40 70 / 30%); transition: translate 0.2s; }
+.field[role=switch]:checked { background: var(--on); }
+.field[role=switch]:checked::before { translate: 16px; }
+
+details { border-top: 1px solid var(--line); margin-top: 8px; }
+summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0 4px; font-weight: 600; list-style: none; cursor: pointer; overflow-wrap: anywhere; }
+summary::after { content: 'chevron_left'; font: 18px/1 'Material Symbols Rounded'; font-feature-settings: 'liga'; flex: none; width: 18px; overflow: hidden; rotate: 180deg; transition: rotate 0.2s; }
+details[open] > summary::after { rotate: -90deg; }
+
+ui-fields { display: block; }
+ui-fields dl { margin: 0; }
+ui-fields dl div { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 5px 0; }
+ui-fields dl div:has( .field ) { padding: 3px 0; }
+ui-fields dt { flex: none; max-width: 60%; overflow-wrap: anywhere; color: var(--dim); }
+ui-fields dd { margin: 0; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+ui-fields dd:has( .field ) { flex: 1; display: flex; justify-content: end; }
+ui-fields dd .field:not( [role=switch] ) { width: 100%; text-align: right; }
+ui-fields dd .field[type=number] { width: 112px; }
+ui-fields dd .field[type=range] { padding: 0; background: none; box-shadow: none; accent-color: var(--accent); }
+ui-fields dd select.field { text-align-last: right; cursor: pointer; }
+
+.pick { display: flex; justify-content: space-between; gap: 12px; width: calc( 100% + 20px ); margin: 0 -10px; padding: 7px 10px; border-radius: 12px; text-align: left; }
+.pick:hover { background: var(--fill); }
+.pick[aria-selected=true] { background: rgb(10 108 255 / 14%); }
+.pick b { font-weight: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick span { flex: none; color: var(--dim); font-variant-numeric: tabular-nums; }
+.pick.more { color: var(--link); font-weight: 500; }
+
+/* a row that unfolds: its arrow is before the name */
+ui-tree { display: block; }
+.branch { border: 0; margin: 0; }
+.branch > summary { justify-content: start; gap: 0; margin-left: -8px; padding: 0; font-weight: 500; }
+.branch > summary::after { order: -1; width: 20px; height: 26px; font-size: 20px; line-height: 26px; color: var(--dim); }
+.branch .pick { flex: 1; min-width: 0; margin: 0; padding: 6px; }
+.branch > .branch { margin-left: 14px; }
+.branch > .pick { margin-left: 26px; width: calc( 100% - 26px ); }
+
+ui-table { display: block; overflow-x: auto; margin: 0 -10px; scrollbar-width: thin; }
+ui-table table { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+ui-table th { padding: 6px 8px; font-weight: 500; text-align: left; color: var(--dim); white-space: nowrap; border-bottom: 1px solid var(--line); }
+ui-table td { max-width: 260px; padding: 5px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+ui-table .number { text-align: right; }
+ui-table tbody tr { cursor: pointer; }
+ui-table tbody tr:hover td { background: var(--fill); }
+ui-table tbody tr[aria-selected=true] td { background: rgb(10 108 255 / 14%); }
+ui-table td:first-child { border-radius: 10px 0 0 10px; }
+ui-table td:last-child { border-radius: 0 10px 10px 0; }
+ui-table .strong td { font-weight: 600; }
+ui-table td .field:not( [role=switch] ) { width: 100%; min-width: 74px; padding: 2px 7px; text-align: inherit; }
+ui-table td:first-child .field { min-width: 130px; }
+ui-table .mark + .field { width: calc( 100% - 17px ); }
+ui-table .mark { display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; }
+ui-table th:has( + th ):not( .number ) { padding-right: 16px; }
+ui-table .bars { width: 34%; min-width: 130px; }
+ui-table .bars i { display: block; height: 12px; border-radius: 6px; background: var(--accent); }
+ui-table .strong .bars i { height: 6px; background: var(--dim); }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+@media (prefers-reduced-transparency: reduce) { .glass { background: #f3f6f9 !important; backdrop-filter: none !important; } }

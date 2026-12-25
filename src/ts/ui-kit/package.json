@@ -1,0 +1,13 @@
+{
+  "name": "ui-kit",
+  "version": "0.0.0",
+  "description": "Web components for apps that show and edit a building model. They know no IFC: plain data goes in, events come out",
+  "license": "LGPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./style.css": "./src/style.css"
+  },
+  "sideEffects": true
+}
