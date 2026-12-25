@@ -144,7 +144,14 @@ bool ifcViewDataEqual(const IfcViewData& a, const IfcViewData& b) {
         if (std::memcmp(&a.meshes[i], &b.meshes[i], sizeof(MeshInfo)) != 0) return false;
     }
     for (size_t i = 0; i < a.instances.size(); ++i) {
-        if (std::memcmp(&a.instances[i], &b.instances[i], sizeof(InstanceInfo)) != 0) return false;
+        // Two parts, as the padding between them is not part of the record.
+        const InstanceInfo& x = a.instances[i];
+        const InstanceInfo& y = b.instances[i];
+        constexpr size_t head = offsetof(InstanceInfo, material) + sizeof(x.material);
+        constexpr size_t tail = offsetof(InstanceInfo, placement_transformation);
+        if (std::memcmp(&x, &y, head) != 0) return false;
+        if (std::memcmp(x.placement_transformation, y.placement_transformation,
+                        sizeof(InstanceInfo) - tail) != 0) return false;
     }
     for (size_t i = 0; i < a.elements.size(); ++i) {
         if (std::memcmp(&a.elements[i], &b.elements[i], sizeof(ElementTableRecord)) != 0) return false;
