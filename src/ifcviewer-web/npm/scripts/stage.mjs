@@ -4,7 +4,8 @@
 //
 // IfcViewerWeb.js (the Emscripten glue) requests IfcViewerWeb.wasm from its own
 // URL directory, so the two are kept side by side. ifcviewer.js is the plain
-// script that wraps the module into the IfcViewer API. dist/build.json records
+// script that wraps the module into the IfcViewer API, and it loads
+// pathtracer.js and pathtracer.wasm from beside itself. dist/build.json records
 // the commit and the .ifcview format version that the wasm reads, because a
 // .ifcview baked at a different format version is refused.
 //
@@ -25,7 +26,9 @@ const DIST = join(PACKAGE_ROOT, 'dist');
 const SOURCES = {
   'IfcViewerWeb.js': join(BUILD_DIR, 'IfcViewerWeb.js'),
   'IfcViewerWeb.wasm': join(BUILD_DIR, 'IfcViewerWeb.wasm'),
+  'pathtracer.wasm': join(BUILD_DIR, 'pathtracer.wasm'),
   'ifcviewer.js': join(REPO_ROOT, 'src', 'ifcviewer-web', 'web', 'ifcviewer.js'),
+  'pathtracer.js': join(REPO_ROOT, 'src', 'ifcviewer-web', 'web', 'pathtracer.js'),
 };
 const LICENSES = ['COPYING', 'COPYING.LESSER'];
 
@@ -69,8 +72,8 @@ for (const name of LICENSES) {
 }
 
 const { name, version } = JSON.parse(readFileSync(join(PACKAGE_ROOT, 'package.json'), 'utf8'));
-const build = { package: name, version, commit: commit(), ifcviewFormatVersion: formatVersion() };
+const build = { package: name, version, commit: commit(), sidecarFormatVersion: formatVersion() };
 writeFileSync(join(DIST, 'build.json'), JSON.stringify(build, null, 2) + '\n');
 
 console.log(`Staged ${name}@${version} from ${BUILD_DIR}`);
-console.log(`ifcviewFormatVersion=${build.ifcviewFormatVersion} wasm=${statSync(join(DIST, 'IfcViewerWeb.wasm')).size} bytes`);
+console.log(`sidecarFormatVersion=${build.sidecarFormatVersion} wasm=${statSync(join(DIST, 'IfcViewerWeb.wasm')).size} bytes`);
