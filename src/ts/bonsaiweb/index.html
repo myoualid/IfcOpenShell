@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<!-- This file was generated with the assistance of an AI coding tool. The look comes from ../ifcopenshell-js/examples/ifcviewer/index.html. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BonsaiWeb</title>
+<link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,300,0,0&icon_names=account_tree,add,add_comment,architecture,arrow_selector_tool,calculate,calendar_month,center_focus_strong,check,chevron_left,close,content_cut,delete,deployed_code,difference,done_all,download,edit,file_open,fit_screen,flight,floor,folder_open,front_loader,fullscreen,grain,groups,home,join_inner,layers,note_add,opacity,payments,person_add,redo,save,select_all,square_foot,stacks,subdirectory_arrow_right,sync,undo,visibility,visibility_off&display=block">
+<link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..600&display=swap">
+</head>
+<body>
+<ui-view></ui-view>
+<div id="hud">
+	<div id="context" hidden>
+		<div id="chip"></div>
+		<ui-bar data-bar="act" class="glass" role="toolbar" aria-label="Selection"></ui-bar>
+	</div>
+	<div class="top">
+		<header id="head" class="glass">
+			<div><h1 id="name"></h1><small id="count"></small></div>
+			<ui-bar data-bar="file" role="toolbar" aria-label="File"></ui-bar>
+		</header>
+		<ui-bar data-bar="lists" class="glass" role="toolbar" aria-label="What is in the model"></ui-bar>
+		<ui-bar data-bar="view" class="glass" role="toolbar" aria-label="View"></ui-bar>
+	</div>
+	<div class="bottom">
+		<div id="loading" class="glass frosted" hidden><span id="stage"></span><progress aria-labelledby="stage"></progress></div>
+		<div id="advice" class="glass frosted" role="status" hidden></div>
+		<ui-bar data-bar="tools" class="glass" role="toolbar" aria-label="Tools"></ui-bar>
+	</div>
+	<ui-bar data-bar="app" class="glass" role="toolbar" aria-label="Application"></ui-bar>
+	<aside id="side" class="glass frosted" hidden>
+		<header><h2 id="title"></h2><button id="close" aria-label="Close"><span class="icon" aria-hidden="true">close</span></button></header>
+		<div id="details"></div>
+	</aside>
+	<div id="notice" class="glass frosted" role="alertdialog" aria-labelledby="says" hidden>
+		<h2 id="says"></h2>
+		<div id="ways"></div>
+	</div>
+</div>
+<div id="drop">Drop to open</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "target": "ES2024",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ESNext", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
+    "types": ["vite/client", "node"],
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["src", "tests", "../ui-kit/src", "../ui-kit/tests"]
+}

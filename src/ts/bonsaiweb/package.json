@@ -1,0 +1,25 @@
+{
+  "name": "bonsaiweb",
+  "version": "0.0.0",
+  "description": "Opens and edits building and infrastructure models in the browser, with IfcOpenShell",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "sync": "node scripts/sync-models.mjs"
+  },
+  "dependencies": {
+    "ifcopenshell": "file:../aeco-ifcopenshell/package",
+    "ui-kit": "file:../ui-kit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.0.0",
+    "vitest": "^4.1.12"
+  }
+}
