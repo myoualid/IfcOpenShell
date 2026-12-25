@@ -7308,6 +7308,16 @@ bool ViewportCore::pickSurfaceAt(int x_pixels, int y_pixels,
                                  Eigen::Vector3f& world_normal_out,
                                  float* aabb_radius_out) {
     if (aabb_radius_out) *aabb_radius_out = 0.0f;
+    // A cap is not in the pick pass: the hit is where the ray enters through it.
+    Eigen::Vector3f cap_point, cap_normal;
+    if (sectionCapRayEntry(x_pixels, y_pixels, cap_point, cap_normal)) {
+        if (const std::uint32_t cap_id = pickSectionCapAt(x_pixels, y_pixels)) {
+            object_id_out    = cap_id;
+            world_pos_out    = cap_point;
+            world_normal_out = cap_normal;
+            return true;
+        }
+    }
     Eigen::Vector3f picked_normal(0, 0, 1);
     // pickObjectAt encodes + reads id + normal, and (now) stages the exact world
     // position into pick_position_staging_buffer_ in the same pass.
