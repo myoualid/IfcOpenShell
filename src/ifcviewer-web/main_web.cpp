@@ -1102,6 +1102,28 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_pick_surface_c(int token, float css_x,
         });
     });
 }
+// What is under a canvas point, and what is within `css_reach` of it to snap to (CSS
+// px), as ViewportCore::snapAtAsync. The answer comes back through
+// Module.__ifcvOnSnap(token, surfaceId, kind, snapId, values): the ids are 0 for a miss,
+// the kind is a SnapKind, and the values are 5 points of 3 floats: the surface and its
+// normal, what to snap to, and the two ends of its edge.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_snap_c(int token, float css_x, float css_y, float css_reach) {
+    auto answer = [token](const ViewportCore::SnapHit& hit) {
+        const Eigen::Vector3f values[5] = { hit.surface.world_pos, hit.surface.world_normal,
+                                            hit.snap.point, hit.snap.a, hit.snap.b };
+        EM_ASM({ if (Module.__ifcvOnSnap) Module.__ifcvOnSnap($0, $1 >>> 0, $2, $3 >>> 0, $4); },
+               token, hit.surface.found ? hit.surface.object_id : 0u, int(hit.snap.kind), hit.snap.object_id,
+               values[0].data());
+    };
+    if (!g_app || !g_app->ready) { answer({}); return; }
+    const float dpr = float(emscripten_get_device_pixel_ratio());
+    queueUserPick(g_app, [=] {
+        g_app->core.snapAtAsync(css_x * dpr, css_y * dpr, css_reach * dpr, [answer](ViewportCore::SnapHit hit) {
+            answer(hit);
+            pickDone(g_app);
+        });
+    });
+}
 // The length tool's readout of n points (xyz each) and, when `normals` is not
 // null, their surface normals: measure::lengthReadout as JSON. The string
 // stays valid until the next call.

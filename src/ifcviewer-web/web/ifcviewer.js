@@ -1052,6 +1052,19 @@
       resolve(found ? { objectId: objectId, point: [x, y, z], normal: [nx, ny, nz] } : null);
     };
 
+    // snap(): the same, with 5 points of 3 floats at `at`: see ifcv_snap_c.
+    Module.__ifcvOnSnap = function (token, surfaceId, kind, snapId, at) {
+      const resolve = pendingSurfacePicks.get(token);
+      if (!resolve) return;
+      pendingSurfacePicks.delete(token);
+      const xyz = function (i) { return Array.from(Module.HEAPF32.subarray((at >>> 2) + 3 * i, (at >>> 2) + 3 * i + 3)); };
+      const name = [null, 'Edge', 'Midpoint', 'Corner'][kind];
+      resolve({
+        surface: surfaceId ? { objectId: surfaceId, point: xyz(0), normal: xyz(1) } : null,
+        snap: name ? { kind: name, objectId: snapId, point: xyz(2), edge: name === 'Corner' ? null : { a: xyz(3), b: xyz(4) } } : null,
+      });
+    };
+
     // Some test harnesses / the fullscreen page want the raw module on window.
     if (opts.exposeAsModuleGlobal) global.Module = Module;
 
@@ -1922,6 +1935,20 @@
           const token = ++surfacePickToken;
           pendingSurfacePicks.set(token, resolve);
           Module._ifcv_pick_surface_c(token, x, y);
+        });
+      },
+      // What to snap to at a canvas point (CSS px). Resolves with { surface, snap },
+      // each null when there is none, in world coordinates. `surface` is what is under
+      // the point, as from pickSurface(). `snap` is what is within `reach` pixels of it:
+      // { kind, objectId, point, edge }, with kind 'Corner', else 'Midpoint', else
+      // 'Edge', and for the last two the ends { a, b } of the edge. Only what is in view
+      // counts, of any object that is drawn. Only the objects near the point are drawn
+      // again for it, so it can follow the mouse.
+      snap: function (x, y, reach) {
+        return new Promise(function (resolve) {
+          const token = ++surfacePickToken;
+          pendingSurfacePicks.set(token, resolve);
+          Module._ifcv_snap_c(token, x, y, reach === undefined ? 14 : reach);
         });
       },
       // The length tool's readout of world points ([x, y, z] each), with their

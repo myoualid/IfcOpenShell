@@ -62,6 +62,7 @@
 #include "DepthConvention.h"
 #include "SelectionGroups.h"
 #include "SelectionState.h"
+#include "SnapMesh.h"
 #include "Stopwatch.h"
 #include "IfcViewReader.h"
 #include "StreamingThread.h"
@@ -1178,16 +1179,16 @@ public:
 
     // (Re)allocate the pick MRT attachments + readback staging buffers
     // to the supplied size. Idempotent when dimensions match. Created
-    // eagerly with the other attachments in configureSurface; the pick
-    // entry points call it again only as the retry after a pressure
-    // shrink, and bail when it returns false.
+    // eagerly with the other attachments in configureSurface on the desktop;
+    // the pick entry points call it again only as the retry after a pressure
+    // shrink, and bail when it returns false. On the web a marquee, or a frame
+    // with feature edges or AO, makes them.
     bool ensurePickAttachments(int w, int h);
     // The raw (unscoped) creation ensurePickAttachments wraps.
     void createPickAttachments(int w, int h);
 
     // Encode the one-shot pick pass + copy the (x, y) texel into the pick
-    // staging buffer(s) and submit. Shared by the sync (pickObjectAt) and
-    // async (pickObjectAtAsync) readbacks. Caller validates bounds/attachments.
+    // staging buffer(s) and submit. Caller validates bounds/attachments.
     void encodePickReadbackToStaging(int x_pixels, int y_pixels, bool want_normal);
 
     // Encode the pick pass + copy the (x,y,w,h) object_id sub-rect into
@@ -1259,6 +1260,8 @@ public:
     // Tear down every pick-owned wgpu resource (pipeline + MRTs +
     // staging buffers). Called from shutdown() before device_ dies.
     void releasePickResources();
+    // Only the attachments: the pipelines and buffers stay for the next ones.
+    void releasePickAttachments();
 
     // Encode + readback the single-pixel object_id + normal at (x, y).
     // Returns 0 on miss (or any guard failure). When `normal_out` is
@@ -1401,17 +1404,10 @@ public:
     const std::vector<ViewportGridSpec>& viewportGrids() const;
 
 #if defined(__EMSCRIPTEN__)
-    // Async object pick for the web build: encodes the same pick pass as
-    // pickObjectAt but reads the staging buffer back via a spontaneous map
-    // callback (no blocking spin, which would hang the JS event loop) and
-    // delivers object_id to `cb`. Object-id only; one pick in flight at a
-    // time (a pick issued while another is mapping is dropped → cb(0)).
+    // Async object pick for the web build: the object_id of
+    // pickSurfaceAtAsync, 0 for a miss.
     void pickObjectAtAsync(int x_pixels, int y_pixels,
                            std::function<void(std::uint32_t)> cb);
-    // The depth-tested half of pickObjectAtAsync: what is visible at the
-    // pixel, section caps aside.
-    void pickVisibleObjectAtAsync(int x_pixels, int y_pixels,
-                                  std::function<void(std::uint32_t)> cb);
     // Async sibling of hitFlagsPick. Shares the marquee's in-flight state, so
     // one issued while a box pick is mapping is dropped → cb({}).
     void hitFlagsPickAsync(WGPURenderPipeline pipeline,
@@ -1450,10 +1446,9 @@ public:
                        float* aabb_radius_out = nullptr);
 
 #if defined(__EMSCRIPTEN__)
-    // Async surface pick for web (drives the section tool). Reuses the async
-    // object pick (no new GPU readback), then runs the same CPU ray-AABB cast as
-    // pickSurfaceAt. On web the normal is the AABB-face normal (the precise MRT
-    // normal would need a second async map — a later refinement).
+    // Async surface pick for web (the section tool and the page's measure
+    // tool): the true surface point and its normal, as snapAtAsync with no
+    // reach. One pick or snap at a time.
     struct SurfaceHit {
         bool            found        = false;
         std::uint32_t   object_id    = 0;
@@ -1463,6 +1458,16 @@ public:
     };
     void pickSurfaceAtAsync(int x_pixels, int y_pixels,
                             std::function<void(SurfaceHit)> cb);
+
+    // The surface at a place, and the corner, midpoint or edge within `reach`
+    // pixels of it (0 = the surface only). Only what is in view counts: see
+    // ViewportSnap.cpp.
+    struct SnapHit {
+        SurfaceHit surface;
+        SnapPoint  snap;
+    };
+    void snapAtAsync(float x_pixels, float y_pixels, float reach,
+                     std::function<void(SnapHit)> cb);
 #endif
 
     // Per-pick result for the Area / Length / Volume tools. The
@@ -1978,10 +1983,6 @@ private:
     WGPURenderPipeline box_pick_pipeline_          = nullptr;
     WGPURenderPipeline cap_pick_pipeline_          = nullptr;
 #if defined(__EMSCRIPTEN__)
-    // Async object-pick state (web). Held while the staging map is in flight;
-    // pick_async_cb_ fires with object_id when the spontaneous map resolves.
-    bool                              pick_async_in_flight_ = false;
-    std::function<void(std::uint32_t)> pick_async_cb_;
     // Async box-pick (marquee) state (web). Rect dims are stashed so the
     // spontaneous map callback knows how to walk the padded staging rows.
     bool                              box_pick_async_in_flight_ = false;
@@ -1994,14 +1995,29 @@ private:
     // the object_id rect. Both share box_pick_async_in_flight_ so only one box
     // pick can be outstanding either way.
     bool                              box_pick_async_xray_       = false;
-    // Async surface pick (section tool): chained id→normal staging maps. Reuses
-    // pick_async_in_flight_ (same staging buffers as the single object pick).
-    std::function<void(SurfaceHit)>   surface_async_cb_;
-    int                               surface_async_x_  = 0;
-    int                               surface_async_y_  = 0;
-    std::uint32_t                     surface_async_id_ = 0;
-    Eigen::Vector3f                   surface_async_normal_ = Eigen::Vector3f::Zero();
-    void finishSurfaceAsync(SurfaceHit hit);
+    // Snapping: what is drawn around the mouse, in pick targets of that size.
+    struct SnapTarget {
+        int             side = 0;
+        WGPUTexture     id = nullptr, normal = nullptr, position = nullptr, depth = nullptr;
+        WGPUTextureView id_view = nullptr, normal_view = nullptr, position_view = nullptr, depth_view = nullptr;
+        WGPUBuffer      uniforms = nullptr, staging = nullptr;
+        std::uint64_t   staging_bytes = 0;
+        void release();
+    } snap_target_;
+    void ensureSnapTarget(int side, std::uint64_t staging_bytes);
+    // The part of a chunk's draw that is one or more objects near the mouse.
+    struct NearDraw { WGPUBindGroup chunk; std::uint32_t first, count; };
+    std::vector<NearDraw> drawsNear(const Eigen::Matrix4f& near_mouse) const;
+    // The edges of the meshes that the mouse came near, by model and mesh.
+    std::unordered_map<std::uint64_t, SnapMesh> snap_meshes_;
+    std::size_t                       snap_mesh_bytes_ = 0;
+    struct SnapInstance {
+        const ModelGpuData* model = nullptr;   // null when the object is gone
+        std::size_t         index = 0;
+        std::uint64_t       mesh  = 0;         // its key in snap_meshes_
+    };
+    SnapInstance snapInstance(std::uint32_t object_id) const;
+    void withSnapMeshes(const std::vector<std::uint32_t>& object_ids, std::function<void()> done);
 #endif
 
     // ---- Frame uniforms + selection bind ----------------------------------
@@ -2034,6 +2050,8 @@ private:
     // How many objects have a rotation; the cull only looks for them when
     // there are any.
     std::size_t                 rotated_count_ = 0;
+    // How many have an offset, for snapping: their boxes are where they were.
+    std::size_t                 offset_count_ = 0;
     bool                        object_state_dirty_  = false;
     void flushObjectState();
     std::vector<uint32_t> selection_flags_scratch_;

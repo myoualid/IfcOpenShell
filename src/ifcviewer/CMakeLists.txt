@@ -173,7 +173,9 @@ set(IFCVIEWER_CORE_SOURCES
     SectionGizmoRenderer.cpp
     ViewportCore.cpp
     ViewportPost.cpp
+    SnapMesh.cpp
     ViewportShadow.cpp
+    ViewportSnap.cpp
     ViewportSky.cpp
     ViewportOit.cpp
     ViewportSnapshot.cpp
@@ -252,6 +254,7 @@ set(IFCVIEWER_CORE_HEADERS
     SectionPlane.h
     SelectionGroups.h
     SelectionState.h
+    SnapMesh.h
     FederationMath.h
     IfcViewFormat.h
     IfcViewReader.h
