@@ -20,7 +20,7 @@ header: |-
   // SPDX-License-Identifier: LGPL-3.0-or-later
   // Counterpart of {{ source_path }}; see that file for copyright.
 
-  import * as ifcopenshell from "{{ root }}index.js";{% if this_module in overridable %}
+  import * as ifcopenshell from "{{ root }}core.js";{% if this_module in overridable %}
 
   /** Replace these functions as Python code assigns to ifcopenshell.{{ this_module }}. */
   export const overrides: { [name: string]: ((...args: any[]) => any) | undefined } = {};{% endif %}
@@ -1514,6 +1514,10 @@ rules:
   - input: {node: Attribute}
     when: node | resolve is not none
     output: '{% set q = node | resolve %}{{ q.rsplit(".", 1)[0] | use }}.{{ q.rsplit(".", 1)[1] | camel }}'
+  # A method of this class as a value: Python binds it to self.
+  - input: {node: Attribute, value: {node: Name, id: self}, attr: $attr, ctx: {node: Load}}
+    when: node | signature is not none and not (node | signature).decorator_list
+    output: this.{{ attr | camel }}.bind(this)
   - input: {node: Attribute, value: {node: Name, id: self}, attr: $attr}
     output: this.{{ attr }}
   - input: {node: Attribute, value: $value, attr: $attr, ctx: {node: Load}}
