@@ -115,7 +115,8 @@ if (!source) {
 
 rmSync(DEST, { recursive: true, force: true });
 copyRequiredArtifacts(source);
-await cutWasm(DEST);
+// The files of the published package are minified: they are staged already, and have no name to cut.
+if (readFileSync(join(DEST, 'ifcopenshell_wasm.mjs'), 'utf8').includes('function assignWasmExports(wasmExports)')) await cutWasm(DEST);
 await Promise.all([
   minifyModule('ifcopenshell_api.mjs'),
   minifyModule('ifcopenshell_wasm.mjs'),
