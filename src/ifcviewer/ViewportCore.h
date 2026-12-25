@@ -399,7 +399,7 @@ public:
     //
     // setRenderMode applies a preset of all three (and X-ray); each group can
     // still be tuned afterwards.
-    enum class RenderMode { Shaded = 0, ShadedEdges = 1, Technical = 2, Clay = 3, Xray = 4 };
+    enum class RenderMode { Shaded = 0, ShadedEdges = 1, Technical = 2, Clay = 3, Xray = 4, Rendered = 5 };
     enum class SurfaceStyle { Color = 0, Technical = 1, Clay = 2 };
     enum class ToneMap { None = 0, Aces = 1, AgX = 2 };
     enum class EdgeMode { Depth = 0, Feature = 1 };
@@ -1498,6 +1498,39 @@ public:
     };
     void snapAtAsync(float x_pixels, float y_pixels, float reach,
                      std::function<void(SnapHit)> cb);
+
+    // What the path tracer reads: see ViewportTrace.cpp. The page takes the records
+    // from the heap as they are, in words of 4 bytes.
+    struct TraceMesh {
+        std::uint32_t session_model_id, mesh_id;
+        std::uint32_t vertex_count, index_count;
+        WGPUBuffer    vertex_buffer, index_buffer;   // null when it is not on the GPU now
+        std::uint32_t vertex_offset, index_offset;   // bytes
+        float         aabb_min[3], aabb_max[3];
+    };
+    struct TraceInstance {
+        std::uint32_t mesh, object_id, color, material;   // mesh: its place in the list
+        float         transform[12];                      // mesh to world, 3 rows of 4
+    };
+    struct TraceScene {
+        std::vector<TraceMesh>     meshes;
+        std::vector<TraceInstance> instances;
+    };
+    struct TraceView {
+        float eye[3], ortho;
+        float right[3], width;
+        float up[3], height;
+        float forward[3], clip_count;
+        float view_proj[16];
+        float clip_planes[kMaxSectionPlanes][4];
+    };
+    // The list stays valid until the next call.
+    const TraceScene& traceScene();
+    TraceView traceView() const;
+    // Another number when the list may have changed.
+    std::uint32_t traceRevision() const { return std::uint32_t(scene_epoch_ + object_state_epoch_); }
+    WGPUDevice device() const { return device_; }
+    WGPUTextureFormat surfaceViewFormat() const { return surface_view_format_; }
 #endif
 
     // Per-pick result for the Area / Length / Volume tools. The
@@ -2080,6 +2113,11 @@ private:
     // How many objects have a rotation; the cull only looks for them when
     // there are any.
     std::size_t                 rotated_count_ = 0;
+    // Counts the changes of the offsets and rotations, which the cull does not see.
+    std::uint64_t               object_state_epoch_ = 0;
+#if defined(__EMSCRIPTEN__)
+    TraceScene                  trace_scene_;
+#endif
     // How many have an offset, for snapping: their boxes are where they were.
     std::size_t                 offset_count_ = 0;
     bool                        object_state_dirty_  = false;

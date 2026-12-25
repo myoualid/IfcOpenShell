@@ -1266,13 +1266,48 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_background_c(float r, float g,
 //   edges:   [enabled, mode, r, g, b, opacity, width_px, crease_deg,
 //             antialias]                                                     (9)
 //   ao:      [enabled, radius, intensity, bias]                            (4)
-// Mode: 0 shaded, 1 shaded + edges, 2 technical, 3 clay, 4 x-ray.
+// Mode: 0 shaded, 1 shaded + edges, 2 technical, 3 clay, 4 x-ray, 5 rendered (path traced).
 extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_render_mode_c(int mode) {
-    if (!g_app || !g_app->ready || mode < 0 || mode > 4) return;
+    if (!g_app || !g_app->ready || mode < 0 || mode > 5) return;
     g_app->core.setRenderMode(ViewportCore::RenderMode(mode));
 }
 extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_get_render_mode_c() {
     return (g_app && g_app->ready) ? int(g_app->core.renderMode()) : 0;
+}
+// ---- Path tracer (web/pathtracer.js) ---------------------------------------
+// Module.__ifcvGpu(handle) is the JavaScript object of a WebGPU handle.
+EM_JS(void, exposeGpuObjects, (), {
+    Module.__ifcvGpu = (handle) => WebGPU.getJsObject(handle);
+});
+extern "C" EMSCRIPTEN_KEEPALIVE WGPUDevice ifcv_trace_device_c() {
+    exposeGpuObjects();
+    return (g_app && g_app->ready) ? g_app->core.device() : nullptr;
+}
+// What the main pass draws into: 0 bgra8unorm, 1 bgra8unorm-srgb, 2 rgba8unorm, 3 rgba8unorm-srgb.
+extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_trace_format_c() {
+    switch ((g_app && g_app->ready) ? g_app->core.surfaceViewFormat() : WGPUTextureFormat_BGRA8Unorm) {
+        case WGPUTextureFormat_BGRA8UnormSrgb: return 1;
+        case WGPUTextureFormat_RGBA8Unorm:     return 2;
+        case WGPUTextureFormat_RGBA8UnormSrgb: return 3;
+        default:                               return 0;
+    }
+}
+extern "C" EMSCRIPTEN_KEEPALIVE std::uint32_t ifcv_trace_revision_c() {
+    return (g_app && g_app->ready) ? g_app->core.traceRevision() : 0u;
+}
+// A ViewportCore::TraceView.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_trace_view_c(ViewportCore::TraceView* out) {
+    if (g_app && g_app->ready) *out = g_app->core.traceView();
+}
+// out: where the records of ViewportCore::TraceScene are, and how many: the meshes,
+// then the instances. They stay there until the next call.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_trace_scene_c(std::uint32_t* out) {
+    if (!g_app || !g_app->ready) return;
+    const ViewportCore::TraceScene& scene = g_app->core.traceScene();
+    out[0] = std::uint32_t(reinterpret_cast<std::uintptr_t>(scene.meshes.data()));
+    out[1] = std::uint32_t(scene.meshes.size());
+    out[2] = std::uint32_t(reinterpret_cast<std::uintptr_t>(scene.instances.data()));
+    out[3] = std::uint32_t(scene.instances.size());
 }
 extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_oit_c(int on) {
     if (g_app && g_app->ready) g_app->core.setOrderIndependentTransparency(on != 0);

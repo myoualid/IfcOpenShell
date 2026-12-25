@@ -3019,6 +3019,17 @@ void ViewportCore::initWgpuAsyncWeb(std::function<void(bool)> on_complete) {
                             << svToStr(msg) << " — reload the page";
             };
         dd.deviceLostCallbackInfo.userdata1 = c->core;
+        // Only what a shader may bind at once is more than the default, where the
+        // GPU has it: the path tracer needs all triangles of a scene in one buffer.
+        WGPULimits adapter_limits = WGPU_LIMITS_INIT;
+        WGPULimits limits         = WGPU_LIMITS_INIT;
+        wgpuAdapterGetLimits(adapter, &adapter_limits);
+        if (adapter_limits.maxStorageBufferBindingSize != WGPU_LIMIT_U64_UNDEFINED
+            && adapter_limits.maxStorageBufferBindingSize > 128ull * 1024 * 1024) {
+            limits.maxStorageBufferBindingSize =
+                std::min<std::uint64_t>(adapter_limits.maxStorageBufferBindingSize, 256ull * 1024 * 1024);
+            dd.requiredLimits = &limits;
+        }
         wgpuAdapterRequestDevice(adapter, &dd, dcb);
     };
     acb.userdata1 = ctx;
@@ -7911,6 +7922,7 @@ void ViewportCore::setObjectsOffset(const std::vector<std::uint32_t>& object_ids
     }
     if (!changed) return;
     object_state_dirty_ = true;
+    ++object_state_epoch_;
     // The shadow map holds the old positions; the cull does not depend on it.
     shadow_dirty_ = true;
     line_accum_count_ = 0;
@@ -7921,6 +7933,7 @@ void ViewportCore::clearObjectOffsets() {
     for (ObjectStateGpu& s : object_state_) s.offset[0] = s.offset[1] = s.offset[2] = 0.0f;
     offset_count_ = 0;
     object_state_dirty_ = true;
+    ++object_state_epoch_;
     shadow_dirty_ = true;
     line_accum_count_ = 0;
     host_->requestFrame();
@@ -7948,6 +7961,7 @@ void ViewportCore::setObjectsRotation(const std::vector<std::uint32_t>& object_i
     }
     if (!changed) return;
     object_state_dirty_ = true;
+    ++object_state_epoch_;
     shadow_dirty_ = true;
     line_accum_count_ = 0;
     host_->requestFrame();
@@ -7960,6 +7974,7 @@ void ViewportCore::clearObjectRotations() {
     }
     rotated_count_ = 0;
     object_state_dirty_ = true;
+    ++object_state_epoch_;
     shadow_dirty_ = true;
     line_accum_count_ = 0;
     host_->requestFrame();
@@ -9352,8 +9367,26 @@ int ViewportCore::encodeScene(WGPUCommandEncoder enc, WGPUTextureView view,
                             viewport_w_px, viewport_h_px, dpr_int);
     }
 
+    // The path tracer's picture, when it has one of this view, instead of the geometry.
+    // X-ray looks through that, so it is drawn the usual way.
+    const bool traced = interactive && render_mode_ == RenderMode::Rendered && !xrayActive()
+        && oit_depth_pipeline_ && host_->encodeSceneImage(pass);
+    if (traced) {
+        // Its depth is that of the geometry, so what comes on top fits exactly.
+        wgpuRenderPassEncoderSetPipeline(pass, oit_depth_pipeline_);
+        wgpuRenderPassEncoderSetBindGroup(pass, 0, frame_bind_group_, 0, nullptr);
+        for (const auto& [session_model_id, m] : models_gpu_) {
+            if (!m.drawable()) continue;
+            for (const auto& c : m.chunks) {
+                if (!c.bind_group || c.total_visible_vertices == 0) continue;
+                wgpuRenderPassEncoderSetBindGroup(pass, 1, c.bind_group, 0, nullptr);
+                wgpuRenderPassEncoderDraw(pass, c.total_visible_vertices, 1, 0, 0);
+            }
+        }
+    }
+
     // Two-pass main render: opaque first, then transparent.
-    if (main_pipeline_ && main_pipeline_no_cull_ && main_pipeline_transparent_
+    if (!traced && main_pipeline_ && main_pipeline_no_cull_ && main_pipeline_transparent_
         && frame_bind_group_ && !models_gpu_.empty()) {
         wgpuRenderPassEncoderSetPipeline(pass,
             backface_culling_ ? main_pipeline_ : main_pipeline_no_cull_);

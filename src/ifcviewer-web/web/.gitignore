@@ -2,3 +2,4 @@
 # can load them. See README.md.
 IfcViewerWeb.js
 IfcViewerWeb.wasm
+pathtracer.wasm

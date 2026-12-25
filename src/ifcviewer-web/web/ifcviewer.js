@@ -576,7 +576,7 @@
   }
 
   // Render-mode vocabularies, in the order of the wasm enums.
-  const RENDER_MODES = ['shaded', 'shadedEdges', 'technical', 'clay', 'xray'];
+  const RENDER_MODES = ['shaded', 'shadedEdges', 'technical', 'clay', 'xray', 'rendered'];
   const SURFACES = ['color', 'technical', 'clay'];
   const TONE_MAPS = ['none', 'aces', 'agx'];
   const EDGE_MODES = ['depth', 'feature'];
@@ -597,6 +597,9 @@
     const c = parseBackground(color, what);
     v[at] = c[0]; v[at + 1] = c[1]; v[at + 2] = c[2];
   }
+
+  // pathtracer.js is next to this file.
+  const SCRIPT_URL = (document.currentScript && document.currentScript.src) || document.baseURI;
 
   // Largest snapshot side; matches ViewportCore::kMaxSnapshotDim.
   const SNAPSHOT_MAX = 16384;
@@ -732,6 +735,11 @@
     // Counts clearScene calls: a model-loaded event that waits for the element
     // table compares it, to drop the event of a model that is gone.
     let sceneEpoch = 0;
+
+    // The path tracer of the 'rendered' mode, and its options until it is there.
+    let tracer = null, tracerLoading = null;
+    const tracing = { samples: 256, bounces: 4, denoise: true, exposure: 1 };
+
     // Mirrors SectionCapStyle's defaults in the wasm; setSectionCapStyle merges into it.
     const sectionCapStyle = { hatch: 'diagonal', spacing: 8, lineWidth: 1, color: '#0000008c', fill: null,
                               outlineWidth: 2, outlineColor: '#000000' };
@@ -757,6 +765,7 @@
             resolveReady(api);
             if (opts.onReady) opts.onReady(api);
           }
+          if (tracer) tracer.tick();
           Module._raf_tick_c(Module._app_ptr);
           for (let i = 0; i < frameListeners.length; i++) {
             try { frameListeners[i](api); } catch (e) { console.error(e); }
@@ -1158,6 +1167,8 @@
         [selectListeners, selectionListeners, modelLoadedListeners,
           frameListeners, userNavListeners].forEach(function (list) { list.length = 0; });
         opts.onFrame = null;
+        if (tracer) tracer.destroy();
+        tracer = null;
         Module._ifcv_destroy_c();
         // A byte range that was being read still lands; it has nowhere to go.
         Module._ifcv_on_range_done = function () {};
@@ -1274,6 +1285,9 @@
       //   technical    flat white surfaces, black feature lines (CAD look)
       //   clay         neutral grey, linear lighting with tone mapping, AO
       //   xray         shaded, everything translucent
+      //   rendered     path traced, with the noise filtered out: sun, sky, soft
+      //                shadows, light that bounces, glass. While the camera moves
+      //                it is drawn as shaded; see setPathTracing
       // Feature lines follow element boundaries, silhouettes and creases.
       setRenderMode: function (name) {
         const i = RENDER_MODES.indexOf(name);
@@ -1282,9 +1296,44 @@
                           ' (expected one of ' + RENDER_MODES.join(', ') + ')');
         }
         Module._ifcv_set_render_mode_c(i);
+        if (tracer) tracer.enable(name === 'rendered');
+        else if (name === 'rendered' && !tracerLoading) {
+          tracerLoading = import(new URL('pathtracer.js', SCRIPT_URL).href).then(function (m) {
+            return m.createPathTracer({
+              Module: Module,
+              redraw: function () { if (!destroyed) Module._ifcv_request_redraw_c(); },
+              sun: function () { return shadingGroup.get().keyDir; },
+              ground: function () { return groundGroup.get().height; },
+            });
+          }).then(function (t) {
+            if (destroyed) { t.destroy(); return; }
+            tracer = t;
+            tracer.setOptions(tracing);
+            tracer.enable(api.getRenderMode() === 'rendered');
+          }).catch(function (e) {
+            tracerLoading = null;   // the next time may go better
+            console.error(e);
+          });
+        }
       },
       getRenderMode: function () {
         return RENDER_MODES[Module._ifcv_get_render_mode_c()] || 'shaded';
+      },
+
+      // The 'rendered' mode: samples (per pixel; it stops there), bounces (of light),
+      // denoise, exposure (1 = as measured). Takes any subset. The sun is the key
+      // light: setSun aims it, or setShading({ keyDir }).
+      getPathTracing: function () { return Object.assign({}, tracing); },
+      setPathTracing: function (o) {
+        for (const key in tracing) if (o[key] !== undefined) tracing[key] = o[key];
+        if (tracer) tracer.setOptions(tracing);
+      },
+      // How far it is: { on, preparing, samples, done, triangles, objects, leftOut }.
+      // preparing: the geometry is on its way. leftOut: triangles of the smallest
+      // things, in a model that is too large for the GPU.
+      pathTracingState: function () {
+        return tracer ? tracer.state()
+          : { on: false, preparing: tracerLoading !== null, samples: 0, done: false, triangles: 0, objects: 0, leftOut: 0 };
       },
 
       // Settings groups. Each get returns an object; each set takes any subset

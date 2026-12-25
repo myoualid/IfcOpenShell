@@ -424,6 +424,9 @@ void ViewportCore::setRenderMode(RenderMode mode) {
         ao.enabled   = true;
         ao.intensity = 1.5f;
         break;
+    case RenderMode::Rendered:   // what is seen until the path tracer has a picture
+        ed.enabled = false;
+        break;
     }
     shading_       = sh;
     edge_settings_ = ed;
