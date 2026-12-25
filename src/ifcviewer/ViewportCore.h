@@ -820,6 +820,18 @@ public:
     int  streamingModelCount() const;
     void streamingModelProgress(int idx, int& resident_chunks,
                                 int& total_chunks) const;
+    // The same by session model id. total 0: unknown model or unloaded.
+    void modelChunkProgress(std::uint32_t session_model_id, int& resident_chunks,
+                            int& total_chunks) const;
+    // While hidden, stream all of the model's chunks anyway (no view or size
+    // test), so it can be shown complete. No effect on a shown model.
+    void setModelPrefetch(std::uint32_t session_model_id, bool on);
+    // Draw only a share of the model's pixels (0..1), in a screen dither
+    // pattern; `other_half` takes the pixels the normal pattern leaves. Two
+    // models at shares s (normal) and 1 - s (other half) cover each pixel
+    // exactly once: a cross-fade without blending or a depth sort.
+    // share < 0 draws the model in full again.
+    void setModelFade(std::uint32_t session_model_id, float share, bool other_half);
 
     // A model's slot in that load order, i.e. the `idx` streamingModelProgress
     // wants, for a session_model_id. -1 when the model is gone. The one place

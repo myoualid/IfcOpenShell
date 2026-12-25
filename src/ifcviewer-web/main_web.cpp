@@ -1418,6 +1418,11 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_get_false_origin_c(double* out) {
     out[4] = g_app->federation.falseOriginIsExplicit() ? 1.0 : 0.0;
 }
 
+// Back to the automatic origin; see WebFederation::clearFalseOrigin.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_clear_false_origin_c() {
+    if (g_app) g_app->federation.clearFalseOrigin();
+}
+
 // Where world 0, 0, 0 is drawn, in viewer metres: [x, y, z].
 extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_world_origin_c(double* out) {
     if (!g_app || !out) return;
@@ -1697,6 +1702,32 @@ extern "C" EMSCRIPTEN_KEEPALIVE double ifcv_model_vram_bytes_c(int source_id) {
     }
     return bytes;
 }
+
+// Show or hide every session model of a source (it stays loaded).
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_model_hidden_c(int source_id, int hidden) {
+    if (!g_app) return;
+    for (std::uint32_t session_model_id : g_app->federation.sessionModelIds(source_id)) {
+        if (hidden) g_app->core.hideModel(session_model_id);
+        else        g_app->core.showModel(session_model_id);
+    }
+}
+// While hidden, stream all of a source's chunks (see ViewportCore::setModelPrefetch).
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_model_prefetch_c(int source_id, int on) {
+    if (!g_app) return;
+    for (std::uint32_t session_model_id : g_app->federation.sessionModelIds(source_id))
+        g_app->core.setModelPrefetch(session_model_id, on != 0);
+}
+// Chunks of a source on the GPU: out = [resident, total]. total 0: not loaded.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_source_chunks_c(int source_id, int* out) {
+    if (!out) return;
+    out[0] = out[1] = 0;
+    if (!g_app) return;
+    for (std::uint32_t session_model_id : g_app->federation.sessionModelIds(source_id)) {
+        int r = 0, t = 0;
+        g_app->core.modelChunkProgress(session_model_id, r, t);
+        out[0] += r; out[1] += t;
+    }
+}
 // Take a source's models out of the scene and free their memory. Returns the
 // number of session models removed; 0 while the source is still loading.
 extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_remove_model_c(int source_id) {
@@ -1708,6 +1739,24 @@ extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_remove_model_c(int source_id) {
         g_app->federation.forgetModel(session_model_id);
     }
     return int(ids.size());
+}
+// Column-major 4x4 matrices (16 doubles, metres), see WebFederation.
+// A null model matrix clears it.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_model_matrix_c(int source_id, const double* m) {
+    if (!g_app) return;
+    if (!m) { g_app->federation.clearModelTransformation(source_id); return; }
+    g_app->federation.setModelMatrix(source_id, Eigen::Map<const Eigen::Matrix4d>(m));
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_false_origin_matrix_c(const double* m) {
+    if (!g_app || !m) return;
+    g_app->federation.setFalseOriginMatrix(Eigen::Map<const Eigen::Matrix4d>(m));
+}
+// Draw a share (0..1) of a source's pixels in a dither pattern; other_half
+// takes the other pixels. share < 0: drawn in full (ViewportCore::setModelFade).
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_model_fade_c(int source_id, float share, int other_half) {
+    if (!g_app) return;
+    for (std::uint32_t session_model_id : g_app->federation.sessionModelIds(source_id))
+        g_app->core.setModelFade(session_model_id, share, other_half != 0);
 }
 
 int main(int /*argc*/, char** /*argv*/) {

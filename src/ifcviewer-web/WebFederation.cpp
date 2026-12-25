@@ -30,17 +30,46 @@ void WebFederation::setConfig(const FederationConfig& cfg) {
     // transform, so changing it re-scales both.
     applyFalseOrigin();
     for (const auto& [source_id, state] : models_) {
-        if (state.has_transformation) applyModelTransformation(source_id);
+        if (state.has_transformation || state.has_matrix) applyModelTransformation(source_id);
     }
 }
 
 void WebFederation::setFalseOrigin(const FederatedFalseOrigin& origin) {
     false_origin_          = origin;
     false_origin_explicit_ = true;
+    has_origin_matrix_     = false;
+    applyFalseOrigin();
+}
+
+void WebFederation::setFalseOriginMatrix(const Eigen::Matrix4d& world_to_viewer) {
+    origin_matrix_         = world_to_viewer;
+    has_origin_matrix_     = true;
+    false_origin_explicit_ = true;
+    applyFalseOrigin();
+}
+
+void WebFederation::clearFalseOrigin() {
+    if (!false_origin_explicit_) return;
+    false_origin_explicit_ = false;
+    has_origin_matrix_     = false;
+    if (guessed_false_origin_) {
+        false_origin_ = guessed_origin_;
+    } else {
+        // No guess was made: guess from a model in the scene, or leave it to
+        // the next model to load.
+        false_origin_ = FederatedFalseOrigin{};
+        for (const auto& [source_id, state] : models_) {
+            if (!state.session_model_ids.empty() &&
+                guessFalseOriginFrom(state.session_model_ids.front())) {
+                return;
+            }
+        }
+    }
     applyFalseOrigin();
 }
 
 Eigen::Vector3d WebFederation::worldOriginInViewer() const {
+    if (has_origin_matrix_) return ::worldOriginInViewer(origin_matrix_);
     return ::worldOriginInViewer(composeFederatedFalseOrigin(false_origin_, config_));
 }
 
@@ -51,10 +80,19 @@ void WebFederation::setModelTransformation(int source_id, const ModelTransformat
     applyModelTransformation(source_id);
 }
 
+void WebFederation::setModelMatrix(int source_id, const Eigen::Matrix4d& model_to_world) {
+    ModelState& state        = models_[source_id];
+    state.matrix             = model_to_world;
+    state.has_matrix         = true;
+    state.has_transformation = false;
+    applyModelTransformation(source_id);
+}
+
 void WebFederation::clearModelTransformation(int source_id) {
     auto it = models_.find(source_id);
-    if (it == models_.end() || !it->second.has_transformation) return;
+    if (it == models_.end() || !(it->second.has_transformation || it->second.has_matrix)) return;
     it->second.has_transformation = false;
+    it->second.has_matrix         = false;
     it->second.transformation     = ModelTransformation{};
     for (std::uint32_t session_model_id : it->second.session_model_ids) {
         core_.setModelTransformation(session_model_id, Eigen::Matrix4d::Identity());
@@ -108,26 +146,35 @@ void WebFederation::onModelLoaded(int source_id, std::uint32_t session_model_id)
         core_.viewAll();
         core_.markInitialViewApplied();
     }
-    if (state.has_transformation) applyModelTransformation(source_id);
+    if (state.has_transformation || state.has_matrix) applyModelTransformation(source_id);
 }
 
 void WebFederation::clear() {
     models_.clear();
     config_                = FederationConfig{};
     false_origin_          = FederatedFalseOrigin{};
+    guessed_origin_        = FederatedFalseOrigin{};
     false_origin_explicit_ = false;
     guessed_false_origin_  = false;
+    has_origin_matrix_     = false;
     core_.setFederatedFalseOrigin(Eigen::Matrix4d::Identity());
 }
 
 void WebFederation::applyFalseOrigin() {
-    core_.setFederatedFalseOrigin(composeFederatedFalseOrigin(false_origin_, config_));
+    core_.setFederatedFalseOrigin(has_origin_matrix_
+                                      ? origin_matrix_
+                                      : composeFederatedFalseOrigin(false_origin_, config_));
 }
 
 void WebFederation::applyModelTransformation(int source_id) {
     auto it = models_.find(source_id);
-    if (it == models_.end() || !it->second.has_transformation) return;
+    if (it == models_.end() || !(it->second.has_transformation || it->second.has_matrix)) return;
     if (it->second.session_model_ids.empty()) return;   // staged; applied from onModelLoaded
+    if (it->second.has_matrix) {
+        for (std::uint32_t session_model_id : it->second.session_model_ids)
+            core_.setModelTransformation(session_model_id, it->second.matrix);
+        return;
+    }
 
     // ModelTransformation::a may be authored in the model's pre-CoordinateOperation
     // frame, so composing needs the model's units and CoordinateOperation. Both
@@ -158,6 +205,7 @@ bool WebFederation::guessFalseOriginFrom(std::uint32_t session_model_id) {
     // replaced. Resolving to global coordinates only makes sense together with
     // an origin shift.
     false_origin_ = guessFederatedFalseOrigin(first_geometry_point_m, georef, config_);
+    guessed_origin_       = false_origin_;
     guessed_false_origin_ = true;
     applyFalseOrigin();
 

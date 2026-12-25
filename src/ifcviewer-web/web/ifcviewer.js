@@ -819,6 +819,9 @@
     function withIdArray(ids, fn) {
       return ids.length ? heapCall('U32', ids.length, function (p) { return fn(p, ids.length); }, ids)[0] : fn(0, 0);
     }
+    function withDoubles(values, n, fn) {
+      return heapCall('F64', n, fn, Array.from({ length: n }, function (_, i) { return +values[i]; }))[0];
+    }
 
     function readIdArray(fn) {
       const total = fn(0, 0);
@@ -2437,6 +2440,12 @@
         Module._ifcv_set_false_origin_c(xyz[0], xyz[1], xyz[2], o.rzDeg || 0);
       },
 
+      // Back to the automatic origin: the guess made from the first model, or
+      // a new guess when the origin was set before any model loaded.
+      clearFalseOrigin: function () {
+        Module._ifcv_clear_false_origin_c();
+      },
+
       // The active origin, including one the automatic guess produced.
       // `explicit` is true when it was set rather than guessed.
       getFalseOrigin: function () {
@@ -2507,11 +2516,51 @@
           mapUnitToMeters: d[18],
         };
       },
+
+      // ---- Model residency and placement (tiles) ---------------------------
+
+      // Hide or show a whole model (it stays loaded).
+      setModelHidden: function (sourceId, hidden) {
+        Module._ifcv_set_model_hidden_c(sourceId | 0, hidden ? 1 : 0);
+      },
       // Take a model out of the scene and free its memory. Returns false while
       // it is still loading (nothing removed).
       removeModel: function (sourceId) {
         objectsPromise = null;
         return Module._ifcv_remove_model_c(sourceId | 0) > 0;
+      },
+      // While hidden, stream all of the model's geometry anyway, so it can be
+      // shown complete (a tile that is to replace another).
+      setModelPrefetch: function (sourceId, on) {
+        Module._ifcv_set_model_prefetch_c(sourceId | 0, on ? 1 : 0);
+      },
+      // { resident, total } chunks of a model on the GPU; total 0 = not loaded.
+      modelChunks: function (sourceId) {
+        const c = heapCall('U32', 2, function (p) { Module._ifcv_source_chunks_c(sourceId | 0, p); })[1];
+        return { resident: c[0], total: c[1] };
+      },
+      // Place a model with a full 4x4 matrix (16 numbers, column-major,
+      // metres): model frame -> world, composed in double precision. null
+      // clears it. For a tile in a local frame, e.g. an east-north-up -> ECEF
+      // matrix. Safe before the load completes, like setModelTransform.
+      setModelMatrix: function (sourceId, m) {
+        if (!m) { Module._ifcv_set_model_matrix_c(sourceId | 0, 0); return; }
+        withDoubles(m, 16, function (ptr) { Module._ifcv_set_model_matrix_c(sourceId | 0, ptr); });
+      },
+      // The world -> viewer matrix (16 numbers, column-major, metres) in place
+      // of setFalseOrigin's x, y, z and turn: the viewer draws in this frame.
+      // For an ECEF world, the inverse of the east-north-up frame of a place
+      // keeps coordinates small (and exact in float32) around that place.
+      setFalseOriginMatrix: function (m) {
+        withDoubles(m, 16, function (ptr) { Module._ifcv_set_false_origin_matrix_c(ptr); });
+      },
+      // Draw only a share (0..1) of a model's pixels, in a screen dither
+      // pattern; otherHalf takes the pixels the normal pattern leaves. A model
+      // at share s and one at 1 - s with otherHalf cover each pixel once, so
+      // a cross-fade has no holes, no double surfaces and no depth sort.
+      // null (or a share < 0) draws the model in full again.
+      setModelFade: function (sourceId, share, otherHalf) {
+        Module._ifcv_set_model_fade_c(sourceId | 0, share == null ? -1 : +share, otherHalf ? 1 : 0);
       },
     };
 

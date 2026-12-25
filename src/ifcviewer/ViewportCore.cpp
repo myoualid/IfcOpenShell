@@ -1138,7 +1138,8 @@ struct PerModel {
     draw_count:           u32,
     total_vertex_count:   u32,
     _pad0:                u32,
-    _pad1:                u32,
+    // Cross-fade (ModelGpuData::fade_bits); 0 = drawn in full.
+    fade:                 u32,
 };
 
 @group(0) @binding(0) var<uniform> u_frame: FrameUniforms;
@@ -1238,7 +1239,23 @@ struct VsOut {
     // Baked vertex normal in world space (not normalised).
     @location(5) normal: vec3<f32>,
     @location(6) @interpolate(flat) material: u32,
+    @location(7) @interpolate(flat) fade: u32,
 };
+
+// Cross-fade between levels of detail: true where this model leaves the
+// pixel to the model it replaces (or that replaces it). `frag` is the
+// fragment's window position. The threshold is interleaved gradient noise,
+// so the fade has no visible grid; the other half takes 1 - t, and two
+// models at shares s and 1 - s split every pixel between them.
+fn fadeHidden(fade: u32, frag: vec2<f32>) -> bool {
+    if ((fade & 0x20000u) == 0u) { return false; }
+    var t = fract(52.9829189 * fract(dot(floor(frag), vec2<f32>(0.06711056, 0.00583715))));
+    // Low 16 bits: a threshold on t. The normal half draws where t is below
+    // it, the other half where t is at or above it, so a model at share s
+    // (normal) and one at share 1 - s (other) draw every pixel exactly once.
+    let below = t < f32(fade & 0xFFFFu) / 65535.0;
+    return select(!below, below, (fade & 0x10000u) != 0u);
+}
 
 // Normal of the fragment's triangle, facing the viewer.
 fn flatNormal(world_pos: vec3<f32>, front_facing: bool) -> vec3<f32> {
@@ -1319,6 +1336,7 @@ fn pullVertex(item: VisibleDraw, local_v: u32) -> VsOut {
     let n_local = octDecode(vec2<f32>(f32(extractI8(w1, 2u)), f32(extractI8(w1, 3u))) / 127.0);
 
     var out: VsOut;
+    out.fade = u_model.fade;
     out.has_override = has_override;
     out.normal    = animatedNormal(inst.object_id, (inst.transform * vec4<f32>(n_local, 0.0)).xyz);
     out.material  = inst.material;
@@ -1456,6 +1474,7 @@ fn selectionTint(base: vec3<f32>, object_id: u32) -> vec3<f32> {
 // fs_main returns it; fs_oit accumulates it.
 fn shadeSurface(in: VsOut, front_facing: bool) -> vec4<f32> {
     if (is_section_clipped(in.world_pos)) { discard; }
+    if (fadeHidden(in.fade, in.clip_pos.xy)) { discard; }
 
     var n = flatNormal(in.world_pos, front_facing);
     // Smooth normals: the interpolated vertex normal, turned to the viewer's
@@ -1578,6 +1597,7 @@ fn fs_oit(in: VsOut, @builtin(front_facing) front_facing: bool) -> OitOut {
 @fragment
 fn fs_depth_only(in: VsOut) -> @location(0) vec4<f32> {
     if (is_section_clipped(in.world_pos)) { discard; }
+    if (fadeHidden(in.fade, in.clip_pos.xy)) { discard; }
     return vec4<f32>(0.0);
 }
 
@@ -1589,6 +1609,7 @@ fn fs_depth_only(in: VsOut) -> @location(0) vec4<f32> {
 @fragment
 fn fs_mask(in: VsOut) -> @location(0) f32 {
     if (is_section_clipped(in.world_pos)) { discard; }
+    if (fadeHidden(in.fade, in.clip_pos.xy)) { discard; }
     if (in.object_id >= arrayLength(&sel_flags)) { discard; }
     if ((sel_flags[in.object_id] & 1u) == 0u) { discard; }
     return 1.0;
@@ -1614,6 +1635,7 @@ struct VsOutPick {
     @builtin(position) clip_pos: vec4<f32>,
     @location(0) @interpolate(flat) object_id: u32,
     @location(1) world_pos: vec3<f32>,
+    @location(2) @interpolate(flat) fade: u32,
 };
 
 // Section tool needs the actual per-fragment normal (the AABB face was
@@ -1648,6 +1670,7 @@ fn pullPickVertex(item: VisibleDraw, local_v: u32) -> VsOutPick {
     out.clip_pos  = u_frame.view_proj * world4;
     out.object_id = inst.object_id;
     out.world_pos = world4.xyz;
+    out.fade      = u_model.fade;
     return out;
 }
 
@@ -1675,6 +1698,7 @@ fn vs_cappick(@builtin(vertex_index) vid: u32) -> VsOutPick {
 @fragment
 fn fs_pick(in: VsOutPick, @builtin(front_facing) front_facing: bool) -> FsOutPick {
     if (is_section_clipped(in.world_pos)) { discard; }
+    if (fadeHidden(in.fade, in.clip_pos.xy)) { discard; }
     var out: FsOutPick;
     out.object_id = in.object_id;
     // Pack signed normal into RGBA16F (unsigned-ish half range) as ×0.5+0.5.
@@ -1691,6 +1715,7 @@ fn fs_pick(in: VsOutPick, @builtin(front_facing) front_facing: bool) -> FsOutPic
 @fragment
 fn fs_boxpick(in: VsOutPick) {
     if (is_section_clipped(in.world_pos)) { discard; }
+    if (fadeHidden(in.fade, in.clip_pos.xy)) { discard; }
     let word = in.object_id >> 5u;
     if (word >= arrayLength(&hit_flags)) { return; }
     atomicOr(&hit_flags[word], 1u << (in.object_id & 31u));
@@ -3375,7 +3400,18 @@ void ViewportCore::driveStreamingLoads() {
     // last ~30 frames.
     constexpr float HISTORY_ALPHA = 1.0f / 30.0f;
     for (auto& [session_model_id, m] : models_gpu_) {
-        if (!m.drawable()) continue;
+        if (!m.drawable()) {
+            // The cull skips a hidden model, so its priorities would keep the
+            // values of its last visible frame: clear them. The resident
+            // chunks of a prefetch model count as in use, so the LRU
+            // evictor does not take them while the rest of the model streams.
+            const bool prefetch = m.prefetch && m.hidden && !m.unloaded;
+            for (auto& c : m.chunks) {
+                c.current_priority = 0.0f;
+                if (prefetch && c.is_resident) c.last_visible_frame_idx = streaming_frame_idx_;
+            }
+            continue;
+        }
         for (auto& c : m.chunks) {
             if (c.is_resident && c.frustum_visible_count > 0) {
                 c.last_visible_frame_idx = streaming_frame_idx_;
@@ -3580,7 +3616,10 @@ void ViewportCore::driveStreamingLoads() {
     std::vector<Candidate> candidates;
     candidates.reserve(64);
     for (auto& [session_model_id, m] : models_gpu_) {
-        if (m.streaming_file_path.empty() || !m.drawable()) continue;
+        // A hidden model with prefetch streams every chunk (it is to be shown
+        // complete); the cull does not see it, so the size test is skipped.
+        const bool prefetch = m.prefetch && m.hidden && !m.unloaded;
+        if (m.streaming_file_path.empty() || !(m.drawable() || prefetch)) continue;
         for (std::size_t ci = 0; ci < m.chunks.size(); ++ci) {
             auto& c = m.chunks[ci];
             if (c.is_resident)                       continue;
@@ -3590,7 +3629,7 @@ void ViewportCore::driveStreamingLoads() {
             // frustum. Zoomed out over a big federation this skips the fine
             // chunks that project to sub-pixel, so the network only pulls
             // what's resolvable now; the rest stream in as you approach.
-            if (c.contribution_visible_count == 0)   continue;
+            if (c.contribution_visible_count == 0 && !prefetch) continue;
             if (c.blocked_cooldown_until_frame_idx > streaming_frame_idx_) continue;
             candidates.push_back({&m, ci, session_model_id, candidate_priority(c)});
         }
@@ -3625,6 +3664,9 @@ void ViewportCore::driveStreamingLoads() {
             break;
         }
         auto& c = cand.m->chunks[cand.ci];
+        // A prefetch chunk (hidden model) loads only into free space: it
+        // never evicts, else prefetched chunks evict each other without end.
+        const bool cand_prefetch = !cand.m->drawable();
 
         const std::uint64_t need = c.vertex_byte_size
                                  + c.index_count * sizeof(std::uint32_t);
@@ -3653,7 +3695,8 @@ void ViewportCore::driveStreamingLoads() {
             // priority / LRU resident chunks so this priority-sorted candidate
             // fits. This is the only path that keeps a big federation navigable
             // once it exceeds the memory budget (highest-contribution chunks win).
-            while (pool_.total_free_bytes() < streaming_web_inflight_bytes_ + need) {
+            while (!cand_prefetch
+                   && pool_.total_free_bytes() < streaming_web_inflight_bytes_ + need) {
                 if (evict_one_lru()) continue;
                 if (evict_lowest_priority_than(cand.session_model_id, std::uint32_t(cand.ci),
                                                cand.priority)) continue;
@@ -3668,10 +3711,11 @@ void ViewportCore::driveStreamingLoads() {
             // Freed enough — fall through to the web load below.
         }
 #endif
-        while (!pool_can_fit(c.vertex_byte_size)
-               || (c.index_count > 0
-                   && !pool_can_fit(c.index_count * sizeof(std::uint32_t)))
-               || pool_.total_free_bytes() < need) {
+        while (!cand_prefetch
+               && (!pool_can_fit(c.vertex_byte_size)
+                   || (c.index_count > 0
+                       && !pool_can_fit(c.index_count * sizeof(std::uint32_t)))
+                   || pool_.total_free_bytes() < need)) {
             if (evict_one_lru())                                                continue;
             if (evict_lowest_priority_than(cand.session_model_id, std::uint32_t(cand.ci),
                                            cand.priority))                      continue;
@@ -3796,11 +3840,12 @@ void ViewportCore::driveStreamingLoads() {
     const bool growth_may_land = pool_.growth_pending() || pool_.can_grow();
     bool visible_pending = false;
     for (const auto& [session_model_id, m] : models_gpu_) {
-        if (m.streaming_file_path.empty() || !m.drawable()) continue;
+        const bool prefetch = m.prefetch && m.hidden && !m.unloaded;
+        if (m.streaming_file_path.empty() || !(m.drawable() || prefetch)) continue;
         for (const auto& c : m.chunks) {
             if (c.is_resident) continue;
             if (c.is_loading) { visible_pending = true; break; }
-            if (c.contribution_visible_count == 0) continue;  // sub-pixel: never fetched
+            if (c.contribution_visible_count == 0 && !prefetch) continue;  // sub-pixel: never fetched
             const bool cooling = c.blocked_cooldown_until_frame_idx > streaming_frame_idx_;
             if (!cooling || growth_may_land) {
                 visible_pending = true;
@@ -4183,12 +4228,12 @@ void ViewportCore::cullModelCpuUpload(ModelGpuData& m) {
         //   [0] total_visible_draws       (opaque + transparent)
         //   [1] total_visible_vertices    (sum across the partition)
         //   [2] opaque_visible_vertices   (firstVertex for transparent pass)
-        //   [3] opaque_visible_draws      (reserved for a future GPU-side filter)
+        //   [3] fade                      (ModelGpuData::fade_bits, setModelFade)
         const std::uint32_t um[4] = {
             c.total_visible_draws,
             c.total_visible_vertices,
             c.opaque_visible_vertices,
-            c.opaque_visible_draws,
+            m.fade_bits,
         };
         if (std::memcmp(c.uniform_uploaded, um, sizeof(um)) != 0) {
             ++cull_writes_this_frame_;
@@ -4907,10 +4952,12 @@ void ViewportCore::pumpWebChunkLoads() {
         auto it = models_gpu_.find(next.session_model_id);
         if (it == models_gpu_.end()) continue;
         ModelGpuData& m = it->second;
-        if (!m.drawable() || next.ci >= m.chunks.size()) continue;
+        // A hidden prefetch model streams all of its chunks (driveStreamingLoads).
+        const bool prefetch = m.prefetch && m.hidden && !m.unloaded;
+        if (!(m.drawable() || prefetch) || next.ci >= m.chunks.size()) continue;
         auto& c = m.chunks[next.ci];
         if (c.is_resident || c.is_loading)     continue;
-        if (c.contribution_visible_count == 0) continue;   // no longer worth drawing
+        if (c.contribution_visible_count == 0 && !prefetch) continue;   // no longer worth drawing
         if (c.blocked_cooldown_until_frame_idx > streaming_frame_idx_) continue;
 
         // Room, or the prospect of room. Eviction is deliberately NOT attempted
@@ -5311,6 +5358,46 @@ void ViewportCore::streamingModelProgress(int idx, int& resident_chunks,
         ++total_chunks;
         if (c.is_resident) ++resident_chunks;
     }
+}
+
+void ViewportCore::modelChunkProgress(std::uint32_t session_model_id, int& resident_chunks,
+                                      int& total_chunks) const {
+    resident_chunks = 0;
+    total_chunks    = 0;
+    auto it = models_gpu_.find(session_model_id);
+    if (it == models_gpu_.end() || it->second.unloaded) return;
+    for (const auto& c : it->second.chunks) {
+        ++total_chunks;
+        if (c.is_resident) ++resident_chunks;
+    }
+}
+
+void ViewportCore::setModelFade(std::uint32_t session_model_id, float share, bool other_half) {
+    auto it = models_gpu_.find(session_model_id);
+    if (it == models_gpu_.end()) return;
+    std::uint32_t bits = 0;
+    if (share >= 0.0f) {
+        const float s = std::clamp(share, 0.0f, 1.0f);
+        // The threshold the shader compares with (fadeHidden): s for the
+        // normal half, 1 - s for the other half, so complementary shares give
+        // the same threshold.
+        const float thr = other_half ? 1.0f - s : s;
+        bits = 0x20000u | (other_half ? 0x10000u : 0u)
+             | std::uint32_t(std::lround(thr * 65535.0f));
+    }
+    if (it->second.fade_bits == bits) return;
+    it->second.fade_bits = bits;
+    // fade_bits reach the GPU with the per-chunk uniforms of the cull, which
+    // is skipped when nothing changed.
+    markCullInputsChanged();
+    host_->requestFrame();
+}
+
+void ViewportCore::setModelPrefetch(std::uint32_t session_model_id, bool on) {
+    auto it = models_gpu_.find(session_model_id);
+    if (it == models_gpu_.end() || it->second.prefetch == on) return;
+    it->second.prefetch = on;
+    if (on) host_->requestFrame();   // the streaming pump runs per frame
 }
 
 namespace {

@@ -59,6 +59,14 @@ public:
     void setFalseOrigin(const FederatedFalseOrigin& origin);
     const FederatedFalseOrigin& falseOrigin() const { return false_origin_; }
     bool falseOriginIsExplicit() const { return false_origin_explicit_; }
+    // Back to the automatic origin: the guess made from the first model, or a
+    // new guess when the origin was set before any model loaded.
+    void clearFalseOrigin();
+    // A full world -> viewer matrix (metres) in place of xyz + rz_deg, for
+    // frames that are not a plan shift: an earth-centred (ECEF) scene drawn
+    // in the east-north-up frame of one place. Explicit like setFalseOrigin;
+    // setFalseOrigin and clearFalseOrigin end it.
+    void setFalseOriginMatrix(const Eigen::Matrix4d& world_to_viewer);
     // Where world 0, 0, 0 is drawn, in viewer metres.
     Eigen::Vector3d worldOriginInViewer() const;
 
@@ -66,6 +74,11 @@ public:
 
     void setModelTransformation(int source_id, const ModelTransformation& xf);
     void clearModelTransformation(int source_id);
+    // A full model -> world matrix (metres, double precision) in place of a
+    // ModelTransformation: for a tile in a local frame that the host places
+    // on the earth (an east-north-up -> ECEF matrix). clearModelTransformation
+    // ends it.
+    void setModelMatrix(int source_id, const Eigen::Matrix4d& model_to_world);
     void setModelName(int source_id, std::string name);
     std::string modelName(int source_id) const;
 
@@ -108,13 +121,19 @@ private:
         std::string         name;
         ModelTransformation transformation;
         bool                has_transformation = false;
+        Eigen::Matrix4d     matrix = Eigen::Matrix4d::Identity();
+        bool                has_matrix = false;
     };
 
     ViewportCore&                      core_;
     FederationConfig                   config_;
     FederatedFalseOrigin               false_origin_;
+    // The last guess, kept while an explicit origin replaces it.
+    FederatedFalseOrigin               guessed_origin_;
     bool                               false_origin_explicit_ = false;
     bool                               guessed_false_origin_  = false;
+    Eigen::Matrix4d                    origin_matrix_ = Eigen::Matrix4d::Identity();
+    bool                               has_origin_matrix_ = false;
     std::unordered_map<int, ModelState> models_;
 };
 
