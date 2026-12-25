@@ -717,6 +717,11 @@ void ViewportCore::setBackfaceCulling(bool enabled) {
     host_->requestFrame();
 }
 
+void ViewportCore::setDetail(const DetailSettings& d) {
+    detail_settings_ = d;
+    host_->requestFrame();
+}
+
 void ViewportCore::setSectionCapsEnabled(bool enabled) {
     if (section_caps_enabled_ == enabled) return;
     section_caps_enabled_ = enabled;
@@ -4306,6 +4311,7 @@ void ViewportCore::cullModelCpuUpload(ModelGpuData& m) {
 // ===========================================================================
 
 #include "ChunkPlanner.h"
+#include "LodBuilder.h"
 #include "VertexQuantization.h"
 
 namespace {
@@ -5593,6 +5599,8 @@ void ViewportCore::finalizeModel(std::uint32_t session_model_id) {
         return;
     }
 
+    buildLods(ifcview_data);
+
     // Build a StreamingIfcView around the staging so applyCachedModel can
     // run its chunk planner over the same shape it expects from on-disk
     // metadata. file_path is left empty — the streaming worker keys off
@@ -5619,7 +5627,8 @@ void ViewportCore::finalizeModel(std::uint32_t session_model_id) {
     }
     ModelGpuData& model_gpu_data = model_it->second;
 
-    // Gather each chunk's vertex + index bytes from the staged buffers.
+    // Gather each chunk's vertex + index bytes from the staged buffers. The
+    // indices are LOD0 of every mesh, then LOD1, as in the .ifcview.
     std::size_t chunks_uploaded = 0;
     for (std::size_t chunk_index = 0; chunk_index < model_gpu_data.chunks.size(); ++chunk_index) {
         auto& chunk = model_gpu_data.chunks[chunk_index];
@@ -5645,6 +5654,12 @@ void ViewportCore::finalizeModel(std::uint32_t session_model_id) {
                                          + (mesh.ebo_byte_offset / sizeof(std::uint32_t));
                 indices.insert(indices.end(), src, src + mesh.index_count);
             }
+        }
+        for (std::uint32_t mesh_index : chunk.mesh_ids) {
+            const MeshInfo& mesh = model_gpu_data.meshes[mesh_index];
+            const std::uint32_t* src = raw_indices.data()
+                                     + (mesh.lod1_ebo_byte_offset / sizeof(std::uint32_t));
+            indices.insert(indices.end(), src, src + mesh.lod1_index_count);
         }
 
         if (!applyStreamedChunk(model_gpu_data, chunk_index, vbytes, indices)) {
@@ -9091,7 +9106,7 @@ void ViewportCore::cullScene(const Eigen::Matrix4f& vp_this_frame, float focal_p
     // never trusts the HiZ pyramid (it was rendered for another projection)
     // and bypasses the cull cache, which it then invalidates so the next
     // interactive frame culls for its own camera again.
-    float effective_min_px  = min_pixel_radius_;
+    float effective_min_px  = detail_settings_.min_pixel_radius;
     bool  hiz_for_this_frame = false;
     HizOccludedFn hiz_occluded;
     if (interactive) {
@@ -9116,9 +9131,9 @@ void ViewportCore::cullScene(const Eigen::Matrix4f& vp_this_frame, float focal_p
         // stay coarsely culled until the next input.
         if (motion_cull_latched_ && !camera_moved) host_->requestFrame();
         const bool use_motion_threshold =
-            motion_cull_latched_ && motion_min_pixel_radius_ > min_pixel_radius_;
+            motion_cull_latched_ && detail_settings_.motion_min_pixel_radius > detail_settings_.min_pixel_radius;
         effective_min_px =
-            use_motion_threshold ? motion_min_pixel_radius_ : min_pixel_radius_;
+            use_motion_threshold ? detail_settings_.motion_min_pixel_radius : detail_settings_.min_pixel_radius;
         last_cull_was_motion_ = use_motion_threshold;
 
         // HiZ stale-VP gate. Strict by default; WGPU_HIZ_MOTION=1 trusts
@@ -9170,7 +9185,7 @@ void ViewportCore::cullScene(const Eigen::Matrix4f& vp_this_frame, float focal_p
         && last_cull_epoch_  == scene_epoch_
         && last_cull_vp_     == vp_this_frame
         && last_cull_min_px_ == effective_min_px
-        && last_cull_lod_px_ == lod1_pixel_threshold_
+        && last_cull_lod_px_ == detail_settings_.lod1_pixel_radius
         && last_cull_xray_   == xray_alpha_cap_
         && last_cull_hiz_    == hiz_for_this_frame;
     if (cull_inputs_unchanged) {
@@ -9182,7 +9197,7 @@ void ViewportCore::cullScene(const Eigen::Matrix4f& vp_this_frame, float focal_p
     last_cull_epoch_  = scene_epoch_;
     last_cull_vp_     = vp_this_frame;
     last_cull_min_px_ = effective_min_px;
-    last_cull_lod_px_ = lod1_pixel_threshold_;
+    last_cull_lod_px_ = detail_settings_.lod1_pixel_radius;
     last_cull_xray_   = xray_alpha_cap_;
     last_cull_hiz_    = hiz_for_this_frame;
     last_visible_objects_   = 0;
@@ -9211,7 +9226,7 @@ void ViewportCore::cullScene(const Eigen::Matrix4f& vp_this_frame, float focal_p
                     return cullModelCpuCompute(
                         m_ref, planes, eye_a, fwd_a, right_a, up_a,
                         focal_px,
-                        effective_min_px, lod1_pixel_threshold_,
+                        effective_min_px, detail_settings_.lod1_pixel_radius,
                         hiz_occluded);
                 }));
         }
@@ -9223,7 +9238,7 @@ void ViewportCore::cullScene(const Eigen::Matrix4f& vp_this_frame, float focal_p
             if (!m.drawable()) continue;
             hiz_reject_count_ += cullModelCpuCompute(
                 m, planes, eye_a, fwd_a, right_a, up_a, focal_px,
-                effective_min_px, lod1_pixel_threshold_,
+                effective_min_px, detail_settings_.lod1_pixel_radius,
                 hiz_occluded);
         }
     }

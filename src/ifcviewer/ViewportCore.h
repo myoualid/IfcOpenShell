@@ -481,6 +481,16 @@ public:
     void setShadows(const ShadowSettings& s);
     const ShadowSettings& shadows() const { return shadow_settings_; }
 
+    // How much detail is drawn, by the size on screen: the radius, in pixels,
+    // of the sphere around an instance.
+    struct DetailSettings {
+        float min_pixel_radius        = 3.0f;   // smaller instances are not drawn
+        float motion_min_pixel_radius = 15.0f;  // the same while the camera moves
+        float lod1_pixel_radius       = 30.0f;  // below it LOD1 is drawn; 0 = never
+    };
+    void setDetail(const DetailSettings& d);
+    const DetailSettings& detail() const { return detail_settings_; }
+
     // A ground that shows only the shadows falling on it: a disc under the
     // scene, invisible except where the sun is blocked, fading out towards
     // its rim. It blends over any background, transparent snapshots
@@ -2265,13 +2275,7 @@ private:
 
     // ---- Render-loop state (#84-x) ---------------------------------------
 
-    // Contribution-cull thresholds. min_pixel_radius_ is the still-frame
-    // floor; motion_min_pixel_radius_ kicks in during orbit/pan/zoom to
-    // drop more sub-pixel work. lod1_pixel_threshold_ chooses LOD1 over
-    // LOD0 when an instance projects below that radius.
-    float min_pixel_radius_        = 3.0f;
-    float motion_min_pixel_radius_ = 15.0f;
-    float lod1_pixel_threshold_    = 30.0f;
+    DetailSettings detail_settings_;
     // WGPU_CULL_THREADS=0 forces sequential cull (one model after another)
     // for parallel-vs-serial benchmarking. Default ON.
     bool  cull_threads_enabled_    = true;
@@ -2327,7 +2331,7 @@ private:
     bool      motion_cull_latched_ = false;
     Stopwatch motion_hold_timer_;
 
-    // True when the cull just used motion_min_pixel_radius_ — render()
+    // True when the cull just used motion_min_pixel_radius — render()
     // schedules one more frame so the camera-now-stopped state recomputes
     // the cull at the still threshold and previously dropped sub-pixel
     // instances pop back in.

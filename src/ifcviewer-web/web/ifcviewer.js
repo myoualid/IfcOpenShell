@@ -1129,6 +1129,7 @@
       ['opacity', 'n'], ['width', 'n'], ['creaseAngle', 'n'], ['antialias', 'b']]);
     const aoGroup = floatGroup('ao', [['enabled', 'b'], ['radius', 'n'], ['intensity', 'n'], ['bias', 'n']]);
     const skyGroup = floatGroup('sky', [['enabled', 'b'], ['zenith', 'c'], ['horizon', 'c'], ['ground', 'c']]);
+    const detailGroup = floatGroup('detail', [['minRadius', 'n'], ['movingMinRadius', 'n'], ['simpleRadius', 'n']]);
     const groundGroup = floatGroup('ground', [['enabled', 'b'], ['height', 'z'], ['extent', 'n'], ['opacity', 'n']]);
     const shadowsGroup = floatGroup('shadows', [['enabled', 'b'], ['resolution', 'n'], ['strength', 'n'],
       ['softness', 'n'], ['normalBias', 'n'], ['viewExtent', 'n'], ['viewMin', 'n'], ['viewDepth', 'n']]);
@@ -1302,10 +1303,15 @@
       //            (texels), normalBias (m; 0 = auto), viewExtent (> 0 fits the
       //            map to a square of viewExtent x the camera distance, at least
       //            viewMin m), viewDepth (m along the light; 0 = auto)
+      //   detail   the radius on screen, in pixels, under which an element is
+      //            not drawn (minRadius; movingMinRadius while the camera
+      //            moves), and under which its simplified mesh (LOD1) is drawn
+      //            (simpleRadius; 0 = never)
       getShading: shadingGroup.get, setShading: shadingGroup.set,
       getEdges: edgesGroup.get, setEdges: edgesGroup.set,
       getAmbientOcclusion: aoGroup.get, setAmbientOcclusion: aoGroup.set,
       getSky: skyGroup.get, setSky: skyGroup.set,
+      getDetail: detailGroup.get, setDetail: detailGroup.set,
       getGround: groundGroup.get, setGround: groundGroup.set,
       getShadows: shadowsGroup.get, setShadows: shadowsGroup.set,
 

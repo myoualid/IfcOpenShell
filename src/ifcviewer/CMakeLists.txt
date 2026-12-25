@@ -229,6 +229,14 @@ if(EMSCRIPTEN)
         COMPILE_DEFINITIONS "ZSTD_DISABLE_ASM=1")
     # NOT appended to IFCVIEWER_CORE_SOURCES — those get a source-dir PREPEND
     # below which would mangle these absolute paths; added via target_sources.
+
+    # meshoptimizer builds the LOD1 meshes (LodBuilder). The desktop finds it
+    # with WITH_MESH_OPTIMIZER; its own CMake builds under Emscripten.
+    FetchContent_Declare(meshoptimizer
+        GIT_REPOSITORY https://github.com/zeux/meshoptimizer.git
+        GIT_TAG        v1.1.1
+        GIT_SHALLOW    TRUE)
+    FetchContent_MakeAvailable(meshoptimizer)
 endif()
 set(IFCVIEWER_CORE_HEADERS
     AxisIndicatorRenderer.h
@@ -301,6 +309,8 @@ endif()
 if(EMSCRIPTEN)
     target_sources(IfcViewerCore PRIVATE ${ZSTD_DEC_SRC})
     target_include_directories(IfcViewerCore PRIVATE ${ZSTD_DEC_DIR})
+    target_compile_definitions(IfcViewerCore PUBLIC -DWITH_MESH_OPTIMIZER)
+    target_link_libraries(IfcViewerCore PUBLIC meshoptimizer)
 else()
     find_package(IFCOPENSHELL_ZSTD REQUIRED)
     target_link_libraries(IfcViewerCore PUBLIC IFCOPENSHELL_ZSTD)
