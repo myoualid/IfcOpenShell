@@ -1481,6 +1481,44 @@
       clearRotations: function () {
         if (typeof Module._ifcv_clear_rotations_c === 'function') Module._ifcv_clear_rotations_c();
       },
+
+      // ---- Scripted section planes ----------------------------------------------
+
+      // Replace the section planes (up to six). Each is { normal, point } or
+      // { normal, offset }: it cuts away the side `normal` points to, through
+      // `point` (or where dot(normal, p) + offset = 0). Pass [] to clear.
+      // Options: { gizmo } shows the planes' arrows (default false).
+      setSectionPlanes: function (planes, options) {
+        planes = (planes || []).slice(0, 6);
+        const v = new Float32Array(Math.max(planes.length, 1) * 4);
+        planes.forEach(function (p, i) {
+          const n = p.normal;
+          const d = p.point !== undefined
+            ? -(n[0] * p.point[0] + n[1] * p.point[1] + n[2] * p.point[2])
+            : +(p.offset || 0);
+          v.set([+n[0], +n[1], +n[2], d], i * 4);
+        });
+        heapCall('F32', v.length, function (p) { Module._ifcv_set_section_planes_c(p, planes.length, options && options.gizmo ? 1 : 0); }, v);
+      },
+      getSectionPlanes: function () {
+        const [n, v] = heapCall('F32', 42, Module._ifcv_get_section_planes_c);
+        const out = [];
+        for (let i = 0; i < n; i++) {
+          out.push({ normal: v.slice(i * 7, i * 7 + 3), offset: v[i * 7 + 3], point: v.slice(i * 7 + 4, i * 7 + 7) });
+        }
+        return out;
+      },
+      // Keep only what lies inside the box [min, max] (world, metres): six
+      // planes. Animate the box to sweep a cutaway through the model.
+      setSectionBox: function (min, max, options) {
+        if (!min || !max) { api.setSectionPlanes([], options); return; }
+        api.setSectionPlanes([
+          { normal: [ 1, 0, 0], point: max }, { normal: [-1, 0, 0], point: min },
+          { normal: [ 0, 1, 0], point: max }, { normal: [ 0, -1, 0], point: min },
+          { normal: [ 0, 0, 1], point: max }, { normal: [ 0, 0, -1], point: min },
+        ], options);
+      },
+
       // ---- Scene -----------------------------------------------------------
 
       // Drops every model. The element table goes with them, so GlobalIds stop
