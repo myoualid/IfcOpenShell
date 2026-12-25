@@ -19,7 +19,8 @@ name: Publish @aeco-dev packages
 # src/bonsaiweb/RELEASE.md tells how to release.
 #
 # publish false: build and test only, on any branch. publish true: also npm publish what
-# was built. docs true: also push the Bonsai Web site to gh-pages. Both need aeco.
+# was built, or with `only` one package of it. docs true: also push the Bonsai Web site to
+# gh-pages. Both need aeco.
 #
 # Authentication: repository secret EXPERIMENTALIFC, the npm token of the @aeco-dev scope.
 
@@ -31,6 +32,12 @@ on:
         required: false
         type: boolean
         default: false
+      only:
+        description: "With publish: npm publish this package only"
+        required: false
+        type: choice
+        options: [all, ifcopenshell, viewer, gui, bonsaiweb]
+        default: all
       docs:
         description: "Push the Bonsai Web site to gh-pages (aeco only)"
         required: false
@@ -312,6 +319,7 @@ jobs:
       - name: Publish in order
         env:
           NODE_AUTH_TOKEN: ${{ secrets.EXPERIMENTALIFC }}
+          ONLY: ${{ inputs.only }}
         run: |
           if [ -z "$NODE_AUTH_TOKEN" ]; then
             echo "::error::The EXPERIMENTALIFC secret is empty. Add the npm token under Settings, Secrets and variables, Actions, secret name EXPERIMENTALIFC."
@@ -319,6 +327,7 @@ jobs:
           fi
           shopt -s nullglob
           for key in ifcopenshell viewer gui bonsaiweb; do
+            if [ "$ONLY" != "all" ] && [ "$ONLY" != "$key" ]; then continue; fi
             for file in packs/aeco-dev-"$key"-*.tgz; do
               # "./": npm reads a bare "packs/x.tgz" as the GitHub repository packs/x.tgz.
               npm publish "./$file" --access public --tag latest

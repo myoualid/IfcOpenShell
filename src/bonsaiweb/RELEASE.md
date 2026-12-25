@@ -39,6 +39,8 @@ The site is at <https://myoualid.github.io/IfcOpenShell/bonsaiweb/>.
 
    To build and test only, set `publish=false` and `docs=false`. That works on any branch.
 
+   To publish one package, add `-f only=viewer`. A new viewer still needs a new version of Bonsai Web in its `package.json`, which the next release without `only` publishes.
+
 ## When a run stops
 
 | The run stopped | Do this |
@@ -51,8 +53,6 @@ The site is at <https://myoualid.github.io/IfcOpenShell/bonsaiweb/>.
 ```sh
 gh workflow run publish-aeco-dev-from-run.yml --repo myoualid/IfcOpenShell --ref aeco -f run_id=<run id>
 ```
-
-With `-f only=viewer` it publishes only that package of the run. To publish one package, start the first workflow with `publish=false`, then this one.
 
 ## Browser tests in CI
 
