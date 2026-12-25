@@ -96,9 +96,11 @@ test('a viewer destroyed while it traces lets go of everything', async ({ page }
       return new WeakRef(viewer.module);
     };
     const module = await run();
+    // Collected in a task of its own: a plain gc() also keeps what is left on the
+    // stack of this script, and that is now and then the module.
     for (let i = 0; i < 100 && module.deref(); i++) {
       await new Promise((resolve) => setTimeout(resolve, 50));
-      gc();
+      await gc({ type: 'major', execution: 'async' });
     }
     return module.deref() === undefined;
   });
