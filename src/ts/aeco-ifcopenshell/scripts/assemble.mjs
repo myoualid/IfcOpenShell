@@ -81,7 +81,8 @@ cpSync( join( here, 'wasm-entry' ), join( out, 'wasm' ), { recursive: true } );
 const threadsSource = process.env.AECO_WASM_THREADS_DIR ? resolve( process.env.AECO_WASM_THREADS_DIR ) : null;
 if ( threadsSource ) await assembleThreads( threadsSource );
 
-for ( const folder of threadsSource ? [ 'wasm', 'wasm-threads' ] : [ 'wasm' ] ) compress( join( out, folder ) );
+const folders = threadsSource ? [ 'wasm', 'wasm-threads' ] : [ 'wasm' ];
+for ( const folder of folders ) compress( join( out, folder ) );
 
 async function assembleThreads( source ) {
 
@@ -115,11 +116,11 @@ async function assembleThreads( source ) {
 
 	}
 
-}
 	await cutWasm( join( target, 'wasm' ) );
 	for ( const name of glues ) writeFileSync( join( target, 'wasm', name ), await minify( join( target, 'wasm', name ) ) );
 	writeFileSync( join( target, 'wasm/ifcopenshell_api.mjs' ), "export * from '../../wasm/wasm/ifcopenshell_api.mjs';\n" );
 
+}
 
 // Gzips each .wasm file and changes its name in the plugin entries and manifests
 function compress( folder ) {
@@ -158,16 +159,16 @@ for ( const [ key, value ] of Object.entries( jsPackage.exports ) ) {
 
 }
 
-const inWasm = ( path ) => path.replace( /^\.\//, './wasm/' );
-const inWasmEntry = ( value ) => typeof value === 'string' ? inWasm( value ) : Object.fromEntries( Object.entries( value ).map( ( [ key, path ] ) => [ key, inWasm( path ) ] ) );
-exports[ './wasm' ] = inWasmEntry( wasmPackage.exports[ '.' ] );
-exports[ './wasm/api' ] = inWasmEntry( wasmPackage.exports[ './api' ] );
-exports[ './wasm/*' ] = './wasm/*';
-if ( threadsSource ) {
+// The names of the wasm package are shorter here: ./core is ./wasm/core, and
+// ./plugins/schema/ifc4 is ./wasm/schema/ifc4.
+for ( const folder of folders ) {
 
-	const inThreads = ( path ) => path.replace( /^\.\//, './wasm-threads/' );
-	exports[ './wasm-threads' ] = Object.fromEntries( Object.entries( wasmPackage.exports[ '.' ] ).map( ( [ key, path ] ) => [ key, inThreads( path ) ] ) );
-	exports[ './wasm-threads/*' ] = './wasm-threads/*';
+	const inFolder = ( entry ) => Object.fromEntries( Object.entries( entry ).map( ( [ key, path ] ) => [ key, path.replace( /^\.\//, `./${ folder }/` ) ] ) );
+	exports[ `./${ folder }` ] = inFolder( wasmPackage.exports[ '.' ] );
+	exports[ `./${ folder }/core` ] = inFolder( wasmPackage.exports[ './core' ] );
+	for ( const kind of readdirSync( join( out, folder, 'plugins' ) ) ) exports[ `./${ folder }/${ kind }/*` ] = inFolder( { types: './plugin.d.ts', default: `./plugins/${ kind }/*.js` } );
+	if ( folder === 'wasm' ) exports[ './wasm/api' ] = inFolder( wasmPackage.exports[ './api' ] ); // both builds share it
+	exports[ `./${ folder }/*` ] = `./${ folder }/*`;
 
 }
 
@@ -181,7 +182,7 @@ writeFileSync( join( out, 'package.json' ), JSON.stringify( {
 	exports,
 	// The dependencies of ifcopenshell-js, less @ifcopenshell/wasm, which this package holds under wasm/
 	dependencies: Object.fromEntries( Object.entries( jsPackage.dependencies ).filter( ( [ name ] ) => name !== '@ifcopenshell/wasm' ) ),
-	files: [ 'dist', 'wasm', ...( threadsSource ? [ 'wasm-threads' ] : [] ), 'README.md', 'COPYING', 'COPYING.LESSER' ],
+	files: [ 'dist', ...folders, 'README.md', 'COPYING', 'COPYING.LESSER' ],
 }, null, 2 ) + '\n' );
 
 cpSync( join( here, 'README.md' ), join( out, 'README.md' ) );
