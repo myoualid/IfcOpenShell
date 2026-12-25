@@ -582,30 +582,25 @@
     // helpers own the malloc/free pair so no call site can leak one.
 
     // Copy `ids` into a scratch u32 buffer and hand (ptr, count) to `fn`.
-    function withIdArray(ids, fn) {
-      const n = ids.length;
-      if (n === 0) return fn(0, 0);
-      const ptr = Module._malloc(n * 4);
+    // Call fn(ptr) with n elements of a wasm heap ('F32' | 'F64' | 'U32'),
+    // filled from `input` when given. Returns [fn's result, the elements].
+    function heapCall(type, n, fn, input) {
+      const sh = type === 'F64' ? 3 : 2, ptr = Module._malloc(Math.max(1, n) << sh);
       try {
-        Module.HEAPU32.set(Uint32Array.from(ids), ptr >>> 2);
-        return fn(ptr, n);
+        if (input) Module['HEAP' + type].set(input, ptr >>> sh);
+        const r = fn(ptr);
+        return [r, Array.from(Module['HEAP' + type].subarray(ptr >>> sh, (ptr >>> sh) + n))];
       } finally {
         Module._free(ptr);
       }
     }
+    function withIdArray(ids, fn) {
+      return ids.length ? heapCall('U32', ids.length, function (p) { return fn(p, ids.length); }, ids)[0] : fn(0, 0);
+    }
 
-    // Run an "ask twice" getter: `fn(ptr, max)` fills at most `max` u32s and
-    // returns the TOTAL count. Call it empty to size, then again to fill.
     function readIdArray(fn) {
       const total = fn(0, 0);
-      if (total <= 0) return [];
-      const ptr = Module._malloc(total * 4);
-      try {
-        fn(ptr, total);
-        return Array.from(Module.HEAPU32.subarray(ptr >>> 2, (ptr >>> 2) + total));
-      } finally {
-        Module._free(ptr);
-      }
+      return total > 0 ? heapCall('U32', total, function (p) { return fn(p, total); })[1] : [];
     }
 
     // The one selection mutator: mode 0 replaces (an empty list clears), 1 adds,
@@ -651,6 +646,12 @@
     // order (matches the modelProgress index) and sourceId the source it was
     // added from, either null when unknown. A marquee box-select does NOT fire
     // this (it has no single object) — use onSelectionChange for that.
+    // Call each listener, then send 'ifcviewer:<name>' on document.
+    function emit(listeners, name, detail) {
+      listeners.forEach(function (cb) { try { cb(detail); } catch (e) { console.error(e); } });
+      document.dispatchEvent(new CustomEvent('ifcviewer:' + name, { detail: detail }));
+    }
+
     Module.__ifcvOnSelect = function (objectId, guid, modelIndex, sourceId) {
       const detail = {
         objectId: objectId >>> 0,
@@ -658,12 +659,7 @@
         modelIndex: (typeof modelIndex === 'number' && modelIndex >= 0) ? modelIndex : null,
         sourceId: (typeof sourceId === 'number' && sourceId >= 0) ? sourceId : null,
       };
-      selectListeners.forEach(function (cb) {
-        try { cb(detail); } catch (e) { console.error(e); }
-      });
-      try {
-        document.dispatchEvent(new CustomEvent('ifcviewer:select', { detail: detail }));
-      } catch (_) { /* older browsers */ }
+      emit(selectListeners, 'select', detail);
     };
 
     // The wasm pings this whenever it mutates the selection (pick, marquee,
@@ -672,12 +668,7 @@
     // so there is exactly one source of truth.
     Module.__ifcvOnSelectionChange = function () {
       const ids = api.getSelection();
-      selectionListeners.forEach(function (cb) {
-        try { cb(ids); } catch (e) { console.error(e); }
-      });
-      try {
-        document.dispatchEvent(new CustomEvent('ifcviewer:selectionchange', { detail: ids }));
-      } catch (_) { /* older browsers */ }
+      emit(selectionListeners, 'selectionchange', ids);
     };
 
     // The wasm calls this once a model is fully in the scene, with the source
@@ -699,12 +690,7 @@
       const epoch = sceneEpoch;
       api.getObjects().then(function () {
         if (epoch !== sceneEpoch) return;
-        modelLoadedListeners.forEach(function (cb) {
-          try { cb(detail); } catch (e) { console.error(e); }
-        });
-        try {
-          document.dispatchEvent(new CustomEvent('ifcviewer:modelloaded', { detail: detail }));
-        } catch (_) { /* older browsers */ }
+        emit(modelLoadedListeners, 'modelloaded', detail);
       });
     };
 
@@ -728,6 +714,9 @@
       pendingObjects.delete(token);
       pending.resolve(pending.rows);
     };
+
+    // Float-array round trips.
+    function readFloats(fn, n) { return heapCall('F32', n, fn)[1]; }
 
     // Some test harnesses / the fullscreen page want the raw module on window.
     if (opts.exposeAsModuleGlobal) global.Module = Module;
@@ -786,21 +775,15 @@
       // the wasm (it owns the orbit convention) and is read-only — to move the
       // camera, set target/distance/yaw/pitch.
       getCamera: function () {
-        const ptr = Module._malloc(9 * 4);
-        try {
-          Module._ifcv_get_camera_c(ptr);
-          const f = Module.HEAPF32.subarray(ptr >>> 2, (ptr >>> 2) + 9);
-          return {
-            target:   [f[0], f[1], f[2]],
-            distance: f[3],
-            yaw:      f[4],   // degrees, about world +Z
-            pitch:    f[5],   // degrees above the XY plane, clamped to ±89.9
-            eye:      [f[6], f[7], f[8]],
-            ortho:    Module._projection_is_ortho_c() !== 0,
-          };
-        } finally {
-          Module._free(ptr);
-        }
+        const f = readFloats(Module._ifcv_get_camera_c, 9);
+        return {
+          target:   [f[0], f[1], f[2]],
+          distance: f[3],
+          yaw:      f[4],   // degrees, about world +Z
+          pitch:    f[5],   // degrees above the XY plane, clamped to ±89.9
+          eye:      [f[6], f[7], f[8]],
+          ortho:    Module._projection_is_ortho_c() !== 0,
+        };
       },
 
       // Set any subset of the camera state; omitted fields keep their current
@@ -1072,23 +1055,17 @@
       // persistently non-zero when the scene does not fit in GPU memory
       // (unload a model to make room). Null before the first frame.
       stats: function () {
-        const n = 13;
-        const ptr = Module._malloc(n * 8);
-        try {
-          if (!Module._ifcv_get_frame_stats_c(ptr, n)) return null;
-          const d = Module.HEAPF64.subarray(ptr >>> 3, (ptr >>> 3) + n);
-          return {
-            fps: d[0],
-            frameTimeMs: d[1],
-            objects:   { visible: d[3], total: d[2] },
-            triangles: { visible: d[5], total: d[4] },
-            drawCalls: d[6],
-            vram: { usedBytes: d[7], capacityBytes: d[8], budgetBytes: d[9] },
-            workingSet: { chunks: d[10], chunksMissing: d[11], missingBytes: d[12] },
-          };
-        } finally {
-          Module._free(ptr);
-        }
+        const [ok, d] = heapCall('F64', 13, function (p) { return Module._ifcv_get_frame_stats_c(p, 13); });
+        if (!ok) return null;
+        return {
+          fps: d[0],
+          frameTimeMs: d[1],
+          objects:   { visible: d[3], total: d[2] },
+          triangles: { visible: d[5], total: d[4] },
+          drawCalls: d[6],
+          vram: { usedBytes: d[7], capacityBytes: d[8], budgetBytes: d[9] },
+          workingSet: { chunks: d[10], chunksMissing: d[11], missingBytes: d[12] },
+        };
       },
 
       // GPU residency per model, by source id. Unloading frees everything
@@ -1248,14 +1225,12 @@
       // The active origin, including one the automatic guess produced.
       // `explicit` is true when it was set rather than guessed.
       getFalseOrigin: function () {
-        const ptr = Module._malloc(5 * 8);
-        try {
-          Module._ifcv_get_false_origin_c(ptr);
-          const d = Module.HEAPF64.subarray(ptr >>> 3, (ptr >>> 3) + 5);
-          return { xyz: [d[0], d[1], d[2]], rzDeg: d[3], explicit: d[4] !== 0 };
-        } finally {
-          Module._free(ptr);
-        }
+        const d = heapCall('F64', 5, Module._ifcv_get_false_origin_c)[1];
+        return {
+          xyz: [d[0], d[1], d[2]],
+          rzDeg: d[3],
+          explicit: d[4] !== 0,
+        };
       },
 
       // Place a model: rotate it about `pivot`, then translate so that point
@@ -1293,19 +1268,14 @@
       // projectLengthToMeters, mapUnitToMeters}. Null until the model has
       // finished loading.
       getModelGeoref: function (sourceId) {
-        const ptr = Module._malloc(19 * 8);
-        try {
-          if (!Module._ifcv_get_model_georef_c(sourceId | 0, ptr)) return null;
-          const d = Module.HEAPF64.subarray(ptr >>> 3, (ptr >>> 3) + 19);
-          return {
-            hasCoordinateOperation: d[0] !== 0,
-            matrix: Array.from(d.subarray(1, 17)),
-            projectLengthToMeters: d[17],
-            mapUnitToMeters: d[18],
-          };
-        } finally {
-          Module._free(ptr);
-        }
+        const [ok, d] = heapCall('F64', 19, function (p) { return Module._ifcv_get_model_georef_c(sourceId | 0, p); });
+        if (!ok) return null;
+        return {
+          hasCoordinateOperation: d[0] !== 0,
+          matrix: d.slice(1, 17),
+          projectLengthToMeters: d[17],
+          mapUnitToMeters: d[18],
+        };
       },
     };
 
