@@ -77,10 +77,10 @@ public:
 
     // ---- Lifecycle -------------------------------------------------------
 
-    // Call when a .ifcview load completes. Binds the source to its session model
-    // id, applies whatever state was staged against the source id, and — for
-    // the first model only, and only when no origin was set explicitly — runs
-    // the false-origin guess.
+    // Call when a model is in the scene: a .ifcview load completed or a stream
+    // ended. Adds the session model to the source, applies whatever state was
+    // staged against the source id, and — for the first model only, and only
+    // when no origin was set explicitly — runs the false-origin guess.
     void onModelLoaded(int source_id, std::uint32_t session_model_id);
 
 

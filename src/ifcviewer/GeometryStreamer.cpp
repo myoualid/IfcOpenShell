@@ -392,23 +392,11 @@ void GeometryStreamer::run(const std::string& path, int num_threads) {
                     pending_elements_.push_back(std::move(info));
                 }
 
-                // Vertex rebasing: pick a rebase offset when the mesh's
-                // first source vertex is far from origin (>1 km in metres,
-                // matching bonsai's distance_limit default).  Iterator
-                // outputs metres, so the threshold is in metres directly.
-                Eigen::Vector3d rebase_offset = Eigen::Vector3d::Zero();
-                constexpr double kFarAwayThresholdMeters = 1000.0;
+                // Vertex rebasing, shared with the web viewer: an offset
+                // when the mesh's first vertex is far from the origin.
                 const auto& src_verts = geom.verts();
-                if (src_verts.size() >= 3) {
-                    const double x = src_verts[0];
-                    const double y = src_verts[1];
-                    const double z = src_verts[2];
-                    if (std::abs(x) > kFarAwayThresholdMeters ||
-                        std::abs(y) > kFarAwayThresholdMeters ||
-                        std::abs(z) > kFarAwayThresholdMeters) {
-                        rebase_offset = Eigen::Vector3d(x, y, z);
-                    }
-                }
+                const Eigen::Vector3d rebase_offset =
+                    rebaseOffsetFor(src_verts.data(), src_verts.size() / 3);
 
                 std::optional<StreamedMesh> new_mesh;
                 const UniqueMesh unique_mesh = mesh_registry.resolve(

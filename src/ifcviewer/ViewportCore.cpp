@@ -154,6 +154,11 @@ std::vector<InstanceGpu> instanceGpuRecords(const std::vector<InstanceInfo>& ins
 
 void ViewportCore::removeModel(uint32_t session_model_id) {
     markCullInputsChanged();
+    pending_direct_loads_.erase(session_model_id);
+    pending_direct_chunks_.erase(
+        std::remove_if(pending_direct_chunks_.begin(), pending_direct_chunks_.end(),
+                       [&](const PendingDirectChunk& p) { return p.session_model_id == session_model_id; }),
+        pending_direct_chunks_.end());
     auto it = models_gpu_.find(session_model_id);
     if (it == models_gpu_.end()) return;
     releaseWgpuModelGpuData(it->second, pool_);
@@ -166,6 +171,8 @@ void ViewportCore::resetScene() {
     markCullInputsChanged();
     for (auto& [session_model_id, m] : models_gpu_) releaseWgpuModelGpuData(m, pool_);
     models_gpu_.clear();
+    pending_direct_loads_.clear();
+    pending_direct_chunks_.clear();
     element_groups_.clear();
     // A fresh scene should auto-frame its first model. Without this the flag
     // stays set from the previous scene (on web, the embedded sample sets it at
@@ -3343,6 +3350,17 @@ void ViewportCore::driveStreamingLoads() {
     // least-recently-visible non-visible resident chunk.
     ++streaming_frame_idx_;
 
+    // Direct-load chunks that the pool could not take before (finalizeModel).
+    pending_direct_chunks_.erase(
+        std::remove_if(pending_direct_chunks_.begin(), pending_direct_chunks_.end(),
+                       [&](const PendingDirectChunk& p) {
+                           auto it = models_gpu_.find(p.session_model_id);
+                           return it == models_gpu_.end() || p.chunk_idx >= it->second.chunks.size()
+                               || applyStreamedChunk(it->second, p.chunk_idx, p.vbytes, p.idx);
+                       }),
+        pending_direct_chunks_.end());
+    if (!pending_direct_chunks_.empty()) host_->requestFrame();
+
     // Refresh per-chunk frame state. (a) LRU stamp on frustum-visible
     // residents (HiZ flicker can't un-stamp them; cull-with-HiZ would
     // thrash the LRU). (b) EMA-smoothed visibility_history: how often
@@ -4693,6 +4711,20 @@ void ViewportCore::uploadStreamedInstance(const StreamedInstance& instance_recor
     staging.instances.push_back(instance);
 }
 
+void ViewportCore::stageModelMetadata(std::uint32_t session_model_id,
+                                      const ModelGeoref& georef,
+                                      std::vector<ElementTableRecord> elements,
+                                      std::string string_table) {
+    IfcViewData& staging = getOrCreateDirectStaging(pending_direct_loads_, session_model_id);
+    staging.has_coordinate_operation = georef.has_coordinate_operation ? 1 : 0;
+    Eigen::Map<Eigen::Matrix4d>(staging.coordinate_operation_meters) =
+        georef.coordinate_operation_meters;
+    staging.project_length_to_meters = georef.units.project_length_to_meters;
+    staging.map_unit_to_meters       = georef.units.map_unit_to_meters;
+    staging.elements     = std::move(elements);
+    staging.string_table = std::move(string_table);
+}
+
 #if defined(__EMSCRIPTEN__)
 // ===========================================================================
 // Web byte-range streaming (#88): Blob.slice source + async chunk loads
@@ -5382,6 +5414,9 @@ void ViewportCore::streamingByteProgress(std::uint64_t& total_bytes,
     }
 }
 
+// Called once a stream load has staged every mesh and instance (desktop
+// SceneLoader, web ifcv_stream_end_c). Drawing waits on this commit, matching
+// docs/viewport_architecture.rst.
 void ViewportCore::finalizeModel(std::uint32_t session_model_id) {
     auto it = pending_direct_loads_.find(session_model_id);
     if (it == pending_direct_loads_.end()) {
@@ -5460,10 +5495,13 @@ void ViewportCore::finalizeModel(std::uint32_t session_model_id) {
         }
 
         if (!applyStreamedChunk(model_gpu_data, chunk_index, vbytes, indices)) {
-            Log::warn()
+            Log::info()
                 << "[wgpu direct] finalizeModel(" << session_model_id
-                << "): applyStreamedChunk failed on chunk " << chunk_index
-                << " (pool OOM?)";
+                << "): the pool has no room for chunk " << chunk_index
+                << " yet; it is tried again on the next frames";
+            pending_direct_chunks_.push_back(
+                { session_model_id, chunk_index, std::move(vbytes), std::move(indices) });
+            host_->requestFrame();
             continue;
         }
         ++chunks_uploaded;

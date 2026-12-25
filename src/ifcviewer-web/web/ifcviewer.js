@@ -951,6 +951,30 @@
     const pendingObjects = new Map();
     let objectsToken = 0;
     let objectsPromise = null;
+    // streamEnd(..., { sidecar: true }): session model id -> resolve. The wasm
+    // compresses the .ifcview on a later tick and hands it over here; length 0
+    // means there is none.
+    const pendingSidecars = new Map();
+    Module.__ifcvOnSidecar = function (sessionModelId, ptr, length) {
+      const resolve = pendingSidecars.get(sessionModelId >>> 0);
+      if (!resolve) return;
+      pendingSidecars.delete(sessionModelId >>> 0);
+      const start = ptr >>> 0;
+      resolve(length > 0 ? Module.HEAPU8.slice(start, start + length) : null);
+    };
+    // One shape's arrays and strings, laid out in a reused heap block.
+    let shapeScratch = 0;
+    let shapeScratchBytes = 0;
+    const utf8 = new TextEncoder();
+    function shapeBlock(bytes) {
+      if (bytes > shapeScratchBytes) {
+        if (shapeScratch) Module._free(shapeScratch);
+        shapeScratchBytes = Math.max(bytes, shapeScratchBytes * 2, 1 << 16);
+        shapeScratch = Module._malloc(shapeScratchBytes);
+      }
+      return shapeScratch;
+    }
+    const align8 = function (n) { return (n + 7) & ~7; };
     Module.__ifcvOnObjectsBatch = function (token, json) {
       const pending = pendingObjects.get(token);
       if (!pending) return;
@@ -1702,6 +1726,9 @@
         objectsById = null;
         objectsByGuid = null;
         objectsPromise = null;
+        // A stream cut short by the clear has no .ifcview to hand over.
+        pendingSidecars.forEach(function (resolve) { resolve(null); });
+        pendingSidecars.clear();
         Module.__ifcvSources = [];
         if (Module._clear_scene_c) Module._clear_scene_c();
       },
@@ -2071,6 +2098,106 @@
         Module._load_ifcview_from_source_c(sid);
         objectsPromise = null;
         return sid;
+      },
+      // Stream a model in from tessellated shapes, as the desktop loads an
+      // .ifc on first open: one mesh per distinct representation, one instance
+      // per placement, and, if asked, the .ifcview for the next open.
+      //
+      //   const { sourceId, sessionModelId } = viewer.streamBegin({ name });
+      //   viewer.streamShapes(sessionModelId, shapes);   // as many times as needed
+      //   const ifcview = await viewer.streamEnd(sessionModelId, { georef, sidecar: true });
+      //
+      // streamBegin mints a source id, valid at once like addFile's; pass
+      // `sourceId` to add the model to a source that is already in the scene.
+      // A shape is { geometryId, verts (Float64Array, xyz), faces (Int32Array),
+      // materialIds (Int32Array, one per triangle), materials (Float32Array,
+      // rgba per material), placement (Float64Array, 4x4 column-major), id,
+      // guid, name, type }. A shape may leave verts empty when its geometryId
+      // was streamed before. The model is drawn when streamEnd runs, and
+      // onModelLoaded fires then.
+      streamBegin: function (o) {
+        o = o || {};
+        objectsPromise = null;
+        let sourceId = o.sourceId;
+        if (sourceId == null) {
+          sourceId = Module.__ifcvSources.length;
+          Module.__ifcvSources.push({ file: null, url: null, size: 0, stream: true });
+          if (o.name) this.setModelName(sourceId, o.name);
+        }
+        const sessionModelId = Module._ifcv_stream_begin_c(sourceId | 0) >>> 0;
+        if (!sessionModelId) throw new Error('viewer: not ready to stream a model');
+        return { sourceId: sourceId, sessionModelId: sessionModelId };
+      },
+      streamShapes: function (sessionModelId, shapes) {
+        for (let i = 0; i < shapes.length; ++i) {
+          const s = shapes[i];
+          const verts = s.verts || new Float64Array(0);
+          const faces = s.faces || new Int32Array(0);
+          const materialIds = s.materialIds || new Int32Array(0);
+          const materials = s.materials || new Float32Array(0);
+          const strings = [s.geometryId || '', s.guid || '', s.name || '', s.type || '']
+            .map(function (text) { return utf8.encode(text); });
+          const placementAt = 0;
+          const vertsAt = placementAt + 128;
+          const facesAt = align8(vertsAt + verts.length * 8);
+          const materialIdsAt = align8(facesAt + faces.length * 4);
+          const materialsAt = align8(materialIdsAt + materialIds.length * 4);
+          let stringAt = align8(materialsAt + materials.length * 4);
+          const total = strings.reduce(function (sum, b) { return sum + b.length + 1; }, stringAt);
+          const base = shapeBlock(total);
+          Module.HEAPF64.set(s.placement, (base + placementAt) >>> 3);
+          Module.HEAPF64.set(verts, (base + vertsAt) >>> 3);
+          Module.HEAPU32.set(faces, (base + facesAt) >>> 2);
+          Module.HEAPU32.set(materialIds, (base + materialIdsAt) >>> 2);
+          Module.HEAPF32.set(materials, (base + materialsAt) >>> 2);
+          const stringPtrs = strings.map(function (b) {
+            const at = base + stringAt;
+            Module.HEAPU8.set(b, at);
+            Module.HEAPU8[at + b.length] = 0;
+            stringAt += b.length + 1;
+            return at;
+          });
+          Module._ifcv_stream_shape_c(sessionModelId >>> 0, stringPtrs[0],
+            base + vertsAt, verts.length / 3, base + facesAt, faces.length / 3,
+            base + materialIdsAt, materialIds.length, base + materialsAt, materials.length / 4,
+            base + placementAt, s.id | 0, stringPtrs[1], stringPtrs[2], stringPtrs[3]);
+        }
+      },
+      // `georef` is the model's { hasCoordinateOperation, matrix (16,
+      // column-major, metres), projectLengthToMeters, mapUnitToMeters }, as
+      // getModelGeoref returns it. Resolves with the .ifcview bytes when
+      // `sidecar` is set, else (or when there is no geometry) with null.
+      streamEnd: function (sessionModelId, o) {
+        o = o || {};
+        const g = o.georef || {};
+        const ptr = Module._malloc(19 * 8);
+        let done = Promise.resolve(null);
+        if (o.sidecar) {
+          done = new Promise(function (resolve) { pendingSidecars.set(sessionModelId >>> 0, resolve); });
+        }
+        try {
+          const d = Module.HEAPF64.subarray(ptr >>> 3, (ptr >>> 3) + 19);
+          d.fill(0);
+          d[1] = d[6] = d[11] = d[16] = 1;
+          if (g.hasCoordinateOperation && g.matrix) {
+            d[0] = 1;
+            d.set(g.matrix, 1);
+          }
+          d[17] = g.projectLengthToMeters || 1;
+          d[18] = g.mapUnitToMeters || 1;
+          Module._ifcv_stream_end_c(sessionModelId >>> 0, ptr, o.sidecar ? 1 : 0);
+        } finally {
+          Module._free(ptr);
+        }
+        objectsPromise = null;
+        return done;
+      },
+      // Drop a stream that will not finish (the conversion failed).
+      streamCancel: function (sessionModelId) {
+        const resolve = pendingSidecars.get(sessionModelId >>> 0);
+        if (resolve) resolve(null);
+        pendingSidecars.delete(sessionModelId >>> 0);
+        Module._ifcv_stream_cancel_c(sessionModelId >>> 0);
       },
       // `cache: true` keeps a local OPFS copy filled from the viewer's own
       // ranged reads (see the OPFS model cache section above): the next visit

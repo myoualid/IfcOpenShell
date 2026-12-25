@@ -881,7 +881,17 @@ public:
     // ViewportCore so both halves can share it.
     void uploadStreamedMesh(const StreamedMesh& mesh);
     void uploadStreamedInstance(const StreamedInstance& instance_record);
+    // The georef and element table of a staged model, for an embedder that
+    // keeps them in the core (the web viewer). finalizeModel hands them to
+    // applyCachedModel, which seeds them exactly as for a cached open.
+    // `elements` carry model-local object ids, like the instances.
+    void stageModelMetadata(std::uint32_t session_model_id,
+                            const ModelGeoref& georef,
+                            std::vector<ElementTableRecord> elements,
+                            std::string string_table);
     void finalizeModel(std::uint32_t session_model_id);
+    // A fresh session model id, for an embedder that streams a model in.
+    std::uint32_t allocateSessionModelId() { return next_session_model_id_++; }
 
     // ---- Cross-chunk + screenshot capture (#84-v) -------------------------
     //
@@ -2162,6 +2172,18 @@ private:
     // applyCachedModel, and uploads the chunk slices synchronously.
     std::unordered_map<std::uint32_t, std::unique_ptr<IfcViewData>>
         pending_direct_loads_;
+
+    // Chunks of a direct-load model that the pool could not take at
+    // finalizeModel: on the web the pool grows one frame later. A direct
+    // model has no file to read a chunk back from, so the bytes stay here
+    // and driveStreamingLoads tries them again each frame.
+    struct PendingDirectChunk {
+        std::uint32_t              session_model_id;
+        std::size_t                chunk_idx;
+        std::vector<std::uint8_t>  vbytes;
+        std::vector<std::uint32_t> idx;
+    };
+    std::vector<PendingDirectChunk> pending_direct_chunks_;
 
     // ---- Render-loop state (#84-x) ---------------------------------------
 

@@ -31,6 +31,9 @@
 #include "ViewportCore.h"
 #include "WebViewportHost.h"
 #include "WebFederation.h"
+#include "IfcViewAssembler.h"
+#include "IfcViewWriter.h"
+#include "StreamedRecords.h"
 #include "Log.h"
 
 #include <emscripten/emscripten.h>
@@ -46,7 +49,10 @@
 #include <cstring>
 #include <deque>
 #include <functional>
+#include <memory>
+#include <optional>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -61,12 +67,24 @@ constexpr const char* kCanvasSelector = "!canvas";
 // What a mouse drag drives, decided against the active nav preset's bindings.
 enum class NavKind { None, Orbit, Pan, Select };
 
+// One model being streamed in (see ifcv_stream_begin_c): what GeometryStreamer
+// and SceneLoader hold for a load on the desktop.
+struct WebStream {
+    int                      source_id = -1;
+    MeshRegistry             registry;
+    IfcViewAssembler         assembler;
+    std::vector<ElementInfo> elements;
+    std::uint32_t            next_object_id = 1;  // model-local, as the streamer's
+};
+
 struct AppState {
     WebViewportHost host{ kCanvasSelector };
     ViewportCore    core{ &host };
     // Federation concepts (unit, false origin, per-model transforms) that the
     // host page drives via the ifcv_federation_* exports below.
     WebFederation   federation{ core };
+    // Streams in progress, by session model id.
+    std::unordered_map<std::uint32_t, std::unique_ptr<WebStream>> streams;
     int             last_w = 0;
     int             last_h = 0;
     // Set true by the init callback once the device + pipelines are up.
@@ -657,6 +675,152 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_request_redraw_c() {
     if (g_app) g_app->host.requestFrame();
 }
 
+// ---- Streamed load ----------------------------------------------------------
+//
+// The first open of an .ifc, as the desktop SceneLoader does it. The geometry
+// iterator lives in the ifcopenshell wasm, so the page runs it in a worker and
+// hands each shape to ifcv_stream_shape_c. This side then does what
+// GeometryStreamer and SceneLoader do on the desktop: MeshRegistry gives one
+// mesh per distinct representation and one instance per placement, the
+// viewport stages both, and an IfcViewAssembler keeps a copy. ifcv_stream_end_c
+// finalizes the model and, when asked, serializes the copy as the .ifcview the
+// page stores for the next open.
+//
+// A stream adds one session model to `source_id`; a source can hold several
+// (the products an edit redrew are streamed in as one more).
+extern "C" EMSCRIPTEN_KEEPALIVE std::uint32_t ifcv_stream_begin_c(int source_id) {
+    if (!g_app || !g_app->ready) return 0;
+    const std::uint32_t session_model_id = g_app->core.allocateSessionModelId();
+    auto stream = std::make_unique<WebStream>();
+    stream->source_id = source_id;
+    g_app->streams.emplace(session_model_id, std::move(stream));
+    return session_model_id;
+}
+
+// One shape of the iterator. `verts` may be empty (vert_count 0) for a shape
+// whose geometry id this stream has seen: its mesh is known, so the page sends
+// only the placement. `placement` is the element's 4x4, column-major.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_stream_shape_c(
+        std::uint32_t session_model_id, const char* geometry_id,
+        const double* verts, int vert_count,
+        const int* faces, int triangle_count,
+        const int* material_ids, int material_id_count,
+        const float* material_rgba, int material_count,
+        const double* placement, int ifc_id,
+        const char* guid, const char* name, const char* type) {
+    if (!g_app) return;
+    auto it = g_app->streams.find(session_model_id);
+    if (it == g_app->streams.end()) return;
+    WebStream& stream = *it->second;
+    const std::string geom_id = geometry_id ? geometry_id : "";
+    if ((vert_count <= 0 || triangle_count <= 0) && !stream.registry.find(geom_id)) return;
+
+    const std::uint32_t object_id = stream.next_object_id++;
+    ElementInfo info;
+    info.object_id        = object_id;
+    info.session_model_id = session_model_id;
+    info.ifc_id           = ifc_id;
+    info.guid             = guid ? guid : "";
+    info.name             = name ? name : "";
+    info.type             = type ? type : "";
+    stream.elements.push_back(std::move(info));
+
+    TriangulationArrays triangulation;
+    triangulation.verts             = verts;
+    triangulation.vert_count        = std::size_t(std::max(vert_count, 0));
+    triangulation.faces             = faces;
+    triangulation.triangle_count    = std::size_t(std::max(triangle_count, 0));
+    triangulation.material_ids      = material_ids;
+    triangulation.material_id_count = std::size_t(std::max(material_id_count, 0));
+    triangulation.material_rgba     = material_rgba;
+    triangulation.material_count    = std::size_t(std::max(material_count, 0));
+
+    std::optional<StreamedMesh> new_mesh;
+    const UniqueMesh unique_mesh = stream.registry.resolve(
+        session_model_id, geom_id, triangulation,
+        rebaseOffsetFor(verts, triangulation.vert_count), new_mesh);
+    if (new_mesh) {
+        g_app->core.uploadStreamedMesh(*new_mesh);
+        stream.assembler.onMeshReady(*new_mesh);
+    }
+    const StreamedInstance instance = makeStreamedInstance(
+        session_model_id, object_id, Eigen::Map<const Eigen::Matrix4d>(placement),
+        unique_mesh, stream.registry.aabb(unique_mesh.mesh_id));
+    stream.assembler.onInstanceReady(instance);
+    g_app->core.uploadStreamedInstance(instance);
+}
+
+namespace {
+
+struct PendingSidecar {
+    std::uint32_t session_model_id;
+    IfcViewData   data;
+};
+
+// Compress and hand the .ifcview to the page on a later tick, so the model is
+// drawn first. The desktop does this on a background thread for the same
+// reason; this wasm has no threads.
+void deliverSidecar(void* arg) {
+    std::unique_ptr<PendingSidecar> pending(static_cast<PendingSidecar*>(arg));
+    const std::vector<std::uint8_t> bytes = serializeIfcView(pending->data);
+    pending->data = IfcViewData{};
+    EM_ASM({
+        if (Module.__ifcvOnSidecar) Module.__ifcvOnSidecar($0, $1, $2);
+    }, int(pending->session_model_id), bytes.data(), int(bytes.size()));
+}
+
+} // namespace
+
+// The stream has ended. `georef` is [has_coordinate_operation, the 4x4 in
+// metres (16, column-major), project length unit, map unit]. The model is
+// drawn and onModelLoaded fires; with `want_sidecar`, the .ifcview follows
+// through Module.__ifcvOnSidecar(session_model_id, ptr, length) — length 0
+// when the stream had no geometry or the serialization failed.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_stream_end_c(std::uint32_t session_model_id,
+                                                       const double* georef_in,
+                                                       int want_sidecar) {
+    if (!g_app) return;
+    auto node = g_app->streams.extract(session_model_id);
+    if (node.empty()) return;
+    std::unique_ptr<WebStream> stream = std::move(node.mapped());
+
+    ModelGeoref georef;
+    if (georef_in) {
+        georef.has_coordinate_operation = georef_in[0] != 0.0;
+        georef.coordinate_operation_meters = Eigen::Map<const Eigen::Matrix4d>(georef_in + 1);
+        georef.units.project_length_to_meters = georef_in[17];
+        georef.units.map_unit_to_meters       = georef_in[18];
+    }
+
+    // What SceneLoader::onStreamerFinished does, in one order that lets the
+    // core take the element table: the assembler packs the elements, the core
+    // installs the model with them, and the assembled data becomes the cache.
+    auto pending = std::make_unique<PendingSidecar>();
+    pending->session_model_id = session_model_id;
+    pending->data = stream->assembler.finalize(georef, stream->elements);
+    const bool has_geometry = !pending->data.instances.empty();
+    if (has_geometry) {
+        g_app->core.stageModelMetadata(session_model_id, georef,
+                                       pending->data.elements, pending->data.string_table);
+        g_app->core.finalizeModel(session_model_id);
+        g_app->federation.onModelLoaded(stream->source_id, session_model_id);
+    }
+    EM_ASM({
+        if (Module.__ifcvOnModelLoaded) Module.__ifcvOnModelLoaded($0, $1);
+    }, stream->source_id, int(has_geometry ? session_model_id : 0));
+    g_app->host.requestFrame();
+
+    if (!want_sidecar) return;
+    if (!has_geometry) pending->data = IfcViewData{};
+    emscripten_async_call(deliverSidecar, pending.release(), 0);
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_stream_cancel_c(std::uint32_t session_model_id) {
+    if (!g_app) return;
+    g_app->streams.erase(session_model_id);
+    g_app->core.removeModel(session_model_id);
+}
+
 // Stream a .ifcview from a registered JS byte-source and APPEND it to the scene
 // (federation). the host page (web/ifcviewer.js) registers the source first — a picked File or a
 // remote URL, sized up front — into Module.__ifcvSources[source_id], then calls
@@ -689,6 +853,8 @@ extern "C" EMSCRIPTEN_KEEPALIVE void load_ifcview_from_source_c(int source_id) {
 // federation before loading a fresh set).
 extern "C" EMSCRIPTEN_KEEPALIVE void clear_scene_c() {
     if (!g_app || !g_app->ready) return;
+    // A stream still running loses its model; its later calls find nothing.
+    g_app->streams.clear();
     g_app->core.resetScene();
     // Source ids are re-minted from zero by the host page's next registration
     // pass, so stale per-source transforms would land on the wrong models.
