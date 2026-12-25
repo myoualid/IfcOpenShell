@@ -98,6 +98,32 @@ const builder = new util.shape_builder.ShapeBuilder(file);
 `src/util` and `src/api` hold the generated code (not committed). `src/helpers` holds its hand-written runtime.
 See `src/transpiler/README.md` for how it is generated and tested.
 
+## ifcopenshell/toolkit (experimental)
+
+Functions for building and infrastructure apps, on top of `api` and `util`. Each module is its own
+import, and none of them needs a page:
+
+| Module | What it does |
+| --- | --- |
+| `toolkit/model` | Walls, slabs, doors, windows, beams, columns and their types, with 3D and plan shapes |
+| `toolkit/placement` | Storeys, frames and the place on the map |
+| `toolkit/structural` | Structural analysis models, loads, combinations and results |
+| `toolkit/quantify` | Quantities from geometry, by the rules of ifc5d |
+| `toolkit/cost` | Cost items with rates and totals, cash flow and earned value |
+| `toolkit/schedule` | Tasks with their links and calendars, and what is built on a day |
+| `toolkit/resource` | People, equipment and material, and what they cost |
+| `toolkit/clash` | Clashes between elements, as IfcClash finds them |
+| `toolkit/bcf` | Issues in BCF 3.0 files |
+| `toolkit/diff` | What changed between two files, as ifcdiff finds it |
+| `toolkit/federation` | Projects of several files: the `.ifcfed` file of Bonsai Viewer, and where each model stands |
+| `toolkit/sync` | Costs, tasks and other files that follow the elements of another model |
+
+```ts
+import { quantify, editQtos, IFC4QtoBaseQuantities } from 'ifcopenshell/toolkit/quantify';
+
+editQtos(file, quantify(file, file.byType('IfcWall'), IFC4QtoBaseQuantities));
+```
+
 ## Examples
 
 [`examples/threejs.html`](./examples/threejs.html) and [`examples/babylon.html`](./examples/babylon.html) load `ifcopenshell` and `@ifcopenshell/wasm` from the jsDelivr CDN. Serve `src/ts` over HTTP and open either page.
