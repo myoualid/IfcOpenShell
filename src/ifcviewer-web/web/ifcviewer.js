@@ -672,6 +672,9 @@
     const selectionListeners = [];
     const modelLoadedListeners = [];
     const frameListeners = [];
+    const userNavListeners = [];
+    let touchNav = null;
+    let navPresetName = 'web';
     // Value space for the false origin and for a transform's b/pivot. The
     // wasm default is metres; setFederationUnit is the only writer.
     let federationUnit = { name: 'METRE', prefix: '' };
@@ -1248,6 +1251,30 @@
                           ' (expected one of ' + NAV_PRESETS.join(', ') + ')');
         }
         Module.ccall('ifcv_set_nav_preset_c', null, ['string'], [name]);
+        navPresetName = name;
+      },
+      navPreset: function () { return navPresetName; },
+
+      // Touch navigation, for phones and tablets (on by default; the `touch`
+      // option to create() takes the same value). One finger orbits, two
+      // fingers pan and pinch to zoom, a tap selects. `false` turns it off.
+      // An object tunes it: { orbitSpeed (degrees per CSS px, default 0.35),
+      // minPitch, maxPitch (degrees, default -89 and 89), minDistance,
+      // maxDistance (metres), tapSelect (default true) }. The canvas gets
+      // `touch-action: none` while it is on, so the page does not scroll
+      // or zoom under the fingers.
+      setTouchNavigation: function (o) { touchNav.configure(o); },
+      touchNavigation: function () { return touchNav.state(); },
+
+      // Run cb() whenever the user starts to move the camera themselves
+      // (mouse, wheel or touch). A page that animates the camera uses it to
+      // stop and hand over. Returns a function that removes the listener.
+      onUserNavigate: function (cb) {
+        userNavListeners.push(cb);
+        return function () {
+          const i = userNavListeners.indexOf(cb);
+          if (i >= 0) userNavListeners.splice(i, 1);
+        };
       },
 
       // id: 0 Front, 1 Back, 2 Left, 3 Right, 4 Top, 5 Bottom.
@@ -2055,6 +2082,141 @@
     // no need to wait on `ready`. Doing it here means the very first drag uses
     // the host's scheme rather than the "web" default for a frame or two.
     if (opts.navPreset) api.setNavPreset(opts.navPreset);
+
+    // ---- Touch navigation and the user-navigation signal ---------------------
+    //
+    // The wasm listens to mouse and wheel events only. Touch is handled here
+    // with pointer events, on top of the camera calls above: the gestures set
+    // target / distance / yaw / pitch, and a tap is replayed as the select
+    // click of the active mouse scheme, so picking stays in one place.
+    function notifyUserNavigate(kind) {
+      userNavListeners.forEach(function (cb) {
+        try { cb(kind); } catch (e) { console.error(e); }
+      });
+    }
+    touchNav = (function () {
+      const canvas = opts.canvas;
+      const cfg = { enabled: false, orbitSpeed: 0.35, minPitch: -89, maxPitch: 89,
+                    minDistance: 0.5, maxDistance: Infinity, tapSelect: true };
+      const pointers = new Map();     // pointerId -> { x, y }
+      let tap = null;                 // { id, x, y, t } while a touch may still be a tap
+      let lastCentroid = null, lastSpread = 0;
+      let savedTouchAction = null;
+
+      function centroid() {
+        let x = 0, y = 0;
+        pointers.forEach(function (p) { x += p.x; y += p.y; });
+        return { x: x / pointers.size, y: y / pointers.size };
+      }
+      function spread() {
+        const p = Array.from(pointers.values());
+        return p.length < 2 ? 0 : Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+      }
+      function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+      // The select button of the active scheme, replayed at a tap.
+      function selectButton() {
+        const preset = api.navPreset ? api.navPreset() : (opts.navPreset || 'web');
+        return preset === 'web' ? 2 : 0;
+      }
+      function replayClick(x, y) {
+        const button = selectButton();
+        const init = { bubbles: true, cancelable: true, view: global, clientX: x, clientY: y,
+                       screenX: x, screenY: y, button: button, buttons: button === 2 ? 2 : 1 };
+        canvas.dispatchEvent(new MouseEvent('mousedown', init));
+        init.buttons = 0;
+        global.dispatchEvent(new MouseEvent('mouseup', init));
+      }
+
+      function onDown(e) {
+        if (e.pointerType === 'mouse') return;
+        if (canvas.setPointerCapture) { try { canvas.setPointerCapture(e.pointerId); } catch (_) {} }
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        tap = pointers.size === 1 ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() } : null;
+        lastCentroid = centroid();
+        lastSpread = spread();
+        e.preventDefault();
+      }
+      function onMove(e) {
+        const p = pointers.get(e.pointerId);
+        if (!p) return;
+        p.x = e.clientX; p.y = e.clientY;
+        if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8) {
+          tap = null;
+          notifyUserNavigate('touch');
+        }
+        if (tap) return;
+        const c = centroid();
+        const dx = c.x - lastCentroid.x, dy = c.y - lastCentroid.y;
+        lastCentroid = c;
+        const cam = api.getCamera();
+        if (pointers.size === 1) {
+          api.setCamera({
+            yaw: cam.yaw - dx * cfg.orbitSpeed,
+            pitch: clamp(cam.pitch + dy * cfg.orbitSpeed, cfg.minPitch, cfg.maxPitch),
+          });
+        } else {
+          // Pan in the view plane, at the scale of the target's depth, and
+          // zoom by the change of the distance between the two fingers.
+          const yaw = cam.yaw * Math.PI / 180, pitch = cam.pitch * Math.PI / 180;
+          const right = [-Math.sin(yaw), Math.cos(yaw), 0];
+          const up = [-Math.sin(pitch) * Math.cos(yaw), -Math.sin(pitch) * Math.sin(yaw), Math.cos(pitch)];
+          const h = canvas.clientHeight || 1;
+          const perPx = 2 * cam.distance * Math.tan(cam.fov * Math.PI / 360) / h;
+          const target = [0, 1, 2].map(function (i) {
+            return cam.target[i] + (-right[i] * dx + up[i] * dy) * perPx;
+          });
+          const s = spread();
+          let distance = cam.distance;
+          if (s > 0 && lastSpread > 0) distance = clamp(distance * lastSpread / s, cfg.minDistance, cfg.maxDistance);
+          lastSpread = s;
+          api.setCamera({ target: target, distance: distance });
+        }
+        e.preventDefault();
+      }
+      function onUp(e) {
+        if (!pointers.delete(e.pointerId)) return;
+        if (tap && tap.id === e.pointerId && cfg.tapSelect && performance.now() - tap.t < 400) {
+          replayClick(tap.x, tap.y);
+        }
+        tap = null;
+        if (pointers.size) { lastCentroid = centroid(); lastSpread = spread(); }
+      }
+      function onMouseNav(e) {
+        if (e.isTrusted) notifyUserNavigate(e.type === 'wheel' ? 'wheel' : 'mouse');
+      }
+      canvas.addEventListener('mousedown', onMouseNav);
+      canvas.addEventListener('wheel', onMouseNav, { passive: true });
+
+      function enable(on) {
+        if (on === cfg.enabled) return;
+        cfg.enabled = on;
+        const fn = on ? 'addEventListener' : 'removeEventListener';
+        canvas[fn]('pointerdown', onDown);
+        canvas[fn]('pointermove', onMove);
+        canvas[fn]('pointerup', onUp);
+        canvas[fn]('pointercancel', onUp);
+        if (on) {
+          savedTouchAction = canvas.style.touchAction;
+          canvas.style.touchAction = 'none';
+        } else {
+          canvas.style.touchAction = savedTouchAction || '';
+          pointers.clear();
+        }
+      }
+      return {
+        configure: function (o) {
+          if (o === false || o === true || o === undefined || o === null) { enable(o !== false); return; }
+          ['orbitSpeed', 'minPitch', 'maxPitch', 'minDistance', 'maxDistance'].forEach(function (k) {
+            if (o[k] !== undefined) cfg[k] = +o[k];
+          });
+          if (o.tapSelect !== undefined) cfg.tapSelect = !!o.tapSelect;
+          enable(o.enabled !== false);
+        },
+        state: function () { return Object.assign({}, cfg); },
+      };
+    })();
+    touchNav.configure(opts.touch);
 
     return api;
   }
