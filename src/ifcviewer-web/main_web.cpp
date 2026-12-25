@@ -1276,6 +1276,14 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_visible_c(const std::uint32_t* ids
     if (!g_app || !g_app->ready) return;
     g_app->core.setObjectsVisible(idsFrom(ids, n), visible != 0);
 }
+// Take objects out of the scene for good (see ViewportCore::removeObjects).
+// Returns how many models that left empty were dropped with their GPU memory.
+extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_remove_objects_c(const std::uint32_t* ids, int n) {
+    if (!g_app || !g_app->ready) return 0;
+    const std::vector<std::uint32_t> emptied = g_app->core.removeObjects(idsFrom(ids, n));
+    for (std::uint32_t session_model_id : emptied) g_app->federation.forgetModel(session_model_id);
+    return int(emptied.size());
+}
 extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_get_hidden_c(std::uint32_t* out, int max) {
     if (!g_app || !g_app->ready) return 0;
     return fillIdsAscending(g_app->core.hiddenIds(), out, max);
@@ -1644,6 +1652,18 @@ extern "C" EMSCRIPTEN_KEEPALIVE double ifcv_model_vram_bytes_c(int source_id) {
         bytes += double(g_app->core.modelVramBytes(session_model_id));
     }
     return bytes;
+}
+// Take a source's models out of the scene and free their memory. Returns the
+// number of session models removed; 0 while the source is still loading.
+extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_remove_model_c(int source_id) {
+    if (!g_app) return 0;
+    const auto ids = g_app->federation.sessionModelIds(source_id);
+    for (std::uint32_t session_model_id : ids) {
+        g_app->streams.erase(session_model_id);
+        g_app->core.removeModel(session_model_id);
+        g_app->federation.forgetModel(session_model_id);
+    }
+    return int(ids.size());
 }
 
 int main(int /*argc*/, char** /*argv*/) {

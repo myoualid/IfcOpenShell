@@ -1293,6 +1293,14 @@ public:
     // Explicit per-object visibility, for host UIs driving a model tree /
     // filter rather than the current selection.
     void setObjectsVisible(const std::vector<std::uint32_t>& object_ids, bool visible);
+    // Take objects out of the scene: no draw, pick, bounds, element row or
+    // selection, and show all does not bring them back. Object ids are never
+    // reused, so a model loaded later cannot be affected. A model left with no
+    // object is removed with its GPU memory; its session ids are returned.
+    // In a model that keeps other objects, geometry leaves the GPU by chunk:
+    // when every object of a chunk is removed.
+    std::vector<std::uint32_t> removeObjects(const std::vector<std::uint32_t>& object_ids);
+    bool isObjectRemoved(std::uint32_t object_id) const { return visibility_.isRemoved(object_id); }
     bool isObjectHidden(std::uint32_t object_id) const { return visibility_.isHidden(object_id); }
     const std::unordered_set<std::uint32_t>& hiddenIds() const { return visibility_.hiddenIds(); }
     size_t hiddenCount() const { return visibility_.hiddenCount(); }
@@ -2043,6 +2051,8 @@ private:
     mutable std::unordered_map<std::uint32_t, ElementGroups> element_groups_;
     std::vector<std::uint32_t> elementObjects(std::uint32_t object_id) const;
     VisibilityState visibility_;
+    // Instances of removed objects still in a model; frame stats leave them out.
+    std::uint32_t removed_instance_count_ = 0;
 
     // ---- Scene state ---------------------------------------------------------
     //

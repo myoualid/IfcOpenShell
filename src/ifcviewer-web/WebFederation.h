@@ -84,6 +84,10 @@ public:
     void onModelLoaded(int source_id, std::uint32_t session_model_id);
 
 
+    // A session model left the scene (ViewportCore::removeObjects emptied it).
+    // Its source keeps its other models and its staged state.
+    void forgetModel(std::uint32_t session_model_id);
+
     // Drop all state. Pairs with ViewportCore::resetScene so a fresh
     // federation does not inherit the previous one's origin or transforms.
     void clear();

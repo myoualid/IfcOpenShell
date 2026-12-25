@@ -19,6 +19,8 @@
 
 #include "WebFederation.h"
 
+#include <algorithm>
+
 #include "Log.h"
 #include "ViewportCore.h"
 
@@ -77,6 +79,13 @@ std::uint32_t WebFederation::sessionModelId(int source_id) const {
 std::vector<std::uint32_t> WebFederation::sessionModelIds(int source_id) const {
     auto it = models_.find(source_id);
     return it == models_.end() ? std::vector<std::uint32_t>{} : it->second.session_model_ids;
+}
+
+void WebFederation::forgetModel(std::uint32_t session_model_id) {
+    for (auto& [source_id, state] : models_) {
+        auto& ids = state.session_model_ids;
+        ids.erase(std::remove(ids.begin(), ids.end(), session_model_id), ids.end());
+    }
 }
 
 void WebFederation::onModelLoaded(int source_id, std::uint32_t session_model_id) {

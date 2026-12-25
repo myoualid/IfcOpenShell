@@ -1581,7 +1581,50 @@
           Module._ifcv_set_visible_c(ptr, n, visible ? 1 : 0);
         });
       },
-      // The hidden objectIds, ascending.
+      // Take objects out of the scene for good: they are no longer drawn,
+      // picked, framed or listed by getObjects(), and showAll() does not
+      // bring them back. This is how an element whose geometry changed is
+      // refreshed: add its new geometry (appendPart), then remove the old
+      // objects. A GlobalId stands for every object of that product. A model
+      // left with no object leaves the scene and frees its GPU memory;
+      // returns how many did.
+      removeObjects: function (x) {
+        const items = x === null || x === undefined ? [] : (Array.isArray(x) ? x : [x]);
+        const ids = [];
+        items.forEach(function (item) {
+          if (typeof item === 'string' && objectsByGuid && objectsByGuid.has(item)) {
+            objectsByGuid.get(item).forEach(function (o) { ids.push(o.objectId); });
+          } else {
+            resolveIds(item).forEach(function (id) { ids.push(id); });
+          }
+        });
+        if (!ids.length) return 0;
+        const gone = new Set(ids);
+        const deselects = this.getSelection().some(function (id) { return gone.has(id); });
+        let dropped = 0;
+        withIdArray(ids, function (ptr, n) {
+          dropped = Module._ifcv_remove_objects_c(ptr, n);
+        });
+        // A removed object leaves the selection; listeners hear of it.
+        if (deselects) Module.__ifcvOnSelectionChange();
+        // The cached element table no longer matches the scene.
+        if (objectsById) gone.forEach(function (id) { objectsById.delete(id); });
+        if (objectsByGuid) {
+          objectsByGuid.forEach(function (rows, guid) {
+            const kept = rows.filter(function (o) { return !gone.has(o.objectId); });
+            if (kept.length) {
+              objectsByGuid.set(guid, kept);
+              objectIndex.set(guid, kept[kept.length - 1].objectId);
+            } else {
+              objectsByGuid.delete(guid);
+              objectIndex.delete(guid);
+            }
+          });
+        }
+        objectsPromise = null;
+        return dropped;
+      },
+      // The hidden objectIds, ascending. Removed objects are not hidden.
       getHidden: function () {
         return readIdArray(function (ptr, max) {
           return Module._ifcv_get_hidden_c(ptr, max);
@@ -2413,6 +2456,12 @@
           projectLengthToMeters: d[17],
           mapUnitToMeters: d[18],
         };
+      },
+      // Take a model out of the scene and free its memory. Returns false while
+      // it is still loading (nothing removed).
+      removeModel: function (sourceId) {
+        objectsPromise = null;
+        return Module._ifcv_remove_model_c(sourceId | 0) > 0;
       },
     };
 

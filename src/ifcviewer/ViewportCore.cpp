@@ -161,6 +161,11 @@ void ViewportCore::removeModel(uint32_t session_model_id) {
         pending_direct_chunks_.end());
     auto it = models_gpu_.find(session_model_id);
     if (it == models_gpu_.end()) return;
+    for (const InstanceInfo& inst : it->second.instances) {
+        if (!visibility_.isRemoved(inst.object_id)) continue;
+        visibility_.forget(inst.object_id);
+        --removed_instance_count_;
+    }
     releaseWgpuModelGpuData(it->second, pool_);
     models_gpu_.erase(it);
     element_groups_.erase(session_model_id);
@@ -174,6 +179,8 @@ void ViewportCore::resetScene() {
     pending_direct_loads_.clear();
     pending_direct_chunks_.clear();
     element_groups_.clear();
+    visibility_.clearRemoved();
+    removed_instance_count_ = 0;
     // A fresh scene should auto-frame its first model. Without this the flag
     // stays set from the previous scene (on web, the embedded sample sets it at
     // startup), so the next load — e.g. a ?model= federation after clear_scene_c
@@ -737,7 +744,7 @@ bool ViewportCore::frameSelection() {
     bool any = false;
     for (const auto& [session_model_id, m] : models_gpu_) {
         for (const auto& inst : m.instances) {
-            if (!selection_.contains(inst.object_id)) continue;
+            if (!selection_.contains(inst.object_id) || visibility_.isRemoved(inst.object_id)) continue;
             for (int i = 0; i < 3; ++i) {
                 lo[i] = std::min(lo[i], inst.world_aabb_min[i]);
                 hi[i] = std::max(hi[i], inst.world_aabb_max[i]);
@@ -950,7 +957,7 @@ bool ViewportCore::computeObjectAabb(uint32_t object_id,
     }
     for (const auto& [session_model_id, m] : models_gpu_) {
         for (const auto& inst : m.instances) {
-            if (inst.object_id != object_id) continue;
+            if (inst.object_id != object_id || visibility_.isRemoved(object_id)) continue;
             for (int i = 0; i < 3; ++i) {
                 mn[i] = std::min(mn[i], inst.world_aabb_min[i]);
                 mx[i] = std::max(mx[i], inst.world_aabb_max[i]);
@@ -5339,7 +5346,7 @@ std::vector<ViewportCore::ElementRef> ViewportCore::elements() const {
         const ModelGpuData& m = it->second;
         out.reserve(out.size() + m.elements.size());
         for (const ElementTableRecord& e : m.elements)
-            out.push_back(makeElementRef(m, int(model_index), e));
+            if (!visibility_.isRemoved(e.object_id)) out.push_back(makeElementRef(m, int(model_index), e));
     }
     return out;
 }
@@ -5364,6 +5371,7 @@ void ViewportCore::visitModelElements(
         }
     };
     for (const ElementTableRecord& e : m.elements) {
+        if (visibility_.isRemoved(e.object_id)) continue;
         ElementSlices out;
         out.object_id = e.object_id;
         out.source_id = m.federation_source_id >= 0 ? m.federation_source_id : m.web_source_id;
@@ -5375,6 +5383,7 @@ void ViewportCore::visitModelElements(
 }
 
 bool ViewportCore::elementForObject(std::uint32_t object_id, ElementRef& out) const {
+    if (visibility_.isRemoved(object_id)) return false;
     ModelLookup::InstanceLookup lk;
     if (!findInstance(object_id, lk)) return false;
     auto it = models_gpu_.find(lk.session_model_id);
@@ -7645,6 +7654,49 @@ void ViewportCore::setObjectsVisible(const std::vector<std::uint32_t>& object_id
     host_->requestFrame();
 }
 
+std::vector<std::uint32_t> ViewportCore::removeObjects(const std::vector<std::uint32_t>& object_ids) {
+    std::unordered_set<std::uint32_t> wanted;
+    for (std::uint32_t id : object_ids) {
+        if (id != 0 && !visibility_.isRemoved(id)) wanted.insert(id);
+    }
+    if (wanted.empty()) return {};
+    markCullInputsChanged();
+    for (std::uint32_t id : wanted) {
+        visibility_.remove(id);
+        selection_.remove(id);
+    }
+
+    // A model whose every object is now removed leaves the scene. Instances
+    // with object_id 0 cannot be removed, so they keep their model.
+    std::vector<std::uint32_t> emptied;
+    for (auto& [session_model_id, m] : models_gpu_) {
+        if (m.instances.empty()) continue;
+        bool touched = false;
+        bool all = true;
+        for (const InstanceInfo& inst : m.instances) {
+            if (!visibility_.isRemoved(inst.object_id)) { all = false; continue; }
+            if (wanted.count(inst.object_id) == 0) continue;
+            touched = true;
+            ++removed_instance_count_;
+        }
+        if (all && touched) emptied.push_back(session_model_id);
+        if (all || !touched) continue;
+        // A chunk with only removed objects is never drawn again.
+        for (std::size_t ci = 0; ci < m.chunks.size(); ++ci) {
+            const auto& ids = m.chunks[ci].instance_ids;
+            const bool gone = !ids.empty() && std::all_of(ids.begin(), ids.end(), [&](std::uint32_t i) {
+                return i < m.instances.size() && visibility_.isRemoved(m.instances[i].object_id);
+            });
+            if (gone) unloadChunk(m, ci);
+        }
+    }
+    for (std::uint32_t session_model_id : emptied) removeModel(session_model_id);
+    Log::info().noquote().nospace() << "[wgpu] removed " << wanted.size() << " objects, "
+                                    << emptied.size() << " models";
+    host_->requestFrame();
+    return emptied;
+}
+
 void ViewportCore::setObjectsColor(const std::vector<std::uint32_t>& object_ids,
                                    std::uint32_t rgba8) {
     if (object_ids.empty()) return;
@@ -8291,7 +8343,7 @@ bool ViewportCore::raycastSurfaceForObject(std::uint32_t object_id, int x_pixels
     for (const auto& [session_model_id, m] : models_gpu_) {
         if (!m.drawable()) continue;
         for (const auto& inst : m.instances) {
-            if (inst.object_id != object_id) continue;
+            if (inst.object_id != object_id || visibility_.isRemoved(object_id)) continue;
             float t = 0.0f;
             Eigen::Vector3f n;
             if (!rayAABBHit(eye, ray_dir,
@@ -9600,7 +9652,7 @@ void ViewportCore::render() {
         FrameStats stats;
         stats.fps               = avg_ms > 0.0 ? float(1000.0 / avg_ms) : 0.0f;
         stats.frame_time_ms     = float(avg_ms);
-        stats.total_objects     = total_obj;
+        stats.total_objects     = total_obj - std::min(total_obj, removed_instance_count_);
         stats.visible_objects   = last_visible_objects_;
         stats.total_triangles   = total_tri;
         stats.visible_triangles = last_visible_triangles_;
