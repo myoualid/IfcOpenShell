@@ -121,7 +121,7 @@ target_link_options(IfcViewerWeb PRIVATE
     # HEAPU8: lets tooling/tests read the wasm heap size (e.g. to verify a large
     # .ifcview streams by range instead of loading whole). HEAPU32/HEAPF32: the
     # scripting API marshals object-id arrays and the camera state through them.
-    "-sEXPORTED_RUNTIME_METHODS=['ccall','HEAPU8','HEAPU32','HEAPF32','HEAPF64','UTF8ToString']"
+    "-sEXPORTED_RUNTIME_METHODS=['ccall','FS','HEAPU8','HEAPU32','HEAPF32','HEAPF64','UTF8ToString']"
     # Streaming + chunked geometry want a heap that can grow as buffers
     # arrive. 256 MB initial, 2 GB ceiling (matches the wasm32 pointer
     # cap; --shared64 / MEMORY64 would lift this later if we need it).
@@ -132,21 +132,22 @@ target_link_options(IfcViewerWeb PRIVATE
     # file path (#88) reads byte ranges via Blob.slice and does NOT need
     # this; it's retained for the remote-URL Range backend (follow-up).
     "-sFETCH=1"
-    # Bundle a small sample .ifcview into Emscripten's MEMFS so the page
-    # renders something on first load without a user pick. The @ separator
-    # mounts the file at the virtual path the wasm fopen()s. User-picked
-    # files instead stream via Blob.slice byte ranges (load_ifcview_from_blob_c).
-    "--embed-file=${CMAKE_CURRENT_SOURCE_DIR}/sample.ifcview@/sample.ifcview"
+    # Bundle the sample models into Emscripten's MEMFS, so a page shows
+    # something with no download: sample.ifcview (a slab, a wall, a beam) and
+    # bunny.ifcview (the mascot). The page reads one as a File (sampleFile)
+    # and adds it like any other model.
+    "--embed-file=${CMAKE_CURRENT_SOURCE_DIR}/sample.ifcview@/samples/sample.ifcview"
+    "--embed-file=${CMAKE_CURRENT_SOURCE_DIR}/bunny.ifcview@/samples/bunny.ifcview"
 )
 # MODULARIZE emits IfcViewerWeb.js (the createIfcViewer factory) + .wasm.
 set_target_properties(IfcViewerWeb PROPERTIES SUFFIX ".js")
 
 # --embed-file above is a link-time input, but it lives inside a link OPTION, so
-# CMake cannot see it as a dependency: regenerating sample.ifcview (make_sample.py)
-# would otherwise leave the previous model baked into the wasm with ninja
-# reporting "no work to do". Name it explicitly so a changed sample relinks.
+# CMake cannot see it as a dependency: a changed sample would otherwise leave
+# the previous model baked into the wasm with ninja reporting "no work to do".
+# Name each one explicitly so a changed sample relinks.
 set_property(TARGET IfcViewerWeb APPEND
-    PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/sample.ifcview")
+    PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/sample.ifcview;${CMAKE_CURRENT_SOURCE_DIR}/bunny.ifcview")
 
 # Copy the static example pages + the JS integration helper next to the wasm so
 # a plain `python3 -m http.server --directory build-web` serves the whole demo:

@@ -4151,21 +4151,6 @@ void ViewportCore::uploadStreamedInstance(const StreamedInstance& instance_recor
     staging.instances.push_back(instance);
 }
 
-std::uint32_t ViewportCore::loadIfcViewFromPath(const std::string& path) {
-    if (!device_ || !queue_) {
-        Log::warn() << "loadIfcViewFromPath: wgpu not initialised";
-        return 0;
-    }
-    auto meta_opt = readIfcViewMetadata(path);
-    if (!meta_opt) {
-        Log::warn() << "loadIfcViewFromPath: could not read .ifcview metadata from " << path;
-        return 0;
-    }
-    const std::uint32_t session_model_id = next_session_model_id_++;
-    applyCachedModel(session_model_id, std::move(*meta_opt));
-    return session_model_id;
-}
-
 #if defined(__EMSCRIPTEN__)
 // ===========================================================================
 // Web byte-range streaming (#88): Blob.slice source + async chunk loads

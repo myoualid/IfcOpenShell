@@ -279,7 +279,8 @@
     // The wasm ships with a small sample model (a slab, a wall and a beam), so
     // there is something to drive before you add a file of your own.
     models = ['sample.ifcview'];
-    await refreshObjects();
+    viewer.onModelLoaded(refreshObjects);
+    await viewer.loadSample();
 
     // ---- Camera: read (1) and set (2) ---------------------------------------
 

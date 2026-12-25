@@ -196,6 +196,7 @@
     canvas: viewerCanvas,
     sidecarFormatVersion: SIDECAR_FORMAT_VERSION,
     exposeAsModuleGlobal: true,          // window.Module — used by the smoke tests
+    showSample: true,
     print: function (t) { console.log(t); },
     // The wasm logs (incl. [info]) come through stderr; only redden the status
     // box on actual error/failure lines, not on every info message.

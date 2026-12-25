@@ -19,7 +19,7 @@
 
 // Web entry point. Wires a WebViewportHost to a ViewportCore, brings up
 // wgpu via emdawnwebgpu (the spec-compatible WebGPU header set that
-// shipped with Dawn), loads the embedded sample .ifcview, and drives
+// shipped with Dawn), and drives
 // render() per requestAnimationFrame from JS (the host page (web/ifcviewer.js)).
 //
 // The RAF loop lives in the host page (web/ifcviewer.js) — NOT here — because any call into
@@ -593,8 +593,8 @@ extern "C" EMSCRIPTEN_KEEPALIVE void load_ifcview_from_source_c(int source_id) {
         });
 }
 
-// Drop all loaded models (used by the host page (web/ifcviewer.js) to replace the embedded sample /
-// a prior federation before loading a fresh set).
+// Drop all loaded models (used by the host page (web/ifcviewer.js) to replace a prior
+// federation before loading a fresh set).
 extern "C" EMSCRIPTEN_KEEPALIVE void clear_scene_c() {
     if (!g_app || !g_app->ready) return;
     g_app->core.resetScene();
@@ -1200,20 +1200,6 @@ int main(int /*argc*/, char** /*argv*/) {
         g_app->core.buildEdgePipeline();
         g_app->core.buildPickPipeline();
         g_app->core.buildSelectionOutlinePipelines();
-
-        // Load the embedded sample .ifcview (mounted into MEMFS via
-        // --embed-file in CMakeLists.txt). The sample stays on the
-        // synchronous MEMFS read; user-picked files go through the
-        // Blob.slice byte-range path (load_ifcview_from_blob_c) so large
-        // .ifcview files never enter the wasm heap.
-        if (const std::uint32_t sample_id = g_app->core.loadIfcViewFromPath("/sample.ifcview")) {
-            // Bypasses the source registry, so tell the federation directly —
-            // otherwise the first-model false-origin guess never runs for a
-            // page that only ever shows the sample.
-            g_app->federation.onModelLoadedWithoutSource(sample_id);
-        } else {
-            Log::warn() << "ifcviewer-web: sample .ifcview load failed";
-        }
 
         g_app->ready = true;
 

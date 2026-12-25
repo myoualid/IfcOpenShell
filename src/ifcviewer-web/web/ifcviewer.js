@@ -602,6 +602,9 @@
 
   // Boot a viewer bound to `opts.canvas`. Resolves to the API object once the
   // wasm runtime is initialised; `api.ready` resolves once the GPU app is live.
+  // The viewer starts empty. An option adds a model:
+  //   showSample  a model baked into the wasm: true or 'sample' (a slab, a
+  //               wall, a beam), or 'bunny' (the mascot)
   async function create(opts) {
     opts = opts || {};
     const sidecarFormatVersion = opts.sidecarFormatVersion;
@@ -653,6 +656,9 @@
         if (Module._app_ptr && Module._raf_tick_c) {
           if (!live) {
             live = true;
+            if (opts.showSample) {
+              api.loadSample(opts.showSample === true ? 'sample' : opts.showSample).catch(console.error);
+            }
             resolveReady(api);
             if (opts.onReady) opts.onReady(api);
           }
@@ -1476,6 +1482,20 @@
         Module._load_ifcview_from_source_c(sid);
         objectsPromise = null;
         return sid;
+      },
+      // A model baked into the wasm, as a File: 'sample' (a slab, a wall and
+      // a beam) or 'bunny' (the mascot). null when this build has no such
+      // model. A host adds it as it adds any other file.
+      sampleFile: function (name) {
+        const path = '/samples/' + (name || 'sample') + '.ifcview';
+        if (!Module.FS || !Module.FS.analyzePath(path).exists) return null;
+        return new File([Module.FS.readFile(path)], path.slice(9));
+      },
+      // Append a model baked into the wasm (see sampleFile). Resolves to its
+      // source id, as addFile does, or null when this build has no such model.
+      loadSample: async function (name, o) {
+        const file = this.sampleFile(name);
+        return file ? this.addFile(file, o) : null;
       },
 
       // What the OPFS cache holds: [{url, size, cachedBytes, complete}] plus
