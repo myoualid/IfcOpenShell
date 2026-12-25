@@ -36,7 +36,8 @@
 // getObjects() fetches. Because that fetch is lazy (per model, so first paint
 // never waits on it), a GUID can only be resolved once getObjects() has
 // resolved at least once; passing one before that throws rather than silently
-// selecting nothing.
+// selecting nothing. onModelLoaded fires only after that fetch has the model,
+// so a handler can pass the model's GlobalIds at once.
 (function (global) {
   'use strict';
 
@@ -447,6 +448,9 @@
     // objectsById puts the IFC identity back onto a selection read.
     let objectIndex = null;
     let objectsById = null;
+    // Counts clearScene calls: a model-loaded event that waits for the element
+    // table compares it, to drop the event of a model that is gone.
+    let sceneEpoch = 0;
     // Mirrors SectionCapStyle's defaults in the wasm; setSectionCapStyle merges into it.
     const sectionCapStyle = { hatch: 'diagonal', spacing: 8, lineWidth: 1, color: '#0000008c', fill: null,
                               outlineWidth: 2, outlineColor: '#000000' };
@@ -593,14 +597,27 @@
     // the time it fires the federation layer has already applied any staged
     // transform and (for the first model) the false-origin guess, so a handler
     // sees the model where it will actually sit rather than mid-placement.
+    //
+    // The listeners hear of the model only when its element table is in: the
+    // event first runs getObjects(), which fetches the table and rebuilds the
+    // GlobalId index. A handler can then pass the model's GlobalIds at once,
+    // and getObjects() resolves with the model's rows. Without this, an index
+    // built before the model arrived (an empty one) stays, and a GlobalId of
+    // the model throws "unknown GlobalId". The model draws before then: only
+    // the event waits for the table. A scene cleared during the wait drops
+    // the event, because its source id can already name another model.
     Module.__ifcvOnModelLoaded = function (sourceId, sessionModelId) {
       const detail = { sourceId: sourceId | 0, sessionModelId: sessionModelId >>> 0 };
-      modelLoadedListeners.forEach(function (cb) {
-        try { cb(detail); } catch (e) { console.error(e); }
+      const epoch = sceneEpoch;
+      api.getObjects().then(function () {
+        if (epoch !== sceneEpoch) return;
+        modelLoadedListeners.forEach(function (cb) {
+          try { cb(detail); } catch (e) { console.error(e); }
+        });
+        try {
+          document.dispatchEvent(new CustomEvent('ifcviewer:modelloaded', { detail: detail }));
+        } catch (_) { /* older browsers */ }
       });
-      try {
-        document.dispatchEvent(new CustomEvent('ifcviewer:modelloaded', { detail: detail }));
-      } catch (_) { /* older browsers */ }
     };
 
     // Completion side of ifcv_request_objects_c: the element tables have all
@@ -865,6 +882,7 @@
       // Drops every model. The element table goes with them, so GlobalIds stop
       // resolving until the next getObjects().
       clearScene: function () {
+        ++sceneEpoch;
         objectIndex = null;
         objectsById = null;
         if (Module._clear_scene_c) Module._clear_scene_c();
@@ -1090,6 +1108,9 @@
       // surveyor coordinates would otherwise quantise to ~0.5 m. Call
       // setFalseOrigin yourself to override; that suppresses the guess.
 
+      // `cb({ sourceId, sessionModelId })` runs once a model is in the scene
+      // and its element table is in: getObjects() then has its rows, and its
+      // GlobalIds resolve. Returns a function that removes the listener.
       onModelLoaded: function (cb) {
         modelLoadedListeners.push(cb);
         return function () {
