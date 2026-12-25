@@ -18,6 +18,7 @@
 //     viewer.setCamera({ yaw: 45, pitch: 30 });
 //     viewer.setNavPreset('rhino');             // or switch schemes later
 //     viewer.upsertGrid({ id: 'base', plane: 'xy', spacing: 1, divisions: 50 });
+//     viewer.setOriginAxes(1000);               // metres either side of the origin
 //   </script>
 //
 // The canvas element MUST have id="viewer-canvas" — the wasm side hard-codes
@@ -47,6 +48,38 @@
   // build and the baker are both little-endian. Must match IfcViewFormat.h.
   const IFCVIEW_MAGIC  = 0x49465657;  // "IFVW"
   const IFCVIEW_ENDIAN = 0x01020304;
+
+  function federationUnitLabel(u) {
+    const name = (u && u.name) || 'METRE';
+    const prefix = (u && u.prefix) || '';
+    if (name === 'METRE' && prefix === '') return 'm';
+    if (name === 'METRE' && prefix === 'MILLI') return 'mm';
+    if (name === 'METRE' && prefix === 'CENTI') return 'cm';
+    if (name === 'METRE' && prefix === 'KILO') return 'km';
+    if (name === 'foot' || name === 'FEET') return 'ft';
+    if (name === 'inch') return 'in';
+    return (prefix ? prefix + ' ' : '') + name;
+  }
+
+  function fmtCoord(v) {
+    if (!isFinite(v)) return '—';
+    const abs = Math.abs(v);
+    const digits = abs >= 1000 ? 2 : abs >= 1 ? 3 : 4;
+    const negative = v < 0;
+    const parts = Math.abs(v).toFixed(digits).split('.');
+    const grouped = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    return (negative ? '−' : '') + grouped + (parts[1] ? '.' + parts[1] : '');
+  }
+
+  function originShifted(xyz) {
+    return Math.hypot(xyz[0], xyz[1], xyz[2]) > 1e-3;
+  }
+
+  function originMoved(a, b) {
+    return Math.hypot(b.xyz[0] - a.xyz[0], b.xyz[1] - a.xyz[1], b.xyz[2] - a.xyz[2]) > 1e-3
+      || Math.abs(b.rzDeg - a.rzDeg) > 1e-3
+      || b.explicit !== a.explicit;
+  }
 
   // First 12 bytes of a File/Blob or a URL (ranged). Network failure throws
   // a plain Error; a header that is present but not the expected sidecar
@@ -585,6 +618,12 @@
     const selectListeners = [];
     const selectionListeners = [];
     const modelLoadedListeners = [];
+    const frameListeners = [];
+    // Value space for the false origin and for a transform's b/pivot. The
+    // wasm default is metres; setFederationUnit is the only writer.
+    let federationUnit = { name: 'METRE', prefix: '' };
+    // null until the first projectWorld: true once ifcv_project_world_c
+    // answers, false when this wasm build does not export it.
     let api = null;   // built below; the RAF loop only reads it after that
     let live = false;
     let resolveReady;
@@ -618,6 +657,9 @@
             if (opts.onReady) opts.onReady(api);
           }
           Module._raf_tick_c(Module._app_ptr);
+          for (let i = 0; i < frameListeners.length; i++) {
+            try { frameListeners[i](api); } catch (e) { console.error(e); }
+          }
           if (opts.onFrame) opts.onFrame(api);
         }
         requestAnimationFrame(tick);
@@ -1051,6 +1093,34 @@
         if (Module._toggle_grid_c) Module._toggle_grid_c();
       },
 
+      // Blender floor axes through the scene origin. `size` is metres either
+      // side along X (red) and Y (green). There is no Z line. They fade into
+      // the background with the grid. A number is that size; an object may
+      // also set `visible`. Default size is 1000.
+      //   viewer.setOriginAxes(1000);
+      //   viewer.setOriginAxes({ size: 2500, visible: true });
+      setOriginAxes: function (opts) {
+        if (typeof opts === 'number') opts = { size: opts };
+        opts = opts || {};
+        if (opts.size != null && Module._set_origin_axes_size_c) {
+          Module._set_origin_axes_size_c(Number(opts.size));
+        }
+        if (opts.visible != null) this.setOriginAxesVisible(!!opts.visible);
+        return { size: this.originAxesSize(), visible: this.originAxesVisible() };
+      },
+      originAxesSize: function () {
+        return Module._origin_axes_size_c ? Module._origin_axes_size_c() : 1000;
+      },
+      setOriginAxesVisible: function (visible) {
+        if (Module._set_origin_axes_visible_c) Module._set_origin_axes_visible_c(visible ? 1 : 0);
+      },
+      originAxesVisible: function () {
+        return Module._origin_axes_visible_c ? Module._origin_axes_visible_c() !== 0 : false;
+      },
+      toggleOriginAxes: function () {
+        if (Module._toggle_origin_axes_c) Module._toggle_origin_axes_c();
+      },
+
       // Floor fade for the grid and the X/Y axes. `near` and `far` are
       // multiples of the camera distance: 0.35 starts the fade at 35% of
       // the view distance, 2.2 finishes it at 2.2× that distance. `mode` is
@@ -1094,6 +1164,109 @@
         if (Module._toggle_fog_c) Module._toggle_fog_c();
       },
 
+      // CSS pixels of a world point on the canvas, y down from the canvas
+      // top-left. Null when the point is behind the camera. World (0,0,0) is
+      // where the false origin (the survey marker) is drawn. The axes cross
+      // at worldOrigin().
+      projectWorld: function (xyz) {
+        xyz = xyz || [0, 0, 0];
+        const [ok, f] = heapCall('F32', 2, function (p) { return Module._ifcv_project_world_c(xyz[0], xyz[1], xyz[2], p); });
+        return ok ? { x: f[0], y: f[1] } : null;
+      },
+
+      // Pin `el` on the survey marker (the false origin, viewer 0, 0, 0). It
+      // stays hidden until the marker is clicked; another click on it, or a
+      // click anywhere else on the canvas, hides it again. The text is the
+      // false origin in the federation unit, grid north, and whether it was
+      // guessed or set. When the point moves, the line leads with how far.
+      // Hidden while the axes themselves are hidden. Returns an unbind fn.
+      bindOriginReadout: function (el) {
+        if (!el) return function () {};
+        const viewerApi = this;
+        const canvas = opts.canvas;
+        const HIT_PX = 18;
+        const CLICK_SLOP_PX = 4;
+        let open = false;
+        let down = null;
+        let prev = null;
+        let movedUntil = 0;
+        let movedNote = '';
+        const onDown = function (ev) {
+          down = ev.button === 0 ? { x: ev.clientX, y: ev.clientY } : null;
+        };
+        const onUp = function (ev) {
+          if (!down || ev.button !== 0) return;
+          const dragged = Math.hypot(ev.clientX - down.x, ev.clientY - down.y) > CLICK_SLOP_PX;
+          down = null;
+          if (dragged || !viewerApi.originAxesVisible()) return;
+          const screen = viewerApi.projectWorld([0, 0, 0]);
+          const rect = canvas.getBoundingClientRect();
+          const hit = !!screen && Math.hypot(ev.clientX - rect.left - screen.x,
+                                             ev.clientY - rect.top - screen.y) <= HIT_PX;
+          open = hit ? !open : false;
+          if (!open) el.hidden = true;
+        };
+        canvas.addEventListener('pointerdown', onDown);
+        canvas.addEventListener('pointerup', onUp);
+        el.hidden = true;
+        const tickReadout = function (viewer) {
+          if (!viewer.originAxesVisible()) {
+            el.hidden = true;
+            return;
+          }
+          const origin = viewer.getFalseOrigin();
+          const unit = origin.unit || 'm';
+          const now = performance.now();
+          if (prev && originMoved(prev, origin)) {
+            const dx = origin.xyz[0] - prev.xyz[0];
+            const dy = origin.xyz[1] - prev.xyz[1];
+            const dz = origin.xyz[2] - prev.xyz[2];
+            movedNote = 'moved ' + fmtCoord(Math.hypot(dx, dy, dz)) + ' ' + unit;
+            movedUntil = now + 6000;
+          }
+          prev = { xyz: origin.xyz.slice(), rzDeg: origin.rzDeg, explicit: origin.explicit };
+          if (!open) {
+            el.hidden = true;
+            return;
+          }
+          const moving = now < movedUntil;
+          const xyz = fmtCoord(origin.xyz[0]) + ', ' +
+            fmtCoord(origin.xyz[1]) + ', ' +
+            fmtCoord(origin.xyz[2]) + ' ' + unit;
+          const how = origin.explicit ? 'set' :
+            (originShifted(origin.xyz) || Math.abs(origin.rzDeg) > 1e-3 ? 'guessed' : 'none yet');
+          const rect = canvas.getBoundingClientRect();
+          const screen = viewer.projectWorld([0, 0, 0]);
+          const onScreen = screen &&
+            screen.x >= 8 && screen.y >= 8 &&
+            screen.x <= rect.width - 8 && screen.y <= rect.height - 8;
+          el.textContent = 'false origin ' + xyz + '\n' +
+            'grid north ' + origin.rzDeg.toFixed(2) + '° · ' + how +
+            (moving ? ' · ' + movedNote : '') +
+            (onScreen ? '' : ' · off screen');
+          el.classList.toggle('moved', moving);
+          el.classList.toggle('docked', !onScreen);
+          el.hidden = false;
+          if (onScreen) {
+            const right = screen.x + 22 + el.offsetWidth <= rect.width;
+            el.style.left = (rect.left + (right ? screen.x + 12
+                                                : screen.x - 32 - el.offsetWidth)) + 'px';
+            el.style.top = (rect.top + screen.y) + 'px';
+          } else {
+            el.style.left = (rect.left + 12) + 'px';
+            el.style.top = (rect.top + 36) + 'px';
+          }
+        };
+        frameListeners.push(tickReadout);
+        return function () {
+          const i = frameListeners.indexOf(tickReadout);
+          if (i >= 0) frameListeners.splice(i, 1);
+          canvas.removeEventListener('pointerdown', onDown);
+          canvas.removeEventListener('pointerup', onUp);
+          el.hidden = true;
+        };
+      },
+      // `origin` is in world metres, like the floor axes and the models, so a
       // grid stays put when the false origin changes.
       upsertGrid: function (definition) {
         var grid = normalizeGridDefinition(definition || {});
@@ -1375,12 +1548,15 @@
       // a transform's b/pivot.
       setFederationUnit: function (u) {
         u = u || {};
+        federationUnit = { name: u.name || 'METRE', prefix: u.prefix || '' };
         Module.ccall('ifcv_set_federation_unit_c', null, ['string', 'string'],
-                     [u.name || 'METRE', u.prefix || '']);
+                     [federationUnit.name, federationUnit.prefix]);
       },
 
-      // Nominate a point as the scene origin, with an optional grid-north
-      // heading in degrees. Setting this turns off the automatic guess.
+      // Nominate the survey point, with an optional grid-north heading in
+      // degrees, in world coordinates. The models, grids and axes stay where
+      // they are; the survey marker moves to this point. Setting this turns
+      // off the automatic guess.
       setFalseOrigin: function (o) {
         o = o || {};
         const xyz = o.xyz || [0, 0, 0];
@@ -1395,7 +1571,21 @@
           xyz: [d[0], d[1], d[2]],
           rzDeg: d[3],
           explicit: d[4] !== 0,
+          unit: federationUnitLabel(federationUnit),
         };
+      },
+
+      // Survey point in viewer metres: where the survey marker is drawn.
+      // Always (0, 0, 0); the false origin is what the scene is drawn
+      // around.
+      surveyPoint: function () {
+        return [0, 0, 0];
+      },
+
+      // World 0, 0, 0 in viewer metres: where the red and green axes cross.
+      // The same point as surveyPoint() until a false origin is set.
+      worldOrigin: function () {
+        return heapCall('F64', 3, Module._ifcv_world_origin_c)[1];
       },
 
       // Place a model: rotate it about `pivot`, then translate so that point

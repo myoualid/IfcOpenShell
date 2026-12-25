@@ -58,6 +58,8 @@ public:
     void setFalseOrigin(const FederatedFalseOrigin& origin);
     const FederatedFalseOrigin& falseOrigin() const { return false_origin_; }
     bool falseOriginIsExplicit() const { return false_origin_explicit_; }
+    // Where world 0, 0, 0 is drawn, in viewer metres.
+    Eigen::Vector3d worldOriginInViewer() const;
 
     // ---- Per-model -------------------------------------------------------
 

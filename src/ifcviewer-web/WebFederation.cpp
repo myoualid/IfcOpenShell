@@ -38,6 +38,10 @@ void WebFederation::setFalseOrigin(const FederatedFalseOrigin& origin) {
     applyFalseOrigin();
 }
 
+Eigen::Vector3d WebFederation::worldOriginInViewer() const {
+    return ::worldOriginInViewer(composeFederatedFalseOrigin(false_origin_, config_));
+}
+
 void WebFederation::setModelTransformation(int source_id, const ModelTransformation& xf) {
     ModelState& state       = models_[source_id];
     state.transformation     = xf;

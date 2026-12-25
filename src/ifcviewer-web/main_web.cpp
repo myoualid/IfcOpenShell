@@ -653,6 +653,24 @@ extern "C" EMSCRIPTEN_KEEPALIVE void toggle_grid_c() {
     if (g_app && g_app->ready) g_app->core.toggleGrid();
 }
 
+// World-space axes through the scene origin. `size` is metres either side
+// (bidirectional AxesHelper). Default 1000.
+extern "C" EMSCRIPTEN_KEEPALIVE void set_origin_axes_visible_c(int visible) {
+    if (g_app && g_app->ready) g_app->core.setOriginAxesVisible(visible != 0);
+}
+extern "C" EMSCRIPTEN_KEEPALIVE int origin_axes_visible_c() {
+    return (g_app && g_app->ready && g_app->core.originAxesVisible()) ? 1 : 0;
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void toggle_origin_axes_c() {
+    if (g_app && g_app->ready) g_app->core.toggleOriginAxes();
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void set_origin_axes_size_c(float size_metres) {
+    if (g_app && g_app->ready) g_app->core.setOriginAxesSize(size_metres);
+}
+extern "C" EMSCRIPTEN_KEEPALIVE float origin_axes_size_c() {
+    return (g_app && g_app->ready) ? g_app->core.originAxesSize() : 1000.0f;
+}
+
 // Floor fade. near/far factors are multiples of the camera distance.
 // mode 1 = linear, 2 = exp2. Colour follows the background.
 extern "C" EMSCRIPTEN_KEEPALIVE void set_fog_c(int enabled, int mode,
@@ -781,6 +799,18 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_get_camera_c(float* out) {
     out[3] = s.distance;   out[4] = s.yaw;        out[5] = s.pitch;
     out[6] = eye.x();      out[7] = eye.y();      out[8] = eye.z();
 }
+// CSS pixels of a world point on the canvas, y down. Returns 0 when the point
+// is behind the camera. World (0,0,0) is the axes intersection. The survey
+// point is the false origin in metres, so a host pins its readout there.
+extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_project_world_c(float x, float y, float z,
+                                                         float* out) {
+    if (!g_app || !g_app->ready || !out) return 0;
+    float css_x = 0.0f, css_y = 0.0f;
+    if (!g_app->core.projectWorldToCss(x, y, z, css_x, css_y)) return 0;
+    out[0] = css_x;
+    out[1] = css_y;
+    return 1;
+}
 extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_camera_c(float tx, float ty, float tz,
                                                        float dist, float yaw, float pitch) {
     if (!g_app || !g_app->ready) return;
@@ -891,6 +921,13 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_get_false_origin_c(double* out) {
     out[0] = o.xyz.x(); out[1] = o.xyz.y(); out[2] = o.xyz.z();
     out[3] = o.rz_deg;
     out[4] = g_app->federation.falseOriginIsExplicit() ? 1.0 : 0.0;
+}
+
+// Where world 0, 0, 0 is drawn, in viewer metres: [x, y, z].
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_world_origin_c(double* out) {
+    if (!g_app || !out) return;
+    const Eigen::Vector3d p = g_app->federation.worldOriginInViewer();
+    out[0] = p.x(); out[1] = p.y(); out[2] = p.z();
 }
 
 // "Rotate about pivot, then translate so point a lands on point b."
