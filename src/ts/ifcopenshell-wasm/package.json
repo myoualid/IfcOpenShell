@@ -59,7 +59,9 @@
     "prepack": "npm run stage"
   },
   "devDependencies": {
-    "esbuild": "^0.28.2"
+    "binaryen": "^134.0.0",
+    "esbuild": "^0.28.2",
+    "rollup": "^4.71.1"
   },
   "engines": {
     "node": ">=18"

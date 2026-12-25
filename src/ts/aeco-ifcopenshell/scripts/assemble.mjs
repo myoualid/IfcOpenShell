@@ -28,7 +28,7 @@ import { execSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
 const here = resolve( dirname( fileURLToPath( import.meta.url ) ), '..' );
@@ -94,7 +94,8 @@ async function assembleThreads( source ) {
 
 	}
 
-	// The stage script of ifcopenshell-wasm minifies the generated modules; do the same here.
+	// The stage script of ifcopenshell-wasm cuts and minifies the generated modules; do the same here.
+	const { cutWasm } = await import( pathToFileURL( join( wasm, 'scripts/cut.mjs' ) ) );
 	const { transform } = createRequire( join( wasm, 'package.json' ) )( 'esbuild' );
 	const minify = async ( path ) => ( await transform( readFileSync( path, 'utf8' ), { format: 'esm', legalComments: 'inline', minify: true, target: 'es2022' } ) ).code;
 	if ( await minify( join( source, 'ifcopenshell_api.mjs' ) ) !== readFileSync( join( staged, 'wasm/ifcopenshell_api.mjs' ), 'utf8' ) ) {
@@ -106,9 +107,8 @@ async function assembleThreads( source ) {
 	// the entry files (index.js, browser.js, asset-manifest.js, plugins/ ...), which name their files relative to themselves
 	cpSync( staged, target, { recursive: true, filter: ( path ) => path !== join( staged, 'wasm' ) } );
 	mkdirSync( join( target, 'wasm/plugins' ), { recursive: true } );
-	for ( const name of [ 'ifcopenshell_wasm.wasm', 'ifcopenshell_plugins.json', 'ifcopenshell_api.d.ts' ] ) cpSync( join( source, name ), join( target, 'wasm', name ) );
-	for ( const name of [ 'ifcopenshell_wasm.mjs', 'ifcopenshell_wasm.node.mjs' ] ) writeFileSync( join( target, 'wasm', name ), await minify( join( source, name ) ) );
-	writeFileSync( join( target, 'wasm/ifcopenshell_api.mjs' ), "export * from '../../wasm/wasm/ifcopenshell_api.mjs';\n" );
+	const glues = [ 'ifcopenshell_wasm.mjs', 'ifcopenshell_wasm.node.mjs' ];
+	for ( const name of [ ...glues, 'ifcopenshell_wasm.wasm', 'ifcopenshell_plugins.json', 'ifcopenshell_api.d.ts', 'ifcopenshell_api.mjs' ] ) cpSync( join( source, name ), join( target, 'wasm', name ) );
 	for ( const entries of Object.values( JSON.parse( manifestOf( source ) ) ) ) {
 
 		for ( const entry of Object.values( entries ) ) cpSync( join( source, entry.wasm ), join( target, 'wasm', entry.wasm ) );
@@ -116,6 +116,10 @@ async function assembleThreads( source ) {
 	}
 
 }
+	await cutWasm( join( target, 'wasm' ) );
+	for ( const name of glues ) writeFileSync( join( target, 'wasm', name ), await minify( join( target, 'wasm', name ) ) );
+	writeFileSync( join( target, 'wasm/ifcopenshell_api.mjs' ), "export * from '../../wasm/wasm/ifcopenshell_api.mjs';\n" );
+
 
 // Gzips each .wasm file and changes its name in the plugin entries and manifests
 function compress( folder ) {

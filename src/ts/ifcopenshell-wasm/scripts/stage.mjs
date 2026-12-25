@@ -2,6 +2,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { transform } from 'esbuild';
+import { cutWasm } from './cut.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PACKAGE_ROOT = resolve(__dirname, '..');
@@ -114,6 +115,7 @@ if (!source) {
 
 rmSync(DEST, { recursive: true, force: true });
 copyRequiredArtifacts(source);
+await cutWasm(DEST);
 await Promise.all([
   minifyModule('ifcopenshell_api.mjs'),
   minifyModule('ifcopenshell_wasm.mjs'),
