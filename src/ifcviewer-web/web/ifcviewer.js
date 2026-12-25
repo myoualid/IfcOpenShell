@@ -667,14 +667,28 @@
     return Module._grid_remove_c(id) !== 0;
   }
 
+  // What the viewer draws besides the models. Each is off unless create() gets
+  // it; the value is what its setter takes (true / false, or an object).
+  var PRESENTATION = {
+    grid:       function (api, v) { api.setGridVisible(v); },
+    fog:        function (api, v) { api.setFog(v); },
+    cornerAxis: function (api, v) { api.setCornerAxisVisible(v); },
+    originAxes: function (api, v) { api.setOriginAxes(typeof v === 'boolean' ? { visible: v } : v); },
+    sky:        function (api, v) { api.setSky(v); },
+    shadows:    function (api, v) { api.setShadows(v); },
+    ground:     function (api, v) { api.setGround(v); },
+  };
+
   // Section cap hatch patterns, in the order the wasm numbers them.
   const SECTION_CAP_HATCHES = ['none', 'diagonal', 'cross'];
 
   // Boot a viewer bound to `opts.canvas`. Resolves to the API object once the
   // wasm runtime is initialised; `api.ready` resolves once the GPU app is live.
-  // The viewer starts empty. An option adds a model:
+  // The viewer starts empty, with no overlay. Options that add them:
   //   showSample  a model baked into the wasm: true or 'sample' (a slab, a
   //               wall, a beam), or 'bunny' (the mascot)
+  //   grid, fog, cornerAxis, originAxes, sky, shadows, ground  (PRESENTATION)
+  //   sun         { latitude, longitude, date, trueNorth }, as setSun takes
   async function create(opts) {
     opts = opts || {};
     const sidecarFormatVersion = opts.sidecarFormatVersion;
@@ -735,6 +749,8 @@
         if (Module._app_ptr && Module._raf_tick_c) {
           if (!live) {
             live = true;
+            for (const key in PRESENTATION) PRESENTATION[key](api, opts[key] !== undefined ? opts[key] : false);
+            if (opts.sun) api.setSun(opts.sun);
             if (opts.showSample) {
               api.loadSample(opts.showSample === true ? 'sample' : opts.showSample).catch(console.error);
             }
@@ -1795,7 +1811,8 @@
       xrayActive:   function () { return Module._xray_is_active_c() !== 0; },
 
       // Sparse RGB line grids. A default "base" grid is created with the GPU
-      // app. upsertGrid replaces a grid with the same id.
+      // app, hidden unless create() gets grid: true. upsertGrid replaces a grid
+      // with the same id.
       //   viewer.upsertGrid({ id: 'floor', plane: 'xy', origin: [0, 0, 0],
       //                       spacing: 5, divisions: 20, opacity: 0.55 });
       setGridVisible: function (visible) {
@@ -1829,7 +1846,7 @@
       setOriginAxesVisible: function (visible) {
         if (Module._set_origin_axes_visible_c) Module._set_origin_axes_visible_c(visible ? 1 : 0);
       },
-      // The small X/Y/Z gizmo in the corner of the view.
+      // The small X/Y/Z gizmo in the corner of the view (create option cornerAxis).
       setCornerAxisVisible: function (visible) {
         if (Module._ifcv_set_corner_axis_visible_c) Module._ifcv_set_corner_axis_visible_c(visible ? 1 : 0);
       },

@@ -197,7 +197,8 @@
     marquee: document.getElementById('marquee'),
     sidecarFormatVersion: SIDECAR_FORMAT_VERSION,
     exposeAsModuleGlobal: true,          // window.Module — used by the smoke tests
-    showSample: true,
+    // the full demo page: the sample and every overlay
+    showSample: true, grid: true, fog: true, cornerAxis: true, originAxes: true,
     print: function (t) { console.log(t); },
     // The wasm logs (incl. [info]) come through stderr; only redden the status
     // box on actual error/failure lines, not on every info message.
