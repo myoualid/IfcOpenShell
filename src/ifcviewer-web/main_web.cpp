@@ -1758,6 +1758,16 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_model_fade_c(int source_id, float 
     for (std::uint32_t session_model_id : g_app->federation.sessionModelIds(source_id))
         g_app->core.setModelFade(session_model_id, share, other_half != 0);
 }
+// Planet rim glow and haze: v = [cx, cy, cz, radius, thickness, strength,
+// r, g, b] (centre in viewer coordinates, metres; colour sRGB 0..1).
+// radius 0 turns it off.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_atmosphere_c(const float* v) {
+    if (!g_app || !v) return;
+    ViewportCore::AtmosphereSettings a;
+    for (int i = 0; i < 3; ++i) { a.center[i] = v[i]; a.color[i] = v[6 + i]; }
+    a.radius = v[3]; a.thickness = v[4]; a.strength = v[5];
+    g_app->core.setAtmosphere(a);
+}
 
 int main(int /*argc*/, char** /*argv*/) {
     Log::info() << "ifcviewer-web: starting";

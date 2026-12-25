@@ -105,6 +105,9 @@ struct FrameUniforms {
     float sky_zenith[4];       // rgb = linear zenith colour, w = sky on (0/1)
     float sky_horizon[4];      // rgb = linear horizon colour
     float sky_nadir[4];        // rgb = linear colour below the horizon
+    float atmosphere[4];       // xyz = planet centre (world), w = radius; 0 = off
+    float atmosphere_color[4]; // rgb = linear haze colour, w = thickness (m)
+    float atmosphere_bg[4];    // rgb = linear background colour, w = strength
 };
 static_assert(sizeof(FrameUniforms)
                   == 16 * sizeof(float)
@@ -116,6 +119,7 @@ static_assert(sizeof(FrameUniforms)
                    + 16 * sizeof(float)
                    + 4 * 4 * sizeof(float)
                    + 16 * sizeof(float)
+                   + 3 * 4 * sizeof(float)
                    + 3 * 4 * sizeof(float),
               "FrameUniforms must match WGSL layout");
 
@@ -498,6 +502,20 @@ public:
     };
     void setSky(const SkySettings& s);
     const SkySettings& sky() const { return sky_settings_; }
+
+    // A planet seen from far: a glow around its rim (drawn behind the scene,
+    // with or without the sky) and haze over its surface toward the limb.
+    // For a globe in a local frame (a viewer frame that follows the camera),
+    // the host moves `center` with the frame. radius 0 = off.
+    struct AtmosphereSettings {
+        float center[3]  = { 0.0f, 0.0f, 0.0f };   // world (viewer frame)
+        float radius     = 0.0f;                    // m; 0 = off
+        float thickness  = 60000.0f;                // m, 1/e height of the glow
+        float strength   = 1.0f;                    // 0..1
+        float color[3]   = { 0.45f, 0.65f, 1.0f };  // sRGB
+    };
+    void setAtmosphere(const AtmosphereSettings& a);
+    const AtmosphereSettings& atmosphere() const { return atmosphere_settings_; }
 
     // Order-independent transparency (weighted blended, McGuire & Bavoil
     // 2013). Off: translucent surfaces blend in draw order, so overlapping
@@ -1816,6 +1834,7 @@ private:
     float               shadow_scene_max_[3]     = {};
     GroundSettings      ground_settings_;
     SkySettings         sky_settings_;
+    AtmosphereSettings  atmosphere_settings_;
 
     // Order-independent transparency (ViewportOit.cpp).
     bool                oit_enabled_             = false;

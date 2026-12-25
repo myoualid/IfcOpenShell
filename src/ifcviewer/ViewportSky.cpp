@@ -38,6 +38,12 @@ void ViewportCore::setSky(const SkySettings& s) {
     host_->requestFrame();
 }
 
+void ViewportCore::setAtmosphere(const AtmosphereSettings& a) {
+    atmosphere_settings_ = a;
+    line_accum_count_ = 0;
+    host_->requestFrame();
+}
+
 bool ViewportCore::buildSkyPipeline() {
     if (!device_ || !main_shader_module_ || !frame_bgl_) return false;
 
@@ -85,7 +91,9 @@ void ViewportCore::releaseSkyResources() {
 }
 
 void ViewportCore::encodeSky(WGPURenderPassEncoder pass, const float clear_rgba[4]) {
-    if (!sky_settings_.enabled || !sky_pipeline_ || !frame_bind_group_) return;
+    const bool atmosphere = atmosphere_settings_.radius > 0.0f
+                         && atmosphere_settings_.strength > 0.0f;
+    if (!(sky_settings_.enabled || atmosphere) || !sky_pipeline_ || !frame_bind_group_) return;
     // A transparent snapshot asked for no background at all.
     if (clear_rgba[3] < 1.0f) return;
     wgpuRenderPassEncoderSetPipeline(pass, sky_pipeline_);

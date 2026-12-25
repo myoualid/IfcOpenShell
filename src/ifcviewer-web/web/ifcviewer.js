@@ -2562,6 +2562,19 @@
       setModelFade: function (sourceId, share, otherHalf) {
         Module._ifcv_set_model_fade_c(sourceId | 0, share == null ? -1 : +share, otherHalf ? 1 : 0);
       },
+      // A planet seen from far: a glow round its rim, behind the scene, and
+      // haze over its surface toward the limb and with distance.
+      //   { center: [x, y, z] (viewer coordinates), radius (m; 0 = off),
+      //     thickness (m, 1/e height of the glow), strength (0..1), color }
+      setAtmosphere: function (o) {
+        o = o || {};
+        const c = o.center || [0, 0, 0];
+        const v = [c[0], c[1], c[2], +(o.radius || 0),
+                   o.thickness !== undefined ? +o.thickness : 60000,
+                   o.strength !== undefined ? +o.strength : 1, 0.45, 0.65, 1.0];
+        if (o.color !== undefined) setRgb(v, 6, o.color, 'color');
+        writeFloats(Module._ifcv_set_atmosphere_c, v);
+      },
     };
 
     // The nav preset is pure button-table state on the wasm side, so it can be

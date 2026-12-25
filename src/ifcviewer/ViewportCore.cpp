@@ -1111,6 +1111,12 @@ struct FrameUniforms {
     sky_zenith:    vec4<f32>,
     sky_horizon:   vec4<f32>,
     sky_nadir:     vec4<f32>,
+    // Planet rim glow and surface haze (setAtmosphere): xyz = centre,
+    // w = radius (0 = off); colour rgb linear, w = thickness (m);
+    // background rgb linear (when the sky is off), w = strength.
+    atmosphere:       vec4<f32>,
+    atmosphere_color: vec4<f32>,
+    atmosphere_bg:    vec4<f32>,
 };
 
 // Returns true if `world` lies on the positive (clipped-away) side of any
@@ -1255,6 +1261,23 @@ fn fadeHidden(fade: u32, frag: vec2<f32>) -> bool {
     // (normal) and one at share 1 - s (other) draw every pixel exactly once.
     let below = t < f32(fade & 0xFFFFu) / 65535.0;
     return select(!below, below, (fade & 0x10000u) != 0u);
+}
+
+// Haze over a planet's surface (setAtmosphere), thicker toward the limb and
+// with distance. 0 when the atmosphere is off.
+fn atmosphereHaze(world: vec3<f32>) -> f32 {
+    let R = u_frame.atmosphere.w;
+    if (R <= 0.0) { return 0.0; }
+    let thick = max(u_frame.atmosphere_color.w, 1.0);
+    let eye = u_frame.eye.xyz;
+    let up = normalize(world - u_frame.atmosphere.xyz);
+    let v = world - eye;
+    let dist = length(v);
+    let graze = 1.0 - abs(dot(up, v / max(dist, 1e-3)));
+    let altitude = max(length(eye - u_frame.atmosphere.xyz) - R, 0.0);
+    let far_out = smoothstep(2.0 * thick, 20.0 * thick, altitude);
+    let deep = 1.0 - exp(-dist / (30.0 * thick));
+    return clamp(u_frame.atmosphere_bg.w * (0.07 * deep + 0.93 * pow(graze, 3.0)) * far_out * deep, 0.0, 0.85);
 }
 
 // Normal of the fragment's triangle, facing the viewer.
@@ -1564,6 +1587,12 @@ fn shadeSurface(in: VsOut, front_facing: bool) -> vec4<f32> {
     // state.
     // A reflective surface reflects more at grazing angles: glass seen edge-on
     // reads more opaque, as it does in life.
+    // Planet haze, in the space of `color` (the sky colours are linear).
+    let haze = atmosphereHaze(in.world_pos);
+    if (haze > 0.0) {
+        let hc = u_frame.atmosphere_color.xyz;
+        color = mix(color, select(pow(hc, vec3<f32>(1.0 / 2.2)), hc, encoded_out), haze);
+    }
     let alpha_out = min(base_alpha + (1.0 - base_alpha) * fres, u_frame.xray_alpha_cap);
     return vec4<f32>(select(srgbToLinear(color), color, encoded_out), alpha_out);
 }
@@ -1837,10 +1866,23 @@ fn fs_sky(in: VsOutSky) -> @location(0) vec4<f32> {
     let b = u_frame.inv_view_proj * vec4<f32>(in.ndc, 0.0, 1.0);
     let d = normalize(b.xyz / b.w - a.xyz / a.w);
     var c: vec3<f32>;
-    if (d.z >= 0.0) {
+    if (u_frame.sky_zenith.w < 0.5) {
+        c = u_frame.atmosphere_bg.xyz;   // the sky is off: the atmosphere alone
+    } else if (d.z >= 0.0) {
         c = mix(u_frame.sky_horizon.xyz, u_frame.sky_zenith.xyz, sqrt(d.z));
     } else {
         c = mix(u_frame.sky_horizon.xyz, u_frame.sky_nadir.xyz, sqrt(min(-d.z * 4.0, 1.0)));
+    }
+    // Planet rim: the glow falls off with the height of the ray's closest
+    // approach above the surface. A ray that meets the planet is covered by
+    // it (or shows the glow where no surface is drawn yet).
+    let R = u_frame.atmosphere.w;
+    if (R > 0.0) {
+        let o = u_frame.eye.xyz - u_frame.atmosphere.xyz;
+        let tc = max(-dot(o, d), 0.0);
+        let h = max(length(o + d * tc) - R, 0.0);
+        let glow = u_frame.atmosphere_bg.w * exp(-h / max(u_frame.atmosphere_color.w, 1.0));
+        c = mix(c, u_frame.atmosphere_color.xyz, clamp(glow, 0.0, 1.0));
     }
     return vec4<f32>(c, 1.0);
 }
@@ -2300,6 +2342,17 @@ void ViewportCore::updateFrameUniforms() {
             u.sky_nadir[i]   = srgbToLinearScalar(sk.nadir[i]);
         }
         u.sky_zenith[3] = sk.enabled && sky_pipeline_ ? 1.0f : 0.0f;
+
+        const AtmosphereSettings& at = atmosphere_settings_;
+        const bool atm_on = at.radius > 0.0f && at.strength > 0.0f;
+        for (int i = 0; i < 3; ++i) {
+            u.atmosphere[i]       = at.center[i];
+            u.atmosphere_color[i] = srgbToLinearScalar(at.color[i]);
+            u.atmosphere_bg[i]    = srgbToLinearScalar(background_color_[i]);
+        }
+        u.atmosphere[3]       = atm_on ? at.radius : 0.0f;
+        u.atmosphere_color[3] = std::max(at.thickness, 1.0f);
+        u.atmosphere_bg[3]    = std::clamp(at.strength, 0.0f, 1.0f);
     }
     {
         const float* mn = shadow_scene_min_;
