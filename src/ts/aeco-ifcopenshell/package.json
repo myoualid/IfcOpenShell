@@ -1,6 +1,6 @@
 {
   "name": "@aeco-dev/ifcopenshell",
-  "version": "0.9.0-horsepower",
+  "version": "0.9.0-horsepower.1",
   "description": "IfcOpenShell for JavaScript and the browser, with experimental features that upstream does not have yet",
   "license": "LGPL-3.0-or-later",
   "repository": {
