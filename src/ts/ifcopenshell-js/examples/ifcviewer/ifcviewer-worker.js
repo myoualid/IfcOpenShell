@@ -1,6 +1,6 @@
 // This file was generated with the assistance of an AI coding tool.
 
-// What ifcviewer.html asks IfcOpenShell about an open .ifc: its geometry and its
+// What index.html asks IfcOpenShell about an open .ifc: its geometry and its
 // data. A file that is viewed is open in a worker of its own, so the page stays free.
 // A file that is edited is open in the page, that imports this file: see #editor there.
 
@@ -16,7 +16,7 @@ export const files = new Map(); // each open file by its native pointer: { file,
 export async function load( ...paths ) {
 
 	const modules = [];
-	for ( const path of paths ) modules.push( await bring( new URL( `../aeco-ifcopenshell/package/${ path }`, import.meta.url ).href ) );
+	for ( const path of paths ) modules.push( await bring( `@aeco-dev/ifcopenshell/${ path }` ) );
 	return modules;
 
 }
@@ -24,7 +24,7 @@ export async function load( ...paths ) {
 export const util = ( ...names ) => load( ...names.map( ( name ) => `dist/util/${ name }.js` ) );
 
 // IfcOpenShell itself, once. files: the wasm files by address. What is not in there is downloaded when it is needed.
-export function start( { kind, files }, importer = bring ) {
+export function start( { kind, files, imports }, importer = bring ) {
 
 	bring = importer;
 	Object.assign( stock, files );
@@ -34,7 +34,8 @@ export function start( { kind, files }, importer = bring ) {
 		const assets = await resolveWasmAssets();
 		const pluginLoader = async ( url ) => stock[ url ] ? new Uint8Array( await stock[ url ].arrayBuffer() ) : assets.pluginLoader( url );
 		const wasmBinary = await pluginLoader( assets.wasmUrl );
-		( { raw, fs } = await init( { wasmAssets: { ...assets, initModule: ( options ) => assets.initModule( { ...options, wasmBinary } ) }, pluginLoader } ) );
+		const mainScriptUrlOrBlob = new Blob( [ `import '${ new URL( imports.imports[ '@aeco-dev/ifcopenshell/wasm-threads/thread' ], import.meta.url ) }';` ], { type: 'text/javascript' } ); // for the threads: a worker cannot start from a file of another site, but it can import one
+		( { raw, fs } = await init( { wasmAssets: { ...assets, initModule: ( options ) => assets.initModule( { ...options, wasmBinary, mainScriptUrlOrBlob } ) }, pluginLoader } ) );
 
 	} )();
 
@@ -690,7 +691,7 @@ if ( ! self.document ) {
 
 	async function begin( setup ) {
 
-		await import( 'https://cdn.jsdelivr.net/npm/es-module-shims@2.8.4/dist/es-module-shims.js' ); // an import map does not reach a worker, and the package needs one
+		await import( new URL( setup.imports.imports[ 'es-module-shims' ], location.href ).href ); // an import map does not reach a worker, and the package needs one
 		importShim.addImportMap( setup.imports );
 		await start( setup, ( address ) => importShim( address ) );
 		const { times, ...opened } = await open( setup, true );

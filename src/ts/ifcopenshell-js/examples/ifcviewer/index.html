@@ -2,10 +2,11 @@
 <!--
 This file was generated with the assistance of an AI coding tool.
 
-A full-screen viewer: opens an .ifc with the wasm of ../aeco-ifcopenshell/package,
-streams its geometry into the view and saves it as .ifcview. Assemble that package
-first, then:
+A full-screen viewer: opens an .ifc with the wasm of IfcOpenShell, streams its geometry
+into the view and saves it as .ifcview. It imports its packages by name, and deps.js
+says where they are. From the folder of ifcopenshell-js, fill vendor/ and open the page:
 
+	node scripts/link-ifcviewer.mjs
 	node scripts/serve.mjs
 -->
 <html lang="en">
@@ -13,15 +14,17 @@ first, then:
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IfcOpenShell viewer</title>
-<link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,300,0,0&icon_names=account_tree,add,add_circle,architecture,arrow_back,arrow_downward,arrow_forward,arrow_selector_tool,arrow_upward,category,center_focus_strong,chevron_left,chevron_right,close,close_fullscreen,content_cut,delete,deployed_code,desktop_windows,download,edit,fit_screen,flight,flip,floor,folder_open,frame_inspect,fullscreen,layers,map,memory,mouse,note_add,opacity,open_in_full,redo,remove,save,settings,speed,straighten,undo,visibility,visibility_off&display=block">
-<link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..600&display=swap">
-<!-- the property helpers of IfcOpenShell import these by name -->
-<script type="importmap">
-{ "imports": {
-	"@aeco-dev/ifcopenshell/wasm": "../aeco-ifcopenshell/package/wasm/browser.js",
-	"@aeco-dev/ifcopenshell/wasm/api": "../aeco-ifcopenshell/package/wasm/wasm/ifcopenshell_api.mjs",
-	"temporal-polyfill": "https://cdn.jsdelivr.net/npm/temporal-polyfill@1.0.8/+esm"
-} }
+<link rel="icon" href="data:,">
+<script>
+	// Many hosts let a browser keep a .js file for days, and it then runs old files with new ones. This page is
+	// always asked for again, so it asks for its own two files by a new address, and deps.js names the rest by version.
+	document.write( `<script src="deps.js?${ Date.now() }"><\/script>` );
+</script>
+<script>
+	DEPS.imports[ 'ifcviewer-worker' ] = `./ifcviewer-worker.js?${ Date.now() }`;
+	// A module may import by name only after the import map is there.
+	document.head.append( Object.assign( document.createElement( 'script' ), { type: 'importmap', textContent: JSON.stringify( { imports: DEPS.imports } ) } ) );
+	for ( const href of DEPS.styles ) document.head.append( Object.assign( document.createElement( 'link' ), { rel: 'stylesheet', crossOrigin: 'anonymous', blocking: 'render', href } ) );
 </script>
 <style>
 	:root { --ink: #10151c; --dim: #434c58; --line: rgb(20 35 55 / 13%); --fill: rgb(80 95 115 / 15%); --accent: #0a6cff; --on: #1a7f37; --off: #6b7683; --snap: #d95f00; --haze: rgb(228 233 237 / 62%); }
@@ -552,8 +555,6 @@ first, then:
 <div id="drop">Drop to open</div>
 <input type="file" id="files" accept=".ifc,.ifcview" multiple hidden>
 
-<script crossorigin src="https://cdn.jsdelivr.net/npm/@aeco-dev/viewer@0.0.0-alpha.20261212/dist/IfcViewerWeb.js"></script>
-<script crossorigin src="https://cdn.jsdelivr.net/npm/@aeco-dev/viewer@0.0.0-alpha.20261212/dist/ifcviewer.js"></script>
 <script type="module">
 const $ = ( id ) => document.getElementById( id );
 const canvas = $( 'viewer-canvas' );
@@ -563,12 +564,20 @@ const ms = ( t0 ) => `${ ( performance.now() - t0 ).toFixed( 0 ) } ms`;
 // The view: a grid, the axes, and a fog that the grid fades into. The rest is off until
 // the settings turn it on.
 const haze = '#e4e9ed'; // the background, which is what the fog ends in
-const viewerUrl = document.querySelector( 'script[src$="/IfcViewerWeb.js"]' ).src.replace( 'IfcViewerWeb.js', '' );
+const viewerUrl = import.meta.resolve( '@aeco-dev/viewer/dist/' );
+await Promise.all( [ 'IfcViewerWeb.js', 'ifcviewer.js' ].map( ( name ) => new Promise( ( resolve, reject ) => {
+
+	// not modules: they run in this order, and make IfcViewer
+	document.head.append( Object.assign( document.createElement( 'script' ), { src: viewerUrl + name, crossOrigin: 'anonymous', async: false, onload: resolve, onerror: () => reject( new Error( `${ name } does not download` ) ) } ) );
+
+} ) ) );
 const build = await fetch( `${ viewerUrl }build.json` ).then( ( r ) => r.json() );
+const viewerWasm = await fetch( `${ viewerUrl }IfcViewerWeb.wasm` ).then( ( r ) => r.arrayBuffer() );
 const viewer = await IfcViewer.create( {
 	canvas,
 	marquee: $( 'marquee' ),
 	sidecarFormatVersion: build.sidecarFormatVersion,
+	moduleFactory: ( options ) => createIfcViewer( { ...options, wasmBinary: viewerWasm } ), // by itself it wants a server that knows the type of .wasm
 	navPreset: 'map', // a left click selects, a left drag orbits
 	grid: true,
 	originAxes: true,
@@ -3379,7 +3388,7 @@ const PLUGINS = { kernel: [ 'kernel' ], schema: [ 'schema', 'mapping' ] };
 async function download( type, name ) {
 
 	const kind = picked( 'build' );
-	const { wasmUrl, manifest } = packages[ kind ] ??= await ( await import( `${ PACKAGE }/${ kind }/browser.js` ) ).resolveWasmAssets();
+	const { wasmUrl, manifest } = packages[ kind ] ??= await ( await import( `@aeco-dev/ifcopenshell/${ kind }/browser.js` ) ).resolveWasmAssets();
 	await fetchOnce( wasmUrl, 'IfcOpenShell' );
 	for ( const plugin of PLUGINS[ type ] ) await fetchOnce( manifest[ plugin ][ name ].wasm, labelOf( switchOf( type, name ) ) );
 
@@ -3441,7 +3450,6 @@ $( 'choices' ).addEventListener( 'change', async ( { target } ) => {
 
 // IfcOpenShell. Its wasm files are fetched once, each: the workers get the bytes,
 // and the digest is for the name of what is saved.
-const PACKAGE = '../aeco-ifcopenshell/package';
 const packages = {}; // by build: where its files are
 const fetched = {}; // by address: { blob, digest }
 const digest = async ( bytes ) => crypto.subtle && Array.from( new Uint8Array( await crypto.subtle.digest( 'SHA-256', bytes ) ), ( byte ) => byte.toString( 16 ).padStart( 2, '0' ) ).join( '' );
@@ -3459,7 +3467,7 @@ async function fetchOnce( url, label ) {
 // An .ifc is open in a worker of its own to view it, and in the page to edit it. Both
 // answer the same: ask() runs a job there, and each() gets the parts of a stream as they come.
 const openFile = ( setup ) => editing ? openInPage( setup ) : openInWorker( setup );
-const WORKER = new URL( 'ifcviewer-worker.js', document.baseURI ).href;
+const WORKER = import.meta.resolve( 'ifcviewer-worker' );
 function openInWorker( setup ) {
 
 	const worker = new Worker( WORKER, { type: 'module' } );
@@ -3704,7 +3712,7 @@ async function savedName( { input, kind, plugins, library } ) {
 
 	const { wasmUrl, manifest } = packages[ kind ];
 	const files = [ wasmUrl, ...plugins.map( ( [ type, name ] ) => manifest[ type ][ name ].wasm ) ].map( ( url ) => fetched[ url ].digest );
-	for ( const url of [ `${ viewerUrl }IfcViewerWeb.wasm`, WORKER ] ) files.push( await digest( await ( await fetch( url ) ).arrayBuffer() ) );
+	for ( const bytes of [ viewerWasm, await ( await fetch( WORKER ) ).arrayBuffer() ] ) files.push( await digest( bytes ) );
 	return `${ await digest( await input.arrayBuffer() ) } ${ library } ${ kind } ${ await digest( new TextEncoder().encode( files.join() ) ) }.ifcview`;
 
 }
@@ -3897,7 +3905,7 @@ async function setupOf( input ) {
 // Without saved geometry it is built and saved. A worker takes about 1 GB for a file
 // of 100 MB, and threads more: with too many, the computer runs out of memory and gets slower.
 const LARGE = 16 * 1048576; // bytes
-const imports = JSON.parse( document.querySelector( '[type=importmap]' ).textContent );
+const imports = { imports: DEPS.imports };
 async function openIfc( input, follow ) {
 
 	const setup = await setupOf( input );
@@ -4210,7 +4218,7 @@ window.page = { viewer, open, models: () => models, editor: () => bench?.started
 <!-- The edits, with the api and util packages of IfcOpenShell. openInPage() runs this in a frame. -->
 <template id="editor">
 <script type="module">
-import { JOBS, alongOf, bytesOf, close, files, framesOf, isPlaced, keep, layersOf, load, loadPlugins, open, present, profileOf, reach, start, toolOf, turnsOf, usersOf, util } from './ifcviewer-worker.js';
+import { JOBS, alongOf, bytesOf, close, files, framesOf, isPlaced, keep, layersOf, load, loadPlugins, open, present, profileOf, reach, start, toolOf, turnsOf, usersOf, util } from 'ifcviewer-worker';
 
 const api = ( ...names ) => load( ...names.map( ( name ) => `dist/api/${ name }/index.js` ) );
 
@@ -5354,7 +5362,7 @@ function loadTemplates( { schema } ) {
 	return templates[ schema ] ??= ( async () => {
 
 		const [ name, its ] = { ifc2x3: [ 'Pset_IFC2X3.ifc', 'ifc4x3_add2' ], ifc4: [ 'Pset_IFC4_ADD2.ifc', 'ifc4' ], ifc4x3_add2: [ 'Pset_IFC4X3.ifc', 'ifc4x3_add2' ] }[ schema ]; // its: the schema of the templates themselves
-		const response = await fetch( `../aeco-ifcopenshell/package/dist/util/schema/${ name }` );
+		const response = await fetch( import.meta.resolve( `@aeco-dev/ifcopenshell/dist/util/schema/${ name }` ) );
 		if ( ! response.ok ) throw new Error( `${ name } does not download` );
 		const [ { registerResource } ] = await load( 'dist/index.js' );
 		await loadPlugins( [ [ 'schema', its ] ] );

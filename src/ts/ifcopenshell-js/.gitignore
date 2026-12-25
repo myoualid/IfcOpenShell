@@ -1,3 +1,8 @@
 node_modules/
 dist/
 *.tsbuildinfo
+# links, made by scripts/link-ifcviewer.mjs
+/examples/ifcviewer-npm/index.html
+/examples/ifcviewer-npm/ifcviewer-worker.js
+/examples/ifcviewer/vendor/SOURCES.txt
+/examples/ifcviewer/vendor/build-*/

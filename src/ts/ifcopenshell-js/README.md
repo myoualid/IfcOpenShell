@@ -128,6 +128,8 @@ editQtos(file, quantify(file, file.byType('IfcWall'), IFC4QtoBaseQuantities));
 
 [`examples/threejs.html`](./examples/threejs.html) and [`examples/babylon.html`](./examples/babylon.html) load `ifcopenshell` and `@ifcopenshell/wasm` from the jsDelivr CDN. Serve `src/ts` over HTTP and open either page.
 
+[`examples/ifcviewer`](./examples/ifcviewer) is a full viewer and editor. It imports its packages by name, and its `deps.js` says where they are: in `vendor/`, with local builds. `examples/ifcviewer-npm` is the same page with the packages of npm. `node scripts/link-ifcviewer.mjs` completes both folders, and `node scripts/serve.mjs` opens the first one.
+
 ## Documentation
 
 See [IfcOpenShell JS/TS documentation](https://docs.ifcopenshell.org/ifcopenshell-js.html)
