@@ -12,6 +12,9 @@ async function load(page) {
   await page.goto('/scripting.html');
   await page.waitForFunction(() => !!(window.viewer && window.viewer.isLive()),
                              null, { timeout: 30_000 });
+  await page.waitForFunction(() => document.getElementById('sample-btn').onclick,
+                             null, { timeout: 30_000 });
+  await page.click('#sample-btn');
   await page.waitForTimeout(1500);
 }
 
@@ -87,7 +90,7 @@ test('clicking a cap selects the object it cuts through', async ({ page }) => {
 
   // The beam's cut face now sits where the middle of the beam was. The right
   // button selects in the default nav preset.
-  await page.mouse.click(...at(0.41, 0.452), { button: 'right' });
+  await page.mouse.click(...at(0.385, 0.452), { button: 'right' });
   await settle(page);
 
   const picked = await page.evaluate(async () => {

@@ -25,6 +25,9 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/scripting.html');
   await page.waitForFunction(() => !!(window.viewer && window.viewer.isLive()),
                              null, { timeout: 30_000 });
+  await page.waitForFunction(() => document.getElementById('sample-btn').onclick,
+                             null, { timeout: 30_000 });
+  await page.click('#sample-btn');
   await page.waitForTimeout(1500);
 });
 
