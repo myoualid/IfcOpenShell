@@ -205,7 +205,7 @@ TEST_CASE("reorderIfcViewByMorton lays meshes out contiguously per the loader", 
     for (std::uint32_t i = 0; i < n; ++i) REQUIRE(order[i] == i);
 }
 
-TEST_CASE("reorderIfcViewByMorton is a no-op for trivial inputs", "[layout]") {
+TEST_CASE("reorderIfcViewByMorton keeps trivial inputs and gives one mesh its chunk", "[layout]") {
     IfcViewData empty;
     reorderIfcViewByMorton(empty);
     REQUIRE(empty.meshes.empty());
@@ -213,6 +213,9 @@ TEST_CASE("reorderIfcViewByMorton is a no-op for trivial inputs", "[layout]") {
     IfcViewData one = buildFixture();
     one.meshes.resize(1);
     const auto v = one.vertices;
-    reorderIfcViewByMorton(one);  // n < 2 path doesn't touch anything
+    reorderIfcViewByMorton(one);  // one mesh: the geometry stays, one chunk names it
     REQUIRE(one.vertices == v);
+    REQUIRE(one.chunks.size() == 1);
+    REQUIRE(one.chunks[0].first_mesh == 0);
+    REQUIRE(one.chunks[0].mesh_count == 1);
 }
