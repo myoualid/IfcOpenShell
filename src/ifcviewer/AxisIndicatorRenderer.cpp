@@ -18,6 +18,7 @@
  ********************************************************************************/
 
 #include "AxisIndicatorRenderer.h"
+#include "DepthConvention.h"
 #include "WgpuDynamicOffsets.h"
 
 #include <algorithm>
@@ -274,9 +275,9 @@ bool AxisIndicatorRenderer::init(WGPUDevice device, WGPUQueue queue,
         rp.multisample.mask    = 0xFFFFFFFFu;
         out = wgpuDeviceCreateRenderPipeline(device_, &rp);
     };
-    build_pivot(WGPUCompareFunction_LessEqual,
+    build_pivot(ifcviewer::depth::kNearerOrEqual,
                 "ifcviewer-wgpu.axis_pivot_pipeline", pivot_pipeline_);
-    build_pivot(WGPUCompareFunction_GreaterEqual,
+    build_pivot(ifcviewer::depth::kFartherOrEqual,
                 "ifcviewer-wgpu.axis_pivot_xray_pipeline", pivot_xray_pipeline_);
 
     // Corner: resolved surface, no depth, sampleCount=1.

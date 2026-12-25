@@ -201,6 +201,7 @@ if(EMSCRIPTEN)
 endif()
 set(IFCVIEWER_CORE_HEADERS
     AxisIndicatorRenderer.h
+    DepthConvention.h
     BufferPool.h
     CameraMath.h
     ChunkPlanner.h

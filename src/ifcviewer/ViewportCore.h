@@ -57,6 +57,7 @@
 #include "SectionCapRenderer.h"
 #include "SectionGizmoRenderer.h"
 #include "SectionPlane.h"
+#include "DepthConvention.h"
 #include "SelectionState.h"
 #include "Stopwatch.h"
 #include "IfcViewReader.h"
@@ -202,6 +203,12 @@ public:
     // VP into 2D pixels — the streaming loader's priority signal.
     void buildViewProj(Eigen::Matrix4f& view_out,
                        Eigen::Matrix4f& proj_out) const;
+    // Near and far planes of the perspective projection for the camera and
+    // the scene as they are now: camera_near_ / camera_far_ at least, pushed
+    // out to the visible models' bounds (fitClipRange in CameraMath.h) so
+    // depth precision holds at site and city scale. buildViewProj and the
+    // depth-edge pass both read it, so they cannot disagree.
+    void cameraClipRange(float& near_out, float& far_out) const;
     bool computeSceneAabb(float mn[3], float mx[3]) const;
     // The same union restricted to `session_model_ids`. Unknown ids contribute
     // nothing; false means none of them resolved to any geometry. Unlike
@@ -1366,6 +1373,7 @@ private:
     WGPUPipelineLayout  edge_pipeline_layout_ = nullptr;
     WGPURenderPipeline  edge_pipeline_        = nullptr;
     WGPUBindGroup       edge_bind_group_      = nullptr;
+    WGPUBuffer          edge_uniform_buffer_  = nullptr;   // near, far (see EDGE_WGSL)
     bool                edges_enabled_        = true;
 
     // Selection silhouette outline. The mask is rendered multisampled so it
@@ -1792,6 +1800,8 @@ private:
     float camera_yaw_deg_    = 45.0f;
     float camera_pitch_deg_  = 30.0f;
     float camera_fov_y_deg_  = 45.0f;
+    // The least near and far distances. The planes in use are fitted to the
+    // scene on top of these: see cameraClipRange.
     float camera_near_       = 0.1f;
     float camera_far_        = 10000.0f;
     // Fly-camera move speed (m/s), wheel-adjustable via flyAdjustSpeed. Shared

@@ -21,6 +21,7 @@
 // This file was generated with the assistance of an AI coding tool.
 
 #include "SectionCapRenderer.h"
+#include "DepthConvention.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -144,10 +145,11 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> FsOut {
     if (acc.a < kMinOpacity) { discard; }
 
     // The pixel's view ray, from the near plane (t = 0) to the far (t = 1).
+    // Reversed depth (DepthConvention.h): NDC z is 1 at the near plane.
     let size = vec2<f32>(textureDimensions(accum));
     let ndc  = vec2<f32>(pos.x / size.x * 2.0 - 1.0, 1.0 - pos.y / size.y * 2.0);
-    let o4   = u.inv_view_proj * vec4<f32>(ndc, 0.0, 1.0);
-    let f4   = u.inv_view_proj * vec4<f32>(ndc, 1.0, 1.0);
+    let o4   = u.inv_view_proj * vec4<f32>(ndc, 1.0, 1.0);
+    let f4   = u.inv_view_proj * vec4<f32>(ndc, 0.0, 1.0);
     let o    = o4.xyz / o4.w;
     let dir  = f4.xyz / f4.w - o;
 
@@ -370,8 +372,8 @@ bool SectionCapRenderer::rayEntry(const Eigen::Matrix4f& view_proj,
                                   float ndc_x, float ndc_y,
                                   Eigen::Vector3f& point_out, Eigen::Vector3f& normal_out) {
     const Eigen::Matrix4f inv = view_proj.inverse();
-    const Eigen::Vector4f o4 = inv * Eigen::Vector4f(ndc_x, ndc_y, 0.0f, 1.0f);
-    const Eigen::Vector4f f4 = inv * Eigen::Vector4f(ndc_x, ndc_y, 1.0f, 1.0f);
+    const Eigen::Vector4f o4 = inv * Eigen::Vector4f(ndc_x, ndc_y, ifcviewer::depth::kNear, 1.0f);
+    const Eigen::Vector4f f4 = inv * Eigen::Vector4f(ndc_x, ndc_y, ifcviewer::depth::kClearFar, 1.0f);
     const Eigen::Vector3f o   = o4.head<3>() / o4.w();
     const Eigen::Vector3f dir = f4.head<3>() / f4.w() - o;
 

@@ -247,6 +247,45 @@ void ViewportCore::setModelTransformation(uint32_t session_model_id,
 
 // ---- Camera math ----------------------------------------------------------
 
+void ViewportCore::cameraClipRange(float& near_out, float& far_out) const {
+    near_out = camera_near_;
+    far_out  = camera_far_;
+    // The visible models' bounds from the chunk boxes: a few per model, where
+    // the instances are one per placed product and this runs several times a
+    // frame. A model with no chunk plan falls back to its instances.
+    float mn[3], mx[3];
+    for (int a = 0; a < 3; ++a) {
+        mn[a] =  std::numeric_limits<float>::infinity();
+        mx[a] = -std::numeric_limits<float>::infinity();
+    }
+    auto fold = [&](const float lo[3], const float hi[3]) {
+        if (!(lo[0] <= hi[0])) return;   // an empty chunk keeps its inverted box
+        for (int a = 0; a < 3; ++a) {
+            mn[a] = std::min(mn[a], lo[a]);
+            mx[a] = std::max(mx[a], hi[a]);
+        }
+    };
+    for (const auto& [session_model_id, m] : models_gpu_) {
+        if (m.hidden) continue;
+        if (!m.chunks.empty()) {
+            for (const auto& c : m.chunks) fold(c.aabb_min, c.aabb_max);
+        } else {
+            for (const auto& inst : m.instances) fold(inst.world_aabb_min, inst.world_aabb_max);
+        }
+    }
+    if (!(mn[0] <= mx[0])) return;
+    const Eigen::Vector3f eye = orbitEye(camera_target_, camera_distance_,
+                                         camera_yaw_deg_, camera_pitch_deg_);
+    const float aspect = (configured_h_ > 0)
+                            ? float(configured_w_) / float(configured_h_)
+                            : 1.0f;
+    const float tan_half = std::tan(camera_fov_y_deg_ * 0.5f * kPiF / 180.0f);
+    const float cos_half_diagonal =
+        1.0f / std::sqrt(1.0f + tan_half * tan_half * (1.0f + aspect * aspect));
+    fitClipRange(eye, camera_distance_, mn, mx, camera_near_, camera_far_, near_out, far_out,
+                 cos_half_diagonal);
+}
+
 void ViewportCore::buildViewProj(Eigen::Matrix4f& view_out,
                                  Eigen::Matrix4f& proj_out) const {
     const Eigen::Vector3f target(camera_target_[0], camera_target_[1], camera_target_[2]);
@@ -269,14 +308,17 @@ void ViewportCore::buildViewProj(Eigen::Matrix4f& view_out,
             * std::tan(camera_fov_y_deg_ * 0.5f * kDeg2Rad);
         const float half_w = half_h * aspect;
         const float depth  = camera_distance_ * 10.0f;
-        p = orthoGL(-half_w, half_w, -half_h, half_h, -depth, depth);
+        // GL depth [-1, 1] to reversed WebGPU depth [1, 0].
+        Eigen::Matrix4f z_remap = Eigen::Matrix4f::Identity();
+        z_remap(2, 2) = -0.5f;
+        z_remap(2, 3) =  0.5f;
+        p = z_remap * orthoGL(-half_w, half_w, -half_h, half_h, -depth, depth);
     } else {
-        p = perspectiveYFovGL(camera_fov_y_deg_, aspect, camera_near_, camera_far_);
+        float near_plane, far_plane;
+        cameraClipRange(near_plane, far_plane);
+        p = perspectiveYFovReversedZ(camera_fov_y_deg_, aspect, near_plane, far_plane);
     }
-    Eigen::Matrix4f z_remap = Eigen::Matrix4f::Identity();
-    z_remap(2, 2) = 0.5f;
-    z_remap(2, 3) = 0.5f;
-    proj_out = z_remap * p;
+    proj_out = p;
 }
 
 bool ViewportCore::computeSceneAabb(float mn[3], float mx[3]) const {
@@ -1388,7 +1430,7 @@ bool ViewportCore::buildPipelines() {
     WGPUDepthStencilState depth = {};
     depth.format              = WGPUTextureFormat_Depth32Float;
     depth.depthWriteEnabled   = WGPUOptionalBool_True;
-    depth.depthCompare        = WGPUCompareFunction_Less;
+    depth.depthCompare        = ifcviewer::depth::kNearer;
     depth.stencilFront.compare = WGPUCompareFunction_Always;
     depth.stencilBack.compare  = WGPUCompareFunction_Always;
 
@@ -4840,14 +4882,16 @@ fn fs_main(in: VsOut) -> @builtin(frag_depth) f32 {
     let sy0 = (dst_y * u_hiz.src_h) / u_hiz.dst_h;
     let sy1 = ((dst_y + 1u) * u_hiz.src_h) / u_hiz.dst_h;
 
-    var max_d: f32 = 0.0;
+    // The farthest depth in the block. Depth is reversed (0 = far), so that
+    // is the minimum.
+    var far_d: f32 = 1.0;
     for (var y: u32 = sy0; y < sy1; y = y + 1u) {
         for (var x: u32 = sx0; x < sx1; x = x + 1u) {
             let d = textureLoad(src_depth, vec2<i32>(i32(x), i32(y)), 0);
-            max_d = max(max_d, d);
+            far_d = min(far_d, d);
         }
     }
-    return max_d;
+    return far_d;
 }
 )";
 
@@ -5184,7 +5228,8 @@ void ViewportCore::drainHizReadbacks() {
                     const float b = src[y0 * prev_w + x1];
                     const float c = src[y1 * prev_w + x0];
                     const float d = src[y1 * prev_w + x1];
-                    dst[y * this_w + x] = std::max(std::max(a, b), std::max(c, d));
+                    // Farthest of the four; depth is reversed (0 = far).
+                    dst[y * this_w + x] = std::min(std::min(a, b), std::min(c, d));
                 }
             }
         }
@@ -5198,9 +5243,9 @@ void ViewportCore::drainHizReadbacks() {
 bool ViewportCore::aabbOccludedByHiz(const float mn[3], const float mx[3]) const {
     if (!hiz_valid_ || hiz_mip_offset_.empty()) return false;
 
-    // Project the 8 corners of the AABB. Track min/max NDC x,y, min
-    // projected z (nearest point to the camera), and whether any
-    // corner has clip.w <= 0 (straddles near plane).
+    // Project the 8 corners of the AABB. Track min/max NDC x,y, the
+    // nearest projected z (the largest: depth is reversed, 1 = near), and
+    // whether any corner has clip.w <= 0 (straddles near plane).
     const float* m = hiz_vp_.data();
     auto applyVp = [m](float x, float y, float z, float out[4]) {
         out[0] = m[0]*x + m[4]*y + m[8] *z + m[12];
@@ -5213,7 +5258,7 @@ bool ViewportCore::aabbOccludedByHiz(const float mn[3], const float mx[3]) const
     float ny_lo =  std::numeric_limits<float>::infinity();
     float nx_hi = -std::numeric_limits<float>::infinity();
     float ny_hi = -std::numeric_limits<float>::infinity();
-    float min_z =  std::numeric_limits<float>::infinity();
+    float near_z = -std::numeric_limits<float>::infinity();
     for (int i = 0; i < 8; ++i) {
         const float x = (i & 1) ? mx[0] : mn[0];
         const float y = (i & 2) ? mx[1] : mn[1];
@@ -5228,11 +5273,11 @@ bool ViewportCore::aabbOccludedByHiz(const float mn[3], const float mx[3]) const
         ny_lo = std::min(ny_lo, ndc_y);
         nx_hi = std::max(nx_hi, ndc_x);
         ny_hi = std::max(ny_hi, ndc_y);
-        min_z = std::min(min_z, ndc_z);
+        near_z = std::max(near_z, ndc_z);
     }
 
     if (nx_hi < -1.0f || nx_lo > 1.0f || ny_hi < -1.0f || ny_lo > 1.0f) return false;
-    if (min_z < 0.0f) return false;
+    if (near_z > 1.0f) return false;   // in front of the near plane
 
     // NDC y is +up; HiZ-texture y is +down (framebuffer-space frag
     // coords). v = 0.5 * (1 - ny) gives the mapping.
@@ -5263,16 +5308,16 @@ bool ViewportCore::aabbOccludedByHiz(const float mn[3], const float mx[3]) const
     if (lx0 > lx1 || ly0 > ly1) return false;
 
     const float* level_data = &hiz_pyramid_[hiz_mip_offset_[level]];
-    float max_d = 0.0f;
+    float far_d = 1.0f;
     for (int y = ly0; y <= ly1; ++y) {
         for (int x = lx0; x <= lx1; ++x) {
-            max_d = std::max(max_d, level_data[y * int(lw) + x]);
+            far_d = std::min(far_d, level_data[y * int(lw) + x]);
         }
     }
 
     // AABB occluded iff its nearest projected z is BEHIND the pyramid's
-    // coverage (greater in WebGPU's [0,1] z, where 0 is near).
-    const bool rejected = (min_z > max_d);
+    // farthest coverage (smaller, as depth is reversed: 0 is far).
+    const bool rejected = (near_z < far_d);
 
     // WGPU_HIZ_TRACE diagnostic. Atomic budget shared across the
     // parallel cull workers — fetch_sub returns the previous value.
@@ -5284,8 +5329,8 @@ bool ViewportCore::aabbOccludedByHiz(const float mn[3], const float mx[3]) const
                 << " aabb_max=(" << mx[0] << "," << mx[1] << "," << mx[2] << ")"
                 << " ndc_x=[" << nx_lo << "," << nx_hi << "]"
                 << " ndc_y=[" << ny_lo << "," << ny_hi << "]"
-                << " min_z=" << min_z << " max_d=" << max_d
-                << " gap=" << (min_z - max_d)
+                << " near_z=" << near_z << " far_d=" << far_d
+                << " gap=" << (far_d - near_z)
                 << " level=" << level
                 << " sample=(" << lx0 << "," << ly0 << ")-(" << lx1 << "," << ly1 << ")"
                 << " mip=" << lw << "x" << lh;
@@ -5406,18 +5451,26 @@ namespace {
 
 const char* EDGE_WGSL = R"(
 @group(0) @binding(0) var src_depth: texture_depth_multisampled_2d;
+// x = near, y = far: the planes of the projection that wrote src_depth
+// (ViewportCore::cameraClipRange; they follow the camera and the scene).
+// z = 1 for the orthographic projection.
+@group(0) @binding(1) var<uniform> clip: vec4<f32>;
 
-const NEAR: f32 = 0.1;
-const FAR:  f32 = 10000.0;
 const EDGE_SCALE:     f32 = 6.0;
 const EDGE_THRESHOLD: f32 = 0.004;
+// Relative spacing of 32-bit float values (2^-23).
+const DEPTH_REL_STEP: f32 = 1.2e-7;
 
-// Depth texture stores [0,1] z (we pre-multiply a z-remap onto Qt's GL-style
-// projection in the main pipeline). Convert back to GL-NDC then reverse-
-// project to view-space distance.
+// The depth is reversed (DepthConvention.h): z = n (f - d) / ((f - n) d) for
+// a point at distance d, 1 at the near plane and 0 at the far plane. This
+// gives d back. The orthographic case keeps the old reading: GL-NDC put
+// through the same formula, which is what the edge pass always used there.
 fn linearise(z: f32) -> f32 {
-    let ndc = z * 2.0 - 1.0;
-    return (2.0 * NEAR * FAR) / (FAR + NEAR - ndc * (FAR - NEAR));
+    if (clip.z > 0.5) {
+        let ndc = 1.0 - 2.0 * z;
+        return (2.0 * clip.x * clip.y) / (clip.y + clip.x - ndc * (clip.y - clip.x));
+    }
+    return (clip.x * clip.y) / (z * (clip.y - clip.x) + clip.x);
 }
 
 @vertex
@@ -5433,9 +5486,9 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let dim = vec2<i32>(textureDimensions(src_depth));
 
     let dc_raw = textureLoad(src_depth, p, 0);
-    // Background pixels: nothing was drawn here. Skip so we don't draw
-    // edges on the void / sky.
-    if (dc_raw >= 0.99999) { discard; }
+    // Background pixels: nothing was drawn here (the clear value is 0, the
+    // far plane). Skip so we don't draw edges on the void / sky.
+    if (dc_raw <= 0.0) { discard; }
 
     let c = linearise(dc_raw);
     let n = linearise(textureLoad(src_depth, vec2<i32>(p.x,                     max(p.y - 1, 0)),     0));
@@ -5444,7 +5497,14 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let w = linearise(textureLoad(src_depth, vec2<i32>(max(p.x - 1, 0),         p.y),                 0));
 
     let lap   = abs(4.0 * c - n - s - e - w);
-    let t     = EDGE_THRESHOLD * c;
+    // The threshold grows with distance, so a step must be 0.4 % of its
+    // distance to draw. One step of the depth buffer is worth
+    // DEPTH_REL_STEP * z * c * c * (far - near) / (near * far) metres (about
+    // 1.2e-7 of the distance with reversed depth); the Laplacian can carry
+    // four of them as noise. Add it, so the lines stay off wherever the
+    // buffer cannot tell a step from its own rounding.
+    let quantum = DEPTH_REL_STEP * dc_raw * c * c * (clip.y - clip.x) / (clip.x * clip.y);
+    let t     = EDGE_THRESHOLD * c + 4.0 * quantum;
     let edge  = clamp((lap - t) * EDGE_SCALE, 0.0, 0.6);
 
     // Black drawn over with coverage `edge` (premultiplied over): the
@@ -5457,15 +5517,25 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
 } // namespace
 
 bool ViewportCore::buildEdgePipeline() {
-    WGPUBindGroupLayoutEntry entries[1] = {};
+    WGPUBindGroupLayoutEntry entries[2] = {};
     entries[0].binding = 0;
     entries[0].visibility = WGPUShaderStage_Fragment;
     entries[0].texture.sampleType    = WGPUTextureSampleType_Depth;
     entries[0].texture.viewDimension = WGPUTextureViewDimension_2D;
     entries[0].texture.multisampled  = 1;
+    entries[1].binding = 1;
+    entries[1].visibility = WGPUShaderStage_Fragment;
+    entries[1].buffer.type           = WGPUBufferBindingType_Uniform;
+    entries[1].buffer.minBindingSize = 4 * sizeof(float);
+
+    WGPUBufferDescriptor ub = {};
+    ub.size  = 4 * sizeof(float);
+    ub.usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst;
+    ub.label = svFromCStr("ifcviewer-wgpu.edge_uniforms");
+    edge_uniform_buffer_ = wgpuDeviceCreateBuffer(device_, &ub);
 
     WGPUBindGroupLayoutDescriptor bgl_desc = {};
-    bgl_desc.entryCount = 1;
+    bgl_desc.entryCount = 2;
     bgl_desc.entries    = entries;
     bgl_desc.label      = svFromCStr("ifcviewer-wgpu.edge_bgl");
     edge_bgl_ = wgpuDeviceCreateBindGroupLayout(device_, &bgl_desc);
@@ -5532,18 +5602,28 @@ bool ViewportCore::buildEdgePipeline() {
 
 void ViewportCore::encodeEdgePass(WGPUCommandEncoder enc,
                                   WGPUTextureView surface_view) {
-    if (!edges_enabled_ || !edge_pipeline_ || !depth_view_ || !surface_view) return;
+    if (!edges_enabled_ || !edge_pipeline_ || !edge_uniform_buffer_ || !depth_view_
+        || !surface_view) return;
+
+    // The planes the depth was written with. The orthographic projection
+    // keeps the fixed pair the shader always had.
+    float clip[4] = { camera_near_, camera_far_, projection_ortho_ ? 1.0f : 0.0f, 0.0f };
+    if (!projection_ortho_) cameraClipRange(clip[0], clip[1]);
+    wgpuQueueWriteBuffer(queue_, edge_uniform_buffer_, 0, clip, sizeof(clip));
 
     // Rebuild lazily when the underlying depth view was replaced (on
     // resize we proactively null this alongside the HiZ bind group).
     if (!edge_bind_group_) {
-        WGPUBindGroupEntry entry = {};
-        entry.binding     = 0;
-        entry.textureView = depth_view_;
+        WGPUBindGroupEntry entry[2] = {};
+        entry[0].binding     = 0;
+        entry[0].textureView = depth_view_;
+        entry[1].binding     = 1;
+        entry[1].buffer      = edge_uniform_buffer_;
+        entry[1].size        = 4 * sizeof(float);
         WGPUBindGroupDescriptor bg = {};
         bg.layout     = edge_bgl_;
-        bg.entryCount = 1;
-        bg.entries    = &entry;
+        bg.entryCount = 2;
+        bg.entries    = entry;
         bg.label      = svFromCStr("ifcviewer-wgpu.edge_bind_group");
         edge_bind_group_ = wgpuDeviceCreateBindGroup(device_, &bg);
     }
@@ -5570,6 +5650,7 @@ void ViewportCore::encodeEdgePass(WGPUCommandEncoder enc,
 
 void ViewportCore::releaseEdgeResources() {
     if (edge_bind_group_)      { wgpuBindGroupRelease(edge_bind_group_);      edge_bind_group_ = nullptr; }
+    if (edge_uniform_buffer_)  { wgpuBufferRelease(edge_uniform_buffer_);     edge_uniform_buffer_ = nullptr; }
     if (edge_pipeline_)        { wgpuRenderPipelineRelease(edge_pipeline_);   edge_pipeline_ = nullptr; }
     if (edge_shader_module_)   { wgpuShaderModuleRelease(edge_shader_module_);edge_shader_module_ = nullptr; }
     if (edge_pipeline_layout_) { wgpuPipelineLayoutRelease(edge_pipeline_layout_); edge_pipeline_layout_ = nullptr; }
@@ -5807,7 +5888,7 @@ bool ViewportCore::buildSelectionOutlinePipelines() {
         WGPUDepthStencilState depth = {};
         depth.format               = WGPUTextureFormat_Depth32Float;
         depth.depthWriteEnabled    = WGPUOptionalBool_False;
-        depth.depthCompare         = WGPUCompareFunction_LessEqual;
+        depth.depthCompare         = ifcviewer::depth::kNearerOrEqual;
         depth.stencilFront.compare = WGPUCompareFunction_Always;
         depth.stencilBack.compare  = WGPUCompareFunction_Always;
 
@@ -6256,7 +6337,7 @@ bool ViewportCore::buildPickPipeline() {
     WGPUDepthStencilState depth = {};
     depth.format               = WGPUTextureFormat_Depth32Float;
     depth.depthWriteEnabled    = WGPUOptionalBool_True;
-    depth.depthCompare         = WGPUCompareFunction_Less;
+    depth.depthCompare         = ifcviewer::depth::kNearer;
     depth.stencilFront.compare = WGPUCompareFunction_Always;
     depth.stencilBack.compare  = WGPUCompareFunction_Always;
 
@@ -6495,7 +6576,7 @@ void ViewportCore::encodePickReadbackToStaging(int x_pixels, int y_pixels,
     depth.view              = pick_depth_view_;
     depth.depthLoadOp       = WGPULoadOp_Clear;
     depth.depthStoreOp      = WGPUStoreOp_Store;
-    depth.depthClearValue   = 1.0f;
+    depth.depthClearValue   = ifcviewer::depth::kClearFar;
     depth.stencilLoadOp     = WGPULoadOp_Undefined;
     depth.stencilStoreOp    = WGPUStoreOp_Undefined;
     depth.stencilReadOnly   = true;
@@ -6923,7 +7004,7 @@ bool ViewportCore::encodeBoxPickToStaging(int& x, int& y, int& w, int& h,
     depth.view            = pick_depth_view_;
     depth.depthLoadOp     = WGPULoadOp_Clear;
     depth.depthStoreOp    = WGPUStoreOp_Store;
-    depth.depthClearValue = 1.0f;
+    depth.depthClearValue = ifcviewer::depth::kClearFar;
     depth.stencilLoadOp   = WGPULoadOp_Undefined;
     depth.stencilStoreOp  = WGPUStoreOp_Undefined;
     depth.stencilReadOnly = true;
@@ -7257,7 +7338,7 @@ bool ViewportCore::raycastSurfaceForObject(std::uint32_t object_id, int x_pixels
 
     const float ndc_x = (2.0f * float(x_pixels) / float(configured_w_)) - 1.0f;
     const float ndc_y = 1.0f - (2.0f * float(y_pixels) / float(configured_h_));
-    const Eigen::Vector4f far_clip(ndc_x, ndc_y, 1.0f, 1.0f);
+    const Eigen::Vector4f far_clip(ndc_x, ndc_y, ifcviewer::depth::kClearFar, 1.0f);  // far plane (reversed depth)
     const Eigen::Vector4f far_w   = inv_vp * far_clip;
     if (std::abs(far_w.w()) < 1e-6f) return false;
     const Eigen::Vector3f far_world = far_w.head<3>() / far_w.w();
@@ -7484,7 +7565,7 @@ bool ViewportCore::pickMeshLocalAt(int x, int y, MeshLocalPick& out) {
                 if (tryInvert4f(proj * view, inv_vp)) {
                     const float ndc_x = (2.0f * float(x) / float(configured_w_)) - 1.0f;
                     const float ndc_y = 1.0f - (2.0f * float(y) / float(configured_h_));
-                    const Eigen::Vector4f far_clip(ndc_x, ndc_y, 1.0f, 1.0f);
+                    const Eigen::Vector4f far_clip(ndc_x, ndc_y, ifcviewer::depth::kClearFar, 1.0f);  // far plane (reversed depth)
                     const Eigen::Vector4f far_w = inv_vp * far_clip;
                     if (std::abs(far_w.w()) >= 1e-6f) {
                         const Eigen::Vector3f far_world = far_w.head<3>() / far_w.w();
@@ -8311,7 +8392,7 @@ void ViewportCore::render() {
     depth.view              = depth_view_;
     depth.depthLoadOp       = WGPULoadOp_Clear;
     depth.depthStoreOp      = WGPUStoreOp_Store;
-    depth.depthClearValue   = 1.0f;
+    depth.depthClearValue   = ifcviewer::depth::kClearFar;
     depth.stencilLoadOp     = WGPULoadOp_Undefined;
     depth.stencilStoreOp    = WGPUStoreOp_Undefined;
     depth.depthReadOnly     = false;
