@@ -303,12 +303,16 @@ public:
         MouseBtn pan;    NavMod pan_mod;
         MouseBtn select; NavMod select_mod;
     };
-    // name: "blender" (default) | "rhino" | "revit" | "web". Unknown → blender.
+    // name: "blender" (default) | "rhino" | "revit" | "web" | "map". Unknown → blender.
     //   blender  orbit MMB,        pan Shift+MMB,  select LMB
     //   rhino    orbit RMB,        pan Shift+RMB,  select LMB
     //   revit    orbit Shift+MMB,  pan MMB,        select LMB
     //   web      orbit LMB,        pan MMB,        select RMB (LMB stays free to
     //            orbit-drag; RMB click-selects / drag-marquees, no ambiguity)
+    //   map      orbit LMB drag,   pan RMB,        select LMB click (a press
+    //            that moves less than the click threshold selects instead of
+    //            orbiting; Ctrl / Alt + LMB toggle / remove, Shift + LMB drag
+    //            draws a marquee)
     void setNavPreset(const char* name);
     const NavBindings& navBindings() const { return nav_bindings_; }
 

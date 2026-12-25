@@ -525,7 +525,7 @@
 
   // Mouse navigation schemes the wasm's classifyPress understands. Named so a
   // typo is an error here rather than a silent fall-back to blender in the core.
-  const NAV_PRESETS = ['blender', 'rhino', 'revit', 'web'];
+  const NAV_PRESETS = ['blender', 'rhino', 'revit', 'web', 'map'];
 
   // Pack a colour into the u32 the shader unpacks: 0xAABBGGRR. Accepts
   // '#rgb' / '#rrggbb' / '#rrggbbaa', or {r, g, b, a} with 0-255 channels
@@ -1383,7 +1383,10 @@
       //   rhino    RMB orbit · Shift+RMB pan · LMB select
       //   revit    Shift+MMB orbit · MMB pan · LMB select
       //   web      LMB orbit · MMB pan · RMB select   (the default)
-      // The wheel zooms under all four. Also settable up-front as the
+      //   map      LMB drag orbit · RMB pan · LMB click select (a press that
+      //            does not move selects; Ctrl/Alt+click toggle/remove,
+      //            Shift+LMB drag draws a marquee)
+      // The wheel zooms under all of them. Also settable up-front as the
       // `navPreset` option to create().
       setNavPreset: function (name) {
         if (NAV_PRESETS.indexOf(name) < 0) {

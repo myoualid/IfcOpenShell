@@ -705,6 +705,8 @@ void ViewportCore::setNavPreset(const char* name) {
         nav_bindings_ = { B::Middle, M::Shift, B::Middle, M::Plain,  B::Left,  M::Plain };
     else if (name && std::strcmp(name, "web") == 0)
         nav_bindings_ = { B::Left,   M::Plain,  B::Middle, M::Plain,  B::Right, M::Plain };
+    else if (name && std::strcmp(name, "map") == 0)
+        nav_bindings_ = { B::Left,   M::Plain,  B::Right,  M::Plain,  B::Left,  M::Plain };
     else  // blender (default)
         nav_bindings_ = { B::Middle, M::Plain,  B::Middle, M::Shift, B::Left,  M::Plain };
 }

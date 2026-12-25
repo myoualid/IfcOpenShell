@@ -313,8 +313,10 @@ EM_BOOL onMouseDown(int, const EmscriptenMouseEvent* e, void* user) {
         app->down_y      = e->targetY;
         // Show the pivot triad for the duration of an orbit / pan drag, so
         // it's visible what the camera turns around (matches the desktop).
-        if (kind == NavKind::Orbit || kind == NavKind::Pan)
+        const auto& nb = app->core.navBindings();
+        if ((kind == NavKind::Orbit && nb.select != nb.orbit) || kind == NavKind::Pan) {
             app->core.setPivotIndicatorVisible(true);
+        }
     }
     return EM_TRUE;
 }
@@ -338,6 +340,14 @@ EM_BOOL onMouseMove(int, const EmscriptenMouseEvent* e, void* user) {
     const float dx = float(e->movementX);
     const float dy = float(e->movementY);
     app->nav_drag_px += std::abs(dx) + std::abs(dy);
+    // A preset that also selects with the orbit button ("map"): no orbit
+    // until the press has moved past the click threshold, so a click does
+    // not turn the view before it picks.
+    const auto& nb = app->core.navBindings();
+    if (app->nav_kind == NavKind::Orbit && nb.select == nb.orbit
+        && app->nav_drag_px <= kClickDragThresholdPx) {
+        return EM_TRUE;
+    }
     if (app->nav_kind == NavKind::Orbit)     app->core.orbitBy(dx, dy);
     else if (app->nav_kind == NavKind::Pan)  app->core.panBy(dx, dy, canvasCssHeight());
     else if (app->nav_kind == NavKind::Select && app->nav_drag_px > kClickDragThresholdPx) {
@@ -356,7 +366,7 @@ EM_BOOL onMouseMove(int, const EmscriptenMouseEvent* e, void* user) {
 EM_BOOL onMouseUp(int, const EmscriptenMouseEvent* e, void* user) {
     auto* app = static_cast<AppState*>(user);
     const bool    was_active = app->nav_active;
-    const NavKind kind       = app->nav_kind;
+    NavKind       kind       = app->nav_kind;
     app->nav_active = false;
     app->nav_kind   = NavKind::None;
     // Drag is over — hide the pivot indicator without afterglow. Only for the
@@ -375,6 +385,12 @@ EM_BOOL onMouseUp(int, const EmscriptenMouseEvent* e, void* user) {
     const double dpr     = emscripten_get_device_pixel_ratio();
     const bool   no_drag = app->nav_drag_px <= kClickDragThresholdPx;
 
+    // A preset that orbits and selects with the same button ("map"): a
+    // press that did not move is a click, so it selects.
+    {
+        const auto& b = app->core.navBindings();
+        if (kind == NavKind::Orbit && no_drag && b.select == b.orbit) kind = NavKind::Select;
+    }
     // Section tool claims a LEFT-button click ("click a surface to cut"); LMB
     // drag still orbits. Takes priority over nav while the tool is active.
     if (app->section_tool_active && e->button == 0 && no_drag) {
