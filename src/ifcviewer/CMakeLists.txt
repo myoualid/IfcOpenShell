@@ -168,6 +168,7 @@ set(IFCVIEWER_CORE_SOURCES
     SnapMesh.cpp
     ViewportShadow.cpp
     ViewportSnap.cpp
+    ViewportTrace.cpp
     ViewportSky.cpp
     ViewportOit.cpp
     ViewportSnapshot.cpp

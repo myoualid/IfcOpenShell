@@ -62,6 +62,14 @@ void WebViewportHost::requestFrame() {
     request_frame_pending_ = true;
 }
 
+// EM_JS and not EM_ASM: WebGPU is a name in the scope of the module.
+EM_JS(int, drawSceneImage, (WGPURenderPassEncoder pass), {
+    return Module.__ifcvDrawSceneImage && Module.__ifcvDrawSceneImage(WebGPU.getJsObject(pass)) ? 1 : 0;
+});
+bool WebViewportHost::encodeSceneImage(WGPURenderPassEncoder pass) {
+    return drawSceneImage(pass) != 0;
+}
+
 void WebViewportHost::onSnapshotRows(int token, int y0, int width, int rows,
                                      const std::uint8_t* rgba) {
     // The page copies the rows out before this returns; the buffer is reused.

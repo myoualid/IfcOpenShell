@@ -115,7 +115,7 @@ target_link_options(IfcViewerWeb PRIVATE
     # EMSCRIPTEN_KEEPALIVE alone keeps the symbols in the binary but doesn't
     # add them to Module. ccall lets the host page (web/ifcviewer.js) pass a JS string (the ?model
     # URL) to load_ifcview_from_url_c without manual heap marshalling.
-    "-sEXPORTED_FUNCTIONS=['_main','_malloc','_free','_raf_tick_c','_ifcv_request_redraw_c','_ifcv_destroy_c','_load_ifcview_from_source_c','_ifcv_stream_begin_c','_ifcv_stream_shape_c','_ifcv_stream_end_c','_ifcv_stream_cancel_c','_clear_scene_c','_ifcv_on_range_done','_ifcv_chunks_resident_c','_ifcv_chunks_total_c','_ifcv_model_count_c','_ifcv_model_resident_c','_ifcv_model_total_c','_ifcv_bytes_total_c','_ifcv_bytes_needed_c','_ifcv_bytes_loaded_c','_view_all_c','_frame_selection_c','_toggle_projection_c','_projection_is_ortho_c','_standard_view_c','_toggle_fly_c','_fly_is_active_c','_hide_selected_c','_isolate_selected_c','_show_all_c','_hide_all_c','_toggle_xray_c','_xray_is_active_c','_toggle_section_c','_clear_section_c','_ifcv_set_section_planes_c','_ifcv_get_section_planes_c','_ifcv_select_section_c','_ifcv_selected_section_c','_ifcv_section_dragged_c','_ifcv_grab_section_c','_ifcv_drag_section_c','_ifcv_release_section_c','_ifcv_flip_section_c','_ifcv_remove_section_c','_ifcv_set_section_gizmo_c','_section_is_active_c','_ifcv_get_camera_c','_ifcv_set_camera_c','_ifcv_set_ortho_c','_ifcv_set_fov_c','_ifcv_get_fov_c','_ifcv_set_nav_preset_c','_ifcv_set_background_c','_ifcv_snapshot_c','_ifcv_set_render_mode_c','_ifcv_get_render_mode_c','_ifcv_get_shading_c','_ifcv_set_shading_c','_ifcv_get_edges_c','_ifcv_set_edges_c','_ifcv_get_ao_c','_ifcv_set_ao_c','_ifcv_get_shadows_c','_ifcv_set_shadows_c','_ifcv_get_detail_c','_ifcv_set_detail_c','_ifcv_get_ground_c','_ifcv_set_ground_c','_ifcv_get_sky_c','_ifcv_set_sky_c','_ifcv_set_oit_c','_ifcv_get_oit_c','_ifcv_get_selection_c','_ifcv_get_active_object_c','_ifcv_apply_selection_c','_ifcv_set_selection_groups_c','_ifcv_clear_selection_groups_c','_ifcv_set_assembly_selection_c','_ifcv_get_assembly_selection_c','_ifcv_selection_levels_c','_ifcv_set_visible_c','_ifcv_remove_objects_c','_ifcv_get_hidden_c','_ifcv_set_color_c','_ifcv_clear_colors_c','_ifcv_set_material_c','_ifcv_clear_materials_c','_ifcv_set_offset_c','_ifcv_clear_offsets_c','_ifcv_set_rotation_c','_ifcv_set_corner_axis_visible_c','_ifcv_corner_axis_visible_c','_ifcv_clear_rotations_c','_ifcv_move_objects_c','_ifcv_request_objects_c','_ifcv_set_selection_outline_c','_ifcv_selection_outline_is_on_c','_ifcv_set_federation_unit_c','_ifcv_set_false_origin_c','_ifcv_get_false_origin_c','_ifcv_clear_false_origin_c','_ifcv_world_origin_c','_ifcv_project_world_c','_ifcv_pick_surface_c','_ifcv_snap_c','_ifcv_measure_c','_ifcv_volume_c','_set_grid_visible_c','_grid_is_visible_c','_toggle_grid_c','_grid_upsert_c','_grid_remove_c','_grid_clear_c','_set_origin_axes_visible_c','_origin_axes_visible_c','_toggle_origin_axes_c','_set_origin_axes_size_c','_origin_axes_size_c','_set_fog_c','_set_fog_enabled_c','_fog_is_enabled_c','_toggle_fog_c','_get_fog_c','_ifcv_set_model_transform_c','_ifcv_clear_model_transform_c','_ifcv_set_model_name_c','_ifcv_get_model_georef_c','_ifcv_get_frame_stats_c','_ifcv_unload_model_c','_ifcv_load_model_c','_ifcv_model_unloaded_c','_ifcv_model_vram_bytes_c','_ifcv_set_model_hidden_c','_ifcv_set_model_prefetch_c','_ifcv_source_chunks_c','_ifcv_remove_model_c','_ifcv_set_model_matrix_c','_ifcv_set_false_origin_matrix_c','_ifcv_set_model_fade_c','_ifcv_set_atmosphere_c','_ifcv_set_backface_culling_c','_ifcv_backface_culling_is_on_c','_ifcv_set_section_caps_c','_ifcv_section_caps_is_on_c','_ifcv_set_section_cap_style_c']"
+    "-sEXPORTED_FUNCTIONS=['_main','_malloc','_free','_raf_tick_c','_ifcv_request_redraw_c','_ifcv_destroy_c','_load_ifcview_from_source_c','_ifcv_stream_begin_c','_ifcv_stream_shape_c','_ifcv_stream_end_c','_ifcv_stream_cancel_c','_clear_scene_c','_ifcv_on_range_done','_ifcv_chunks_resident_c','_ifcv_chunks_total_c','_ifcv_model_count_c','_ifcv_model_resident_c','_ifcv_model_total_c','_ifcv_bytes_total_c','_ifcv_bytes_needed_c','_ifcv_bytes_loaded_c','_view_all_c','_frame_selection_c','_toggle_projection_c','_projection_is_ortho_c','_standard_view_c','_toggle_fly_c','_fly_is_active_c','_hide_selected_c','_isolate_selected_c','_show_all_c','_hide_all_c','_toggle_xray_c','_xray_is_active_c','_toggle_section_c','_clear_section_c','_ifcv_set_section_planes_c','_ifcv_get_section_planes_c','_ifcv_select_section_c','_ifcv_selected_section_c','_ifcv_section_dragged_c','_ifcv_grab_section_c','_ifcv_drag_section_c','_ifcv_release_section_c','_ifcv_flip_section_c','_ifcv_remove_section_c','_ifcv_set_section_gizmo_c','_section_is_active_c','_ifcv_get_camera_c','_ifcv_set_camera_c','_ifcv_set_ortho_c','_ifcv_set_fov_c','_ifcv_get_fov_c','_ifcv_set_nav_preset_c','_ifcv_set_background_c','_ifcv_snapshot_c','_ifcv_set_render_mode_c','_ifcv_get_render_mode_c','_ifcv_trace_device_c','_ifcv_trace_format_c','_ifcv_trace_revision_c','_ifcv_trace_view_c','_ifcv_trace_scene_c','_ifcv_get_shading_c','_ifcv_set_shading_c','_ifcv_get_edges_c','_ifcv_set_edges_c','_ifcv_get_ao_c','_ifcv_set_ao_c','_ifcv_get_shadows_c','_ifcv_set_shadows_c','_ifcv_get_detail_c','_ifcv_set_detail_c','_ifcv_get_ground_c','_ifcv_set_ground_c','_ifcv_get_sky_c','_ifcv_set_sky_c','_ifcv_set_oit_c','_ifcv_get_oit_c','_ifcv_get_selection_c','_ifcv_get_active_object_c','_ifcv_apply_selection_c','_ifcv_set_selection_groups_c','_ifcv_clear_selection_groups_c','_ifcv_set_assembly_selection_c','_ifcv_get_assembly_selection_c','_ifcv_selection_levels_c','_ifcv_set_visible_c','_ifcv_remove_objects_c','_ifcv_get_hidden_c','_ifcv_set_color_c','_ifcv_clear_colors_c','_ifcv_set_material_c','_ifcv_clear_materials_c','_ifcv_set_offset_c','_ifcv_clear_offsets_c','_ifcv_set_rotation_c','_ifcv_set_corner_axis_visible_c','_ifcv_corner_axis_visible_c','_ifcv_clear_rotations_c','_ifcv_move_objects_c','_ifcv_request_objects_c','_ifcv_set_selection_outline_c','_ifcv_selection_outline_is_on_c','_ifcv_set_federation_unit_c','_ifcv_set_false_origin_c','_ifcv_get_false_origin_c','_ifcv_clear_false_origin_c','_ifcv_world_origin_c','_ifcv_project_world_c','_ifcv_pick_surface_c','_ifcv_snap_c','_ifcv_measure_c','_ifcv_volume_c','_set_grid_visible_c','_grid_is_visible_c','_toggle_grid_c','_grid_upsert_c','_grid_remove_c','_grid_clear_c','_set_origin_axes_visible_c','_origin_axes_visible_c','_toggle_origin_axes_c','_set_origin_axes_size_c','_origin_axes_size_c','_set_fog_c','_set_fog_enabled_c','_fog_is_enabled_c','_toggle_fog_c','_get_fog_c','_ifcv_set_model_transform_c','_ifcv_clear_model_transform_c','_ifcv_set_model_name_c','_ifcv_get_model_georef_c','_ifcv_get_frame_stats_c','_ifcv_unload_model_c','_ifcv_load_model_c','_ifcv_model_unloaded_c','_ifcv_model_vram_bytes_c','_ifcv_set_model_hidden_c','_ifcv_set_model_prefetch_c','_ifcv_source_chunks_c','_ifcv_remove_model_c','_ifcv_set_model_matrix_c','_ifcv_set_false_origin_matrix_c','_ifcv_set_model_fade_c','_ifcv_set_atmosphere_c','_ifcv_set_backface_culling_c','_ifcv_backface_culling_is_on_c','_ifcv_set_section_caps_c','_ifcv_section_caps_is_on_c','_ifcv_set_section_cap_style_c']"
     # ccall: the host page (web/ifcviewer.js) passes the ?model URL string to load_ifcview_from_url_c,
     # and the nav-preset name to ifcv_set_nav_preset_c.
     # HEAPU8: lets tooling/tests read the wasm heap size (e.g. to verify a large
@@ -152,6 +152,10 @@ set_target_properties(IfcViewerWeb PROPERTIES SUFFIX ".js")
 set_property(TARGET IfcViewerWeb APPEND
     PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/sample.ifcview;${CMAKE_CURRENT_SOURCE_DIR}/bunny.ifcview")
 
+# The path tracer: web/pathtracer.js and a small wasm of its own.
+add_subdirectory(pathtracer)
+set_target_properties(IfcViewerPathTracer PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+
 # Copy the static example pages + the JS integration helper next to the wasm so
 # a plain `python3 -m http.server --directory build-web` serves the whole demo:
 #   /IfcViewerWeb.html  fullscreen example
@@ -160,6 +164,7 @@ set_property(TARGET IfcViewerWeb APPEND
 #   /index.html         links to all three
 set(IFCVIEWERWEB_STATIC
     "${CMAKE_CURRENT_SOURCE_DIR}/web/ifcviewer.js"
+    "${CMAKE_CURRENT_SOURCE_DIR}/web/pathtracer.js"
     "${CMAKE_CURRENT_SOURCE_DIR}/web/IfcViewerWeb.html"
     "${CMAKE_CURRENT_SOURCE_DIR}/web/embedded.html"
     "${CMAKE_CURRENT_SOURCE_DIR}/web/scripting.html"
@@ -196,9 +201,9 @@ add_custom_target(IfcViewerWebStatic ALL DEPENDS ${IFCVIEWERWEB_STATIC_OUT})
 # bonsaiweb app actually load them. build-web/ stays the compile output;
 # these copies are what `web/` and the vendor tree serve.
 #
-#   src/ifcviewer-web/web/          example pages (IfcViewerWeb.js + .wasm)
+#   src/ifcviewer-web/web/          example pages (IfcViewerWeb.js + .wasm, pathtracer.wasm)
 #   IfcOpenShell-bonsaiweb/.../vendor/@ifcopenshell/viewer
-#                                   IfcViewerWeb.js, IfcViewerWeb.wasm, ifcviewer.js
+#                                   the same, ifcviewer.js and pathtracer.js
 #
 # The vendor path assumes the bonsaiweb checkout is a sibling of this repo
 # (.../AECGeeks/IfcOpenShell and .../AECGeeks/IfcOpenShell-bonsaiweb). Override
@@ -207,11 +212,13 @@ add_custom_target(IfcViewerWebStatic ALL DEPENDS ${IFCVIEWERWEB_STATIC_OUT})
 set(IFCVIEWERWEB_BONSAIWEB_VENDOR_DIR
     "${CMAKE_CURRENT_SOURCE_DIR}/../../../IfcOpenShell-bonsaiweb/src/bonsaiweb/vendor/@ifcopenshell/viewer"
     CACHE PATH
-    "Copy IfcViewerWeb.js, IfcViewerWeb.wasm, and ifcviewer.js here after each build. Empty skips the copy.")
+    "Copy the viewer's files here after each build. Empty skips the copy.")
 
 set(IFCVIEWERWEB_PUBLISH_MODULE_JS "${CMAKE_CURRENT_BINARY_DIR}/IfcViewerWeb.js")
 set(IFCVIEWERWEB_PUBLISH_MODULE_WASM "${CMAKE_CURRENT_BINARY_DIR}/IfcViewerWeb.wasm")
 set(IFCVIEWERWEB_PUBLISH_HELPER "${CMAKE_CURRENT_SOURCE_DIR}/web/ifcviewer.js")
+set(IFCVIEWERWEB_PUBLISH_TRACER_JS "${CMAKE_CURRENT_SOURCE_DIR}/web/pathtracer.js")
+set(IFCVIEWERWEB_PUBLISH_TRACER_WASM "${CMAKE_CURRENT_BINARY_DIR}/pathtracer.wasm")
 
 set(IFCVIEWERWEB_PUBLISH_SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/publish-ifcviewer.cmake")
 file(CONFIGURE OUTPUT "${IFCVIEWERWEB_PUBLISH_SCRIPT}" CONTENT [=[
@@ -239,6 +246,8 @@ endfunction()
 publish_one("${JS}" "IfcViewerWeb.js")
 publish_one("${WASM}" "IfcViewerWeb.wasm")
 publish_one("${HELPER}" "ifcviewer.js")
+publish_one("${TRACER_JS}" "pathtracer.js")
+publish_one("${TRACER_WASM}" "pathtracer.wasm")
 ]=] @ONLY)
 
 set(IFCVIEWERWEB_PUBLISH_OUT)
@@ -249,13 +258,15 @@ foreach(publish_dest IN ITEMS
         continue()
     endif()
     cmake_path(ABSOLUTE_PATH publish_dest NORMALIZE)
-    # web/ already contains the helper; only the linked module is published there.
-    # The vendor tree needs the helper as well (bonsaiweb imports that copy).
+    # web/ already contains the scripts; only what is built is published there.
+    # The vendor tree needs the scripts as well (bonsaiweb imports that copy).
     if(publish_dest STREQUAL "${CMAKE_CURRENT_SOURCE_DIR}/web")
         set(publish_helper "")
+        set(publish_tracer_js "")
         set(publish_stamp "${CMAKE_CURRENT_BINARY_DIR}/publish-web.stamp")
     else()
         set(publish_helper "${IFCVIEWERWEB_PUBLISH_HELPER}")
+        set(publish_tracer_js "${IFCVIEWERWEB_PUBLISH_TRACER_JS}")
         set(publish_stamp "${CMAKE_CURRENT_BINARY_DIR}/publish-bonsaiweb.stamp")
     endif()
     add_custom_command(
@@ -265,11 +276,15 @@ foreach(publish_dest IN ITEMS
             -DJS=${IFCVIEWERWEB_PUBLISH_MODULE_JS}
             -DWASM=${IFCVIEWERWEB_PUBLISH_MODULE_WASM}
             -DHELPER=${publish_helper}
+            -DTRACER_JS=${publish_tracer_js}
+            -DTRACER_WASM=${IFCVIEWERWEB_PUBLISH_TRACER_WASM}
             -P "${IFCVIEWERWEB_PUBLISH_SCRIPT}"
         COMMAND ${CMAKE_COMMAND} -E touch "${publish_stamp}"
         DEPENDS
             IfcViewerWeb
+            IfcViewerPathTracer
             "${IFCVIEWERWEB_PUBLISH_HELPER}"
+            "${IFCVIEWERWEB_PUBLISH_TRACER_JS}"
             "${IFCVIEWERWEB_PUBLISH_SCRIPT}"
         COMMENT "Publishing IfcViewerWeb to ${publish_dest}"
         VERBATIM)

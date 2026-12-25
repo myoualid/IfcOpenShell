@@ -66,6 +66,9 @@ public:
     bool wantsCpuMeshTriangles() const override { return false; }
     const FrameStats& lastFrameStats() const { return last_stats_; }
 
+    // The path tracer (web/pathtracer.js) draws its picture with this pass.
+    bool encodeSceneImage(WGPURenderPassEncoder pass) override;
+
     // Snapshot results go straight to the page (Module.__ifcvOnSnapshotRows /
     // __ifcvOnSnapshotDone in web/ifcviewer.js), which assembles the image.
     void onSnapshotRows(int token, int y0, int width, int rows,

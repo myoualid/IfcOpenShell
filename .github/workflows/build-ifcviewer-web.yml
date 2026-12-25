@@ -118,7 +118,8 @@ jobs:
           cmake --build build-web
           test -s build-web/IfcViewerWeb.js
           test -s build-web/IfcViewerWeb.wasm
-          ls -lh build-web/IfcViewerWeb.js build-web/IfcViewerWeb.wasm build-web/ifcviewer.js
+          test -s build-web/pathtracer.wasm
+          ls -lh build-web/IfcViewerWeb.js build-web/IfcViewerWeb.wasm build-web/ifcviewer.js build-web/pathtracer.*
 
       - name: Upload ifcviewer-web
         uses: actions/upload-artifact@v7.0.2
@@ -130,6 +131,8 @@ jobs:
             build-web/IfcViewerWeb.js
             build-web/IfcViewerWeb.wasm
             build-web/ifcviewer.js
+            build-web/pathtracer.js
+            build-web/pathtracer.wasm
             build-web/index.html
             build-web/embedded.html
             build-web/scripting.html

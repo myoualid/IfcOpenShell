@@ -106,6 +106,12 @@ public:
     // for now) skip populating it entirely.
     virtual bool wantsCpuMeshTriangles() const { return true; }
 
+    // A picture of the scene that the host made by itself (the path tracer of the
+    // web viewer), colours only. In RenderMode::Rendered the main pass asks for it
+    // after the sky and the grid; true when it was drawn, and then the geometry gives
+    // only its depth.
+    virtual bool encodeSceneImage(WGPURenderPassEncoder /*pass*/) { return false; }
+
     // Overlay encode hooks. ViewportCore::render() calls these mid-
     // frame so the Qt-bound OverlayRenderer (which carries QString
     // labels for the HUD) can encode its passes without core having

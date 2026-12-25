@@ -39,6 +39,7 @@ const AREAS = [
   [/^src\/ifcviewer\/(StreamedRecords|IfcView)[^/]*$/, ['model-loaded-objects', 'remove', 'opfs-cache', 'memory']],
   [/^src\/ifcviewer\/(SnapMesh|ViewportSnap)\./, ['snap']],
   [/^src\/ifcviewer\/LodBuilder\./, ['lod']],
+  [/^src\/ifcviewer\/ViewportTrace\.cpp$|^src\/ifcviewer-web\/(pathtracer\/|web\/pathtracer\.js$)/, ['pathtracer']],
   [/^src\/ifcviewer-web\/WebFederation\./, ['federation', 'model-order']],
   [/^src\/ifcviewer-web\/WebViewportHost\./, ['redraw', 'destroy']],
   // No spec covers these yet: smoke only.

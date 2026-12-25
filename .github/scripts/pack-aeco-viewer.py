@@ -2,7 +2,8 @@
 """Assemble the @aeco-dev/viewer npm package from a finished ifcviewer-web build.
 
 The wasm and its Emscripten glue must sit side by side. ifcviewer.js is the
-plain script that the example pages load after IfcViewerWeb.js. build.json
+plain script that the example pages load after IfcViewerWeb.js. It loads
+pathtracer.js, and that pathtracer.wasm, from beside itself. build.json
 records the fork commit that produced the binary, because this package can
 ship ahead of IfcOpenShell/IfcOpenShell.
 """
@@ -42,7 +43,9 @@ def main() -> None:
 
     require_file(build_dir / "IfcViewerWeb.js")
     require_file(build_dir / "IfcViewerWeb.wasm")
+    require_file(build_dir / "pathtracer.wasm")
     require_file(root / "src" / "ifcviewer-web" / "web" / "ifcviewer.js")
+    require_file(root / "src" / "ifcviewer-web" / "web" / "pathtracer.js")
     require_file(root / "COPYING")
     require_file(root / "COPYING.LESSER")
 
@@ -52,7 +55,9 @@ def main() -> None:
 
     shutil.copy2(build_dir / "IfcViewerWeb.js", dist / "IfcViewerWeb.js")
     shutil.copy2(build_dir / "IfcViewerWeb.wasm", dist / "IfcViewerWeb.wasm")
+    shutil.copy2(build_dir / "pathtracer.wasm", dist / "pathtracer.wasm")
     shutil.copy2(root / "src" / "ifcviewer-web" / "web" / "ifcviewer.js", dist / "ifcviewer.js")
+    shutil.copy2(root / "src" / "ifcviewer-web" / "web" / "pathtracer.js", dist / "pathtracer.js")
     shutil.copy2(root / "COPYING", package_dir / "COPYING")
     shutil.copy2(root / "COPYING.LESSER", package_dir / "COPYING.LESSER")
 
