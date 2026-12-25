@@ -99,7 +99,7 @@ A page with no build tool maps each entry that it uses to its file (see `exports
 	"@aeco-dev/ifcopenshell": "/node_modules/@aeco-dev/ifcopenshell/dist/index.js",
 	"@aeco-dev/ifcopenshell/geom": "/node_modules/@aeco-dev/ifcopenshell/dist/geom/index.js",
 	"@aeco-dev/ifcopenshell/wasm": "/node_modules/@aeco-dev/ifcopenshell/wasm/browser.js",
-	"@aeco-dev/ifcopenshell/wasm/api": "/node_modules/@aeco-dev/ifcopenshell/wasm/wasm/ifcopenshell_api.mjs",
+	"@aeco-dev/ifcopenshell/wasm/api": "/node_modules/@aeco-dev/ifcopenshell/wasm/wasm/ifcopenshell_api.js",
 	"@aeco-dev/ifcopenshell/wasm-threads": "/node_modules/@aeco-dev/ifcopenshell/wasm-threads/browser.js"
 } }
 </script>

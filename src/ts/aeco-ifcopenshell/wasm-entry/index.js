@@ -8,7 +8,7 @@ import { withWasm } from './gzip.js';
 import { readWasm } from './gzip.node.js';
 
 const WASM_ROOT = join( dirname( fileURLToPath( import.meta.url ) ), 'wasm' );
-const REQUIRED_FILES = [ 'ifcopenshell_wasm.mjs', 'ifcopenshell_wasm.node.mjs', 'ifcopenshell_wasm.wasm.gz', 'ifcopenshell_api.mjs', 'ifcopenshell_plugins.json' ];
+const REQUIRED_FILES = [ 'ifcopenshell_wasm.js', 'ifcopenshell_wasm.node.js', 'ifcopenshell_wasm.wasm.gz', 'ifcopenshell_api.js', 'ifcopenshell_plugins.json' ];
 
 /** Absolute path to the packaged WASM asset directory. */
 export function getWasmRoot() {
@@ -43,9 +43,9 @@ export async function resolveWasmAssets( root = WASM_ROOT ) {
 
 	if ( ! wasmArtifactsPresent( root ) ) throw new Error( `IfcOpenShell WASM artifacts are missing from ${ root }` );
 	const wasmUrl = join( root, 'ifcopenshell_wasm.wasm.gz' );
-	const apiModuleUrl = pathToFileURL( join( root, 'ifcopenshell_api.mjs' ) ).href;
+	const apiModuleUrl = pathToFileURL( join( root, 'ifcopenshell_api.js' ) ).href;
 	const [ wasmModule, apiModule ] = await Promise.all( [
-		import( pathToFileURL( join( root, 'ifcopenshell_wasm.node.mjs' ) ).href ),
+		import( pathToFileURL( join( root, 'ifcopenshell_wasm.node.js' ) ).href ),
 		import( apiModuleUrl ),
 	] );
 	return {

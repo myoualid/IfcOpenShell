@@ -16,6 +16,9 @@
 // Every .wasm file is gzipped, to .wasm.gz. The entry files that load them are the
 // ones in wasm-entry/, in place of those of ../ifcopenshell-wasm.
 //
+// Every .mjs file becomes a .js file: some web hosts send .mjs as text/plain, and a
+// browser refuses such a module.
+//
 // With AECO_WASM_THREADS_DIR set to the output of a threaded build (its ifcwrap/wasm
 // folder), the package also holds wasm-threads/: the same wasm entry files, with the
 // threaded main module and plugins. Its generated API must be the same as the one of
@@ -83,6 +86,7 @@ if ( threadsSource ) await assembleThreads( threadsSource );
 
 const folders = threadsSource ? [ 'wasm', 'wasm-threads' ] : [ 'wasm' ];
 for ( const folder of folders ) compress( join( out, folder ) );
+for ( const folder of folders ) rename( join( out, folder, 'wasm' ) );
 
 async function assembleThreads( source ) {
 
@@ -149,6 +153,19 @@ function compress( folder ) {
 
 }
 
+// Makes each .mjs file a .js file, and changes the names in them: a thread starts from the file of its module
+function rename( folder ) {
+
+	for ( const name of readdirSync( folder ).filter( ( name ) => name.endsWith( '.mjs' ) ) ) {
+
+		const text = readFileSync( join( folder, name ), 'utf8' );
+		writeFileSync( join( folder, name.replace( /\.mjs$/, '.js' ) ), text.replace( /(ifcopenshell_[\w.]+)\.mjs/g, '$1.js' ) );
+		rmSync( join( folder, name ) );
+
+	}
+
+}
+
 // "exports": the entries of ifcopenshell-js with no "cdn", and the wasm
 // entries of the wasm package under ./wasm (and ./wasm-threads)
 const exports = {};
@@ -163,7 +180,7 @@ for ( const [ key, value ] of Object.entries( jsPackage.exports ) ) {
 // ./plugins/schema/ifc4 is ./wasm/schema/ifc4.
 for ( const folder of folders ) {
 
-	const inFolder = ( entry ) => Object.fromEntries( Object.entries( entry ).map( ( [ key, path ] ) => [ key, path.replace( /^\.\//, `./${ folder }/` ) ] ) );
+	const inFolder = ( entry ) => Object.fromEntries( Object.entries( entry ).map( ( [ key, path ] ) => [ key, path.replace( /^\.\//, `./${ folder }/` ).replace( /\.mjs$/, '.js' ) ] ) );
 	exports[ `./${ folder }` ] = inFolder( wasmPackage.exports[ '.' ] );
 	exports[ `./${ folder }/core` ] = inFolder( wasmPackage.exports[ './core' ] );
 	for ( const kind of readdirSync( join( out, folder, 'plugins' ) ) ) exports[ `./${ folder }/${ kind }/*` ] = inFolder( { types: './plugin.d.ts', default: `./plugins/${ kind }/*.js` } );

@@ -11,9 +11,9 @@ export async function resolveUrls( baseUrl ) {
 	if ( ! response.ok ) throw new Error( `Failed to load WASM plugin manifest: ${ response.status }` );
 	const manifest = await response.json();
 	const wasmUrl = new URL( 'ifcopenshell_wasm.wasm.gz', base ).href;
-	const apiModuleUrl = new URL( 'ifcopenshell_api.mjs', base ).href;
+	const apiModuleUrl = new URL( 'ifcopenshell_api.js', base ).href;
 	const [ wasmModule, apiModule ] = await Promise.all( [
-		import( /* @vite-ignore */ /* webpackIgnore: true */ new URL( 'ifcopenshell_wasm.mjs', base ).href ),
+		import( /* @vite-ignore */ /* webpackIgnore: true */ new URL( 'ifcopenshell_wasm.js', base ).href ),
 		import( /* @vite-ignore */ /* webpackIgnore: true */ apiModuleUrl ),
 	] );
 	return {

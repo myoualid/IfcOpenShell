@@ -3,8 +3,8 @@
 
 // Explicit-asset entry for bundlers: the core runtime and no plugin URLs.
 // Import plugin entries from ./plugins/<kind>/<id>.js.
-import moduleFactory from './wasm/ifcopenshell_wasm.mjs';
-import { createIfcOpenshellModule } from './wasm/ifcopenshell_api.mjs';
+import moduleFactory from './wasm/ifcopenshell_wasm.js';
+import { createIfcOpenshellModule } from './wasm/ifcopenshell_api.js';
 import { fetchWasm, withWasm } from './gzip.js';
 
 export { createIfcOpenshellModule };
