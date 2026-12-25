@@ -70,12 +70,15 @@ bool ViewportCore::buildShadowPipeline() {
     // is drawn.
     ensureShadowTexture(1);
 
-    // The shadow pass reads the frame uniform and must not bind the map it
-    // renders into, so it has its own frame layout. Its bind group is built
-    // with the main one (buildFrameBindGroup).
+    // The shadow pass reads the frame uniform and the per-object animation
+    // state, and must not bind the map it renders into, so it has its own
+    // frame layout. Its bind group is built with the main one
+    // (buildFrameBindGroup), since both follow the object-state buffer.
     const auto vf = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
     shadow_frame_bgl_ = gpu::groupLayout(device_, {
         gpu::bufferSlot(0, vf, WGPUBufferBindingType_Uniform, sizeof(FrameUniforms)),
+        // object_state, as the main frame layout numbers it
+        gpu::bufferSlot(5, vf, WGPUBufferBindingType_ReadOnlyStorage),
     }, "ifcviewer-wgpu.shadow_frame_bgl");
     shadow_pipeline_layout_ = gpu::pipelineLayout(device_, { shadow_frame_bgl_, model_bgl_ },
                                                   "ifcviewer-wgpu.shadow_pipeline_layout");

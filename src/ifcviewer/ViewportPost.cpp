@@ -587,6 +587,7 @@ WGPUBindGroup ViewportCore::frameGroupWith(WGPUBuffer uniforms) const {
         gpu::bufferAt(2, hit_flags_buffer_),
         gpu::viewAt(3, shadow_view_),
         gpu::samplerAt(4, shadow_sampler_),
+        gpu::bufferAt(5, object_state_buffer_),
     }, "ifcviewer-wgpu.frame_group_with");
 }
 
