@@ -60,6 +60,7 @@
 #include "SectionGizmoRenderer.h"
 #include "SectionPlane.h"
 #include "DepthConvention.h"
+#include "SelectionGroups.h"
 #include "SelectionState.h"
 #include "Stopwatch.h"
 #include "IfcViewReader.h"
@@ -1239,6 +1240,38 @@ public:
     // paths above (they own the dirty flag + frame scheduling).
     const SelectionState& selection() const { return selection_; }
 
+    // ---- Assembly-aware selection (SelectionGroups.h) ----------------------
+    //
+    // A click selects the whole outermost assembly under the pointer;
+    // Shift+click selects the level below it (a nested assembly, the element:
+    // all meshes of one product, or the single mesh).
+    //
+    // Assemblies are host-supplied per key (a source id). The element level
+    // needs no host data: object_ids that share an element (same IFC id, or
+    // same GlobalId) in one model's element table are one element.
+    void setSelectionGroups(int key, std::vector<SelectionGroups::Group> groups);
+    void clearSelectionGroups(int key);   // key < 0: all
+    // Off: every click takes the single object_id, as before. On by default.
+    void setAssemblySelection(bool on);
+    bool assemblySelection() const { return assembly_selection_; }
+    // Levels under `object_id`, outermost first, with what is resident now.
+    std::vector<SelectionGroups::Level> selectionLevels(std::uint32_t object_id) const;
+
+    enum class SelectMode { Replace, Toggle, Add, Remove };
+    // Click on `object_id`. Without `deep` (Shift) it takes the outermost
+    // level; with it, the level below the top.
+    // 0 with Replace clears.
+    // `object_id` becomes the active object.
+    void selectLevelAt(std::uint32_t object_id, bool deep, SelectMode mode);
+    // Grow a marquee hit list to whole outermost levels (plain marquee).
+    std::vector<std::uint32_t> expandToAssemblies(const std::vector<std::uint32_t>& ids) const;
+
+#ifdef __EMSCRIPTEN__
+    // Fetch the element table of the model owning `object_id` if it is not
+    // resident yet, then call `done` (at once when it is).
+    void ensureElementTableFor(std::uint32_t object_id, std::function<void()> done);
+#endif
+
     // Visibility + X-ray, shared by desktop (H / Shift+H / Alt+H / Alt+X) and
     // web. Hidden objects are skipped by the cull and xray_alpha_cap_ is read
     // by the frame uniform, both per frame — so each call just mutates state and
@@ -1988,6 +2021,17 @@ private:
     // renders; cull workers read concurrently which is safe as long
     // as no concurrent writes.
     SelectionState  selection_;
+    SelectionGroups selection_groups_;
+    bool            assembly_selection_ = true;
+    // Per model: object_id -> the object_ids of its element, for elements
+    // drawn as more than one object. Rebuilt when the element table changes.
+    struct ElementGroups {
+        std::size_t element_count = std::size_t(-1);
+        std::unordered_map<std::uint32_t, std::uint32_t> group_of;   // object -> index
+        std::vector<std::vector<std::uint32_t>>          groups;
+    };
+    mutable std::unordered_map<std::uint32_t, ElementGroups> element_groups_;
+    std::vector<std::uint32_t> elementObjects(std::uint32_t object_id) const;
     VisibilityState visibility_;
 
     // ---- Scene state ---------------------------------------------------------

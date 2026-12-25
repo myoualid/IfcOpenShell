@@ -44,6 +44,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
+#include <functional>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -112,6 +114,13 @@ struct AppState {
     bool   key_e_pressed = false;
     bool   key_shift_pressed = false;
     double fly_last_ms = 0.0;
+
+    // ---- Picks ----
+    // The async picks share one staging slot, and one issued while another
+    // maps is dropped as a miss. So every pick (click, marquee, section) goes
+    // through one queue.
+    bool  pick_busy     = false;
+    std::deque<std::function<void()>> user_picks;
 };
 
 // Click vs drag threshold (CSS px). Below this total travel a left release is
@@ -174,6 +183,30 @@ void notifySelectionChanged() {
     EM_ASM({ if (Module.__ifcvOnSelectionChange) Module.__ifcvOnSelectionChange(); });
 }
 
+void pumpPicks(AppState* app);
+
+// A pick job calls this from its completion callback.
+void pickDone(AppState* app) {
+    app->pick_busy = false;
+    pumpPicks(app);
+}
+
+void pumpPicks(AppState* app) {
+    if (app->pick_busy || !app->ready) return;
+    if (!app->user_picks.empty()) {
+        auto job = std::move(app->user_picks.front());
+        app->user_picks.pop_front();
+        app->pick_busy = true;
+        job();
+    }
+}
+
+// Queue a user pick. `job` must end in pickDone(app).
+void queueUserPick(AppState* app, std::function<void()> job) {
+    app->user_picks.push_back(std::move(job));
+    pumpPicks(app);
+}
+
 // The (pointer, count) id array the JS side marshals into the wasm heap. A null
 // pointer with a zero count is a legitimate empty list — "clear the selection"
 // arrives that way — so it must not be turned into pointer arithmetic on null.
@@ -230,7 +263,7 @@ NavKind classifyPress(const ViewportCore::NavBindings& b, int em_button,
     const M  mod = shift ? M::Shift : ctrl ? M::Ctrl : alt ? M::Alt : M::Plain;
     if (btn == b.orbit && mod == b.orbit_mod) return NavKind::Orbit;
     if (btn == b.pan   && mod == b.pan_mod)   return NavKind::Pan;
-    if (btn == b.select)                      return NavKind::Select;  // Shift/Ctrl = add/remove
+    if (btn == b.select)                      return NavKind::Select;  // Shift = level down, Ctrl = toggle, Alt = remove
     return NavKind::None;
 }
 
@@ -325,17 +358,24 @@ EM_BOOL onMouseUp(int, const EmscriptenMouseEvent* e, void* user) {
     // drag still orbits. Takes priority over nav while the tool is active.
     if (app->section_tool_active && e->button == 0 && no_drag) {
         const int px = int(app->down_x * dpr), py = int(app->down_y * dpr);
-        app->core.pickSurfaceAtAsync(px, py, [app](ViewportCore::SurfaceHit hit) {
-            if (hit.found)  // pad past the AABB so the cut reads as a cap
-                app->core.addSectionPlaneAtSurface(hit.world_pos, hit.world_normal,
-                                                   hit.aabb_radius * 1.5f);
-            app->host.requestFrame();
+        queueUserPick(app, [app, px, py] {
+            app->core.pickSurfaceAtAsync(px, py, [app](ViewportCore::SurfaceHit hit) {
+                if (hit.found)  // pad past the AABB so the cut reads as a cap
+                    app->core.addSectionPlaneAtSurface(hit.world_pos, hit.world_normal,
+                                                       hit.aabb_radius * 1.5f);
+                app->host.requestFrame();
+                pickDone(app);
+            });
         });
         return EM_TRUE;
     }
 
     if (kind == NavKind::Select) {
-        const bool add = e->shiftKey, remove = e->ctrlKey;
+        // Plain click: the whole assembly. Shift: the level below it.
+        // Ctrl toggles it in or out of the selection; Alt removes it.
+        // Marquee: Ctrl adds, Alt removes, Shift keeps single parts instead of
+        // growing each hit to its whole assembly.
+        const bool deep = e->shiftKey, ctrl = e->ctrlKey, alt = e->altKey;
         if (!no_drag) {
             // Marquee drag → box-pick the rect (device px) and apply to selection.
             hideMarquee();
@@ -346,26 +386,40 @@ EM_BOOL onMouseUp(int, const EmscriptenMouseEvent* e, void* user) {
             const int  rx = int(x0 * dpr), ry = int(y0 * dpr);
             const int  rw = int(std::labs(mx - app->down_x) * dpr);
             const int  rh = int(std::labs(my - app->down_y) * dpr);
-            app->core.picksInRectAsync(rx, ry, rw, rh,
-                [app, add, remove](std::vector<std::uint32_t> ids) {
-                    app->core.applyMarqueeToSelection(ids, add, remove);
-                    notifySelectionChanged();
-                    app->host.requestFrame();
-                });
+            queueUserPick(app, [app, rx, ry, rw, rh, deep, ctrl, alt] {
+                app->core.picksInRectAsync(rx, ry, rw, rh,
+                    [app, deep, ctrl, alt](std::vector<std::uint32_t> ids) {
+                        if (!deep) ids = app->core.expandToAssemblies(ids);
+                        app->core.applyMarqueeToSelection(ids, ctrl && !alt, alt);
+                        notifySelectionChanged();
+                        app->host.requestFrame();
+                        pickDone(app);
+                    });
+            });
         } else {
-            // Single pick under the cursor (Shift add, Ctrl remove, plain replace).
+            using SM = ViewportCore::SelectMode;
+            const SM mode = alt ? SM::Remove : ctrl ? SM::Toggle : SM::Replace;
             const int px = int(app->down_x * dpr), py = int(app->down_y * dpr);
-            app->core.pickObjectAtAsync(px, py, [app, add, remove](std::uint32_t id) {
-                app->core.applyPickToSelection(id, add, remove);
-                notifySelectionChanged();
-                // Surface the pick to JS: resolve + emit the GUID for a real hit;
-                // emit an empty selection when a plain click deselects (id 0).
-                if (id != 0) {
-                    app->core.logSelectedObjectGuidWeb(id);
-                } else if (!add && !remove) {
-                    EM_ASM({ if (Module.__ifcvOnSelect) Module.__ifcvOnSelect(0, '', -1, -1); });
-                }
-                app->host.requestFrame();
+            queueUserPick(app, [app, px, py, deep, mode] {
+                app->core.pickObjectAtAsync(px, py, [app, deep, mode](std::uint32_t id) {
+                    pickDone(app);
+                    auto apply = [app, id, deep, mode] {
+                        app->core.selectLevelAt(id, deep, mode);
+                        notifySelectionChanged();
+                        // Surface the pick to JS: resolve + emit the GUID for a real
+                        // hit; emit an empty selection when a plain click deselects.
+                        if (id != 0) {
+                            app->core.logSelectedObjectGuidWeb(id);
+                        } else if (mode == ViewportCore::SelectMode::Replace) {
+                            EM_ASM({ if (Module.__ifcvOnSelect) Module.__ifcvOnSelect(0, '', -1, -1); });
+                        }
+                        app->host.requestFrame();
+                    };
+                    // The element level (all meshes of one product) needs the
+                    // model's element table; the first click on a model waits for it.
+                    if (id != 0) app->core.ensureElementTableFor(id, apply);
+                    else         apply();
+                });
             });
         }
     }
@@ -957,6 +1011,52 @@ extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_get_selection_c(std::uint32_t* out, int
 }
 extern "C" EMSCRIPTEN_KEEPALIVE std::uint32_t ifcv_get_active_object_c() {
     return (g_app && g_app->ready) ? g_app->core.selection().activeId() : 0u;
+}
+
+// Assemblies for the click / Shift+click selection, per key (a source id).
+// Group i has parent parents[i] (-1 = root) and counts[i] object ids, taken
+// in order from `ids`. n_groups == 0 clears the key.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_selection_groups_c(int key, int n_groups,
+                                                                 const int* parents,
+                                                                 const std::uint32_t* counts,
+                                                                 const std::uint32_t* ids,
+                                                                 int n_ids) {
+    if (!g_app || !g_app->ready) return;
+    std::vector<SelectionGroups::Group> groups(std::size_t(std::max(0, n_groups)));
+    const std::size_t total = std::size_t(std::max(0, n_ids));
+    std::size_t at = 0;
+    for (std::size_t i = 0; i < groups.size(); ++i) {
+        groups[i].parent = parents ? parents[i] : -1;
+        const std::size_t n = counts ? counts[i] : 0;
+        for (std::size_t k = 0; k < n && at < total; ++k)
+            groups[i].objects.push_back(ids[at++]);
+    }
+    g_app->core.setSelectionGroups(key, std::move(groups));
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_clear_selection_groups_c(int key) {
+    if (!g_app || !g_app->ready) return;
+    g_app->core.clearSelectionGroups(key);
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_assembly_selection_c(int on) {
+    if (!g_app || !g_app->ready) return;
+    g_app->core.setAssemblySelection(on != 0);
+}
+extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_get_assembly_selection_c() {
+    return (g_app && g_app->ready && g_app->core.assemblySelection()) ? 1 : 0;
+}
+// The levels under `object_id`, outermost first, flattened as
+// [n, ids..., n, ids..., ...]. Returns the total u32 count (ask twice).
+extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_selection_levels_c(std::uint32_t object_id,
+                                                            std::uint32_t* out, int max) {
+    if (!g_app || !g_app->ready) return 0;
+    std::vector<std::uint32_t> flat;
+    for (const auto& level : g_app->core.selectionLevels(object_id)) {
+        flat.push_back(std::uint32_t(level->size()));
+        flat.insert(flat.end(), level->begin(), level->end());
+    }
+    const int n = std::min(int(flat.size()), std::max(0, max));
+    if (out && n > 0) std::copy_n(flat.begin(), n, out);
+    return int(flat.size());
 }
 // mode: 0 replace (n == 0 clears), 1 add, 2 remove. applyMarqueeToSelection is
 // the core's selection primitive and already means exactly this.

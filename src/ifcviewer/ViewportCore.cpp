@@ -158,6 +158,7 @@ void ViewportCore::removeModel(uint32_t session_model_id) {
     if (it == models_gpu_.end()) return;
     releaseWgpuModelGpuData(it->second, pool_);
     models_gpu_.erase(it);
+    element_groups_.erase(session_model_id);
     host_->requestFrame();
 }
 
@@ -165,6 +166,7 @@ void ViewportCore::resetScene() {
     markCullInputsChanged();
     for (auto& [session_model_id, m] : models_gpu_) releaseWgpuModelGpuData(m, pool_);
     models_gpu_.clear();
+    element_groups_.clear();
     // A fresh scene should auto-frame its first model. Without this the flag
     // stays set from the previous scene (on web, the embedded sample sets it at
     // startup), so the next load — e.g. a ?model= federation after clear_scene_c
@@ -4292,6 +4294,7 @@ void ViewportCore::applyCachedModel(std::uint32_t session_model_id,
         releaseWgpuModelGpuData(it->second, pool_);
         models_gpu_.erase(it);
     }
+    element_groups_.erase(session_model_id);
 
     ModelGpuData model_gpu_data;
     model_gpu_data.vertex_bytes   = 0;  // accumulated from chunks below (v16 has no section)
@@ -7425,6 +7428,125 @@ void ViewportCore::applyMarqueeToSelection(const std::vector<std::uint32_t>& ids
     }
     host_->requestFrame();
 }
+
+// ---- Assembly-aware selection ---------------------------------------------
+
+std::vector<std::uint32_t> ViewportCore::elementObjects(std::uint32_t object_id) const {
+    ModelLookup::InstanceLookup lk;
+    if (!findInstance(object_id, lk)) return {};
+    auto mit = models_gpu_.find(lk.session_model_id);
+    if (mit == models_gpu_.end()) return {};
+    const ModelGpuData& m = mit->second;
+    ElementGroups& eg = element_groups_[lk.session_model_id];
+    if (eg.element_count != m.elements.size()) {
+        // Group the element table by IFC id, or by GlobalId when a record has
+        // none. Only elements drawn as two or more objects are kept.
+        eg = ElementGroups{};
+        eg.element_count = m.elements.size();
+        std::unordered_map<std::int64_t, std::vector<std::uint32_t>> by_id;
+        std::unordered_map<std::string, std::vector<std::uint32_t>>  by_guid;
+        for (const ElementTableRecord& e : m.elements) {
+            if (e.object_id == 0) continue;
+            if (e.ifc_id != 0) {
+                by_id[e.ifc_id].push_back(e.object_id);
+            } else if (e.guid_length > 0 &&
+                       std::size_t(e.guid_offset) + e.guid_length <= m.string_table.size()) {
+                by_guid[m.string_table.substr(e.guid_offset, e.guid_length)].push_back(e.object_id);
+            }
+        }
+        auto keep = [&eg](std::vector<std::uint32_t>& ids) {
+            if (ids.size() < 2) return;
+            const auto index = std::uint32_t(eg.groups.size());
+            for (std::uint32_t id : ids) eg.group_of.emplace(id, index);
+            eg.groups.push_back(std::move(ids));
+        };
+        for (auto& [k, ids] : by_id)   keep(ids);
+        for (auto& [k, ids] : by_guid) keep(ids);
+    }
+    auto it = eg.group_of.find(object_id);
+    if (it == eg.group_of.end()) return {};
+    return eg.groups[it->second];
+}
+
+std::vector<SelectionGroups::Level> ViewportCore::selectionLevels(std::uint32_t object_id) const {
+    std::vector<SelectionGroups::Level> levels;
+    if (object_id == 0) return levels;
+    if (!assembly_selection_) {
+        levels.push_back(std::make_shared<const SelectionGroups::Ids>(SelectionGroups::Ids{ object_id }));
+        return levels;
+    }
+    selection_groups_.levelsFor(object_id, elementObjects(object_id), levels);
+    return levels;
+}
+
+void ViewportCore::setSelectionGroups(int key, std::vector<SelectionGroups::Group> groups) {
+    selection_groups_.set(key, std::move(groups));
+}
+
+void ViewportCore::clearSelectionGroups(int key) {
+    selection_groups_.clear(key);
+}
+
+void ViewportCore::setAssemblySelection(bool on) {
+    if (assembly_selection_ == on) return;
+    assembly_selection_ = on;
+}
+
+void ViewportCore::selectLevelAt(std::uint32_t object_id, bool deep, SelectMode mode) {
+    if (object_id == 0) {
+        if (mode == SelectMode::Replace) selection_.clear();
+        host_->requestFrame();
+        return;
+    }
+    // Without Shift a click takes the outermost level; with it, the next one.
+    SelectionGroups::Ids ids;
+    if (const auto level = SelectionGroups::clickLevel(selectionLevels(object_id), deep))
+        ids = *level;
+    if (ids.empty()) ids.push_back(object_id);
+    bool all_in = true;
+    for (std::uint32_t id : ids) all_in = all_in && selection_.contains(id);
+    switch (mode) {
+        case SelectMode::Replace:
+            selection_.clear();
+            for (std::uint32_t id : ids) selection_.add(id);
+            break;
+        case SelectMode::Toggle:
+            if (all_in) { for (std::uint32_t id : ids) selection_.remove(id); break; }
+            [[fallthrough]];
+        case SelectMode::Add:
+            for (std::uint32_t id : ids) selection_.add(id);
+            break;
+        case SelectMode::Remove:
+            for (std::uint32_t id : ids) selection_.remove(id);
+            break;
+    }
+    // The clicked object drives a properties panel; add() moved active to the
+    // last id of the level.
+    if (selection_.contains(object_id)) selection_.add(object_id);
+    host_->requestFrame();
+}
+
+std::vector<std::uint32_t> ViewportCore::expandToAssemblies(const std::vector<std::uint32_t>& ids) const {
+    if (!assembly_selection_) return ids;
+    std::unordered_set<std::uint32_t> out;
+    for (std::uint32_t id : ids) {
+        if (id == 0 || out.count(id)) continue;
+        const auto levels = selectionLevels(id);
+        if (levels.empty()) { out.insert(id); continue; }
+        out.insert(levels.front()->begin(), levels.front()->end());
+    }
+    return { out.begin(), out.end() };
+}
+
+#ifdef __EMSCRIPTEN__
+void ViewportCore::ensureElementTableFor(std::uint32_t object_id, std::function<void()> done) {
+    ModelLookup::InstanceLookup lk;
+    if (!findInstance(object_id, lk)) { if (done) done(); return; }
+    auto it = models_gpu_.find(lk.session_model_id);
+    if (it == models_gpu_.end() || it->second.element_metadata_loaded) { if (done) done(); return; }
+    loadElementMetadataWeb(lk.session_model_id, [done](bool) { if (done) done(); });
+}
+#endif
 
 void ViewportCore::hideSelected() {
     markCullInputsChanged();

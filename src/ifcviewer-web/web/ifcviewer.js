@@ -690,6 +690,9 @@
     // objectsById puts the IFC identity back onto a selection read.
     let objectIndex = null;
     let objectsById = null;
+    // GlobalId -> every element row drawn for it (a composed product has
+    // several objectIds). Backs GlobalIds in setAssemblies.
+    let objectsByGuid = null;
     // Counts clearScene calls: a model-loaded event that waits for the element
     // table compares it, to drop the event of a model that is gone.
     let sceneEpoch = 0;
@@ -804,6 +807,31 @@
         if (id === undefined) throw new Error('unknown GlobalId: ' + item);
         return id;
       });
+    }
+
+    // Members of an assembly: like resolveIds, but a GlobalId expands to every
+    // objectId of that product (in source `key` when it has any there), and
+    // GlobalIds with no geometry are skipped instead of throwing.
+    function resolveMembers(x, key) {
+      if (x === null || x === undefined) return [];
+      if (!Array.isArray(x)) x = [x];
+      const out = [];
+      x.forEach(function (item) {
+        if (typeof item === 'number') { out.push(item >>> 0); return; }
+        if (item && typeof item === 'object') {
+          if (typeof item.objectId === 'number') { out.push(item.objectId >>> 0); return; }
+          item = item.guid;
+        }
+        if (typeof item !== 'string') return;
+        if (!objectsByGuid) {
+          throw new Error('cannot resolve GlobalId "' + item +
+                          '" — await viewer.getObjects() first (it loads the element table)');
+        }
+        const rows = objectsByGuid.get(item) || [];
+        const here = rows.filter(function (o) { return o.sourceId === key; });
+        (here.length ? here : rows).forEach(function (o) { out.push(o.objectId); });
+      });
+      return out;
     }
 
     // Byte-source registry the wasm reads lazily: a picked File (Blob.slice) or
@@ -1340,6 +1368,71 @@
       removeFromSelection: function (x) { applySelection(x, 2); },
       clearSelection:      function ()  { applySelection([], 0); },
 
+      // ---- Assemblies (click selects the whole, Shift reaches the parts) ---
+      //
+      // A click selects everything at the outermost level under the pointer;
+      // Shift+click selects the level below it. The levels are, outside in:
+      //   assemblies set here (outermost first) → the element (every
+      //   objectId drawn for one product, e.g. a crane built from several
+      //   meshes) → the single objectId.
+      // The element level needs no setup: objects of one product in a model's
+      // element table are grouped by themselves.
+      // Ctrl+click toggles the level in or out of the selection, Alt+click
+      // removes it. A marquee grows each hit to its outermost level; Shift
+      // keeps the single objects, Ctrl adds and Alt removes.
+
+      // Replace the assemblies under `key` (usually the sourceId they belong
+      // to). `nodes` is a tree: [{ objects: ids/GlobalIds/elements,
+      // children: [ ...nodes ] }]. A GlobalId stands for every objectId of
+      // that product (await getObjects() first); ones with no geometry are
+      // skipped. An empty `nodes` clears the key.
+      setAssemblies: function (key, nodes) {
+        const parents = [], counts = [], ids = [];
+        const visit = function (node, parent) {
+          const index = parents.length;
+          const members = resolveMembers(node && node.objects, key);
+          parents.push(parent);
+          counts.push(members.length);
+          members.forEach(function (id) { ids.push(id); });
+          ((node && node.children) || []).forEach(function (child) { visit(child, index); });
+        };
+        (nodes || []).forEach(function (node) { visit(node, -1); });
+        const n = parents.length;
+        const P = Module._malloc(Math.max(1, n) * 4);
+        const C = Module._malloc(Math.max(1, n) * 4);
+        try {
+          // -1 (root) written as its u32 bits; HEAP32 is not exported.
+          Module.HEAPU32.set(new Uint32Array(Int32Array.from(parents).buffer), P >>> 2);
+          Module.HEAPU32.set(Uint32Array.from(counts), C >>> 2);
+          withIdArray(ids, function (ptr, count) {
+            Module._ifcv_set_selection_groups_c(key | 0, n, P, C, ptr, count);
+          });
+        } finally {
+          Module._free(P);
+          Module._free(C);
+        }
+      },
+      // Drop the assemblies under `key`; with no key, all of them.
+      clearAssemblies: function (key) {
+        Module._ifcv_clear_selection_groups_c(typeof key === 'number' ? key | 0 : -1);
+      },
+      // false: every click takes the single objectId under the pointer.
+      setAssemblySelection: function (on) { Module._ifcv_set_assembly_selection_c(on ? 1 : 0); },
+      assemblySelection: function () { return Module._ifcv_get_assembly_selection_c() !== 0; },
+      // The levels under one objectId, outermost first: arrays of objectIds.
+      selectionLevels: function (objectId) {
+        const flat = readIdArray(function (ptr, max) {
+          return Module._ifcv_selection_levels_c(objectId >>> 0, ptr, max);
+        });
+        const levels = [];
+        for (let i = 0; i < flat.length;) {
+          const n = flat[i++];
+          levels.push(flat.slice(i, i + n));
+          i += n;
+        }
+        return levels;
+      },
+
       // ---- Objects ---------------------------------------------------------
 
       // Every object in the scene:
@@ -1363,8 +1456,13 @@
           if (!objects.length && objectsPromise === request) objectsPromise = null;
           objectIndex = new Map();
           objectsById = new Map();
+          objectsByGuid = new Map();
           objects.forEach(function (o) {
-            if (o.guid) objectIndex.set(o.guid, o.objectId);
+            if (o.guid) {
+              objectIndex.set(o.guid, o.objectId);
+              if (!objectsByGuid.has(o.guid)) objectsByGuid.set(o.guid, []);
+              objectsByGuid.get(o.guid).push(o);
+            }
             objectsById.set(o.objectId, o);
           });
           return objects;
@@ -1527,6 +1625,7 @@
         ++sceneEpoch;
         objectIndex = null;
         objectsById = null;
+        objectsByGuid = null;
         objectsPromise = null;
         Module.__ifcvSources = [];
         if (Module._clear_scene_c) Module._clear_scene_c();
