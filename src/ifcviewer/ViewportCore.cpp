@@ -19,6 +19,8 @@
 
 #include "ViewportCore.h"
 
+#include <chrono>
+
 // wgpu-native extensions (log callback, MULTI_DRAW_INDIRECT). The web
 // build (emdawnwebgpu / Dawn) doesn't ship this header — validation
 // errors there go to the browser console, so the log-callback path
@@ -299,7 +301,8 @@ void ViewportCore::cameraClipRange(float& near_out, float& far_out) const {
     if (!(mn[0] <= mx[0])) return;
     const Eigen::Vector3f eye = orbitEye(camera_target_, camera_distance_,
                                          camera_yaw_deg_, camera_pitch_deg_);
-    const float aspect = (configured_h_ > 0)
+    const float aspect = (aspect_override_ > 0.0f) ? aspect_override_
+                       : (configured_h_ > 0)
                             ? float(configured_w_) / float(configured_h_)
                             : 1.0f;
     const float tan_half = std::tan(camera_fov_y_deg_ * 0.5f * kPiF / 180.0f);
@@ -321,7 +324,8 @@ void ViewportCore::buildViewProj(Eigen::Matrix4f& view_out,
                        : Eigen::Vector3f(0.0f, 0.0f, 1.0f);
     view_out = lookAtRH(eye, target, up);
 
-    const float aspect = (configured_h_ > 0)
+    const float aspect = (aspect_override_ > 0.0f) ? aspect_override_
+                       : (configured_h_ > 0)
                             ? float(configured_w_) / float(configured_h_)
                             : 1.0f;
     Eigen::Matrix4f p;
@@ -341,7 +345,7 @@ void ViewportCore::buildViewProj(Eigen::Matrix4f& view_out,
         cameraClipRange(near_plane, far_plane);
         p = perspectiveYFovReversedZ(camera_fov_y_deg_, aspect, near_plane, far_plane);
     }
-    proj_out = p;
+    proj_out = ndc_crop_ * p;
 }
 
 bool ViewportCore::projectWorldToCss(float x, float y, float z,
@@ -2407,6 +2411,12 @@ void ViewportCore::shutdown() {
     // we've torn down model state. Worker drains its queue then joins.
     streaming_thread_.stop();
 
+    if (snapshot_job_) finishSnapshot(false);
+    for (const SnapshotRequest& r : snapshot_queue_) {
+        host_->onSnapshotDone(r.token, false, r.width, r.height);
+    }
+    snapshot_queue_.clear();
+
     for (auto& [session_model_id, m] : models_gpu_) releaseWgpuModelGpuData(m, pool_);
     models_gpu_.clear();
 
@@ -2425,6 +2435,7 @@ void ViewportCore::shutdown() {
     axis_indicator_.destroy();
     grid_helper_.destroy();
     if (main_shader_module_)   { wgpuShaderModuleRelease(main_shader_module_);    main_shader_module_ = nullptr; }
+    releaseSnapshotAccumPipelines();
     if (pipeline_layout_)      { wgpuPipelineLayoutRelease(pipeline_layout_);     pipeline_layout_ = nullptr; }
     if (model_bgl_)            { wgpuBindGroupLayoutRelease(model_bgl_);          model_bgl_ = nullptr; }
     if (frame_bgl_)            { wgpuBindGroupLayoutRelease(frame_bgl_);          frame_bgl_ = nullptr; }
@@ -8620,6 +8631,9 @@ void ViewportCore::render() {
     if (hiz_enabled_) drainHizReadbacks();
 
     uploadSelectionFlagsIfDirty();
+
+    // A snapshot job owns the frame while it streams and draws its tiles.
+    if (stepSnapshot()) return;
 
     WGPUSurfaceTexture surf_tex = {};
     wgpuSurfaceGetCurrentTexture(surface_, &surf_tex);
