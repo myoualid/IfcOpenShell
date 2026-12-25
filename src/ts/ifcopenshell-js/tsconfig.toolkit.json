@@ -1,0 +1,14 @@
+{
+  // This file was generated with the assistance of an AI coding tool.
+  // src/toolkit: hand-written modules on top of ifcopenshell.util and ifcopenshell.api.
+  // It reads the declarations of these, which tsconfig.python.json writes to dist/ first,
+  // because their code is not made for strict null checks.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM"],
+    "noUncheckedIndexedAccess": false
+  },
+  "include": ["src/toolkit/**/*.ts"],
+  "exclude": [],
+  "references": [{ "path": "./tsconfig.python.json" }]
+}

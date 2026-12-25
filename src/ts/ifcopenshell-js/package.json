@@ -47,6 +47,9 @@
       "cdn": "./dist/browser/util/*.js",
       "import": "./dist/util/*.js"
     },
+    "./util/schema/*.ifc": {
+      "default": "./dist/util/schema/*.ifc"
+    },
     "./api": {
       "types": "./dist/api/index.d.ts",
       "cdn": "./dist/browser/api/index.js",
@@ -56,6 +59,11 @@
       "types": "./dist/api/*/index.d.ts",
       "cdn": "./dist/browser/api/*/index.js",
       "import": "./dist/api/*/index.js"
+    },
+    "./toolkit/*": {
+      "types": "./dist/toolkit/*/index.d.ts",
+      "cdn": "./dist/browser/toolkit/*/index.js",
+      "import": "./dist/toolkit/*/index.js"
     }
   },
   "files": [
@@ -65,7 +73,7 @@
     "prepare": "node scripts/setup-local.mjs",
     "setup": "node scripts/setup-local.mjs --force",
     "clean": "node scripts/clean.mjs",
-    "build": "npm run clean && tsc && node scripts/copy-python-data.mjs && tsc -p tsconfig.python.json && node scripts/build-browser.mjs",
+    "build": "npm run clean && node scripts/copy-python-data.mjs && tsc -p tsconfig.python.json && tsc && tsc -p tsconfig.toolkit.json && node scripts/build-browser.mjs",
     "build:browser": "node scripts/build-browser.mjs",
     "build:browser:local": "node scripts/build-browser.mjs --local",
     "generate": "python ../../transpiler/generate.py",
@@ -82,9 +90,13 @@
   },
   "dependencies": {
     "@ifcopenshell/wasm": "^0.1.0",
+    "clipper2-ts": "^3.0.0",
+    "fast-xml-parser": "^5.12.1",
+    "fflate": "^0.8.4",
     "temporal-polyfill": "^1.0.8"
   },
   "devDependencies": {
+    "@aeco-dev/frame3dd-wasm": "^0.0.0-alpha.20261212",
     "@eslint/js": "^10.0.1",
     "@vitest/browser-playwright": "^4.1.12",
     "esbuild": "^0.28.2",

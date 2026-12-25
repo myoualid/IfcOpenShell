@@ -10,8 +10,10 @@
     "lib": ["ESNext", "DOM"],
     "noUncheckedIndexedAccess": false,
     "noImplicitOverride": false,
-    "declarationMap": false
+    "declarationMap": false,
+    // tsconfig.toolkit.json refers to this project.
+    "composite": true
   },
-  "include": ["src/util/**/*.ts", "src/api/**/*.ts", "src/helpers/lark.ts"],
-  "exclude": []
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/toolkit"]
 }

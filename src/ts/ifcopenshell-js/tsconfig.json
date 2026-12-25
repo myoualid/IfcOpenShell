@@ -26,6 +26,6 @@
     }
   },
   "include": ["src/**/*.ts"],
-  // Transpiled from ifcopenshell.util and ifcopenshell.api; built by tsconfig.python.json.
-  "exclude": ["src/util", "src/api", "src/helpers/lark.ts"]
+  // Built by tsconfig.python.json (transpiled from Python) and tsconfig.toolkit.json.
+  "exclude": ["src/util", "src/api", "src/helpers/lark.ts", "src/toolkit"]
 }
