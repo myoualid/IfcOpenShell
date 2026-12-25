@@ -28,13 +28,15 @@
 
 #include "SectionPlane.h"
 
-// Qt-free renderer for the section-plane gizmo — a red quad outline plus a
-// normal arrow, drawn with anti-aliased thick lines. Lifted out of the
-// Qt-coupled OverlayRenderer so BOTH the desktop and web builds draw one
+// Qt-free renderer for the section-plane gizmo — a see-through square with a
+// thin outline and an arrow along the normal. The square fills light blue under
+// the mouse, and stays faintly filled while its plane is selected. Lifted out of
+// the Qt-coupled OverlayRenderer so BOTH the desktop and web builds draw one
 // identical gizmo from a single place (ViewportCore::render calls it on both).
 //
-// The gizmo is plane-local geometry scaled by each plane's visual radius and
-// oriented by a stable tangent/bitangent basis derived from the plane normal.
+// The gizmo is plane-local geometry with a fixed size on screen, so a cut can be
+// grabbed from any distance, and it draws over the model, so it can be grabbed
+// from any side. A stable tangent/bitangent basis comes from the plane normal.
 class SectionGizmoRenderer {
 public:
     SectionGizmoRenderer() = default;
@@ -51,31 +53,46 @@ public:
     bool ready() const { return pipeline_ != nullptr; }
 
     // Draw one gizmo per plane into an already-open render pass (the main pass).
-    // `selected_index` (or -1) is drawn with a highlight tint to show selection.
+    // `selected_index` and `hovered_index` (or -1) are drawn highlighted.
     void encode(WGPURenderPassEncoder pass, const Eigen::Matrix4f& view_proj,
                 const std::vector<SectionPlane>& planes,
                 int viewport_w_px, int viewport_h_px, float device_pixel_ratio,
-                int selected_index = -1);
+                int selected_index = -1, int hovered_index = -1);
 
-    // Screen-space hit test: index of the plane whose gizmo (arrow segment,
-    // origin→origin+normal) the (x, y) logical-pixel point lies within
-    // `tolerance_px` of, or -1. Pure math — no GPU. Nearest wins.
+    // Half the side of the square, which is also the length of the arrow, in
+    // logical pixels (seen face on), and in metres at `origin`: 0 when that is
+    // behind the camera. `viewport_h` is in logical pixels.
+    static constexpr float kHalfSizePx   = 48.0f;
+    static constexpr float kArrowReachPx = 12.0f;
+    static float halfSize(const Eigen::Matrix4f& view_proj, const Eigen::Vector3f& origin,
+                          float viewport_h);
+
+    // Screen-space hit tests at the logical pixel (x, y). Pure math — no GPU.
+    // hitTest: index of the plane whose arrow is within `tolerance_px`, or -1.
+    // The default is for a mouse; a finger needs 22, for a target of 44.
+    // hitTestPlane: index of the plane whose square holds the point, or -1.
+    // Nearest wins.
     static int hitTest(int x, int y, const std::vector<SectionPlane>& planes,
-                       const Eigen::Matrix4f& view, const Eigen::Matrix4f& proj,
+                       const Eigen::Matrix4f& view_proj,
                        int viewport_w_px, int viewport_h_px,
-                       float tolerance_px = 12.0f);
+                       float tolerance_px = kArrowReachPx);
+    static int hitTestPlane(int x, int y, const std::vector<SectionPlane>& planes,
+                            const Eigen::Matrix4f& view_proj,
+                            int viewport_w_px, int viewport_h_px);
 
 private:
     WGPUDevice          device_         = nullptr;
     WGPUQueue           queue_          = nullptr;
-    WGPURenderPipeline  pipeline_       = nullptr;
+    WGPURenderPipeline  pipeline_       = nullptr;  // the outline and the shaft
+    WGPURenderPipeline  fill_pipeline_  = nullptr;  // the square and the arrow head
     WGPUPipelineLayout  layout_         = nullptr;
     WGPUBindGroupLayout bgl_            = nullptr;
     WGPUBindGroup       bind_group_     = nullptr;
     WGPUBuffer          vertex_buffer_  = nullptr;
     WGPUBuffer          uniform_buffer_ = nullptr;
     WGPUShaderModule    shader_         = nullptr;
-    int                 vertex_count_   = 0;
+    int                 line_vertices_  = 0;        // first in the buffer
+    int                 fill_vertices_  = 0;        // after them
 };
 
 #endif  // SECTIONGIZMORENDERER_H

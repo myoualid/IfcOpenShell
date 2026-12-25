@@ -964,15 +964,19 @@ public:
     //
     // Append a section plane at the supplied surface hit, with a normal
     // auto-flipped toward the camera so the first click reveals the
-    // surface the user just clicked. `visual_radius` controls the
-    // overlay gizmo size; <= 0 falls back to 1 m. Returns false when
-    // the kMaxSectionPlanes cap is already reached.
+    // surface the user just clicked, and selects it. A point on the face of
+    // a cut that is there already selects that one and brings its gizmo to
+    // the point, instead of a second cut in the same place. Returns false
+    // when the kMaxSectionPlanes cap is already reached.
     bool addSectionPlaneAtSurface(const Eigen::Vector3f& point,
                                   const Eigen::Vector3f& normal,
                                   float visual_radius);
 
     // Remove a single section plane by index (no-op when out of range).
     void removeSectionPlane(int index);
+
+    // Cut away the other side of a plane instead (no-op when out of range).
+    void flipSectionPlane(int index);
 
     // Drop every section plane. No-op when none are active.
     void clearSectionPlanes();
@@ -994,18 +998,28 @@ public:
     void setSelectedSectionPlane(int index);
     int  selectedSectionPlane() const { return section_selected_index_; }
 
+    // The plane under the mouse, drawn light blue, or -1.
+    void setHoveredSectionPlane(int index);
+
+    // Whether the planes' gizmos are drawn and can be hit. The cuts stay.
+    void setSectionGizmoVisible(bool visible);
+
     // ---- Section gizmo interaction (shared desktop + web) -------------------
     //
     // All coords are LOGICAL (CSS) pixels; the core derives the logical viewport
     // from the host. hitTestSectionGizmo returns the plane index whose gizmo
-    // arrow is under (x,y), or -1. The drag trio slides a plane along its normal:
-    // begin captures the plane origin + press point, update reprojects and moves
-    // it, end finishes.
-    int  hitTestSectionGizmo(int x, int y);
+    // arrow is near (x,y), and hitTestSectionPlane the one whose square is there, or
+    // -1. The drag trio slides a plane along its normal: begin captures the plane
+    // origin + press point, update reprojects and moves it, end finishes and
+    // cancel puts it back. sectionDragMeters is how far it is from there.
+    int  hitTestSectionGizmo(int x, int y, float reach_px = SectionGizmoRenderer::kArrowReachPx);
+    int  hitTestSectionPlane(int x, int y);
     bool beginSectionDrag(int gizmo_index, int mouse_x, int mouse_y);
     void updateSectionDrag(int mouse_x, int mouse_y);
     void endSectionDrag() { section_drag_active_ = false; }
+    void cancelSectionDrag();
     bool sectionDragActive() const { return section_drag_active_; }
+    float sectionDragMeters() const;
 
     // ---- Render loop (#84-x) ----------------------------------------------
     //
@@ -2076,6 +2090,7 @@ private:
     bool            section_drag_active_       = false;
     int             section_drag_index_        = -1;
     int             section_selected_index_    = -1;
+    int             section_hovered_index_     = -1;
     Eigen::Vector3f section_drag_start_origin_ = Eigen::Vector3f::Zero();
     int             section_drag_start_mx_     = 0;
     int             section_drag_start_my_     = 0;

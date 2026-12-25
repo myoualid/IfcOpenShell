@@ -82,6 +82,7 @@ struct SectionUniforms {
     tint:          vec4<f32>,
     viewport_size: vec2<f32>,
     _pad3:         vec2<f32>,
+    fill:          vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> u: SectionUniforms;
@@ -106,17 +107,31 @@ fn vs_main(@location(0) start_local: vec3<f32>,
     out.side_t   = side;
     return out;
 }
+
+// Plain triangles in the same vertex layout: `start_local` is the corner, and
+// `t` picks the colour, 0 for the square and 1 for the arrow head.
+@vertex
+fn vs_fill(@location(0) corner: vec3<f32>, @location(3) t: f32) -> VsOut {
+    var out: VsOut;
+    out.clip_pos = u.mvp * vec4<f32>(plane_to_world(corner), 1.0);
+    out.color    = mix(u.fill, u.tint, t);
+    out.side_t   = 0.0;
+    return out;
+}
+
+@fragment
+fn fs_fill(in: VsOut) -> @location(0) vec4<f32> { return in.color; }
 )WGSL");
 
 // Pack the 256-byte dynamic-offset slot. Layout matches SectionUniforms above:
-// mat4 + 4×(vec3 + scalar) + vec4 + vec2 + pad = 160 B used, padded to 256.
+// mat4 + 4×(vec3 + scalar) + vec4 + vec2 + pad + vec4 = 176 B used, padded to 256.
 void packSectionUniform(uint8_t* dst,
                         const Eigen::Matrix4f& mvp,
                         const Eigen::Vector3f& origin, float half_size,
                         const Eigen::Vector3f& tangent, float line_width_px,
                         const Eigen::Vector3f& bitangent,
                         const Eigen::Vector3f& normal,
-                        float r, float g, float b, float a,
+                        const Eigen::Vector4f& tint, const Eigen::Vector4f& fill,
                         float viewport_w, float viewport_h) {
     std::memset(dst, 0, 256);
     std::memcpy(dst, mvp.data(), 16 * sizeof(float));
@@ -131,10 +146,10 @@ void packSectionUniform(uint8_t* dst,
     put_vec3_pad(80,  tangent,   line_width_px);
     put_vec3_pad(96,  bitangent, 0.0f);
     put_vec3_pad(112, normal,    0.0f);
-    float tint[4] = { r, g, b, a };
-    std::memcpy(dst + 128, tint, sizeof(tint));
+    std::memcpy(dst + 128, tint.data(), 4 * sizeof(float));
     std::memcpy(dst + 144, &viewport_w, sizeof(float));
     std::memcpy(dst + 148, &viewport_h, sizeof(float));
+    std::memcpy(dst + 160, fill.data(), 4 * sizeof(float));
 }
 
 // Stable in-plane basis: pick the world axis least parallel to n so the
@@ -172,9 +187,10 @@ bool SectionGizmoRenderer::init(WGPUDevice device, WGPUQueue queue,
     queue_  = queue;
     if (!device_ || !queue_) return false;
 
-    // ---- Gizmo geometry: 9 line segments (quad outline + normal arrow) ----
-    // Baked white so the per-plane `tint` uniform supplies the colour (red
-    // normally, a highlight colour for the selected plane — see encode()).
+    // ---- Gizmo geometry: 5 line segments (quad outline + arrow shaft), then
+    // the triangles of the square and of the arrow head, a small pyramid ----
+    // Baked white so the per-plane `tint` and `fill` uniforms supply the colours
+    // (see encode()).
     struct Seg { std::array<float, 3> s, e, c; };
     static constexpr std::array<float, 3> kWhite = { 1.0f, 1.0f, 1.0f };
     static const Seg segs[] = {
@@ -182,14 +198,14 @@ bool SectionGizmoRenderer::init(WGPUDevice device, WGPUQueue queue,
         { { 1, -1, 0}, { 1,  1, 0}, kWhite },
         { { 1,  1, 0}, {-1,  1, 0}, kWhite },
         { {-1,  1, 0}, {-1, -1, 0}, kWhite },
-        { { 0,  0, 0}, { 0,  0, 1}, kWhite },   // arrow shaft along +n
-        { { 0,  0, 1}, {-0.18f, 0,      0.78f}, kWhite },  // arrow head
-        { { 0,  0, 1}, { 0.18f, 0,      0.78f}, kWhite },
-        { { 0,  0, 1}, { 0,    -0.18f,  0.78f}, kWhite },
-        { { 0,  0, 1}, { 0,     0.18f,  0.78f}, kWhite },
+        { { 0,  0, 0}, { 0,  0, 0.72f}, kWhite },   // arrow shaft along +n
     };
+    constexpr float w = 0.12f, h = 0.7f;   // the foot of the arrow head
+    using P = std::array<float, 3>;
+    static const P square[] = { {-1, -1, 0}, {1, -1, 0}, {1, 1, 0}, {-1, -1, 0}, {1, 1, 0}, {-1, 1, 0} };
+    static const P foot[]   = { {-w, -w, h}, {w, -w, h}, {w, w, h}, {-w, w, h} };
+    static const P tip      = { 0, 0, 1 };
     std::vector<float> verts;
-    verts.reserve(std::size(segs) * 6 * 11);
     auto push_v = [&](const Seg& s, float t, float side) {
         verts.insert(verts.end(), { s.s[0], s.s[1], s.s[2], s.e[0], s.e[1], s.e[2],
                                     s.c[0], s.c[1], s.c[2], t, side });
@@ -198,7 +214,15 @@ bool SectionGizmoRenderer::init(WGPUDevice device, WGPUQueue queue,
         push_v(s, 0.f, -1.f); push_v(s, 0.f, +1.f); push_v(s, 1.f, -1.f);
         push_v(s, 1.f, -1.f); push_v(s, 0.f, +1.f); push_v(s, 1.f, +1.f);
     }
-    vertex_count_ = int(std::size(segs)) * 6;
+    line_vertices_ = int(std::size(segs)) * 6;
+    auto push_corner = [&](const P& p, float t) {
+        verts.insert(verts.end(), { p[0], p[1], p[2], 0, 0, 0, 0, 0, 0, t, 0 });
+    };
+    for (const P& p : square) push_corner(p, 0.f);
+    for (int i = 0; i < 4; ++i) {
+        push_corner(foot[i], 1.f); push_corner(foot[(i + 1) % 4], 1.f); push_corner(tip, 1.f);
+    }
+    fill_vertices_ = int(verts.size() / 11) - line_vertices_;
 
     WGPUBufferDescriptor vb = {};
     vb.usage = WGPUBufferUsage_Vertex | WGPUBufferUsage_CopyDst;
@@ -218,7 +242,7 @@ bool SectionGizmoRenderer::init(WGPUDevice device, WGPUQueue queue,
     ble.visibility              = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
     ble.buffer.type             = WGPUBufferBindingType_Uniform;
     ble.buffer.hasDynamicOffset = 1;
-    ble.buffer.minBindingSize   = 160;
+    ble.buffer.minBindingSize   = 176;
     WGPUBindGroupLayoutDescriptor bgl_desc = {};
     bgl_desc.entryCount = 1;
     bgl_desc.entries    = &ble;
@@ -278,11 +302,11 @@ bool SectionGizmoRenderer::init(WGPUDevice device, WGPUQueue queue,
     frag.targetCount = 1;
     frag.targets     = &ct;
 
-    // Depth-test against geometry (LessEqual) but don't write depth.
+    // Over the model: a cut that something hides can still be found and grabbed.
     WGPUDepthStencilState depth = {};
     depth.format               = WGPUTextureFormat_Depth32Float;
     depth.depthWriteEnabled    = WGPUOptionalBool_False;
-    depth.depthCompare         = WGPUCompareFunction_GreaterEqual;  // reversed depth
+    depth.depthCompare         = WGPUCompareFunction_Always;
     depth.stencilFront.compare = WGPUCompareFunction_Always;
     depth.stencilBack.compare  = WGPUCompareFunction_Always;
 
@@ -300,75 +324,121 @@ bool SectionGizmoRenderer::init(WGPUDevice device, WGPUQueue queue,
     rp.multisample.count    = uint32_t(sample_count);
     rp.multisample.mask     = 0xFFFFFFFFu;
     pipeline_ = wgpuDeviceCreateRenderPipeline(device_, &rp);
-    return pipeline_ != nullptr;
+    rp.label             = svFromCStr("ifcviewer-wgpu.section_gizmo_fill_pipeline");
+    rp.vertex.entryPoint = svFromCStr("vs_fill");
+    frag.entryPoint      = svFromCStr("fs_fill");
+    fill_pipeline_ = wgpuDeviceCreateRenderPipeline(device_, &rp);
+    return pipeline_ != nullptr && fill_pipeline_ != nullptr;
 }
 
 void SectionGizmoRenderer::encode(WGPURenderPassEncoder pass, const Eigen::Matrix4f& view_proj,
                                   const std::vector<SectionPlane>& planes,
                                   int viewport_w_px, int viewport_h_px, float device_pixel_ratio,
-                                  int selected_index) {
-    if (!pipeline_ || planes.empty()) return;
-    wgpuRenderPassEncoderSetPipeline(pass, pipeline_);
+                                  int selected_index, int hovered_index) {
+    if (!pipeline_ || !fill_pipeline_ || planes.empty()) return;
     wgpuRenderPassEncoderSetVertexBuffer(pass, 0, vertex_buffer_, 0, WGPU_WHOLE_SIZE);
 
-    const float line_w = 5.0f * device_pixel_ratio;
-    const float vw     = float(viewport_w_px);
-    const float vh     = float(viewport_h_px);
-    const int   n      = std::min<int>(int(planes.size()), kMaxPlanes);
+    // Linear colours: a clear blue for the lines, a light one for the square.
+    const Eigen::Vector3f line(0.003f, 0.150f, 1.0f);
+    const Eigen::Vector3f light(0.100f, 0.420f, 1.0f);
+    const float vw = float(viewport_w_px);
+    const float vh = float(viewport_h_px);
+    const int   n  = std::min<int>(int(planes.size()), kMaxPlanes);
     for (int i = 0; i < n; ++i) {
         const SectionPlane& plane = planes[i];
+        const float half = halfSize(view_proj, plane.origin, vh / device_pixel_ratio);
+        if (half <= 0.0f) continue;
         Eigen::Vector3f nn, tangent, bitangent;
         planeBasis(plane.n, nn, tangent, bitangent);
-        // Fixed 1 m gizmo (matches the desktop OverlayRenderer / GL constant).
-        // NOT visual_radius: the normal is flipped toward the camera, so a large
-        // arrow would shoot past the eye (clip.w<0) and vanish.
-        const float half = 1.0f;
 
-        // Red normally; a bright amber highlight for the selected plane.
-        const bool selected = (i == selected_index);
-        const float tr = selected ? 1.00f : 1.000f;
-        const float tg = selected ? 0.75f : 0.200f;
-        const float tb = selected ? 0.10f : 0.322f;
+        const bool  selected = i == selected_index, hovered = i == hovered_index;
+        const float line_w   = (selected ? 3.5f : 2.5f) * device_pixel_ratio;
+        Eigen::Vector4f tint, fill;
+        tint << line,  (selected || hovered ? 1.0f : 0.75f);
+        fill << light, (hovered ? 0.50f : selected ? 0.18f : 0.0f);
 
         uint8_t slot[256];
         packSectionUniform(slot, view_proj, plane.origin, half, tangent, line_w,
-                           bitangent, nn, tr, tg, tb, 1.0f, vw, vh);
+                           bitangent, nn, tint, fill, vw, vh);
         const uint32_t slot_offset = uint32_t(i) * kSectionUniformSlot;
         wgpuQueueWriteBuffer(queue_, uniform_buffer_, slot_offset, slot, sizeof(slot));
         ifcviewer::setBindGroupDynamic(pass, 0, bind_group_, 1, &slot_offset);
-        wgpuRenderPassEncoderDraw(pass, uint32_t(vertex_count_), 1, 0, 0);
+        wgpuRenderPassEncoderSetPipeline(pass, fill_pipeline_);
+        wgpuRenderPassEncoderDraw(pass, uint32_t(fill_vertices_), 1, uint32_t(line_vertices_), 0);
+        wgpuRenderPassEncoderSetPipeline(pass, pipeline_);
+        wgpuRenderPassEncoderDraw(pass, uint32_t(line_vertices_), 1, 0, 0);
     }
 }
 
+float SectionGizmoRenderer::halfSize(const Eigen::Matrix4f& vp, const Eigen::Vector3f& origin,
+                                     float viewport_h) {
+    const float w = vp.row(3).dot(origin.homogeneous());
+    // The y row of a view-projection is the camera's up vector times the focal
+    // length, so its length is the scale of the image in both projections.
+    const float focal = vp.row(1).head<3>().norm();
+    return w > 0.0f && focal > 0.0f ? kHalfSizePx * w / (focal * viewport_h * 0.5f) : 0.0f;
+}
+
 int SectionGizmoRenderer::hitTest(int x, int y, const std::vector<SectionPlane>& planes,
-                                  const Eigen::Matrix4f& view, const Eigen::Matrix4f& proj,
+                                  const Eigen::Matrix4f& vp,
                                   int viewport_w_px, int viewport_h_px, float tolerance_px) {
-    const Eigen::Matrix4f vp = proj * view;
     const Eigen::Vector2f q{ float(x), float(y) };
     int   best_i = -1;
     float best_d = tolerance_px;
     const int n = std::min<int>(int(planes.size()), kMaxPlanes);
     for (int i = 0; i < n; ++i) {
         const SectionPlane& plane = planes[i];
-        // The arrow runs origin → origin + n * 1 m (visual radius scales the
-        // gizmo, but hit-test the unit arrow to mirror the desktop).
+        const float half = halfSize(vp, plane.origin, float(viewport_h_px));
         Eigen::Vector2f s_origin, s_tip;
-        if (!projectWorldToLogicalScreen(vp, plane.origin, viewport_w_px, viewport_h_px, s_origin)) continue;
-        if (!projectWorldToLogicalScreen(vp, plane.origin + plane.n * 1.0f, viewport_w_px, viewport_h_px, s_tip)) continue;
+        if (half <= 0.0f
+            || !projectWorldToLogicalScreen(vp, plane.origin, viewport_w_px, viewport_h_px, s_origin)
+            || !projectWorldToLogicalScreen(vp, plane.origin + plane.n * half,
+                                            viewport_w_px, viewport_h_px, s_tip)) continue;
+        // Seen along the normal the arrow is a point, which is still a handle.
         const Eigen::Vector2f ab = s_tip - s_origin;
-        const float ab_len2 = ab.squaredNorm();
-        if (ab_len2 < 1e-3f) continue;
-        float t = (q - s_origin).dot(ab) / ab_len2;
-        t = std::clamp(t, 0.0f, 1.0f);
-        const Eigen::Vector2f proj_pt = s_origin + ab * t;
-        const float d = (q - proj_pt).norm();
+        const float t = std::clamp((q - s_origin).dot(ab) / std::max(ab.squaredNorm(), 1e-3f), 0.0f, 1.0f);
+        const float d = (q - (s_origin + ab * t)).norm();
         if (d < best_d) { best_d = d; best_i = i; }
+    }
+    return best_i;
+}
+
+int SectionGizmoRenderer::hitTestPlane(int x, int y, const std::vector<SectionPlane>& planes,
+                                       const Eigen::Matrix4f& vp,
+                                       int viewport_w_px, int viewport_h_px) {
+    const Eigen::Vector2f q{ float(x), float(y) };
+    int   best_i = -1;
+    float best_d = 0.0f;
+    const int n = std::min<int>(int(planes.size()), kMaxPlanes);
+    for (int i = 0; i < n; ++i) {
+        const SectionPlane& plane = planes[i];
+        const float half = halfSize(vp, plane.origin, float(viewport_h_px));
+        if (half <= 0.0f) continue;
+        Eigen::Vector3f nn, tangent, bitangent;
+        planeBasis(plane.n, nn, tangent, bitangent);
+        static constexpr float kCorners[4][2] = { {-1, -1}, {1, -1}, {1, 1}, {-1, 1} };
+        Eigen::Vector2f corner[4], centre;
+        bool seen = projectWorldToLogicalScreen(vp, plane.origin, viewport_w_px, viewport_h_px, centre);
+        for (int k = 0; k < 4; ++k) {
+            const Eigen::Vector3f at = plane.origin + (tangent * kCorners[k][0] + bitangent * kCorners[k][1]) * half;
+            seen = seen && projectWorldToLogicalScreen(vp, at, viewport_w_px, viewport_h_px, corner[k]);
+        }
+        if (!seen) continue;
+        // Inside when the point is on the same side of all four edges.
+        int left = 0;
+        for (int k = 0; k < 4; ++k) {
+            const Eigen::Vector2f edge = corner[(k + 1) % 4] - corner[k], to = q - corner[k];
+            left += edge.x() * to.y() - edge.y() * to.x() > 0.0f ? 1 : 0;
+        }
+        const float d = (q - centre).norm();
+        if ((left == 0 || left == 4) && (best_i < 0 || d < best_d)) { best_d = d; best_i = i; }
     }
     return best_i;
 }
 
 void SectionGizmoRenderer::destroy() {
     if (pipeline_)       { wgpuRenderPipelineRelease(pipeline_);       pipeline_ = nullptr; }
+    if (fill_pipeline_)  { wgpuRenderPipelineRelease(fill_pipeline_);  fill_pipeline_ = nullptr; }
     if (layout_)         { wgpuPipelineLayoutRelease(layout_);         layout_ = nullptr; }
     if (bgl_)            { wgpuBindGroupLayoutRelease(bgl_);           bgl_ = nullptr; }
     if (bind_group_)     { wgpuBindGroupRelease(bind_group_);          bind_group_ = nullptr; }

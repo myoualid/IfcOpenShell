@@ -144,19 +144,22 @@ TEST_CASE("toggleXray flips the active state", "[camera][xray]") {
     REQUIRE_FALSE(core.xrayActive());
 }
 
-TEST_CASE("section planes: add appends, clear drops all, capped at the max",
+TEST_CASE("section planes: one per surface, clear drops all, capped at the max",
           "[camera][section]") {
     MockHost host; ViewportCore core(&host);
     REQUIRE(core.sectionPlaneCount() == 0);
 
-    const Eigen::Vector3f pt(1, 2, 3), n(0, 0, 1);
-    REQUIRE(core.addSectionPlaneAtSurface(pt, n, 1.0f));
-    REQUIRE(core.addSectionPlaneAtSurface(pt, n, 1.0f));
+    const Eigen::Vector3f n(0, 0, 1);
+    auto add = [&](float z) { return core.addSectionPlaneAtSurface({1, 2, z}, n, 1.0f); };
+    REQUIRE(add(0));
+    REQUIRE(add(1));
+    REQUIRE(core.sectionPlaneCount() == 2);
+    REQUIRE(add(1));  // the same surface again: its plane is selected
     REQUIRE(core.sectionPlaneCount() == 2);
 
     // Fill to the cap (kMaxSectionPlanes == 6); further adds are rejected.
-    while (core.sectionPlaneCount() < 6) REQUIRE(core.addSectionPlaneAtSurface(pt, n, 1.0f));
-    REQUIRE_FALSE(core.addSectionPlaneAtSurface(pt, n, 1.0f));
+    while (core.sectionPlaneCount() < 6) REQUIRE(add(float(core.sectionPlaneCount())));
+    REQUIRE_FALSE(add(6));
     REQUIRE(core.sectionPlaneCount() == 6);
 
     core.clearSectionPlanes();

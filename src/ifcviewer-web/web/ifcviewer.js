@@ -1428,8 +1428,9 @@
       navPreset: function () { return navPresetName; },
 
       // Touch navigation, for phones and tablets (on by default; the `touch`
-      // option to create() takes the same value). One finger orbits, two
-      // fingers pan and pinch to zoom, a tap selects. `false` turns it off.
+      // option to create() takes the same value). One finger orbits, or drags
+      // the arrow of a section plane, two fingers pan and pinch to zoom, a tap
+      // selects. `false` turns it off.
       // An object tunes it: { orbitSpeed (degrees per CSS px, default 0.35),
       // minPitch, maxPitch (degrees, default -89 and 89), minDistance,
       // maxDistance (metres), tapSelect (default true) }. The canvas gets
@@ -1473,7 +1474,11 @@
       },
 
       // Section tool. While active, a left click drops a clip plane on the
-      // surface under the cursor. K / Shift+K are the hotkeys.
+      // surface under the cursor. K / Shift+K are the hotkeys. With any tool a
+      // plane lights up under the mouse, a click on it selects it, a drag of
+      // its arrow slides it (Escape puts it back), and Delete or Backspace
+      // removes the selected one.
+      // Objects and planes are not selected at the same time.
       toggleSection: function () {
         if (Module._toggle_section_c) Module._toggle_section_c();
         return this.sectionActive();
@@ -1484,6 +1489,20 @@
       sectionActive: function () {
         return Module._section_is_active_c ? Module._section_is_active_c() !== 0 : false;
       },
+      // The selected plane, by its place in getSectionPlanes(); -1 is none.
+      selectedSection: function () { return Module._ifcv_selected_section_c(); },
+      selectSection: function (i) { Module._ifcv_select_section_c(i); },
+      // How far the drag that is under way has moved a plane, in metres along
+      // its normal, or null.
+      sectionDragged: function () {
+        const metres = Module._ifcv_section_dragged_c();
+        return Number.isNaN(metres) ? null : metres;
+      },
+      // Cut away the other side.
+      flipSection: function (i) { Module._ifcv_flip_section_c(i); },
+      removeSection: function (i) { Module._ifcv_remove_section_c(i); },
+      // false: the planes still cut, but are not drawn and leave the mouse alone.
+      setSectionGizmos: function (on) { Module._ifcv_set_section_gizmo_c(on ? 1 : 0); },
 
       // ---- Selection -------------------------------------------------------
 
@@ -2647,6 +2666,7 @@
                     minDistance: 0.5, maxDistance: Infinity, tapSelect: true };
       const pointers = new Map();     // pointerId -> { x, y }
       let tap = null;                 // { id, x, y, t } while a touch may still be a tap
+      let holding = false;            // the finger holds the arrow of a section plane
       let lastCentroid = null, lastSpread = 0;
       let savedTouchAction = null;
 
@@ -2675,6 +2695,15 @@
         global.dispatchEvent(new MouseEvent('mouseup', init));
       }
 
+      function sectionCall(name, e) {
+        const box = canvas.getBoundingClientRect();
+        return Module[name](e.clientX - box.left, e.clientY - box.top);
+      }
+      function letGo(back) {
+        if (holding) Module._ifcv_release_section_c(back ? 1 : 0);
+        holding = false;
+      }
+
       function onDown(e) {
         if (e.pointerType === 'mouse') return;
         if (canvas.setPointerCapture) { try { canvas.setPointerCapture(e.pointerId); } catch (_) {} }
@@ -2682,6 +2711,8 @@
         tap = pointers.size === 1 ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() } : null;
         lastCentroid = centroid();
         lastSpread = spread();
+        letGo();  // a second finger: the two move the camera
+        holding = pointers.size === 1 && sectionCall('_ifcv_grab_section_c', e) === 1;
         e.preventDefault();
       }
       function onMove(e) {
@@ -2690,9 +2721,10 @@
         p.x = e.clientX; p.y = e.clientY;
         if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8) {
           tap = null;
-          notifyUserNavigate('touch');
+          if (!holding) notifyUserNavigate('touch');
         }
         if (tap) return;
+        if (holding) { sectionCall('_ifcv_drag_section_c', e); return; }
         const c = centroid();
         const dx = c.x - lastCentroid.x, dy = c.y - lastCentroid.y;
         lastCentroid = c;
@@ -2723,10 +2755,12 @@
       }
       function onUp(e) {
         if (!pointers.delete(e.pointerId)) return;
-        if (tap && tap.id === e.pointerId && cfg.tapSelect && performance.now() - tap.t < 400) {
+        // The press on an arrow has selected its plane already.
+        if (tap && !holding && tap.id === e.pointerId && cfg.tapSelect && performance.now() - tap.t < 400) {
           replayClick(tap.x, tap.y);
         }
         tap = null;
+        letGo(e.type === 'pointercancel');
         if (pointers.size) { lastCentroid = centroid(); lastSpread = spread(); }
       }
       function onMouseNav(e) {
@@ -2749,6 +2783,7 @@
         } else {
           canvas.style.touchAction = savedTouchAction || '';
           pointers.clear();
+          letGo();
         }
       }
       return {

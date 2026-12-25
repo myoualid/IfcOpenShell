@@ -9393,7 +9393,8 @@ int ViewportCore::encodeScene(WGPUCommandEncoder enc, WGPUTextureView view,
         // (The desktop's OverlayRenderer no longer draws it, to avoid doubling.)
         if (section_gizmo_visible_)
         section_gizmo_.encode(pass, vp_this_frame, section_planes_,
-                              viewport_w_px, viewport_h_px, dpr, section_selected_index_);
+                              viewport_w_px, viewport_h_px, dpr, section_selected_index_,
+                              section_hovered_index_);
 
         // Orbit pivot indicator — same shared-renderer story. Drawn while the host
         // has it gated on (drag) or an afterglow is still running; in the latter
@@ -9882,11 +9883,6 @@ void ViewportCore::render() {
 bool ViewportCore::addSectionPlaneAtSurface(const Eigen::Vector3f& point,
                                             const Eigen::Vector3f& normal,
                                             float visual_radius) {
-    if (int(section_planes_.size()) >= kMaxSectionPlanes) {
-        Log::warn() << "[wgpu section] cap reached (" << kMaxSectionPlanes
-                    << " planes)";
-        return false;
-    }
     Eigen::Vector3f n = normal;
     if (n.squaredNorm() < 1e-8f) return false;
     n.normalize();
@@ -9895,6 +9891,22 @@ bool ViewportCore::addSectionPlaneAtSurface(const Eigen::Vector3f& point,
                                          camera_yaw_deg_, camera_pitch_deg_);
     const Eigen::Vector3f eye_dir = eye - point;
     if (n.dot(eye_dir) < 0.0f) n = -n;
+
+    for (int i = 0; i < int(section_planes_.size()); ++i) {
+        SectionPlane& there = section_planes_[i];
+        const float away = there.n.dot(point) + there.d;
+        if (there.n.dot(n) < 0.9999f || std::abs(away) > 0.005f) continue;
+        there.origin            = point - there.n * away;
+        section_gizmo_visible_  = true;
+        section_selected_index_ = i;
+        host_->requestFrame();
+        return true;
+    }
+    if (int(section_planes_.size()) >= kMaxSectionPlanes) {
+        Log::warn() << "[wgpu section] cap reached (" << kMaxSectionPlanes
+                    << " planes)";
+        return false;
+    }
 
     SectionPlane p;
     p.n             = n;
@@ -9920,9 +9932,32 @@ void ViewportCore::setSelectedSectionPlane(int index) {
     host_->requestFrame();
 }
 
+void ViewportCore::setHoveredSectionPlane(int index) {
+    const int clamped = (index >= 0 && index < int(section_planes_.size())) ? index : -1;
+    if (clamped == section_hovered_index_) return;
+    section_hovered_index_ = clamped;
+    host_->requestFrame();
+}
+
+void ViewportCore::setSectionGizmoVisible(bool visible) {
+    if (section_gizmo_visible_ == visible) return;
+    section_gizmo_visible_ = visible;
+    section_hovered_index_ = -1;
+    host_->requestFrame();
+}
+
+void ViewportCore::flipSectionPlane(int index) {
+    if (index < 0 || index >= int(section_planes_.size())) return;
+    SectionPlane& p = section_planes_[index];
+    p.n = -p.n;
+    p.d = -p.d;
+    host_->requestFrame();
+}
+
 void ViewportCore::removeSectionPlane(int index) {
     if (index < 0 || index >= int(section_planes_.size())) return;
     section_planes_.erase(section_planes_.begin() + index);
+    section_hovered_index_ = -1;
     // Keep the selection pointing at the same plane: clear it if it was the one
     // removed, shift it down if it sat after the removed index.
     if (section_selected_index_ == index) {
@@ -9948,6 +9983,7 @@ void ViewportCore::setSectionPlanes(const std::vector<SectionPlane>& planes, boo
         section_planes_.push_back(p);
     }
     section_selected_index_ = -1;
+    section_hovered_index_  = -1;
     section_gizmo_visible_  = show_gizmo;
     line_accum_count_ = 0;
     host_->requestFrame();
@@ -9957,6 +9993,7 @@ void ViewportCore::clearSectionPlanes() {
     if (section_planes_.empty()) return;
     section_planes_.clear();
     section_selected_index_ = -1;
+    section_hovered_index_  = -1;
     Log::info() << "[wgpu section] cleared all planes";
     host_->requestFrame();
 }
@@ -9973,14 +10010,22 @@ void ViewportCore::sectionLogicalViewport(int& w, int& h) const {
     h = std::max(1, int(std::lround(float(fb_h) / dpr)));
 }
 
-int ViewportCore::hitTestSectionGizmo(int x, int y) {
-    if (section_planes_.empty()) return -1;
+int ViewportCore::hitTestSectionGizmo(int x, int y, float reach_px) {
+    if (section_planes_.empty() || !section_gizmo_visible_) return -1;
     Eigen::Matrix4f view, proj;
     buildViewProj(view, proj);
     int w = 0, h = 0;
     sectionLogicalViewport(w, h);
-    if (w <= 0 || h <= 0) return -1;
-    return SectionGizmoRenderer::hitTest(x, y, section_planes_, view, proj, w, h);
+    return SectionGizmoRenderer::hitTest(x, y, section_planes_, proj * view, w, h, reach_px);
+}
+
+int ViewportCore::hitTestSectionPlane(int x, int y) {
+    if (section_planes_.empty() || !section_gizmo_visible_) return -1;
+    Eigen::Matrix4f view, proj;
+    buildViewProj(view, proj);
+    int w = 0, h = 0;
+    sectionLogicalViewport(w, h);
+    return SectionGizmoRenderer::hitTestPlane(x, y, section_planes_, proj * view, w, h);
 }
 
 bool ViewportCore::beginSectionDrag(int gizmo_index, int mouse_x, int mouse_y) {
@@ -9991,6 +10036,23 @@ bool ViewportCore::beginSectionDrag(int gizmo_index, int mouse_x, int mouse_y) {
     section_drag_start_mx_     = mouse_x;
     section_drag_start_my_     = mouse_y;
     return true;
+}
+
+void ViewportCore::cancelSectionDrag() {
+    if (!section_drag_active_) return;
+    section_drag_active_ = false;
+    if (section_drag_index_ < 0 || section_drag_index_ >= int(section_planes_.size())) return;
+    SectionPlane& p = section_planes_[section_drag_index_];
+    p.origin = section_drag_start_origin_;
+    p.d      = -p.n.dot(p.origin);
+    host_->requestFrame();
+}
+
+float ViewportCore::sectionDragMeters() const {
+    if (!section_drag_active_ || section_drag_index_ < 0
+        || section_drag_index_ >= int(section_planes_.size())) return 0.0f;
+    const SectionPlane& p = section_planes_[section_drag_index_];
+    return p.n.dot(p.origin - section_drag_start_origin_);
 }
 
 void ViewportCore::updateSectionDrag(int mouse_x, int mouse_y) {
@@ -10005,28 +10067,39 @@ void ViewportCore::updateSectionDrag(int mouse_x, int mouse_y) {
     buildViewProj(view, proj);
     const Eigen::Matrix4f vp = proj * view;
 
-    // Reproject the PRESS-TIME origin (and origin + n) every frame so the slide
-    // stays smooth even if the camera moves mid-drag.
-    auto to_screen = [&](const Eigen::Vector3f& world, Eigen::Vector2f& out) -> bool {
-        const Eigen::Vector4f clip = vp * Eigen::Vector4f(world.x(), world.y(), world.z(), 1.0f);
-        if (clip.w() <= 0.0f) return false;
-        const float invw = 1.0f / clip.w();
-        out = Eigen::Vector2f((clip.x() * invw * 0.5f + 0.5f) * float(w),
-                              (1.0f - (clip.y() * invw * 0.5f + 0.5f)) * float(h));
-        return true;
+    // Pixels from the window centre, before the divide by w. `at` moves with the
+    // plane, `along` by one metre of its normal: the press-time origin is used
+    // every frame, so the slide stays smooth even if the camera moves mid-drag.
+    auto to_pixels = [&](const Eigen::Vector4f& clip) {
+        return Eigen::Vector3f(clip.x() * w * 0.5f, -clip.y() * h * 0.5f, clip.w());
     };
-    Eigen::Vector2f s_origin, s_n;
-    if (!to_screen(section_drag_start_origin_, s_origin)) return;
-    if (!to_screen(section_drag_start_origin_ + p.n, s_n)) return;
-    const Eigen::Vector2f axis = s_n - s_origin;
-    const float len2 = axis.squaredNorm();
-    if (len2 < 1e-3f) return;  // arrow edge-on
-
-    // Project the pixel delta onto the screen-space normal axis; the axis is 1 m
-    // in world space, so (delta·axis)/|axis|² is the slide in metres.
+    const Eigen::Vector3f& start = section_drag_start_origin_;
+    const Eigen::Vector3f at    = to_pixels(vp * start.homogeneous());
+    const Eigen::Vector3f along = to_pixels(vp * Eigen::Vector4f(p.n.x(), p.n.y(), p.n.z(), 0.0f));
+    const float half = SectionGizmoRenderer::halfSize(vp, start, float(h));
+    if (half <= 0.0f) return;
     const Eigen::Vector2f delta(float(mouse_x - section_drag_start_mx_),
                                 float(mouse_y - section_drag_start_my_));
-    const float meters = delta.dot(axis) / len2;
+
+    // The way the normal goes on screen from the origin, in pixels per metre.
+    const Eigen::Vector2f axis = (along.head<2>() - at.head<2>() / at.z() * along.z()) / at.z();
+    float meters = 0.0f;
+    if (axis.norm() * half > 0.2f * SectionGizmoRenderer::kHalfSizePx) {
+        // The plane follows the mouse exactly: where the image of the normal,
+        // (at + t * along) after the divide, has gone as far as the mouse has.
+        const Eigen::Vector2f u = axis.normalized();
+        const float to    = u.dot(at.head<2>()) / at.z() + u.dot(delta);
+        const float below = u.dot(along.head<2>()) - to * along.z();
+        if (std::abs(below) < 1e-6f) return;
+        meters = (to * at.z() - u.dot(at.head<2>())) / below;
+        // Past the point where the normal vanishes there is nothing to follow.
+        if (at.z() + meters * along.z() <= 0.05f * at.z() || meters * u.dot(delta) < 0.0f) return;
+    } else {
+        // Looking along the normal, which then has no way to go on screen:
+        // down brings the plane nearer and up pushes it away.
+        const float nearer = along.z() > 0.0f ? -1.0f : 1.0f;
+        meters = nearer * delta.y() * half / SectionGizmoRenderer::kHalfSizePx;
+    }
     p.origin = section_drag_start_origin_ + p.n * meters;
     p.d      = -p.n.dot(p.origin);
     host_->requestFrame();
