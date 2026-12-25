@@ -1157,6 +1157,10 @@
         return { azimuth: sun.azimuth, elevation: sun.elevation, direction: direction };
       },
 
+      // Order-independent transparency for overlapping translucent layers. Off by default.
+      setOrderIndependentTransparency: function (on) { Module._ifcv_set_oit_c(on ? 1 : 0); },
+      orderIndependentTransparency: function () { return Module._ifcv_get_oit_c() !== 0; },
+
       // ---- Snapshots -------------------------------------------------------
 
       // Render the current view offscreen and resolve to an image Blob. The

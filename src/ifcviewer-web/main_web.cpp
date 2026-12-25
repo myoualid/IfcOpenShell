@@ -858,6 +858,12 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_render_mode_c(int mode) {
 extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_get_render_mode_c() {
     return (g_app && g_app->ready) ? int(g_app->core.renderMode()) : 0;
 }
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_oit_c(int on) {
+    if (g_app && g_app->ready) g_app->core.setOrderIndependentTransparency(on != 0);
+}
+extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_get_oit_c() {
+    return (g_app && g_app->ready && g_app->core.orderIndependentTransparency()) ? 1 : 0;
+}
 // A settings struct as a run of floats, in the field order of the JS
 // floatGroup tables: read = false copies the fields out, true copies in.
 struct FloatFields {
