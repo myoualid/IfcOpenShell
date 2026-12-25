@@ -8085,6 +8085,324 @@ inline float srgbToLinear(float c) {
 
 } // namespace
 
+void ViewportCore::cullScene(const Eigen::Matrix4f& vp_this_frame, float focal_px,
+                             bool interactive) {
+    Stopwatch cull_timer;
+    cull_timer.start();
+    cull_writes_this_frame_ = 0;
+    cull_write_bytes_this_frame_ = 0;
+
+    const Eigen::Vector3f target(camera_target_[0], camera_target_[1], camera_target_[2]);
+    const Eigen::Vector3f eye = orbitEye(camera_target_, camera_distance_,
+                                         camera_yaw_deg_, camera_pitch_deg_);
+    float planes[6][4];
+    extractFrustumPlanes(vp_this_frame.data(), planes);
+
+    // LOD focal: projected_px = world_radius * focal_px / view_z.
+    const Eigen::Vector3f fwd_q = (target - eye).normalized();
+    const Eigen::Vector3f world_up = (std::abs(camera_pitch_deg_) >= 89.0f)
+                                 ? Eigen::Vector3f(0.0f, 1.0f, 0.0f)
+                                 : Eigen::Vector3f(0.0f, 0.0f, 1.0f);
+    const Eigen::Vector3f right_q  = fwd_q.cross(world_up).normalized();
+    const Eigen::Vector3f up_q     = right_q.cross(fwd_q).normalized();
+    const float eye_a[3]   = { eye.x(),     eye.y(),     eye.z()    };
+    const float fwd_a[3]   = { fwd_q.x(),   fwd_q.y(),   fwd_q.z()  };
+    const float right_a[3] = { right_q.x(), right_q.y(), right_q.z() };
+    const float up_a[3]    = { up_q.x(),    up_q.y(),    up_q.z()    };
+
+    // A non-interactive cull (snapshot) always runs at the fine threshold,
+    // never trusts the HiZ pyramid (it was rendered for another projection)
+    // and bypasses the cull cache, which it then invalidates so the next
+    // interactive frame culls for its own camera again.
+    float effective_min_px  = min_pixel_radius_;
+    bool  hiz_for_this_frame = false;
+    HizOccludedFn hiz_occluded;
+    if (interactive) {
+        // Motion detection.
+        const bool camera_moved = has_prev_camera_
+            && (camera_target_[0] != prev_camera_target_[0]
+             || camera_target_[1] != prev_camera_target_[1]
+             || camera_target_[2] != prev_camera_target_[2]
+             || camera_distance_  != prev_camera_distance_
+             || camera_yaw_deg_   != prev_camera_yaw_deg_
+             || camera_pitch_deg_ != prev_camera_pitch_deg_);
+        if (camera_moved) {
+            motion_cull_latched_ = true;
+            motion_hold_timer_.start();
+        } else if (motion_cull_latched_
+                   && motion_hold_timer_.elapsed() >= kMotionHoldMs) {
+            motion_cull_latched_ = false;
+        }
+        // While the latch holds with the camera still, keep frames coming so
+        // the expiry actually happens and the fine-threshold re-cull runs —
+        // the loop is on demand, and a fully-resident scene would otherwise
+        // stay coarsely culled until the next input.
+        if (motion_cull_latched_ && !camera_moved) host_->requestFrame();
+        const bool use_motion_threshold =
+            motion_cull_latched_ && motion_min_pixel_radius_ > min_pixel_radius_;
+        effective_min_px =
+            use_motion_threshold ? motion_min_pixel_radius_ : min_pixel_radius_;
+        last_cull_was_motion_ = use_motion_threshold;
+
+        // HiZ stale-VP gate. Strict by default; WGPU_HIZ_MOTION=1 trusts
+        // the stale pyramid across motion.
+        static const bool hiz_trust_stale = []{
+            const char* e = std::getenv("WGPU_HIZ_MOTION");
+            return e && e[0] == '1';
+        }();
+        const bool hiz_vp_matches = hiz_valid_
+            && (hiz_trust_stale || hiz_vp_ == vp_this_frame);
+        hiz_for_this_frame = hiz_enabled_ && hiz_vp_matches;
+
+        // WGPU_HIZ_TRACE per-frame trace budget arm.
+        static const bool hiz_trace_on = []{
+            const char* e = std::getenv("WGPU_HIZ_TRACE");
+            return e && e[0] == '1';
+        }();
+        if (hiz_trace_on && hiz_for_this_frame) {
+            constexpr int kHizTracePerFrame = 12;
+            hiz_trace_budget_.store(kHizTracePerFrame, std::memory_order_relaxed);
+            Log::info()
+                << "[hiz trace] frame: vp_match="
+                << (hiz_vp_ == vp_this_frame ? "exact" : "loose")
+                << " pyramid_mip0=" << hiz_mip_w_[0] << "x" << hiz_mip_h_[0]
+                << " budget=" << kHizTracePerFrame;
+        } else if (hiz_trace_on) {
+            hiz_trace_budget_.store(0, std::memory_order_relaxed);
+        }
+
+        if (hiz_for_this_frame) {
+            hiz_occluded = [this](const float mn[3], const float mx[3]) {
+                return aabbOccludedByHiz(mn, mx);
+            };
+        }
+    }
+
+    // Re-cull only when something that can change its outcome did:
+    // the camera, the scene epoch (residency / visibility / colours /
+    // transforms / models / a new HiZ pyramid), or a cull-relevant
+    // setting. Everything the draw needs from a cull persists — the
+    // per-chunk counters and the uploaded visible_draws buffers — so a
+    // frame requested for an overlay, a pick highlight, or a streaming
+    // tick where nothing landed skips the whole walk. Benchmarks are
+    // exempt so bench numbers keep measuring the real cull.
+    const bool cull_inputs_unchanged =
+        interactive
+        && bench_total_ == 0
+        && has_last_cull_
+        && last_cull_epoch_  == scene_epoch_
+        && last_cull_vp_     == vp_this_frame
+        && last_cull_min_px_ == effective_min_px
+        && last_cull_lod_px_ == lod1_pixel_threshold_
+        && last_cull_xray_   == xray_alpha_cap_
+        && last_cull_hiz_    == hiz_for_this_frame;
+    if (cull_inputs_unchanged) {
+        last_cull_compute_ms_ = 0.0;
+        last_cull_upload_ms_  = 0.0;
+        return;
+    }
+    has_last_cull_    = interactive;
+    last_cull_epoch_  = scene_epoch_;
+    last_cull_vp_     = vp_this_frame;
+    last_cull_min_px_ = effective_min_px;
+    last_cull_lod_px_ = lod1_pixel_threshold_;
+    last_cull_xray_   = xray_alpha_cap_;
+    last_cull_hiz_    = hiz_for_this_frame;
+    last_visible_objects_   = 0;
+    last_visible_triangles_ = 0;
+    last_sub_draws_         = 0;
+    hiz_reject_count_       = 0;
+
+    // Force sequential on Emscripten: std::async(std::launch::async)
+    // without -pthread throws std::system_error from inside libstdc++,
+    // and we link without exceptions so that becomes abort(). Until
+    // COOP/COEP + -pthread wires the worker pool in #88, web stays
+    // on the serial path.
+#if defined(__EMSCRIPTEN__)
+    if (false) {
+#else
+    if (cull_threads_enabled_) {
+#endif
+        std::vector<std::pair<std::uint32_t, std::future<std::uint32_t>>> futures;
+        futures.reserve(models_gpu_.size());
+        for (auto& [session_model_id, m] : models_gpu_) {
+            if (!m.drawable()) continue;
+            auto& m_ref = m;
+            futures.emplace_back(session_model_id, std::async(std::launch::async,
+                [this, &m_ref, &planes, &eye_a, &fwd_a, &right_a, &up_a,
+                 focal_px, effective_min_px, &hiz_occluded]() {
+                    return cullModelCpuCompute(
+                        m_ref, planes, eye_a, fwd_a, right_a, up_a,
+                        focal_px,
+                        effective_min_px, lod1_pixel_threshold_,
+                        hiz_occluded);
+                }));
+        }
+        for (auto& [session_model_id, fut] : futures) {
+            hiz_reject_count_ += fut.get();
+        }
+    } else {
+        for (auto& [session_model_id, m] : models_gpu_) {
+            if (!m.drawable()) continue;
+            hiz_reject_count_ += cullModelCpuCompute(
+                m, planes, eye_a, fwd_a, right_a, up_a, focal_px,
+                effective_min_px, lod1_pixel_threshold_,
+                hiz_occluded);
+        }
+    }
+
+    const double cull_compute_ms = double(cull_timer.nsecsElapsed()) / 1e6;
+    Stopwatch upload_timer;
+    upload_timer.start();
+    for (auto& [session_model_id, m] : models_gpu_) {
+        if (!m.drawable()) continue;
+        cullModelCpuUpload(m);
+        for (const auto& c : m.chunks) {
+            last_visible_objects_   += c.total_visible_draws;
+            last_visible_triangles_ += c.total_visible_vertices / 3u;
+            if (c.total_visible_draws > 0) last_sub_draws_ += 1;
+        }
+    }
+    last_cull_compute_ms_ = cull_compute_ms;
+    last_cull_upload_ms_  = double(upload_timer.nsecsElapsed()) / 1e6;
+}
+
+int ViewportCore::encodeScene(WGPUCommandEncoder enc, WGPUTextureView view,
+                              const Eigen::Matrix4f& vp_this_frame,
+                              const float clear_rgba[4],
+                              int viewport_w_px, int viewport_h_px,
+                              bool interactive) {
+    WGPURenderPassColorAttachment color = {};
+    color.view          = msaa_color_view_;
+    color.resolveTarget = view;
+    color.loadOp        = WGPULoadOp_Clear;
+    color.storeOp       = WGPUStoreOp_Store;
+    color.clearValue    = { clear_rgba[0], clear_rgba[1], clear_rgba[2], clear_rgba[3] };
+    color.depthSlice = WGPU_DEPTH_SLICE_UNDEFINED;
+
+    WGPURenderPassDepthStencilAttachment depth = {};
+    depth.view              = depth_view_;
+    depth.depthLoadOp       = WGPULoadOp_Clear;
+    depth.depthStoreOp      = WGPUStoreOp_Store;
+    depth.depthClearValue   = ifcviewer::depth::kClearFar;
+    depth.stencilLoadOp     = WGPULoadOp_Undefined;
+    depth.stencilStoreOp    = WGPUStoreOp_Undefined;
+    depth.depthReadOnly     = false;
+    depth.stencilReadOnly   = true;
+
+    WGPURenderPassDescriptor pass_desc = {};
+    pass_desc.colorAttachmentCount = 1;
+    pass_desc.colorAttachments     = &color;
+    pass_desc.depthStencilAttachment = depth_view_ ? &depth : nullptr;
+
+    // Section cap parity, also its own pass ahead of the main one.
+    const bool section_caps = encodeSectionCapAccumPass(enc);
+
+    WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &pass_desc);
+
+    const float dpr = host_->dpr();
+
+    // Two-pass main render: opaque first, then transparent.
+    if (main_pipeline_ && main_pipeline_no_cull_ && main_pipeline_transparent_
+        && frame_bind_group_ && !models_gpu_.empty()) {
+        wgpuRenderPassEncoderSetPipeline(pass,
+            backface_culling_ ? main_pipeline_ : main_pipeline_no_cull_);
+        wgpuRenderPassEncoderSetBindGroup(pass, 0, frame_bind_group_, 0, nullptr);
+
+        for (const auto& [session_model_id, m] : models_gpu_) {
+            if (!m.drawable()) continue;
+            for (const auto& c : m.chunks) {
+                if (!c.bind_group || c.opaque_visible_vertices == 0) continue;
+                wgpuRenderPassEncoderSetBindGroup(pass, 1, c.bind_group, 0, nullptr);
+                wgpuRenderPassEncoderDraw(pass,
+                                          c.opaque_visible_vertices, 1, 0, 0);
+            }
+        }
+
+        wgpuRenderPassEncoderSetPipeline(pass, main_pipeline_transparent_);
+        for (const auto& [session_model_id, m] : models_gpu_) {
+            if (!m.drawable()) continue;
+            for (const auto& c : m.chunks) {
+                if (!c.bind_group) continue;
+                const std::uint32_t transparent_verts =
+                    c.total_visible_vertices - c.opaque_visible_vertices;
+                if (transparent_verts == 0) continue;
+                wgpuRenderPassEncoderSetBindGroup(pass, 1, c.bind_group, 0, nullptr);
+                wgpuRenderPassEncoderDraw(pass,
+                                          transparent_verts, 1,
+                                          c.opaque_visible_vertices, 0);
+            }
+        }
+    }
+
+    // Over the whole scene, under every overlay.
+    if (section_caps) {
+        section_caps_.encodeComposite(pass, vp_this_frame, section_planes_, dpr, section_cap_style_);
+    }
+
+    // Build the per-frame OverlayFrame snapshot.
+    OverlayFrame overlay_frame;
+    overlay_frame.view_proj          = vp_this_frame;
+    overlay_frame.camera_target      = Eigen::Vector3f(camera_target_[0],
+                                                       camera_target_[1],
+                                                       camera_target_[2]);
+    overlay_frame.camera_distance    = camera_distance_;
+    overlay_frame.camera_yaw_deg     = camera_yaw_deg_;
+    overlay_frame.camera_pitch_deg   = camera_pitch_deg_;
+    overlay_frame.camera_fov_y_deg   = camera_fov_y_deg_;
+    overlay_frame.viewport_w_px      = viewport_w_px;
+    overlay_frame.viewport_h_px      = viewport_h_px;
+    overlay_frame.device_pixel_ratio = dpr;
+
+    // Interaction aids (section gizmo, pivot, host overlays, corner axis) are
+    // part of the live viewport only; a snapshot shows the scene without them.
+    if (interactive) {
+        // Section-plane gizmo — shared renderer, drawn for desktop + web from here.
+        // (The desktop's OverlayRenderer no longer draws it, to avoid doubling.)
+        section_gizmo_.encode(pass, vp_this_frame, section_planes_,
+                              viewport_w_px, viewport_h_px, dpr, section_selected_index_);
+
+        // Orbit pivot indicator — same shared-renderer story. Drawn while the host
+        // has it gated on (drag) or an afterglow is still running; in the latter
+        // case keep frames coming so the one that clears it actually lands.
+        const bool pivot_visible = pivotIndicatorVisible();
+        axis_indicator_.encodePivot(pass, overlay_frame, pivot_visible);
+        if (pivot_visible && pivot_indicator_timer_.isValid()) host_->requestFrame();
+    }
+
+    // Remaining in-pass overlays (highlight triangles, overlay lines/points).
+    // QtViewportHost forwards to overlays_.X(); the web host no-ops.
+    if (interactive) host_->encodeOverlaysInMainPass(pass, overlay_frame);
+
+    wgpuRenderPassEncoderEnd(pass);
+    wgpuRenderPassEncoderRelease(pass);
+
+    // Selection coverage, while the main pass's depth is still current. The
+    // halo itself composites AFTER the edge pass, so the edge multiply does
+    // not darken it.
+    encodeSelectionMaskPass(enc);
+
+    // Edge silhouette + HiZ resolve, before the surface-targeted overlays.
+    if (edges_enabled_) encodeEdgePass(enc, view);
+
+    encodeSelectionOutlinePass(enc, view, dpr);
+
+    if (!interactive) return -1;
+
+    int hiz_submitted_slot = -1;
+    if (hiz_enabled_) hiz_submitted_slot = encodeHizResolve(enc);
+
+    // Corner axis gizmo on the resolved surface — shared renderer, ahead of the
+    // host's own post-main overlays so marquee / labels still stack on top.
+    axis_indicator_.encodeCornerAxis(enc, view, overlay_frame);
+
+    // Remaining post-main overlays (marquee, labels) on the resolved surface.
+    // QtViewportHost forwards to overlays_.X(); the web host no-ops.
+    host_->encodeOverlaysPostMain(enc, view, overlay_frame);
+    return hiz_submitted_slot;
+}
+
+
 void ViewportCore::render() {
     if (!device_ || !queue_ || !surface_) return;
     // Device lost (e.g. GPU memory reclaimed by another client). Stop here so
@@ -8159,187 +8477,22 @@ void ViewportCore::render() {
     view_desc.aspect          = WGPUTextureAspect_All;
     WGPUTextureView view = wgpuTextureCreateView(surf_tex.texture, &view_desc);
 
+
     updateFrameUniforms();
 
     // ---- Per-frame cull --------------------------------------------------
     Stopwatch cull_timer;
     cull_timer.start();
-    cull_writes_this_frame_ = 0;
-    cull_write_bytes_this_frame_ = 0;
     Eigen::Matrix4f vp_this_frame;
     {
-        const Eigen::Vector3f target(camera_target_[0], camera_target_[1], camera_target_[2]);
-        const Eigen::Vector3f eye = orbitEye(camera_target_, camera_distance_,
-                                             camera_yaw_deg_, camera_pitch_deg_);
         Eigen::Matrix4f v, p;
         buildViewProj(v, p);
-        const Eigen::Matrix4f vp = p * v;
-        vp_this_frame = vp;
-        float planes[6][4];
-        extractFrustumPlanes(vp.data(), planes);
-
-        // LOD focal: projected_px = world_radius * focal_px / view_z.
-        const Eigen::Vector3f fwd_q = (target - eye).normalized();
-        const Eigen::Vector3f world_up = (std::abs(camera_pitch_deg_) >= 89.0f)
-                                     ? Eigen::Vector3f(0.0f, 1.0f, 0.0f)
-                                     : Eigen::Vector3f(0.0f, 0.0f, 1.0f);
-        const Eigen::Vector3f right_q  = fwd_q.cross(world_up).normalized();
-        const Eigen::Vector3f up_q     = right_q.cross(fwd_q).normalized();
-        const float eye_a[3]   = { eye.x(),     eye.y(),     eye.z()    };
-        const float fwd_a[3]   = { fwd_q.x(),   fwd_q.y(),   fwd_q.z()  };
-        const float right_a[3] = { right_q.x(), right_q.y(), right_q.z() };
-        const float up_a[3]    = { up_q.x(),    up_q.y(),    up_q.z()    };
+        vp_this_frame = p * v;
         const float focal_px = (configured_h_ > 0)
             ? (0.5f * float(configured_h_)
                 / std::tan(degreesToRadians(camera_fov_y_deg_) * 0.5f))
             : 0.0f;
-
-        // Motion detection.
-        const bool camera_moved = has_prev_camera_
-            && (camera_target_[0] != prev_camera_target_[0]
-             || camera_target_[1] != prev_camera_target_[1]
-             || camera_target_[2] != prev_camera_target_[2]
-             || camera_distance_  != prev_camera_distance_
-             || camera_yaw_deg_   != prev_camera_yaw_deg_
-             || camera_pitch_deg_ != prev_camera_pitch_deg_);
-        if (camera_moved) {
-            motion_cull_latched_ = true;
-            motion_hold_timer_.start();
-        } else if (motion_cull_latched_
-                   && motion_hold_timer_.elapsed() >= kMotionHoldMs) {
-            motion_cull_latched_ = false;
-        }
-        // While the latch holds with the camera still, keep frames coming so
-        // the expiry actually happens and the fine-threshold re-cull runs —
-        // the loop is on demand, and a fully-resident scene would otherwise
-        // stay coarsely culled until the next input.
-        if (motion_cull_latched_ && !camera_moved) host_->requestFrame();
-        const bool use_motion_threshold =
-            motion_cull_latched_ && motion_min_pixel_radius_ > min_pixel_radius_;
-        const float effective_min_px =
-            use_motion_threshold ? motion_min_pixel_radius_ : min_pixel_radius_;
-        last_cull_was_motion_ = use_motion_threshold;
-
-        // HiZ stale-VP gate. Strict by default; WGPU_HIZ_MOTION=1 trusts
-        // the stale pyramid across motion.
-        static const bool hiz_trust_stale = []{
-            const char* e = std::getenv("WGPU_HIZ_MOTION");
-            return e && e[0] == '1';
-        }();
-        const bool hiz_vp_matches = hiz_valid_
-            && (hiz_trust_stale || hiz_vp_ == vp_this_frame);
-        const bool hiz_for_this_frame = hiz_enabled_ && hiz_vp_matches;
-
-        // WGPU_HIZ_TRACE per-frame trace budget arm.
-        static const bool hiz_trace_on = []{
-            const char* e = std::getenv("WGPU_HIZ_TRACE");
-            return e && e[0] == '1';
-        }();
-        if (hiz_trace_on && hiz_for_this_frame) {
-            constexpr int kHizTracePerFrame = 12;
-            hiz_trace_budget_.store(kHizTracePerFrame, std::memory_order_relaxed);
-            Log::info()
-                << "[hiz trace] frame: vp_match="
-                << (hiz_vp_ == vp_this_frame ? "exact" : "loose")
-                << " pyramid_mip0=" << hiz_mip_w_[0] << "x" << hiz_mip_h_[0]
-                << " budget=" << kHizTracePerFrame;
-        } else if (hiz_trace_on) {
-            hiz_trace_budget_.store(0, std::memory_order_relaxed);
-        }
-
-        HizOccludedFn hiz_occluded;
-        if (hiz_for_this_frame) {
-            hiz_occluded = [this](const float mn[3], const float mx[3]) {
-                return aabbOccludedByHiz(mn, mx);
-            };
-        }
-
-        // Re-cull only when something that can change its outcome did:
-        // the camera, the scene epoch (residency / visibility / colours /
-        // transforms / models / a new HiZ pyramid), or a cull-relevant
-        // setting. Everything the draw needs from a cull persists — the
-        // per-chunk counters and the uploaded visible_draws buffers — so a
-        // frame requested for an overlay, a pick highlight, or a streaming
-        // tick where nothing landed skips the whole walk. Benchmarks are
-        // exempt so bench numbers keep measuring the real cull.
-        const bool cull_inputs_unchanged =
-            bench_total_ == 0
-            && has_last_cull_
-            && last_cull_epoch_  == scene_epoch_
-            && last_cull_vp_     == vp_this_frame
-            && last_cull_min_px_ == effective_min_px
-            && last_cull_lod_px_ == lod1_pixel_threshold_
-            && last_cull_xray_   == xray_alpha_cap_
-            && last_cull_hiz_    == hiz_for_this_frame;
-        if (!cull_inputs_unchanged) {
-            has_last_cull_    = true;
-            last_cull_epoch_  = scene_epoch_;
-            last_cull_vp_     = vp_this_frame;
-            last_cull_min_px_ = effective_min_px;
-            last_cull_lod_px_ = lod1_pixel_threshold_;
-            last_cull_xray_   = xray_alpha_cap_;
-            last_cull_hiz_    = hiz_for_this_frame;
-            last_visible_objects_   = 0;
-            last_visible_triangles_ = 0;
-            last_sub_draws_         = 0;
-            hiz_reject_count_       = 0;
-
-        // Force sequential on Emscripten: std::async(std::launch::async)
-        // without -pthread throws std::system_error from inside libstdc++,
-        // and we link without exceptions so that becomes abort(). Until
-        // COOP/COEP + -pthread wires the worker pool in #88, web stays
-        // on the serial path.
-#if defined(__EMSCRIPTEN__)
-        if (false) {
-#else
-        if (cull_threads_enabled_) {
-#endif
-            std::vector<std::pair<std::uint32_t, std::future<std::uint32_t>>> futures;
-            futures.reserve(models_gpu_.size());
-            for (auto& [session_model_id, m] : models_gpu_) {
-                if (!m.drawable()) continue;
-                auto& m_ref = m;
-                futures.emplace_back(session_model_id, std::async(std::launch::async,
-                    [this, &m_ref, &planes, &eye_a, &fwd_a, &right_a, &up_a,
-                     focal_px, effective_min_px, &hiz_occluded]() {
-                        return cullModelCpuCompute(
-                            m_ref, planes, eye_a, fwd_a, right_a, up_a,
-                            focal_px,
-                            effective_min_px, lod1_pixel_threshold_,
-                            hiz_occluded);
-                    }));
-            }
-            for (auto& [session_model_id, fut] : futures) {
-                hiz_reject_count_ += fut.get();
-            }
-        } else {
-            for (auto& [session_model_id, m] : models_gpu_) {
-                if (!m.drawable()) continue;
-                hiz_reject_count_ += cullModelCpuCompute(
-                    m, planes, eye_a, fwd_a, right_a, up_a, focal_px,
-                    effective_min_px, lod1_pixel_threshold_,
-                    hiz_occluded);
-            }
-        }
-
-        const double cull_compute_ms = double(cull_timer.nsecsElapsed()) / 1e6;
-        Stopwatch upload_timer;
-        upload_timer.start();
-        for (auto& [session_model_id, m] : models_gpu_) {
-            if (!m.drawable()) continue;
-            cullModelCpuUpload(m);
-            for (const auto& c : m.chunks) {
-                last_visible_objects_   += c.total_visible_draws;
-                last_visible_triangles_ += c.total_visible_vertices / 3u;
-                if (c.total_visible_draws > 0) last_sub_draws_ += 1;
-            }
-        }
-        last_cull_compute_ms_ = cull_compute_ms;
-        last_cull_upload_ms_  = double(upload_timer.nsecsElapsed()) / 1e6;
-        } else {
-            last_cull_compute_ms_ = 0.0;
-            last_cull_upload_ms_  = 0.0;
-        }
+        cullScene(vp_this_frame, focal_px, /*interactive=*/true);
     }
 
     const double cull_only_ms = double(cull_timer.nsecsElapsed()) / 1e6;
@@ -8366,13 +8519,6 @@ void ViewportCore::render() {
 
     WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(device_, nullptr);
 
-    const bool section_caps = encodeSectionCapAccumPass(enc);
-
-    WGPURenderPassColorAttachment color = {};
-    color.view          = msaa_color_view_;
-    color.resolveTarget = view;
-    color.loadOp        = WGPULoadOp_Clear;
-    color.storeOp       = WGPUStoreOp_Store;
     // A premultiplied surface expects colour already scaled by alpha, so the
     // clear fades toward transparent instead of tinting what shows through:
     // leaving it unscaled would have the compositor add the background colour
@@ -8380,126 +8526,17 @@ void ViewportCore::render() {
     // opaque the alpha is discarded anyway, and scaling would darken the
     // colour for nothing — so hold alpha at 1 and write it straight.
     const float bg_a = surface_premultiplied_ ? background_color_[3] : 1.0f;
-    color.clearValue    = {
+    const float clear_rgba[4] = {
         srgbToLinear(background_color_[0]) * bg_a,
         srgbToLinear(background_color_[1]) * bg_a,
         srgbToLinear(background_color_[2]) * bg_a,
         bg_a,
     };
-    color.depthSlice = WGPU_DEPTH_SLICE_UNDEFINED;
-
-    WGPURenderPassDepthStencilAttachment depth = {};
-    depth.view              = depth_view_;
-    depth.depthLoadOp       = WGPULoadOp_Clear;
-    depth.depthStoreOp      = WGPUStoreOp_Store;
-    depth.depthClearValue   = ifcviewer::depth::kClearFar;
-    depth.stencilLoadOp     = WGPULoadOp_Undefined;
-    depth.stencilStoreOp    = WGPUStoreOp_Undefined;
-    depth.depthReadOnly     = false;
-    depth.stencilReadOnly   = true;
-
-    WGPURenderPassDescriptor pass_desc = {};
-    pass_desc.colorAttachmentCount = 1;
-    pass_desc.colorAttachments     = &color;
-    pass_desc.depthStencilAttachment = depth_view_ ? &depth : nullptr;
-
-    WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &pass_desc);
-
-    // Two-pass main render: opaque first, then transparent.
-    if (main_pipeline_ && main_pipeline_no_cull_ && main_pipeline_transparent_
-        && frame_bind_group_ && !models_gpu_.empty()) {
-        wgpuRenderPassEncoderSetPipeline(pass,
-            backface_culling_ ? main_pipeline_ : main_pipeline_no_cull_);
-        wgpuRenderPassEncoderSetBindGroup(pass, 0, frame_bind_group_, 0, nullptr);
-
-        for (const auto& [session_model_id, m] : models_gpu_) {
-            if (!m.drawable()) continue;
-            for (const auto& c : m.chunks) {
-                if (!c.bind_group || c.opaque_visible_vertices == 0) continue;
-                wgpuRenderPassEncoderSetBindGroup(pass, 1, c.bind_group, 0, nullptr);
-                wgpuRenderPassEncoderDraw(pass,
-                                          c.opaque_visible_vertices, 1, 0, 0);
-            }
-        }
-
-        wgpuRenderPassEncoderSetPipeline(pass, main_pipeline_transparent_);
-        for (const auto& [session_model_id, m] : models_gpu_) {
-            if (!m.drawable()) continue;
-            for (const auto& c : m.chunks) {
-                if (!c.bind_group) continue;
-                const std::uint32_t transparent_verts =
-                    c.total_visible_vertices - c.opaque_visible_vertices;
-                if (transparent_verts == 0) continue;
-                wgpuRenderPassEncoderSetBindGroup(pass, 1, c.bind_group, 0, nullptr);
-                wgpuRenderPassEncoderDraw(pass,
-                                          transparent_verts, 1,
-                                          c.opaque_visible_vertices, 0);
-            }
-        }
-    }
-
-    // Build the per-frame OverlayFrame snapshot.
     int viewport_w_px = 0, viewport_h_px = 0;
     host_->framebufferSize(viewport_w_px, viewport_h_px);
-    const float dpr = host_->dpr();
-
-    // Over the whole scene, under every overlay.
-    if (section_caps) {
-        section_caps_.encodeComposite(pass, vp_this_frame, section_planes_, dpr, section_cap_style_);
-    }
-
-    OverlayFrame overlay_frame;
-    overlay_frame.view_proj          = vp_this_frame;
-    overlay_frame.camera_target      = Eigen::Vector3f(camera_target_[0],
-                                                       camera_target_[1],
-                                                       camera_target_[2]);
-    overlay_frame.camera_distance    = camera_distance_;
-    overlay_frame.camera_yaw_deg     = camera_yaw_deg_;
-    overlay_frame.camera_pitch_deg   = camera_pitch_deg_;
-    overlay_frame.camera_fov_y_deg   = camera_fov_y_deg_;
-    overlay_frame.viewport_w_px      = viewport_w_px;
-    overlay_frame.viewport_h_px      = viewport_h_px;
-    overlay_frame.device_pixel_ratio = dpr;
-
-    // Section-plane gizmo — shared renderer, drawn for desktop + web from here.
-    // (The desktop's OverlayRenderer no longer draws it, to avoid doubling.)
-    section_gizmo_.encode(pass, vp_this_frame, section_planes_,
-                          viewport_w_px, viewport_h_px, dpr, section_selected_index_);
-
-    // Orbit pivot indicator — same shared-renderer story. Drawn while the host
-    // has it gated on (drag) or an afterglow is still running; in the latter
-    // case keep frames coming so the one that clears it actually lands.
-    const bool pivot_visible = pivotIndicatorVisible();
-    axis_indicator_.encodePivot(pass, overlay_frame, pivot_visible);
-    if (pivot_visible && pivot_indicator_timer_.isValid()) host_->requestFrame();
-
-    // Remaining in-pass overlays (highlight triangles, overlay lines/points).
-    // QtViewportHost forwards to overlays_.X(); the web host no-ops.
-    host_->encodeOverlaysInMainPass(pass, overlay_frame);
-
-    wgpuRenderPassEncoderEnd(pass);
-    wgpuRenderPassEncoderRelease(pass);
-
-    // Selection coverage, while the main pass's depth is still current. The
-    // halo itself composites AFTER the edge pass, so the edge multiply does
-    // not darken it.
-    encodeSelectionMaskPass(enc);
-
-    // Edge silhouette + HiZ resolve, before the surface-targeted overlays.
-    if (edges_enabled_) encodeEdgePass(enc, view);
-
-    encodeSelectionOutlinePass(enc, view, dpr);
-
-    int hiz_submitted_slot = -1;
-    if (hiz_enabled_) hiz_submitted_slot = encodeHizResolve(enc);
-
-    // Corner axis gizmo on the resolved surface — shared renderer, ahead of the
-    // host's own post-main overlays so marquee / labels still stack on top.
-    axis_indicator_.encodeCornerAxis(enc, view, overlay_frame);
-
-    // Remaining post-main overlays (marquee, labels) on the resolved surface.
-    // QtViewportHost forwards to overlays_.X(); the web host no-ops.
-    host_->encodeOverlaysPostMain(enc, view, overlay_frame);
+    const int hiz_submitted_slot = encodeScene(enc, view, vp_this_frame, clear_rgba,
+                                               viewport_w_px, viewport_h_px,
+                                               /*interactive=*/true);
 
     // Optional capture: encode copy on the same command buffer.
     WGPUBuffer    capture_buffer     = nullptr;

@@ -723,6 +723,17 @@ public:
     // fails so the next frame retries cleanly.
     void render();
 
+    // The two halves of render() that a snapshot tile reuses. cullScene runs
+    // the CPU cull for `vp` (interactive: motion threshold, HiZ and the cull
+    // cache; otherwise none of them, and the cache is invalidated).
+    // encodeScene encodes the main pass and the passes that read its depth
+    // into `view`; interactive adds the gizmos, overlays and HiZ resolve and
+    // returns the HiZ slot it submitted (-1 otherwise).
+    void cullScene(const Eigen::Matrix4f& vp, float focal_px, bool interactive);
+    int  encodeScene(WGPUCommandEncoder enc, WGPUTextureView view,
+                     const Eigen::Matrix4f& vp, const float clear_rgba[4],
+                     int viewport_w_px, int viewport_h_px, bool interactive);
+
     // ---- Surface configuration (#84-u) ------------------------------------
     //
     // Configure the swapchain at the given physical size. Picks a present
