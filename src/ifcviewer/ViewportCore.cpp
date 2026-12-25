@@ -627,14 +627,15 @@ bool ViewportCore::frameSelection() {
                     -std::numeric_limits<float>::infinity(),
                     -std::numeric_limits<float>::infinity() };
     bool any = false;
-    for (uint32_t id : selection_.selectionIds()) {
-        float mn[3], mx[3];
-        if (!computeObjectAabb(id, mn, mx)) continue;
-        for (int i = 0; i < 3; ++i) {
-            lo[i] = std::min(lo[i], mn[i]);
-            hi[i] = std::max(hi[i], mx[i]);
+    for (const auto& [session_model_id, m] : models_gpu_) {
+        for (const auto& inst : m.instances) {
+            if (!selection_.contains(inst.object_id)) continue;
+            for (int i = 0; i < 3; ++i) {
+                lo[i] = std::min(lo[i], inst.world_aabb_min[i]);
+                hi[i] = std::max(hi[i], inst.world_aabb_max[i]);
+            }
+            any = true;
         }
-        any = true;
     }
     if (!any) return false;
     frameAabb(lo, hi, 1.30f);
