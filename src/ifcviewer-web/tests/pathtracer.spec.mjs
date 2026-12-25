@@ -75,3 +75,33 @@ test('the filter changes the picture without new samples', async ({ page }) => {
   expect(await page.evaluate(() => window.viewer.getPathTracing())).toMatchObject({ samples: 4, denoise: false });
   expect(errors).toEqual([]);
 });
+
+test('a viewer destroyed while it traces lets go of everything', async ({ page }) => {
+  const errors = await rendered(page);
+  await done(page);
+  const collected = await page.evaluate(async () => {
+    // In a function of its own, so that none of its locals holds the module below.
+    const run = async () => {
+      const canvas = document.createElement('canvas');
+      canvas.style.cssText = 'position:fixed;left:0;top:0;width:400px;height:300px;';
+      document.body.appendChild(canvas);
+      const viewer = await IfcViewer.create({ canvas, showSample: true, sidecarFormatVersion: window.viewer.sidecarFormatVersion });
+      await viewer.ready;
+      viewer.setPathTracing({ samples: 100000 });
+      viewer.setRenderMode('rendered');
+      for (let i = 0; i < 200 && viewer.pathTracingState().samples < 8; i++) await new Promise((resolve) => setTimeout(resolve, 50));
+      if (viewer.pathTracingState().samples < 8) throw new Error('it did not trace');
+      viewer.destroy();
+      canvas.remove();
+      return new WeakRef(viewer.module);
+    };
+    const module = await run();
+    for (let i = 0; i < 100 && module.deref(); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      gc();
+    }
+    return module.deref() === undefined;
+  });
+  expect(collected).toBe(true);
+  expect(errors).toEqual([]);
+});
