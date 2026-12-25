@@ -555,6 +555,29 @@
     return [r / 255, g / 255, b / 255, a / 255];
   }
 
+  // Render-mode vocabularies, in the order of the wasm enums.
+  const RENDER_MODES = ['shaded', 'shadedEdges', 'technical', 'clay', 'xray'];
+  const SURFACES = ['color', 'technical', 'clay'];
+  const TONE_MAPS = ['none', 'aces', 'agx'];
+  const EDGE_MODES = ['depth', 'feature'];
+
+  function enumIndex(list, name, what) {
+    const i = list.indexOf(name);
+    if (i < 0) throw new Error(what + ': expected one of ' + list.join(', ') + ', got ' + name);
+    return i;
+  }
+
+  // [r, g, b] in [0..1] as '#rrggbb', and back into v[at..at+2].
+  function rgbHex(c) {
+    return '#' + c.map(function (x) {
+      return Math.round(Math.max(0, Math.min(1, x)) * 255).toString(16).padStart(2, '0');
+    }).join('');
+  }
+  function setRgb(v, at, color, what) {
+    const c = parseBackground(color, what);
+    v[at] = c[0]; v[at + 1] = c[1]; v[at + 2] = c[2];
+  }
+
   // Largest snapshot side; matches ViewportCore::kMaxSnapshotDim.
   const SNAPSHOT_MAX = 16384;
 
@@ -860,8 +883,9 @@
       pending.resolve(pending.rows);
     };
 
-    // Float-array round trips.
+    // Float-array round trips for the render settings (see main_web.cpp).
     function readFloats(fn, n) { return heapCall('F32', n, fn)[1]; }
+    function writeFloats(fn, v) { heapCall('F32', v.length, fn, v); }
 
     // snapshot(): token -> {canvas, ctx, type, quality, resolve, reject}. The
     // wasm side reads the offscreen render back one band of rows at a time;
@@ -909,6 +933,54 @@
       Module.__ifcvSources.push({ file: null, url: url, size: size });
       return sid;
     }
+
+    // A settings group the wasm keeps as floats (ifcv_get_<name>_c and
+    // ifcv_set_<name>_c). Field kinds: 'b' bool, 'n' number, 'z' number or
+    // null (NaN), 'c' colour (3 floats), 'v' [x, y, z], or a list of names.
+    function floatGroup(name, fields) {
+      const width = function (k) { return k === 'c' || k === 'v' ? 3 : 1; };
+      const size = fields.reduce(function (n, f) { return n + width(f[1]); }, 0);
+      const read = function () { return readFloats(Module['_ifcv_get_' + name + '_c'], size); };
+      return {
+        get: function () {
+          const v = read(), o = {};
+          let i = 0;
+          fields.forEach(function (f) {
+            const k = f[1];
+            o[f[0]] = Array.isArray(k) ? (k[v[i]] || k[0]) : k === 'b' ? v[i] !== 0
+              : k === 'z' ? (isNaN(v[i]) ? null : v[i]) : k === 'c' ? rgbHex(v.slice(i, i + 3))
+              : k === 'v' ? v.slice(i, i + 3) : v[i];
+            i += width(k);
+          });
+          return o;
+        },
+        set: function (o) {
+          if (typeof o === 'boolean') o = { enabled: o };
+          o = o || {};
+          const v = read();
+          let i = 0;
+          fields.forEach(function (f) {
+            const k = f[1], x = o[f[0]];
+            if (x !== undefined && (k !== 'v' || x)) {
+              if (Array.isArray(k)) v[i] = enumIndex(k, x, f[0]);
+              else if (k === 'b') v[i] = x ? 1 : 0;
+              else if (k === 'z') v[i] = x === null ? NaN : +x;
+              else if (k === 'c') setRgb(v, i, x, f[0]);
+              else if (k === 'v') { v[i] = +x[0]; v[i + 1] = +x[1]; v[i + 2] = +x[2]; }
+              else v[i] = +x;
+            }
+            i += width(k);
+          });
+          writeFloats(Module['_ifcv_set_' + name + '_c'], v);
+        },
+      };
+    }
+    const shadingGroup = floatGroup('shading', [['surface', SURFACES], ['baseColor', 'c'], ['linear', 'b'],
+      ['exposure', 'n'], ['toneMap', TONE_MAPS], ['keyDir', 'v'], ['fillDir', 'v'], ['key', 'n'], ['fill', 'n'],
+      ['ambient', 'n'], ['sky', 'c'], ['ground', 'c'], ['smoothNormals', 'b']]);
+    const edgesGroup = floatGroup('edges', [['enabled', 'b'], ['mode', EDGE_MODES], ['color', 'c'],
+      ['opacity', 'n'], ['width', 'n'], ['creaseAngle', 'n'], ['antialias', 'b']]);
+    const aoGroup = floatGroup('ao', [['enabled', 'b'], ['radius', 'n'], ['intensity', 'n'], ['bias', 'n']]);
 
     api = {
       module: Module,
@@ -1015,6 +1087,41 @@
         const c = parseBackground(color, 'setBackground');
         Module._ifcv_set_background_c(c[0], c[1], c[2], c[3]);
       },
+
+      // ---- Render modes ----------------------------------------------------
+
+      // One of RENDER_MODES — a preset of shading, edges and ambient occlusion
+      // (and X-ray), each of which can be tuned afterwards:
+      //   shaded       model colours, soft depth edges (the default)
+      //   shadedEdges  model colours, crisp feature lines
+      //   technical    flat white surfaces, black feature lines (CAD look)
+      //   clay         neutral grey, linear lighting with tone mapping, AO
+      //   xray         shaded, everything translucent
+      // Feature lines follow element boundaries, silhouettes and creases.
+      setRenderMode: function (name) {
+        const i = RENDER_MODES.indexOf(name);
+        if (i < 0) {
+          throw new Error('unknown render mode: ' + name +
+                          ' (expected one of ' + RENDER_MODES.join(', ') + ')');
+        }
+        Module._ifcv_set_render_mode_c(i);
+      },
+      getRenderMode: function () {
+        return RENDER_MODES[Module._ifcv_get_render_mode_c()] || 'shaded';
+      },
+
+      // Settings groups. Each get returns an object; each set takes any subset
+      // (omitted fields keep their value), and `true` / `false` for enabled.
+      //   shading  surface ('color' | 'technical' | 'clay'), baseColor, linear,
+      //            exposure, toneMap ('none' | 'aces' | 'agx'), keyDir, fillDir
+      //            ([x, y, z] toward the light, +Z up), key, fill, ambient, sky,
+      //            ground (hemisphere colours), smoothNormals
+      //   edges    enabled, mode ('depth' | 'feature'); feature only: color,
+      //            opacity, width (CSS px), creaseAngle (degrees), antialias
+      //   ambient occlusion  enabled, radius (m; 0 follows the view), intensity, bias
+      getShading: shadingGroup.get, setShading: shadingGroup.set,
+      getEdges: edgesGroup.get, setEdges: edgesGroup.set,
+      getAmbientOcclusion: aoGroup.get, setAmbientOcclusion: aoGroup.set,
 
       // ---- Snapshots -------------------------------------------------------
 
@@ -1551,6 +1658,8 @@
           sectionCapStyle.outlineWidth,
           ch(o, 0), ch(o, 8), ch(o, 16), ch(o, 24));
       },
+
+      getSectionCapStyle: function () { return Object.assign({}, sectionCapStyle); },
 
       // Model bookkeeping (ordered by load). Progress is per-model chunk counts.
       modelCount: function () { return Module._ifcv_model_count_c ? Module._ifcv_model_count_c() : 0; },

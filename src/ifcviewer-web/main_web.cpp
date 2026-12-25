@@ -841,6 +841,60 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_background_c(float r, float g,
     g_app->core.setBackgroundColor(r, g, b, a);
 }
 
+// ---- Render modes, shading, edges, ambient occlusion ----------------------
+// See ViewportCore::setRenderMode. Settings cross as flat float arrays so a
+// partial update can be merged on the JS side (get, patch, set):
+//   shading: [surface, base r, g, b, linear, exposure, tone_map,
+//             key dir x, y, z, fill dir x, y, z,
+//             key, fill, ambient intensity, sky r, g, b, ground r, g, b]  (22)
+//   edges:   [enabled, mode, r, g, b, opacity, width_px, crease_deg,
+//             antialias]                                                     (9)
+//   ao:      [enabled, radius, intensity, bias]                            (4)
+// Mode: 0 shaded, 1 shaded + edges, 2 technical, 3 clay, 4 x-ray.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_render_mode_c(int mode) {
+    if (!g_app || !g_app->ready || mode < 0 || mode > 4) return;
+    g_app->core.setRenderMode(ViewportCore::RenderMode(mode));
+}
+extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_get_render_mode_c() {
+    return (g_app && g_app->ready) ? int(g_app->core.renderMode()) : 0;
+}
+// A settings struct as a run of floats, in the field order of the JS
+// floatGroup tables: read = false copies the fields out, true copies in.
+struct FloatFields {
+    float* v;
+    bool read;
+    int i = 0;
+    FloatFields& operator()(float& x) { if (read) x = v[i]; else v[i] = x; ++i; return *this; }
+    FloatFields& operator()(bool& x) { float f = x ? 1.0f : 0.0f; (*this)(f); x = f != 0.0f; return *this; }
+    FloatFields& operator()(int& x) { float f = float(x); (*this)(f); x = int(f); return *this; }
+    FloatFields& operator()(float (&x)[3]) { return (*this)(x[0])(x[1])(x[2]); }
+    template <class E> FloatFields& e(E& x, int last) {
+        int n = int(x); (*this)(n); x = E(std::clamp(n, 0, last)); return *this;
+    }
+};
+// ifcv_get_<name>_c(float* out) and ifcv_set_<name>_c(const float* v); a set
+// starts from the defaults, so it takes every field.
+#define IFCV_FLOAT_SETTINGS(name, Type, get, set, ...)                                   \
+    static void name##_fields(ViewportCore::Type& s, FloatFields f) { f __VA_ARGS__; }  \
+    extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_get_##name##_c(float* out) {               \
+        if (!g_app || !g_app->ready) return;                                             \
+        ViewportCore::Type s = g_app->core.get();                                         \
+        name##_fields(s, { out, false });                                                 \
+    }                                                                                     \
+    extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_##name##_c(const float* v) {           \
+        if (!g_app || !g_app->ready) return;                                             \
+        ViewportCore::Type s;                                                             \
+        name##_fields(s, { const_cast<float*>(v), true });                                \
+        g_app->core.set(s);                                                               \
+    }
+IFCV_FLOAT_SETTINGS(shading, ShadingSettings, shading, setShading,
+    .e(s.surface, 2)(s.base_color)(s.linear)(s.exposure).e(s.tone_map, 2)(s.key_dir)(s.fill_dir)
+    (s.key_intensity)(s.fill_intensity)(s.ambient_intensity)(s.sky_color)(s.ground_color)(s.smooth_normals))
+IFCV_FLOAT_SETTINGS(edges, EdgeSettings, edges, setEdges,
+    (s.enabled).e(s.mode, 1)(s.color)(s.opacity)(s.width_px)(s.crease_deg)(s.antialias))
+IFCV_FLOAT_SETTINGS(ao, AoSettings, ambientOcclusion, setAmbientOcclusion,
+    (s.enabled)(s.radius)(s.intensity)(s.bias))
+
 // Offscreen snapshot at width × height device pixels. use_view_background 0
 // clears with (r, g, b, a) instead (sRGB in [0..1]; a = 0 is transparent).
 // Rows and completion come back through Module.__ifcvOnSnapshotRows /

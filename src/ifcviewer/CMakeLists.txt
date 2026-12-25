@@ -164,6 +164,7 @@ set(IFCVIEWER_CORE_SOURCES
     SectionCapRenderer.cpp
     SectionGizmoRenderer.cpp
     ViewportCore.cpp
+    ViewportPost.cpp
     ViewportSnapshot.cpp
     WgpuDynamicOffsets.cpp
 )
