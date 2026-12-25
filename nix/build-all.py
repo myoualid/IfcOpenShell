@@ -554,6 +554,12 @@ if NATIVE_WASM:
     os.environ.update(core.emsdk_env(EMSDK_DIR))
     for flag in ("CFLAGS", "CXXFLAGS", "LDFLAGS"):
         os.environ[flag] = f"{os.environ.get(flag, '')} -fwasm-exceptions -sSUPPORT_LONGJMP=wasm"
+    # OCCT defines OCC_CONVERT_SIGNALS, which puts setjmp inside try/catch. With wasm exceptions,
+    # wasm-opt then refuses the kernel plugin. wasm has no signals to convert, so undefine it:
+    # CMake puts the flags after the definitions. This is for all C++ and not only for OCCT, because
+    # the CMake config of OCCT passes the definition on, and IfcOpenShell would then call functions
+    # that this OCCT does not have.
+    os.environ["CXXFLAGS"] += " -UOCC_CONVERT_SIGNALS"
     # Unlike pyodide, emsdk does not inject flags through `SIDE_MODULE_*`. The emscripten
     # toolchain reads them from the environment, so they must not become cache variables.
     WASM_CMAKE_IS_USING_INIT_VARS = True
@@ -1389,7 +1395,7 @@ if "occ" in targets:
     occt_args: list[str] = []
     patches: list[str] = []
     occt_link_type = "Shared" if ARGS.occt_shared else "Static"
-    # The native wasm OCCT has no signal conversion (see below): its own install name, so that
+    # The native wasm OCCT has no signal conversion (see NATIVE_WASM above): its own install name, so that
     # a cached OCCT with signal conversion is not used.
     occt_name = Dependencies.register(
         "occt",
@@ -1413,10 +1419,7 @@ if "occ" in targets:
         patches.append("./patches/occt/no_em_js.patch")
     if NATIVE_WASM:
         # Override cached CMake flags as well as flags for a fresh dependency build.
-        # OCCT defines OCC_CONVERT_SIGNALS, which puts setjmp inside try/catch. With wasm exceptions,
-        # wasm-opt then refuses the kernel plugin. wasm has no signals to convert, so undefine it:
-        # CMake puts the flags after the definitions.
-        occt_args.extend([f"-DCMAKE_CXX_FLAGS={CXXFLAGS} -UOCC_CONVERT_SIGNALS", f"-DCMAKE_C_FLAGS={CFLAGS}"])
+        occt_args.extend([f"-DCMAKE_CXX_FLAGS={CXXFLAGS}", f"-DCMAKE_C_FLAGS={CFLAGS}"])
 
     if ARGS.occt_shared:
         # Using static flags for shared builds break it
