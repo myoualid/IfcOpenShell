@@ -34,11 +34,21 @@ The viewer starts empty and draws only the models. `create` takes these options 
 
 The setters of the same names change them later.
 
+`viewer.setRenderMode('rendered')` shows the model path traced: the light of the sun and the sky, and what each surface passes on. The view is drawn as usual while it moves. The picture comes a moment after it holds still and gets finer up to a number of samples:
+
+```js
+viewer.setRenderMode('rendered');
+viewer.setPathTracing({ samples: 256, bounces: 4, denoise: true, exposure: 1 }); // the defaults
+viewer.pathTracingState(); // { on, preparing, samples, done, triangles, objects, leftOut }
+```
+
+This mode loads `pathtracer.js` and `pathtracer.wasm` on its first use, from the directory of `ifcviewer.js`. A copy of the package needs these two files beside the others.
+
 jsDelivr serves the same pair when the version in the URL matches the published package:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@aeco-dev/viewer@0.0.0-alpha.20261211/dist/IfcViewerWeb.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@aeco-dev/viewer@0.0.0-alpha.20261211/dist/ifcviewer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@aeco-dev/viewer@0.0.0-alpha.20261225/dist/IfcViewerWeb.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@aeco-dev/viewer@0.0.0-alpha.20261225/dist/ifcviewer.js"></script>
 ```
 
 The viewer is licensed under the GNU LGPL version 3. `COPYING` and `COPYING.LESSER` from IfcOpenShell are included in the package.

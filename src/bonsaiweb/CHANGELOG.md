@@ -4,6 +4,13 @@
 
 Each release of `@aeco-dev/bonsaiweb`, newest first. The package is alpha: its version is the date of the release, `0.0.0-alpha.YYYYMMDD`. Each release can change exported names; this file then says what to change in your code.
 
+## 0.0.0-alpha.20261225
+
+### Viewer
+
+- The viewer is `@aeco-dev/viewer` 0.0.0-alpha.20261225. It can snap to corners, midpoints and edges (`snap()`), draw small elements with simpler meshes (`setDetail()`), move objects after an edit (`moveObjects()`), and select, drag, flip and remove a section plane by its handles.
+- The viewer has a path traced mode, `setRenderMode( 'rendered' )`, with `setPathTracing()` and `pathTracingState()`: the light of the sun and the sky, and what each surface passes on.
+
 ## 0.0.0-alpha.20261213
 
 ### Model

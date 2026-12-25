@@ -65,8 +65,8 @@ An import map gives the address of each package. This page loads the packages fr
 		<script type="importmap">
 		{
 			"imports": {
-				"@aeco-dev/bonsaiweb": "https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.0.0-alpha.20261213/dist/index.js",
-				"@aeco-dev/bonsaiweb/gui": "https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.0.0-alpha.20261213/dist/gui.js",
+				"@aeco-dev/bonsaiweb": "https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.0.0-alpha.20261225/dist/index.js",
+				"@aeco-dev/bonsaiweb/gui": "https://cdn.jsdelivr.net/npm/@aeco-dev/bonsaiweb@0.0.0-alpha.20261225/dist/gui.js",
 				"@aeco-dev/ifcopenshell": "https://cdn.jsdelivr.net/npm/@aeco-dev/ifcopenshell@0.0.0-alpha.20261213/dist/index.js",
 				"@aeco-dev/ifcopenshell/geom": "https://cdn.jsdelivr.net/npm/@aeco-dev/ifcopenshell@0.0.0-alpha.20261213/dist/geom/index.js",
 				"@aeco-dev/ifcopenshell/api/pset": "https://cdn.jsdelivr.net/npm/@aeco-dev/ifcopenshell@0.0.0-alpha.20261213/dist/api/pset/index.js",
