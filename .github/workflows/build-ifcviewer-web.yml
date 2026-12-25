@@ -1,40 +1,54 @@
 # This file was generated with the assistance of an AI coding tool.
 
-name: Publish IfcViewer npm
+name: Build @aeco-dev/viewer
 
-# Builds src/ifcviewer-web and publishes it as the @ifcopenshell/ifcviewer npm
-# package: the wasm, its Emscripten glue and ifcviewer.js, side by side in dist/.
+# Builds src/ifcviewer-web and packs it as the @aeco-dev/viewer npm package: the
+# wasm, its Emscripten glue, ifcviewer.js and the path tracer, side by side in
+# dist/. The version is the one in src/ifcviewer-web/npm/package.json.
+#
+# A push builds and packs only. To publish, run it by hand on the branch
+# ifcviewer-horsepower with "publish" on.
 #
 # The build job packs the tarball with read-only permissions. The publish job
-# only uploads that tarball, so the job that can get the npm token runs no
-# build. The build does not use nix/build-all.py: the web viewer links
-# IfcViewerCore only, so it needs emsdk and the header-only Eigen. Both use the
-# versions that the native WASM build pins.
+# only uploads that tarball, so the job that gets the npm token runs no build.
+# The build does not use nix/build-all.py: the web viewer links IfcViewerCore
+# only, so it needs emsdk and the header-only Eigen. Both use the versions that
+# the native WASM build pins.
+#
+# Authentication: repository secret EXPERIMENTALIFC, the npm token of the
+# @aeco-dev scope.
 
 on:
   workflow_dispatch:
     inputs:
-      version:
-        description: 'Version to publish, for example 0.9.1. Defaults to the VERSION file.'
-        required: false
-        default: ''
-      dry_run:
-        description: 'Build the package and run npm publish --dry-run, without uploading'
+      publish:
+        description: 'Upload the package to npm (branch ifcviewer-horsepower only)'
         required: false
         type: boolean
         default: false
+  push:
+    branches:
+      - ifcviewer-horsepower
+    paths:
+      - src/ifcviewer/**
+      - src/ifcviewer-web/**
+      - src/helpers/**
+      - nix/sources.lock.json
+      - nix/build-all.py
+      - .github/workflows/build-ifcviewer-web.yml
 
 permissions: {}
 
 concurrency:
-  group: publish-ifcviewer-npm
-  cancel-in-progress: false
+  group: ifcviewer-web-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 env:
   PACKAGE_DIR: src/ifcviewer-web/npm
 
 jobs:
   build:
+    if: github.repository == 'myoualid/IfcOpenShell'
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     permissions:
@@ -89,15 +103,10 @@ jobs:
           source "${RUNNER_TEMP}/emsdk/emsdk_env.sh"
           emcmake cmake -S src/ifcviewer-web -B build-web -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
-            -DEigen3_DIR="${RUNNER_TEMP}/eigen-install/share/eigen3/cmake"
+            -DEigen3_DIR="${RUNNER_TEMP}/eigen-install/share/eigen3/cmake" \
+            -DIFCVIEWERWEB_BONSAIWEB_VENDOR_DIR=
           cmake --build build-web
-          ls -lh build-web/IfcViewerWeb.js build-web/IfcViewerWeb.wasm
-
-      - name: Set the version
-        working-directory: ${{ env.PACKAGE_DIR }}
-        env:
-          RELEASE_VERSION: ${{ inputs.version }}
-        run: npm version "${RELEASE_VERSION:-$(cat "$GITHUB_WORKSPACE/VERSION")}" --no-git-tag-version --allow-same-version
+          ls -lh build-web/IfcViewerWeb.js build-web/IfcViewerWeb.wasm build-web/pathtracer.wasm
 
       - name: Pack
         working-directory: ${{ env.PACKAGE_DIR }}
@@ -105,10 +114,6 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/package"
           npm pack --pack-destination "$RUNNER_TEMP/package"
-
-      - name: Dry run
-        if: inputs.dry_run
-        run: npm publish --dry-run --access public "$RUNNER_TEMP"/package/*.tgz
 
       - uses: actions/upload-artifact@v7.0.2
         with:
@@ -119,11 +124,9 @@ jobs:
 
   publish:
     needs: build
-    if: github.repository == 'IfcOpenShell/IfcOpenShell' && !inputs.dry_run
+    if: inputs.publish && github.ref == 'refs/heads/ifcviewer-horsepower'
     runs-on: ubuntu-latest
-    permissions:
-      # Required for npm trusted publishing and provenance attestations.
-      id-token: write
+    permissions: {}
     steps:
       - uses: actions/setup-node@v7.2.0
         with:
@@ -136,5 +139,9 @@ jobs:
           name: ifcviewer-npm
           path: ${{ runner.temp }}/package
 
+      # The old 0.1.x and alpha versions are on npm too, and 0.0.1 is lower than
+      # 0.1.3, so npm gives "latest" to this release only when it is asked to.
       - name: Publish
-        run: npm publish --provenance --access public "$RUNNER_TEMP"/package/*.tgz
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.EXPERIMENTALIFC }}
+        run: npm publish --access public --tag latest "$RUNNER_TEMP"/package/*.tgz
