@@ -7965,6 +7965,25 @@ void ViewportCore::clearObjectRotations() {
     host_->requestFrame();
 }
 
+void ViewportCore::moveObjects(const std::vector<std::uint32_t>& object_ids,
+                               const double matrix[16]) {
+    if (object_ids.empty()) return;
+    const std::unordered_set<std::uint32_t> wanted(object_ids.begin(), object_ids.end());
+    const Eigen::Map<const Eigen::Matrix4d> move(matrix);
+    for (auto& [session_model_id, m] : models_gpu_) {
+        bool touched = false;
+        for (InstanceInfo& inst : m.instances) {
+            if (wanted.find(inst.object_id) == wanted.end()) continue;
+            Eigen::Map<Eigen::Matrix4d> placement(inst.placement_transformation);
+            placement = (move * placement).eval();
+            touched = true;
+        }
+        if (touched) recomposeAndUploadModel(session_model_id);
+    }
+    shadow_dirty_ = true;
+    line_accum_count_ = 0;
+}
+
 void ViewportCore::clearObjectMaterials() {
     for (auto& [session_model_id, m] : models_gpu_) {
         bool touched = false;

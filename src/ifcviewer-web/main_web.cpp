@@ -1484,6 +1484,12 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_rotation_c(const std::uint32_t* id
 extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_clear_rotations_c() {
     if (g_app && g_app->ready) g_app->core.clearObjectRotations();
 }
+// A move for good, 4x4 column-major in metres; see ViewportCore::moveObjects.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_move_objects_c(const std::uint32_t* ids, int n,
+                                                         const double* matrix) {
+    if (!g_app || !g_app->ready) return;
+    g_app->core.moveObjects(idsFrom(ids, n), matrix);
+}
 
 // ---- Federation ---------------------------------------------------------
 //

@@ -91,3 +91,25 @@ test('only what is in view counts', async ({ page }) => {
   expect(await beside(page, [2, 0, 3], 0, 0)).toBeNull();
   expect(errors, errors.join('\n')).toEqual([]);
 });
+
+test('an object that came later or moved snaps where it is', async ({ page }) => {
+  const { errors, id } = await open(page);
+  const later = await addBox(page, [0, -1, 0]);
+  await settle(page);
+  expect(await beside(page, [4, -1, 3])).toMatchObject({ kind: 'Corner', objectId: later });
+  await page.evaluate((x) => window.viewer.moveObjects([x], [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0.5, 1]), later);
+  await settle(page);
+  near((await beside(page, [4, -1, 3.5])).point, [4, -1, 3.5]);
+  await page.evaluate((x) => window.viewer.removeObjects([x]), later);
+  await settle(page);
+  expect(await beside(page, [4, 0, 3])).toMatchObject({ kind: 'Corner', objectId: id });
+  // for a moment, as the gizmo shows it, and out of its old box
+  await page.evaluate((x) => window.viewer.setOffset([x], [0, 0, 0.7]), id);
+  await settle(page);
+  near((await beside(page, [4, 0, 3.7])).point, [4, 0, 3.7]);
+  expect((await beside(page, [4, 0, 3])).kind, 'no corner is left at its old place').toBe('Edge');
+  await page.evaluate(() => window.viewer.clearOffsets());
+  await settle(page);
+  near((await beside(page, [4, 0, 3])).point, [4, 0, 3]);
+  expect(errors, errors.join('\n')).toEqual([]);
+});

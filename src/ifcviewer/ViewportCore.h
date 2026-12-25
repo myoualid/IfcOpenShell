@@ -1410,6 +1410,12 @@ public:
                             const float origin[3], const float axis[3], float angle_rad);
     void clearObjectRotations();
 
+    // Move objects for good: `matrix` (4x4, column-major, metres) goes before
+    // the placement of each one, in the frame of its file. The mesh stays; the
+    // bounds follow, so culling and picking use the new place. For an edit of
+    // a placement; setObjectsOffset is the animation aid.
+    void moveObjects(const std::vector<std::uint32_t>& object_ids, const double matrix[16]);
+
     // Global X-ray: translucent everything. Flips the frame uniform's alpha cap;
     // the cull classifier routes every instance through the transparent pass.
     void toggleXray();
