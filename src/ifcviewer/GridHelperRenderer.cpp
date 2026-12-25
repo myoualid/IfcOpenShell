@@ -19,7 +19,7 @@
 
 #include "GridHelperRenderer.h"
 #include "DepthConvention.h"
-#include "ViewportFogWgsl.h"
+#include "WgpuDynamicOffsets.h"
 
 #include <algorithm>
 #include <cmath>
@@ -36,145 +36,98 @@ static WGPUStringView svFromCStr(const char* s) {
     return v;
 }
 
-// Native 1 px line-list grid — avoids thick-line quads that overlap on dense spacing.
-static const char* GRID_LINE_WGSL = R"(
+// Native 1 px lines, two vertices each, made here from their number: there is no
+// vertex buffer. A line ends where it has faded out, so nothing is drawn, or
+// fogged, that cannot be seen. Colours arrive in linear RGB.
+const char* GRID_LINE_WGSL = R"(
 struct GridUniforms {
-    mvp: mat4x4<f32>,
-)"
-VIEWPORT_FOG_WGSL_UNIFORM_FIELDS
-R"(};
+    view_proj: mat4x4<f32>,
+    start: vec4<f32>, // first point of the first line; w = its number modulo 10, or -1
+    run:   vec4<f32>, // from the first point of a line to its last
+    next:  vec4<f32>, // from a line to the next one
+    color: vec4<f32>,
+    eye:   vec4<f32>, // xyz = camera forward; depth = dot(xyz, p) - w
+    fade:  vec4<f32>, // depths: the lines fade out from x to y, the fog comes from z to w
+    fog:   vec4<f32>, // x = density, y = mode (0 off, 1 linear, 2 exp2), z = depth where nothing is left
+};
 
 @group(0) @binding(0) var<uniform> u: GridUniforms;
 
 struct VsOut {
     @builtin(position) clip_pos: vec4<f32>,
-    @location(0) color: vec4<f32>,
-    @location(1) world_pos: vec3<f32>,
+    @location(0) depth: f32,
 };
 
 @vertex
-fn vs_main(@location(0) pos: vec3<f32>, @location(1) color: vec4<f32>) -> VsOut {
+fn vs_main(@builtin(vertex_index) index: u32) -> VsOut {
+    let line = index / 2u;
+    let at_end = (index & 1u) == 1u;
+    let first = u.start.xyz + u.next.xyz * f32(line);
+    let depth_0 = dot(u.eye.xyz, first) - u.eye.w;
+    let depth_1 = dot(u.eye.xyz, first + u.run.xyz) - u.eye.w;
+
+    // Every tenth secondary line is a primary one, which has its own draw call.
+    let is_primary = u.start.w >= 0.0 && (u32(u.start.w) + line) % 10u == 0u;
     var out: VsOut;
-    out.clip_pos = u.mvp * vec4(pos, 1.0);
-    out.color = color;
-    out.world_pos = pos;
+    if (is_primary || min(depth_0, depth_1) >= u.fog.z) {
+        out.clip_pos = vec4<f32>(0.0, 0.0, 2.0, 1.0); // outside the view
+        return out;
+    }
+    var t = select(0.0, 1.0, at_end);
+    if (select(depth_0, depth_1, at_end) > u.fog.z) {
+        t = (u.fog.z - depth_0) / (depth_1 - depth_0);
+    }
+    out.clip_pos = u.view_proj * vec4<f32>(first + u.run.xyz * t, 1.0);
+    out.depth = mix(depth_0, depth_1, t);
     return out;
 }
 
-)"
-VIEWPORT_FOG_WGSL_SRGB_TO_LINEAR
-VIEWPORT_FOG_WGSL_LINEAR_TO_SRGB
-VIEWPORT_FOG_WGSL_APPLY_FN
-R"(
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
-    var rgb = in.color.xyz;
-    let alpha = in.color.a;
-    if (u.fog_params.w > 0.5) {
-        rgb = viewport_apply_distance_fog(
-            rgb,
-            in.world_pos,
-            u.camera_pos.xyz,
-            u.view_forward.xyz,
-            u.fog_color.xyz,
-            u.fog_params);
+    var gone = smoothstep(u.fade.x, u.fade.y, in.depth);
+    if (u.fog.y > 1.5) {
+        let d = u.fog.x * in.depth;
+        gone = max(gone, 1.0 - exp(-d * d));
+    } else if (u.fog.y > 0.5) {
+        gone = max(gone, smoothstep(u.fade.z, u.fade.w, in.depth));
     }
-    return vec4<f32>(srgbToLinear(rgb), alpha);
+    return vec4<f32>(u.color.xyz, u.color.a * (1.0 - gone));
 }
 )";
 
-constexpr int kFloatsPerVertex = 7;  // xyz + rgba
+struct GridUniforms {
+    float view_proj[16];
+    float start[4];
+    float run[4];
+    float next[4];
+    float color[4];
+    float eye[4];
+    float fade[4];
+    float fog[4];
+};
 
-// `a` and `b` are world coordinates. They go through `world_to_viewer` in
-// double, so a grid far out at survey coordinates is still exact near the
-// false origin, where it is drawn.
-void pushLine(std::vector<float>& verts,
-              const Eigen::Matrix4d& world_to_viewer,
-              const Eigen::Vector3d& a,
-              const Eigen::Vector3d& b,
-              const Eigen::Vector3f& color,
-              float opacity) {
-    const float alpha = std::clamp(opacity, 0.0f, 1.0f);
-    auto push_v = [&](const Eigen::Vector3d& w) {
-        const Eigen::Vector3d p = (world_to_viewer * w.homogeneous()).head<3>();
-        verts.push_back(float(p.x()));
-        verts.push_back(float(p.y()));
-        verts.push_back(float(p.z()));
-        verts.push_back(color.x());
-        verts.push_back(color.y());
-        verts.push_back(color.z());
-        verts.push_back(alpha);
-    };
-    push_v(a);
-    push_v(b);
+// Every 10th step is the primary grid. The lines between are secondary: the
+// same grey pulled toward white, at a lower opacity, so they read lighter.
+constexpr int   kMajorEvery       = 10;
+constexpr float kSecondaryOpacity = 0.35f;
+
+// Far away the lines come so close to each other on the screen that they are no
+// longer lines, only a slow grey haze. So they are gone at the depth where they
+// are about 10 pixels apart, or 2 for the ones across a flat view, which close up
+// with the square of the depth. They start to fade at this part of it.
+constexpr double kStepsAway = 100.0;
+constexpr double kFlatView  = 550.0;
+constexpr double kFadeFrom  = 0.4;
+
+float srgbToLinear(float s) {
+    return s <= 0.04045f ? s / 12.92f : std::pow((s + 0.055f) / 1.055f, 2.4f);
 }
 
-void appendGridLines(std::vector<float>& verts, const ViewportGridSpec& spec,
-                     const Eigen::Matrix4d& M) {
-    if (!spec.visible || spec.divisions <= 0 || spec.spacing <= 0.0f) {
-        return;
-    }
-
-    const double extent = double(spec.spacing) * double(spec.divisions);
-    const Eigen::Vector3d o = spec.origin;
-    const float opacity = std::clamp(spec.opacity, 0.0f, 1.0f);
-    // Every 10th step is the primary grid. The lines between are secondary:
-    // the same grey pulled toward white, at a lower opacity, so they read lighter.
-    constexpr int kMajorEvery = 10;
-    constexpr float kSecondaryOpacity = 0.35f;
-
-    for (int i = -spec.divisions; i <= spec.divisions; ++i) {
-        const bool major = (i % kMajorEvery) == 0;
-        const float line_opacity = major ? opacity : opacity * kSecondaryOpacity;
-        const Eigen::Vector3f color_u = major
-            ? spec.color_u
-            : spec.color_u * 0.45f + Eigen::Vector3f(0.55f, 0.55f, 0.55f);
-        const Eigen::Vector3f color_v = major
-            ? spec.color_v
-            : spec.color_v * 0.45f + Eigen::Vector3f(0.55f, 0.55f, 0.55f);
-        const double offset = double(i) * double(spec.spacing);
-        switch (spec.plane) {
-            case ViewportGridSpec::Plane::XY: {
-                const double y = o.y() + offset;
-                pushLine(verts, M,
-                         Eigen::Vector3d(o.x() - extent, y, o.z()),
-                         Eigen::Vector3d(o.x() + extent, y, o.z()),
-                         color_u, line_opacity);
-                const double x = o.x() + offset;
-                pushLine(verts, M,
-                         Eigen::Vector3d(x, o.y() - extent, o.z()),
-                         Eigen::Vector3d(x, o.y() + extent, o.z()),
-                         color_v, line_opacity);
-                break;
-            }
-            case ViewportGridSpec::Plane::XZ: {
-                const double z = o.z() + offset;
-                pushLine(verts, M,
-                         Eigen::Vector3d(o.x() - extent, o.y(), z),
-                         Eigen::Vector3d(o.x() + extent, o.y(), z),
-                         color_u, line_opacity);
-                const double x = o.x() + offset;
-                pushLine(verts, M,
-                         Eigen::Vector3d(x, o.y(), o.z() - extent),
-                         Eigen::Vector3d(x, o.y(), o.z() + extent),
-                         color_v, line_opacity);
-                break;
-            }
-            case ViewportGridSpec::Plane::YZ: {
-                const double z = o.z() + offset;
-                pushLine(verts, M,
-                         Eigen::Vector3d(o.x(), o.y() - extent, z),
-                         Eigen::Vector3d(o.x(), o.y() + extent, z),
-                         color_u, line_opacity);
-                const double y = o.y() + offset;
-                pushLine(verts, M,
-                         Eigen::Vector3d(o.x(), y, o.z() - extent),
-                         Eigen::Vector3d(o.x(), y, o.z() + extent),
-                         color_v, line_opacity);
-                break;
-            }
-        }
-    }
+void setXyz(float out[4], const Eigen::Vector3d& v, double w) {
+    out[0] = float(v.x());
+    out[1] = float(v.y());
+    out[2] = float(v.z());
+    out[3] = float(w);
 }
 
 }  // namespace
@@ -192,25 +145,12 @@ bool GridHelperRenderer::init(WGPUDevice device, WGPUQueue queue,
     }
 
     {
-        WGPUBufferDescriptor bdesc = {};
-        bdesc.usage = WGPUBufferUsage_Vertex | WGPUBufferUsage_CopyDst;
-        bdesc.size  = 4096 * kFloatsPerVertex * sizeof(float);
-        bdesc.label = svFromCStr("ifcviewer-wgpu.grid_vbo");
-        vertex_buffer_ = wgpuDeviceCreateBuffer(device_, &bdesc);
-    }
-    {
-        WGPUBufferDescriptor bdesc = {};
-        bdesc.usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst;
-        bdesc.size  = kUniformSlotSize;
-        bdesc.label = svFromCStr("ifcviewer-wgpu.grid_uniforms");
-        uniform_buffer_ = wgpuDeviceCreateBuffer(device_, &bdesc);
-    }
-    {
         WGPUBindGroupLayoutEntry entry = {};
         entry.binding    = 0;
         entry.visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
         entry.buffer.type             = WGPUBufferBindingType_Uniform;
-        entry.buffer.minBindingSize   = 128;
+        entry.buffer.hasDynamicOffset = 1;
+        entry.buffer.minBindingSize   = sizeof(GridUniforms);
         WGPUBindGroupLayoutDescriptor bgl_desc = {};
         bgl_desc.entryCount = 1;
         bgl_desc.entries    = &entry;
@@ -225,19 +165,6 @@ bool GridHelperRenderer::init(WGPUDevice device, WGPUQueue queue,
         pipeline_layout_ = wgpuDeviceCreatePipelineLayout(device_, &pl_desc);
     }
     {
-        WGPUBindGroupEntry entry = {};
-        entry.binding = 0;
-        entry.buffer  = uniform_buffer_;
-        entry.offset  = 0;
-        entry.size    = kUniformSlotSize;
-        WGPUBindGroupDescriptor bg_desc = {};
-        bg_desc.layout     = bgl_;
-        bg_desc.entryCount = 1;
-        bg_desc.entries    = &entry;
-        bg_desc.label      = svFromCStr("ifcviewer-wgpu.grid_bg");
-        bind_group_ = wgpuDeviceCreateBindGroup(device_, &bg_desc);
-    }
-    {
         WGPUShaderSourceWGSL wgsl_src = {};
         wgsl_src.chain.sType = WGPUSType_ShaderSourceWGSL;
         wgsl_src.code        = svFromCStr(GRID_LINE_WGSL);
@@ -246,20 +173,6 @@ bool GridHelperRenderer::init(WGPUDevice device, WGPUQueue queue,
         sm_desc.label       = svFromCStr("ifcviewer-wgpu.grid_wgsl");
         shader_module_ = wgpuDeviceCreateShaderModule(device_, &sm_desc);
     }
-
-    WGPUVertexAttribute attribs[2] = {};
-    attribs[0].format = WGPUVertexFormat_Float32x3;
-    attribs[0].offset = 0;
-    attribs[0].shaderLocation = 0;
-    attribs[1].format = WGPUVertexFormat_Float32x4;
-    attribs[1].offset = 12;
-    attribs[1].shaderLocation = 1;
-
-    WGPUVertexBufferLayout vbl = {};
-    vbl.arrayStride    = kFloatsPerVertex * sizeof(float);
-    vbl.stepMode       = WGPUVertexStepMode_Vertex;
-    vbl.attributeCount = 2;
-    vbl.attributes     = attribs;
 
     WGPUBlendState blend = {};
     blend.color.srcFactor = WGPUBlendFactor_SrcAlpha;
@@ -292,8 +205,6 @@ bool GridHelperRenderer::init(WGPUDevice device, WGPUQueue queue,
     rp_desc.label               = svFromCStr("ifcviewer-wgpu.grid_pipeline");
     rp_desc.vertex.module       = shader_module_;
     rp_desc.vertex.entryPoint   = svFromCStr("vs_main");
-    rp_desc.vertex.bufferCount  = 1;
-    rp_desc.vertex.buffers      = &vbl;
     rp_desc.fragment            = &frag;
     rp_desc.depthStencil        = &depth;
     rp_desc.primitive.topology  = WGPUPrimitiveTopology_LineList;
@@ -302,7 +213,6 @@ bool GridHelperRenderer::init(WGPUDevice device, WGPUQueue queue,
     rp_desc.multisample.mask    = 0xFFFFFFFFu;
     pipeline_ = wgpuDeviceCreateRenderPipeline(device_, &rp_desc);
 
-    rebuildVertices();
     return pipeline_ != nullptr;
 }
 
@@ -313,8 +223,7 @@ void GridHelperRenderer::destroy() {
     if (pipeline_layout_) { wgpuPipelineLayoutRelease(pipeline_layout_); pipeline_layout_ = nullptr; }
     if (bgl_)             { wgpuBindGroupLayoutRelease(bgl_);        bgl_ = nullptr; }
     if (uniform_buffer_)  { wgpuBufferRelease(uniform_buffer_);      uniform_buffer_ = nullptr; }
-    if (vertex_buffer_)   { wgpuBufferRelease(vertex_buffer_);       vertex_buffer_ = nullptr; }
-    vertex_count_ = 0;
+    slots_ = 0;
     device_ = nullptr;
     queue_  = nullptr;
 }
@@ -326,40 +235,8 @@ bool GridHelperRenderer::hasVisibleGrid() const {
     return false;
 }
 
-void GridHelperRenderer::rebuildVertices() {
-    if (!queue_ || !vertex_buffer_) return;
-
-    std::vector<float> verts;
-    verts.reserve(8192);
-    for (const ViewportGridSpec& spec : grids_) {
-        appendGridLines(verts, spec, world_to_viewer_);
-    }
-
-    vertex_count_ = int(verts.size() / kFloatsPerVertex);
-    if (verts.empty()) {
-        return;
-    }
-
-    const size_t byte_size = verts.size() * sizeof(float);
-    if (byte_size > 4096 * kFloatsPerVertex * sizeof(float)) {
-        if (vertex_buffer_) {
-            wgpuBufferRelease(vertex_buffer_);
-            vertex_buffer_ = nullptr;
-        }
-        WGPUBufferDescriptor bdesc = {};
-        bdesc.usage = WGPUBufferUsage_Vertex | WGPUBufferUsage_CopyDst;
-        bdesc.size  = byte_size;
-        bdesc.label = svFromCStr("ifcviewer-wgpu.grid_vbo");
-        vertex_buffer_ = wgpuDeviceCreateBuffer(device_, &bdesc);
-    }
-
-    wgpuQueueWriteBuffer(queue_, vertex_buffer_, 0, verts.data(), byte_size);
-}
-
 void GridHelperRenderer::setWorldToViewer(const Eigen::Matrix4d& world_to_viewer) {
-    if (world_to_viewer_ == world_to_viewer) return;
     world_to_viewer_ = world_to_viewer;
-    rebuildVertices();
 }
 
 void GridHelperRenderer::upsertGrid(const ViewportGridSpec& spec) {
@@ -374,7 +251,6 @@ void GridHelperRenderer::upsertGrid(const ViewportGridSpec& spec) {
     } else {
         grids_.push_back(copy);
     }
-    rebuildVertices();
 }
 
 bool GridHelperRenderer::removeGrid(const std::string& id) {
@@ -382,13 +258,11 @@ bool GridHelperRenderer::removeGrid(const std::string& id) {
                                  [&](const ViewportGridSpec& g) { return g.id == id; });
     if (it == grids_.end()) return false;
     grids_.erase(it);
-    rebuildVertices();
     return true;
 }
 
 void GridHelperRenderer::clearGrids() {
     grids_.clear();
-    rebuildVertices();
 }
 
 void GridHelperRenderer::encode(WGPURenderPassEncoder pass,
@@ -400,26 +274,104 @@ void GridHelperRenderer::encode(WGPURenderPassEncoder pass,
                                 int device_pixel_ratio) {
     (void)viewport_w_px;
     (void)device_pixel_ratio;
-    if (!master_visible_ || !hasVisibleGrid() || !pipeline_ || vertex_count_ <= 0 || viewport_h_px <= 0) {
-        return;
-    }
+    if (!master_visible_ || !pipeline_ || viewport_h_px <= 0) return;
 
-    uint8_t slot[kUniformSlotSize];
-    std::memset(slot, 0, sizeof(slot));
-    std::memcpy(slot, view_proj.data(), 16 * sizeof(float));
-    float camera_pos[4];
-    float view_forward[4];
-    float fog_color[4];
-    float fog_params[4];
-    fog.writeUniformTail(camera_pos, view_forward, fog_color, fog_params, eye, forward);
-    std::memcpy(slot + 64, camera_pos, 16);
-    std::memcpy(slot + 80, view_forward, 16);
-    std::memcpy(slot + 96, fog_color, 16);
-    std::memcpy(slot + 112, fog_params, 16);
-    wgpuQueueWriteBuffer(queue_, uniform_buffer_, 0, slot, sizeof(slot));
+    // One draw call for each direction of the primary and the secondary lines.
+    static_assert(sizeof(GridUniforms) <= kUniformSlotSize, "one slot per draw call");
+    std::vector<uint8_t>  slots;
+    std::vector<uint32_t> line_counts;
+    const Eigen::Vector3d eye_d = eye.cast<double>();
+
+    for (const ViewportGridSpec& spec : grids_) {
+        if (!spec.visible || spec.divisions <= 0 || spec.spacing <= 0.0f) continue;
+
+        // The grid's origin and two axes in the viewer frame, in double: a grid
+        // far out at survey coordinates is still exact near the false origin.
+        const int axis_u = spec.plane == ViewportGridSpec::Plane::YZ ? 1 : 0;
+        const int axis_v = spec.plane == ViewportGridSpec::Plane::XY ? 1 : 2;
+        const Eigen::Vector3d origin = (world_to_viewer_ * spec.origin.homogeneous()).head<3>();
+        const Eigen::Vector3d axes[2] = { world_to_viewer_.block<3, 1>(0, axis_u),
+                                          world_to_viewer_.block<3, 1>(0, axis_v) };
+        const double extent = double(spec.spacing) * double(spec.divisions);
+        const double height = std::abs((eye_d - origin).dot(axes[0].cross(axes[1]).normalized()));
+
+        for (const bool primary : { false, true }) {
+            const double step = double(spec.spacing) * (primary ? kMajorEvery : 1);
+            const double gone = std::min(step * kStepsAway, std::sqrt(kFlatView * step * height));
+            const double end  = fog.mode() == ViewportFogMode::Linear ? std::min(gone, double(fog.far())) : gone;
+            // Deep enough for the corners of a wide view, which are farther away than its middle.
+            const double reach = end * 1.5;
+            const int    last_line = spec.divisions / (primary ? kMajorEvery : 1);
+
+            for (int d = 0; d < 2; ++d) {
+                const Eigen::Vector3d& along  = axes[d];
+                const Eigen::Vector3d& across = axes[1 - d];
+                const double eye_along  = (eye_d - origin).dot(along) / along.squaredNorm();
+                const double eye_across = (eye_d - origin).dot(across) / across.squaredNorm();
+                const double from  = std::max(-extent, eye_along - reach);
+                const double to    = std::min(extent, eye_along + reach);
+                const double first = std::max(-double(last_line), std::ceil((eye_across - reach) / step));
+                const double last  = std::min(double(last_line), std::floor((eye_across + reach) / step));
+                if (from >= to || first > last) continue;
+
+                const Eigen::Vector3f& grey  = d == 0 ? spec.color_u : spec.color_v;
+                const Eigen::Vector3f  color = primary
+                    ? grey : Eigen::Vector3f(grey * 0.45f + Eigen::Vector3f::Constant(0.55f));
+
+                GridUniforms u = {};
+                std::memcpy(u.view_proj, view_proj.data(), sizeof(u.view_proj));
+                const double number = std::fmod(first, kMajorEvery);
+                setXyz(u.start, origin + along * from + across * (first * step),
+                       primary ? -1.0 : number < 0.0 ? number + kMajorEvery : number);
+                setXyz(u.run, along * (to - from), 0.0);
+                setXyz(u.next, across * step, 0.0);
+                for (int c = 0; c < 3; ++c) u.color[c] = srgbToLinear(color[c]);
+                u.color[3] = std::clamp(spec.opacity, 0.0f, 1.0f) * (primary ? 1.0f : kSecondaryOpacity);
+                setXyz(u.eye, forward.cast<double>(), eye_d.dot(forward.cast<double>()));
+                u.fade[0] = float(gone * kFadeFrom);
+                u.fade[1] = float(gone);
+                u.fade[2] = fog.near();
+                u.fade[3] = fog.far();
+                u.fog[0]  = fog.density();
+                u.fog[1]  = float(int(fog.mode()));
+                u.fog[2]  = float(end);
+
+                slots.resize(slots.size() + kUniformSlotSize);
+                std::memcpy(slots.data() + slots.size() - kUniformSlotSize, &u, sizeof(u));
+                line_counts.push_back(uint32_t(last - first) + 1);
+            }
+        }
+    }
+    if (line_counts.empty()) return;
+
+    if (line_counts.size() > slots_) {
+        if (bind_group_)     wgpuBindGroupRelease(bind_group_);
+        if (uniform_buffer_) wgpuBufferRelease(uniform_buffer_);
+        slots_ = line_counts.size();
+
+        WGPUBufferDescriptor bdesc = {};
+        bdesc.usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst;
+        bdesc.size  = slots.size();
+        bdesc.label = svFromCStr("ifcviewer-wgpu.grid_uniforms");
+        uniform_buffer_ = wgpuDeviceCreateBuffer(device_, &bdesc);
+
+        WGPUBindGroupEntry entry = {};
+        entry.binding = 0;
+        entry.buffer  = uniform_buffer_;
+        entry.size    = sizeof(GridUniforms);
+        WGPUBindGroupDescriptor bg_desc = {};
+        bg_desc.layout     = bgl_;
+        bg_desc.entryCount = 1;
+        bg_desc.entries    = &entry;
+        bg_desc.label      = svFromCStr("ifcviewer-wgpu.grid_bg");
+        bind_group_ = wgpuDeviceCreateBindGroup(device_, &bg_desc);
+    }
+    wgpuQueueWriteBuffer(queue_, uniform_buffer_, 0, slots.data(), slots.size());
 
     wgpuRenderPassEncoderSetPipeline(pass, pipeline_);
-    wgpuRenderPassEncoderSetVertexBuffer(pass, 0, vertex_buffer_, 0, WGPU_WHOLE_SIZE);
-    wgpuRenderPassEncoderSetBindGroup(pass, 0, bind_group_, 0, nullptr);
-    wgpuRenderPassEncoderDraw(pass, uint32_t(vertex_count_), 1, 0, 0);
+    for (size_t i = 0; i < line_counts.size(); ++i) {
+        const uint32_t offset = uint32_t(i * kUniformSlotSize);
+        ifcviewer::setBindGroupDynamic(pass, 0, bind_group_, 1, &offset);
+        wgpuRenderPassEncoderDraw(pass, line_counts[i] * 2, 1, 0, 0);
+    }
 }

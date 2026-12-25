@@ -67,7 +67,6 @@ private:
     static constexpr uint32_t kUniformSlotSize = 256;
 
     bool hasVisibleGrid() const;
-    void rebuildVertices();
 
     WGPUDevice          device_          = nullptr;
     WGPUQueue           queue_           = nullptr;
@@ -76,9 +75,8 @@ private:
     WGPUBindGroupLayout bgl_             = nullptr;
     WGPUBindGroup       bind_group_      = nullptr;
     WGPUShaderModule    shader_module_   = nullptr;
-    WGPUBuffer          vertex_buffer_   = nullptr;
     WGPUBuffer          uniform_buffer_  = nullptr;
-    int                 vertex_count_    = 0;
+    size_t              slots_           = 0;  // draw calls that uniform_buffer_ has room for
     bool                master_visible_  = true;
     std::vector<ViewportGridSpec> grids_;
     Eigen::Matrix4d     world_to_viewer_ = Eigen::Matrix4d::Identity();
