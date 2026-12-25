@@ -33,6 +33,8 @@ test('settings groups round-trip', async ({ page }) => {
     out.ground = v.getGround();
     v.setGround({ height: null });
     out.groundNull = v.getGround().height;
+    v.setDetail({ simpleRadius: 0 });
+    out.detail = v.getDetail();
     v.setShadows({ enabled: true, resolution: 2048, strength: 0.6, softness: 2, normalBias: 0.1,
                    viewExtent: 3, viewMin: 50, viewDepth: 500 });
     out.shadows = v.getShadows();
@@ -59,6 +61,7 @@ test('settings groups round-trip', async ({ page }) => {
   expect(r.ground.extent).toBeCloseTo(2);
   expect(r.ground.opacity).toBeCloseTo(0.4);
   expect(r.groundNull).toBeNull();
+  expect(r.detail).toEqual({ minRadius: 3, movingMinRadius: 15, simpleRadius: 0 });
   expect(r.shadows.enabled).toBe(true);
   expect(r.shadows.viewExtent).toBeCloseTo(3);
   expect(r.shadows.viewMin).toBeCloseTo(50);

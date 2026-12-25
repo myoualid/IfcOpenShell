@@ -103,7 +103,9 @@ struct AppState {
     // at the picked surface (K toggles, Shift+K clears — matches desktop).
     bool    section_tool_active = false;
     // True while dragging a section-plane gizmo (LMB down on the arrow → slide).
+    // The arrows and squares of the cuts answer to the mouse with any tool.
     bool    section_dragging    = false;
+    const char* cursor          = "";  // the canvas's own, set by setCursor
     // Accumulated |movement| since mousedown, in CSS px. A select-button release
     // under the click threshold (no real drag) is treated as a pick; a drag will
     // become a marquee. Captures the down position (canvas-relative CSS px).
@@ -195,6 +197,12 @@ void canvasClientOrigin(double& left, double& top) {
     });
 }
 
+void setCursor(AppState* app, const char* cursor) {
+    if (!std::strcmp(app->cursor, cursor)) return;
+    app->cursor = cursor;
+    EM_ASM({ if (Module['canvas']) Module['canvas'].style.cursor = UTF8ToString($0); }, cursor);
+}
+
 // Tell the page the selection changed; it pulls the new id set back through
 // ifcv_get_selection_c. Every wasm-side mutation (single pick, marquee, hide-
 // selected) fires this, so a host UI tracking multi-selection never has to poll.
@@ -202,6 +210,32 @@ void canvasClientOrigin(double& left, double& top) {
 // mutations, so listeners see one event stream regardless of the source.
 void notifySelectionChanged() {
     EM_ASM({ if (Module.__ifcvOnSelectionChange) Module.__ifcvOnSelectionChange(); });
+}
+
+// Select a cut (see ViewportCore::setSelectedSectionPlane). One thing is
+// selected at a time, so the objects are not any more.
+void selectSection(AppState* app, int index) {
+    app->core.setSelectedSectionPlane(index);
+    if (index < 0 || app->core.selection().selectionIds().empty()) return;
+    app->core.applyMarqueeToSelection({}, false, false);
+    notifySelectionChanged();
+}
+
+// Take hold of the arrow of a cut near (x, y), to slide the cut with it.
+bool grabSection(AppState* app, int x, int y, float reach_px) {
+    const int hit = app->core.hitTestSectionGizmo(x, y, reach_px);
+    if (hit < 0 || !app->core.beginSectionDrag(hit, x, y)) return false;
+    app->section_dragging = true;
+    app->core.setHoveredSectionPlane(hit);
+    selectSection(app, hit);
+    return true;
+}
+
+// Let go of it: the cut stays where it is, or goes back to where it was.
+void releaseSection(AppState* app, bool back) {
+    if (back) app->core.cancelSectionDrag();
+    else      app->core.endSectionDrag();
+    app->section_dragging = false;
 }
 
 void pumpPicks(AppState* app);
@@ -295,13 +329,11 @@ EM_BOOL onMouseDown(int, const EmscriptenMouseEvent* e, void* user) {
     // Snapshot the canvas origin for this gesture so the window-targeted
     // move/up handlers can map their coords back into canvas space.
     canvasClientOrigin(app->canvas_origin_x, app->canvas_origin_y);
-    // Section tool: LMB on a plane's gizmo arrow grabs it to slide (logical px).
-    if (app->section_tool_active && e->button == 0) {
-        const int hit = app->core.hitTestSectionGizmo(int(e->targetX), int(e->targetY));
-        if (hit >= 0 && app->core.beginSectionDrag(hit, int(e->targetX), int(e->targetY))) {
-            app->section_dragging = true;
-            return EM_TRUE;  // claim the press — don't orbit
-        }
+    // LMB on a plane's gizmo arrow grabs it to slide (logical px).
+    if (e->button == 0 && grabSection(app, int(e->targetX), int(e->targetY),
+                                      SectionGizmoRenderer::kArrowReachPx)) {
+        setCursor(app, "grabbing");
+        return EM_TRUE;  // claim the press — don't orbit
     }
     const NavKind kind = classifyPress(app->core.navBindings(), e->button,
                                        e->shiftKey, e->ctrlKey, e->altKey);
@@ -319,6 +351,22 @@ EM_BOOL onMouseDown(int, const EmscriptenMouseEvent* e, void* user) {
         }
     }
     return EM_TRUE;
+}
+
+// The cut under the mouse, while no button is down: its square lights up. A click
+// on the square selects the cut, a drag of its arrow moves it.
+EM_BOOL onMouseHover(int type, const EmscriptenMouseEvent* e, void* user) {
+    auto* app = static_cast<AppState*>(user);
+    if (!app->ready || app->fly_mode || app->section_dragging || e->buttons) return EM_FALSE;
+    int arrow = -1, plane = -1;
+    if (type != EMSCRIPTEN_EVENT_MOUSELEAVE) {
+        arrow = app->core.hitTestSectionGizmo(int(e->targetX), int(e->targetY));
+        plane = arrow >= 0 ? arrow : app->core.hitTestSectionPlane(int(e->targetX), int(e->targetY));
+    }
+    app->core.setHoveredSectionPlane(plane);
+    setCursor(app, arrow >= 0 ? "grab"
+                 : plane >= 0 && plane != app->core.selectedSectionPlane() ? "pointer" : "");
+    return EM_FALSE;
 }
 
 EM_BOOL onMouseMove(int, const EmscriptenMouseEvent* e, void* user) {
@@ -376,14 +424,31 @@ EM_BOOL onMouseUp(int, const EmscriptenMouseEvent* e, void* user) {
 
     // End a section-gizmo drag (took over the press; no pick/orbit on release).
     if (app->section_dragging) {
-        app->core.endSectionDrag();
-        app->section_dragging = false;
+        releaseSection(app, false);
+        setCursor(app, "grab");
         return EM_TRUE;
     }
 
     if (!was_active || !app->ready) return EM_TRUE;
     const double dpr     = emscripten_get_device_pixel_ratio();
     const bool   no_drag = app->nav_drag_px <= kClickDragThresholdPx;
+
+    // A preset that orbits and selects with the same button ("map"): a
+    // press that did not move is a click, so it selects.
+    {
+        const auto& b = app->core.navBindings();
+        if (kind == NavKind::Orbit && no_drag && b.select == b.orbit) kind = NavKind::Select;
+    }
+
+    // A click on the square of a cut selects that cut. Once it is selected the
+    // click goes through, to the object behind it.
+    if (no_drag && (e->button == 0 || kind == NavKind::Select)) {
+        const int plane = app->core.hitTestSectionPlane(int(app->down_x), int(app->down_y));
+        if (plane >= 0 && plane != app->core.selectedSectionPlane()) {
+            selectSection(app, plane);
+            return EM_TRUE;
+        }
+    }
 
     // Section tool claims a LEFT-button click ("click a surface to cut"); LMB
     // drag still orbits. Takes priority over nav while the tool is active.
@@ -394,6 +459,7 @@ EM_BOOL onMouseUp(int, const EmscriptenMouseEvent* e, void* user) {
                 if (hit.found)  // pad past the AABB so the cut reads as a cap
                     app->core.addSectionPlaneAtSurface(hit.world_pos, hit.world_normal,
                                                        hit.aabb_radius * 1.5f);
+                selectSection(app, app->core.selectedSectionPlane());
                 app->host.requestFrame();
                 pickDone(app);
             });
@@ -401,14 +467,8 @@ EM_BOOL onMouseUp(int, const EmscriptenMouseEvent* e, void* user) {
         return EM_TRUE;
     }
 
-    // A preset that orbits and selects with the same button ("map"): a
-    // press that did not move is a click, so it selects.
-    {
-        const auto& b = app->core.navBindings();
-        if (kind == NavKind::Orbit && no_drag && b.select == b.orbit) kind = NavKind::Select;
-    }
-
     if (kind == NavKind::Select) {
+        app->core.setSelectedSectionPlane(-1);
         // Plain click: the whole assembly. Shift: the level below it.
         // Ctrl toggles it in or out of the selection; Alt removes it.
         // Marquee: Ctrl adds, Alt removes, Shift keeps single parts instead of
@@ -534,6 +594,12 @@ EM_BOOL onKeyDown(int, const EmscriptenKeyboardEvent* e, void* user) {
     if (!app->ready || !ownsKeys()) return EM_FALSE;
     const char* code = e->code;
     const bool  shift = e->shiftKey;
+    // Esc puts back a cut that is being dragged.
+    if (!std::strcmp(code, "Escape") && app->section_dragging) {
+        releaseSection(app, true);
+        setCursor(app, "");
+        return EM_TRUE;
+    }
     // Shift+F toggles fly; Esc leaves it.
     if (!std::strcmp(code, "KeyF") && shift && !e->repeat) { setFlyMode(app, !app->fly_mode); return EM_TRUE; }
     if (!std::strcmp(code, "Escape") && app->fly_mode)     { setFlyMode(app, false);          return EM_TRUE; }
@@ -561,12 +627,13 @@ EM_BOOL onKeyDown(int, const EmscriptenKeyboardEvent* e, void* user) {
         app->host.requestFrame();
         return EM_TRUE;
     }
-    // Del/Backspace removes the most recent cut while the tool is active.
-    if (app->section_tool_active &&
+    // Del/Backspace removes the selected cut. While the tool is active the most
+    // recent one of the others is next, so the keys remove them one by one.
+    if (app->core.selectedSectionPlane() >= 0 &&
         (!std::strcmp(code, "Delete") || !std::strcmp(code, "Backspace"))) {
-        const int n = app->core.sectionPlaneCount();
-        if (n > 0) app->core.removeSectionPlane(n - 1);
-        app->host.requestFrame();
+        app->core.removeSectionPlane(app->core.selectedSectionPlane());
+        if (app->section_tool_active)
+            app->core.setSelectedSectionPlane(app->core.sectionPlaneCount() - 1);
         return EM_TRUE;
     }
     using SV = ViewportCore::StandardView;
@@ -611,6 +678,8 @@ EM_BOOL onPointerLockChange(int, const EmscriptenPointerlockChangeEvent* e, void
 void installInputHandlers(AppState* app) {
     emscripten_set_mousedown_callback(kCanvasSelector, app, EM_FALSE, onMouseDown);
     emscripten_set_mousemove_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, app, EM_FALSE, onMouseMove);
+    emscripten_set_mousemove_callback(kCanvasSelector, app, EM_FALSE, onMouseHover);
+    emscripten_set_mouseleave_callback(kCanvasSelector, app, EM_FALSE, onMouseHover);
     emscripten_set_mouseup_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, app, EM_FALSE, onMouseUp);
     emscripten_set_wheel_callback(kCanvasSelector, app, EM_FALSE, onWheel);
     emscripten_set_keydown_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, app, EM_FALSE, onKeyDown);
@@ -1103,6 +1172,28 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_pick_surface_c(int token, float css_x,
         });
     });
 }
+// What is under a canvas point, and what is within `css_reach` of it to snap to (CSS
+// px), as ViewportCore::snapAtAsync. The answer comes back through
+// Module.__ifcvOnSnap(token, surfaceId, kind, snapId, values): the ids are 0 for a miss,
+// the kind is a SnapKind, and the values are 5 points of 3 floats: the surface and its
+// normal, what to snap to, and the two ends of its edge.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_snap_c(int token, float css_x, float css_y, float css_reach) {
+    auto answer = [token](const ViewportCore::SnapHit& hit) {
+        const Eigen::Vector3f values[5] = { hit.surface.world_pos, hit.surface.world_normal,
+                                            hit.snap.point, hit.snap.a, hit.snap.b };
+        EM_ASM({ if (Module.__ifcvOnSnap) Module.__ifcvOnSnap($0, $1 >>> 0, $2, $3 >>> 0, $4); },
+               token, hit.surface.found ? hit.surface.object_id : 0u, int(hit.snap.kind), hit.snap.object_id,
+               values[0].data());
+    };
+    if (!g_app || !g_app->ready) { answer({}); return; }
+    const float dpr = float(emscripten_get_device_pixel_ratio());
+    queueUserPick(g_app, [=] {
+        g_app->core.snapAtAsync(css_x * dpr, css_y * dpr, css_reach * dpr, [answer](ViewportCore::SnapHit hit) {
+            answer(hit);
+            pickDone(g_app);
+        });
+    });
+}
 // The length tool's readout of n points (xyz each) and, when `normals` is not
 // null, their surface normals: measure::lengthReadout as JSON. The string
 // stays valid until the next call.
@@ -1226,6 +1317,8 @@ IFCV_FLOAT_SETTINGS(edges, EdgeSettings, edges, setEdges,
 IFCV_FLOAT_SETTINGS(ao, AoSettings, ambientOcclusion, setAmbientOcclusion,
     (s.enabled)(s.radius)(s.intensity)(s.bias))
 IFCV_FLOAT_SETTINGS(sky, SkySettings, sky, setSky, (s.enabled)(s.zenith)(s.horizon)(s.nadir))
+IFCV_FLOAT_SETTINGS(detail, DetailSettings, detail, setDetail,
+    (s.min_pixel_radius)(s.motion_min_pixel_radius)(s.lod1_pixel_radius))
 IFCV_FLOAT_SETTINGS(ground, GroundSettings, ground, setGround, (s.enabled)(s.height)(s.extent)(s.opacity))
 IFCV_FLOAT_SETTINGS(shadows, ShadowSettings, shadows, setShadows,
     (s.enabled)(s.resolution)(s.strength)(s.softness)(s.normal_bias)(s.view_extent)(s.view_min)(s.view_depth))
@@ -1576,18 +1669,55 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_section_planes_c(const float* v, i
     g_app->core.setSectionPlanes(planes, show_gizmo != 0);
     g_app->host.requestFrame();
 }
-// Up to six planes as (nx, ny, nz, d) into `out`; returns the count.
+// Up to six planes as (nx, ny, nz, d, x, y, z) into `out`, where x, y, z is the
+// place of the gizmo on the plane; returns the count.
 extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_get_section_planes_c(float* out) {
     if (!g_app || !g_app->ready) return 0;
     const auto& planes = g_app->core.sectionPlanes();
     const int n = std::min<int>(int(planes.size()), kMaxSectionPlanes);
     for (int i = 0; i < n; ++i) {
-        out[i * 4]     = planes[std::size_t(i)].n.x();
-        out[i * 4 + 1] = planes[std::size_t(i)].n.y();
-        out[i * 4 + 2] = planes[std::size_t(i)].n.z();
-        out[i * 4 + 3] = planes[std::size_t(i)].d;
+        const SectionPlane& p = planes[std::size_t(i)];
+        std::copy_n(p.n.data(), 3, out + i * 7);
+        out[i * 7 + 3] = p.d;
+        std::copy_n(p.origin.data(), 3, out + i * 7 + 4);
     }
     return n;
+}
+// One cut by its place among the planes; -1 selects none.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_select_section_c(int index) {
+    if (g_app && g_app->ready) selectSection(g_app, index);
+}
+extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_selected_section_c() {
+    return g_app && g_app->ready ? g_app->core.selectedSectionPlane() : -1;
+}
+// The arrow of a cut under a finger (web/ifcviewer.js handles touch), in CSS px of
+// the canvas: grab says if there is one, and release can put the cut back.
+extern "C" EMSCRIPTEN_KEEPALIVE int ifcv_grab_section_c(int x, int y) {
+    constexpr float kFingerReachPx = 22.0f;
+    return g_app && g_app->ready && !g_app->fly_mode && grabSection(g_app, x, y, kFingerReachPx);
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_drag_section_c(int x, int y) {
+    if (g_app && g_app->ready) g_app->core.updateSectionDrag(x, y);
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_release_section_c(int back) {
+    if (!g_app || !g_app->ready) return;
+    releaseSection(g_app, back != 0);
+    g_app->core.setHoveredSectionPlane(-1);  // a finger does not hover
+}
+// How far the arrow that is being dragged has gone, in metres; NaN without a drag.
+extern "C" EMSCRIPTEN_KEEPALIVE float ifcv_section_dragged_c() {
+    return g_app && g_app->ready && g_app->section_dragging ? g_app->core.sectionDragMeters() : NAN;
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_flip_section_c(int index) {
+    if (g_app && g_app->ready) g_app->core.flipSectionPlane(index);
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_remove_section_c(int index) {
+    if (g_app && g_app->ready) g_app->core.removeSectionPlane(index);
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_section_gizmo_c(int visible) {
+    if (!g_app || !g_app->ready) return;
+    g_app->core.setSectionGizmoVisible(visible != 0);
+    if (!visible) setCursor(g_app, "");
 }
 extern "C" EMSCRIPTEN_KEEPALIVE int section_is_active_c() {
     return (g_app && g_app->ready && g_app->section_tool_active) ? 1 : 0;

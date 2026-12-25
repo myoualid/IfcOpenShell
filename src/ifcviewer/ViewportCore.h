@@ -62,6 +62,7 @@
 #include "DepthConvention.h"
 #include "SelectionGroups.h"
 #include "SelectionState.h"
+#include "SnapMesh.h"
 #include "Stopwatch.h"
 #include "IfcViewReader.h"
 #include "StreamingThread.h"
@@ -479,6 +480,16 @@ public:
     };
     void setShadows(const ShadowSettings& s);
     const ShadowSettings& shadows() const { return shadow_settings_; }
+
+    // How much detail is drawn, by the size on screen: the radius, in pixels,
+    // of the sphere around an instance.
+    struct DetailSettings {
+        float min_pixel_radius        = 3.0f;   // smaller instances are not drawn
+        float motion_min_pixel_radius = 15.0f;  // the same while the camera moves
+        float lod1_pixel_radius       = 30.0f;  // below it LOD1 is drawn; 0 = never
+    };
+    void setDetail(const DetailSettings& d);
+    const DetailSettings& detail() const { return detail_settings_; }
 
     // A ground that shows only the shadows falling on it: a disc under the
     // scene, invisible except where the sun is blocked, fading out towards
@@ -963,15 +974,19 @@ public:
     //
     // Append a section plane at the supplied surface hit, with a normal
     // auto-flipped toward the camera so the first click reveals the
-    // surface the user just clicked. `visual_radius` controls the
-    // overlay gizmo size; <= 0 falls back to 1 m. Returns false when
-    // the kMaxSectionPlanes cap is already reached.
+    // surface the user just clicked, and selects it. A point on the face of
+    // a cut that is there already selects that one and brings its gizmo to
+    // the point, instead of a second cut in the same place. Returns false
+    // when the kMaxSectionPlanes cap is already reached.
     bool addSectionPlaneAtSurface(const Eigen::Vector3f& point,
                                   const Eigen::Vector3f& normal,
                                   float visual_radius);
 
     // Remove a single section plane by index (no-op when out of range).
     void removeSectionPlane(int index);
+
+    // Cut away the other side of a plane instead (no-op when out of range).
+    void flipSectionPlane(int index);
 
     // Drop every section plane. No-op when none are active.
     void clearSectionPlanes();
@@ -993,18 +1008,28 @@ public:
     void setSelectedSectionPlane(int index);
     int  selectedSectionPlane() const { return section_selected_index_; }
 
+    // The plane under the mouse, drawn light blue, or -1.
+    void setHoveredSectionPlane(int index);
+
+    // Whether the planes' gizmos are drawn and can be hit. The cuts stay.
+    void setSectionGizmoVisible(bool visible);
+
     // ---- Section gizmo interaction (shared desktop + web) -------------------
     //
     // All coords are LOGICAL (CSS) pixels; the core derives the logical viewport
     // from the host. hitTestSectionGizmo returns the plane index whose gizmo
-    // arrow is under (x,y), or -1. The drag trio slides a plane along its normal:
-    // begin captures the plane origin + press point, update reprojects and moves
-    // it, end finishes.
-    int  hitTestSectionGizmo(int x, int y);
+    // arrow is near (x,y), and hitTestSectionPlane the one whose square is there, or
+    // -1. The drag trio slides a plane along its normal: begin captures the plane
+    // origin + press point, update reprojects and moves it, end finishes and
+    // cancel puts it back. sectionDragMeters is how far it is from there.
+    int  hitTestSectionGizmo(int x, int y, float reach_px = SectionGizmoRenderer::kArrowReachPx);
+    int  hitTestSectionPlane(int x, int y);
     bool beginSectionDrag(int gizmo_index, int mouse_x, int mouse_y);
     void updateSectionDrag(int mouse_x, int mouse_y);
     void endSectionDrag() { section_drag_active_ = false; }
+    void cancelSectionDrag();
     bool sectionDragActive() const { return section_drag_active_; }
+    float sectionDragMeters() const;
 
     // ---- Render loop (#84-x) ----------------------------------------------
     //
@@ -1178,16 +1203,16 @@ public:
 
     // (Re)allocate the pick MRT attachments + readback staging buffers
     // to the supplied size. Idempotent when dimensions match. Created
-    // eagerly with the other attachments in configureSurface; the pick
-    // entry points call it again only as the retry after a pressure
-    // shrink, and bail when it returns false.
+    // eagerly with the other attachments in configureSurface on the desktop;
+    // the pick entry points call it again only as the retry after a pressure
+    // shrink, and bail when it returns false. On the web a marquee, or a frame
+    // with feature edges or AO, makes them.
     bool ensurePickAttachments(int w, int h);
     // The raw (unscoped) creation ensurePickAttachments wraps.
     void createPickAttachments(int w, int h);
 
     // Encode the one-shot pick pass + copy the (x, y) texel into the pick
-    // staging buffer(s) and submit. Shared by the sync (pickObjectAt) and
-    // async (pickObjectAtAsync) readbacks. Caller validates bounds/attachments.
+    // staging buffer(s) and submit. Caller validates bounds/attachments.
     void encodePickReadbackToStaging(int x_pixels, int y_pixels, bool want_normal);
 
     // Encode the pick pass + copy the (x,y,w,h) object_id sub-rect into
@@ -1259,6 +1284,8 @@ public:
     // Tear down every pick-owned wgpu resource (pipeline + MRTs +
     // staging buffers). Called from shutdown() before device_ dies.
     void releasePickResources();
+    // Only the attachments: the pipelines and buffers stay for the next ones.
+    void releasePickAttachments();
 
     // Encode + readback the single-pixel object_id + normal at (x, y).
     // Returns 0 on miss (or any guard failure). When `normal_out` is
@@ -1407,17 +1434,10 @@ public:
     const std::vector<ViewportGridSpec>& viewportGrids() const;
 
 #if defined(__EMSCRIPTEN__)
-    // Async object pick for the web build: encodes the same pick pass as
-    // pickObjectAt but reads the staging buffer back via a spontaneous map
-    // callback (no blocking spin, which would hang the JS event loop) and
-    // delivers object_id to `cb`. Object-id only; one pick in flight at a
-    // time (a pick issued while another is mapping is dropped → cb(0)).
+    // Async object pick for the web build: the object_id of
+    // pickSurfaceAtAsync, 0 for a miss.
     void pickObjectAtAsync(int x_pixels, int y_pixels,
                            std::function<void(std::uint32_t)> cb);
-    // The depth-tested half of pickObjectAtAsync: what is visible at the
-    // pixel, section caps aside.
-    void pickVisibleObjectAtAsync(int x_pixels, int y_pixels,
-                                  std::function<void(std::uint32_t)> cb);
     // Async sibling of hitFlagsPick. Shares the marquee's in-flight state, so
     // one issued while a box pick is mapping is dropped → cb({}).
     void hitFlagsPickAsync(WGPURenderPipeline pipeline,
@@ -1457,9 +1477,8 @@ public:
 
 #if defined(__EMSCRIPTEN__)
     // Async surface pick for web (the section tool and the page's measure
-    // tool). Maps the object-id, normal and position texels of the pick MRTs
-    // in turn: the hit is the true surface point with its MRT normal, and
-    // falls back to the CPU ray-AABB cast of pickSurfaceAt without them.
+    // tool): the true surface point and its normal, as snapAtAsync with no
+    // reach. One pick or snap at a time.
     struct SurfaceHit {
         bool            found        = false;
         std::uint32_t   object_id    = 0;
@@ -1469,6 +1488,16 @@ public:
     };
     void pickSurfaceAtAsync(int x_pixels, int y_pixels,
                             std::function<void(SurfaceHit)> cb);
+
+    // The surface at a place, and the corner, midpoint or edge within `reach`
+    // pixels of it (0 = the surface only). Only what is in view counts: see
+    // ViewportSnap.cpp.
+    struct SnapHit {
+        SurfaceHit surface;
+        SnapPoint  snap;
+    };
+    void snapAtAsync(float x_pixels, float y_pixels, float reach,
+                     std::function<void(SnapHit)> cb);
 #endif
 
     // Per-pick result for the Area / Length / Volume tools. The
@@ -1909,6 +1938,11 @@ private:
     // The G-buffer is drawn when feature edges or AO need it.
     bool gbufferWanted() const;
     void encodeGBufferPass(WGPUCommandEncoder enc, WGPUBindGroup frame_group);
+    // The pass that both the G-buffer and snapping draw with pick_pipeline_, cleared.
+    static WGPURenderPassEncoder beginPickPass(WGPUCommandEncoder enc, WGPUTextureView id, WGPUTextureView normal,
+                                               WGPUTextureView position, WGPUTextureView depth, const char* name);
+    // frame_bind_group_ with other uniforms, for one submission.
+    WGPUBindGroup frameGroupWith(WGPUBuffer uniforms) const;
     // G-buffer, AO and feature edges into `view`, after the main pass.
     // `interactive` accumulates line samples across frames; otherwise (a
     // snapshot tile) they are all taken now.
@@ -1979,10 +2013,6 @@ private:
     WGPURenderPipeline box_pick_pipeline_          = nullptr;
     WGPURenderPipeline cap_pick_pipeline_          = nullptr;
 #if defined(__EMSCRIPTEN__)
-    // Async object-pick state (web). Held while the staging map is in flight;
-    // pick_async_cb_ fires with object_id when the spontaneous map resolves.
-    bool                              pick_async_in_flight_ = false;
-    std::function<void(std::uint32_t)> pick_async_cb_;
     // Async box-pick (marquee) state (web). Rect dims are stashed so the
     // spontaneous map callback knows how to walk the padded staging rows.
     bool                              box_pick_async_in_flight_ = false;
@@ -1995,14 +2025,29 @@ private:
     // the object_id rect. Both share box_pick_async_in_flight_ so only one box
     // pick can be outstanding either way.
     bool                              box_pick_async_xray_       = false;
-    // Async surface pick (section tool): chained id→normal staging maps. Reuses
-    // pick_async_in_flight_ (same staging buffers as the single object pick).
-    std::function<void(SurfaceHit)>   surface_async_cb_;
-    int                               surface_async_x_  = 0;
-    int                               surface_async_y_  = 0;
-    std::uint32_t                     surface_async_id_ = 0;
-    Eigen::Vector3f                   surface_async_normal_ = Eigen::Vector3f::Zero();
-    void finishSurfaceAsync(SurfaceHit hit);
+    // Snapping: what is drawn around the mouse, in pick targets of that size.
+    struct SnapTarget {
+        int             side = 0;
+        WGPUTexture     id = nullptr, normal = nullptr, position = nullptr, depth = nullptr;
+        WGPUTextureView id_view = nullptr, normal_view = nullptr, position_view = nullptr, depth_view = nullptr;
+        WGPUBuffer      uniforms = nullptr, staging = nullptr;
+        std::uint64_t   staging_bytes = 0;
+        void release();
+    } snap_target_;
+    void ensureSnapTarget(int side, std::uint64_t staging_bytes);
+    // The part of a chunk's draw that is one or more objects near the mouse.
+    struct NearDraw { WGPUBindGroup chunk; std::uint32_t first, count; };
+    std::vector<NearDraw> drawsNear(const Eigen::Matrix4f& near_mouse) const;
+    // The edges of the meshes that the mouse came near, by model and mesh.
+    std::unordered_map<std::uint64_t, SnapMesh> snap_meshes_;
+    std::size_t                       snap_mesh_bytes_ = 0;
+    struct SnapInstance {
+        const ModelGpuData* model = nullptr;   // null when the object is gone
+        std::size_t         index = 0;
+        std::uint64_t       mesh  = 0;         // its key in snap_meshes_
+    };
+    SnapInstance snapInstance(std::uint32_t object_id) const;
+    void withSnapMeshes(const std::vector<std::uint32_t>& object_ids, std::function<void()> done);
 #endif
 
     // ---- Frame uniforms + selection bind ----------------------------------
@@ -2035,6 +2080,8 @@ private:
     // How many objects have a rotation; the cull only looks for them when
     // there are any.
     std::size_t                 rotated_count_ = 0;
+    // How many have an offset, for snapping: their boxes are where they were.
+    std::size_t                 offset_count_ = 0;
     bool                        object_state_dirty_  = false;
     void flushObjectState();
     std::vector<uint32_t> selection_flags_scratch_;
@@ -2059,6 +2106,7 @@ private:
     bool            section_drag_active_       = false;
     int             section_drag_index_        = -1;
     int             section_selected_index_    = -1;
+    int             section_hovered_index_     = -1;
     Eigen::Vector3f section_drag_start_origin_ = Eigen::Vector3f::Zero();
     int             section_drag_start_mx_     = 0;
     int             section_drag_start_my_     = 0;
@@ -2233,13 +2281,7 @@ private:
 
     // ---- Render-loop state (#84-x) ---------------------------------------
 
-    // Contribution-cull thresholds. min_pixel_radius_ is the still-frame
-    // floor; motion_min_pixel_radius_ kicks in during orbit/pan/zoom to
-    // drop more sub-pixel work. lod1_pixel_threshold_ chooses LOD1 over
-    // LOD0 when an instance projects below that radius.
-    float min_pixel_radius_        = 3.0f;
-    float motion_min_pixel_radius_ = 15.0f;
-    float lod1_pixel_threshold_    = 30.0f;
+    DetailSettings detail_settings_;
     // WGPU_CULL_THREADS=0 forces sequential cull (one model after another)
     // for parallel-vs-serial benchmarking. Default ON.
     bool  cull_threads_enabled_    = true;
@@ -2295,7 +2337,7 @@ private:
     bool      motion_cull_latched_ = false;
     Stopwatch motion_hold_timer_;
 
-    // True when the cull just used motion_min_pixel_radius_ — render()
+    // True when the cull just used motion_min_pixel_radius — render()
     // schedules one more frame so the camera-now-stopped state recomputes
     // the cull at the still threshold and previously dropped sub-pixel
     // instances pop back in.

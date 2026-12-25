@@ -377,15 +377,10 @@ void SceneLoader::onStreamerFinished() {
             auto& model = it->second;
             viewport_->finalizeModel(session_model_id);
 
-            // .ifcview finalize + disk write. Wgpu has no live LOD1 apply —
-            // LOD1 indices land in the on-disk .ifcview and are picked up
-            // on the *next* open of this file; first-session view is
-            // LOD0-only. Acceptable trade-off vs reallocating chunk index
-            // slices live to splice LOD1 in.
-            //
-            // The .ifcview is written from the LOCAL element/instance ids (the
-            // globalization below happens after), so a re-opened .ifcview
-            // stores model-local ids exactly like a freshly-streamed one.
+            // .ifcview finalize + disk write. The .ifcview is written from the
+            // LOCAL element/instance ids (the globalization below happens
+            // after), so a re-opened .ifcview stores model-local ids exactly
+            // like a freshly-streamed one.
             if (model.ifcview_assembler) {
                 ModelGeoref georef;
                 if (auto* file = model.streamer->ifcFile()) {

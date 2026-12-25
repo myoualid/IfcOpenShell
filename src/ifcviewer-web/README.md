@@ -22,7 +22,7 @@ Baking happens once, on the desktop. The geometry iterator emits one mesh per un
 
 The vertex shader expands the position with the mesh AABB and decodes the normal. A mesh used many times is stored once; each placement is an instance. On disk an instance is a mesh id, an object id, a `double` translation, and a `float` 3×3 linear part. The full float matrix is built at load, after the federation false origin, the model transform, and the model's `IfcMapConversion` have been applied, so large survey coordinates stay exact until they are cancelled down to viewport size.
 
-Meshes above 500 triangles also get a second index list, LOD1, from meshoptimizer (about a quarter of the triangles, stopped if the error passes 5%). LOD1 reuses the same vertices. A mesh with no LOD1 is drawn at full resolution at every distance.
+Meshes above 500 triangles also get a second index list, LOD1, from meshoptimizer (about a quarter of the triangles, stopped if the error passes 20% of the mesh size), drawn when the object is under 30 pixels in radius. LOD1 reuses the same vertices. A mesh with no LOD1 is drawn at full resolution at every distance.
 
 Before the file is written, meshes are sorted by a 3D Morton code of their centroids and packed into chunks of at most 4 MB of vertex bytes (`ChunkPlanner`). That order is stored in a chunk table of contents. The loader must not recompute it: the float Morton codes are not bit-identical between the x86 baker and the wasm loader, and a recomputed plan would split a chunk across the file. Each chunk is then two independent zstd frames, vertices and indices, so one HTTP Range (or one `Blob.slice`) fetches one chunk.
 
@@ -49,7 +49,7 @@ After a successful build, `build-web/` contains:
 
 ## Prerequisites
 
-- CMake 3.21 or newer, Ninja, and Git (CMake fetches the zstd decoder on the first configure).
+- CMake 3.21 or newer, Ninja, and Git (CMake fetches zstd and meshoptimizer on the first configure).
 - An activated Emscripten SDK. A checkout that has already built the IfcOpenShell wasm toolchain has one at `build/Windows/wasm/emsdk`.
 - Eigen 3.3.9 or newer, header-only. Point CMake at `Eigen3Config.cmake` with `-DEigen3_DIR=...`. The wasm dependency tree ships it at `build/Windows/wasm/install/eigen-install-3.4.0/share/eigen3/cmake`.
 - `sample.ifcview` in this directory. The link step embeds it. Regenerate it with `python make_sample.py` when it is missing. That script needs the Python `ifcopenshell` package and the desktop `sidecar_bake` tool.
@@ -60,7 +60,7 @@ From the repository root, in PowerShell. `emsdk_env.sh` is not usable here: its 
 
 `EMSDK_PYTHON` has to be the SDK's `python.exe`. If MSYS2 is earlier on `PATH`, `emcmake.bat` otherwise calls that `python`, which rewrites the Windows path to `emcmake.py` and CMake never starts.
 
-The first configure also clones the zstd decoder. CMake records the first `git` it finds, and `C:\msys64\usr\bin\git.exe` cannot clone HTTPS when CMake launches it (`remote helper 'https' aborted session`). Git for Windows and the non-MSYS CMake have to come before MSYS on `PATH`. `-DGIT_EXECUTABLE` replaces a cache entry that already points at the MSYS git.
+The first configure also clones zstd and meshoptimizer. CMake records the first `git` it finds, and `C:\msys64\usr\bin\git.exe` cannot clone HTTPS when CMake launches it (`remote helper 'https' aborted session`). Git for Windows and the non-MSYS CMake have to come before MSYS on `PATH`. `-DGIT_EXECUTABLE` replaces a cache entry that already points at the MSYS git.
 
 ```powershell
 $root = (Get-Location).Path

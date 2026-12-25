@@ -544,19 +544,19 @@ bool ViewportCore::gbufferWanted() const {
     const bool feature = edges_enabled_ && edge_settings_.mode == EdgeMode::Feature;
     return (feature || ao_settings_.enabled)
         && feature_edge_pipeline_ && pick_pipeline_
-        && pick_color_view_ && pick_normal_view_ && pick_position_view_ && pick_depth_view_
         && ao_view_[0] && ao_view_[1] && edge_mask_view_ && line_accum_view_
         && frame_bind_group_ && !models_gpu_.empty();
 }
 
-void ViewportCore::encodeGBufferPass(WGPUCommandEncoder enc, WGPUBindGroup frame_group) {
+WGPURenderPassEncoder ViewportCore::beginPickPass(WGPUCommandEncoder enc, WGPUTextureView id, WGPUTextureView normal,
+                                                  WGPUTextureView position, WGPUTextureView depth_view, const char* name) {
     // The pick pass, as encodePickReadbackToStaging draws it, minus the copy.
     WGPURenderPassColorAttachment color[3] = {};
-    color[0].view       = pick_color_view_;
+    color[0].view       = id;
     color[0].clearValue = { 0.0, 0.0, 0.0, 0.0 };
-    color[1].view       = pick_normal_view_;
+    color[1].view       = normal;
     color[1].clearValue = { 0.5, 0.5, 0.5, 0.0 };
-    color[2].view       = pick_position_view_;
+    color[2].view       = position;
     color[2].clearValue = { 0.0, 0.0, 0.0, 0.0 };
     for (auto& c : color) {
         c.loadOp     = WGPULoadOp_Clear;
@@ -564,7 +564,7 @@ void ViewportCore::encodeGBufferPass(WGPUCommandEncoder enc, WGPUBindGroup frame
         c.depthSlice = WGPU_DEPTH_SLICE_UNDEFINED;
     }
     WGPURenderPassDepthStencilAttachment depth = {};
-    depth.view            = pick_depth_view_;
+    depth.view            = depth_view;
     depth.depthLoadOp     = WGPULoadOp_Clear;
     depth.depthStoreOp    = WGPUStoreOp_Store;
     depth.depthClearValue = ifcviewer::depth::kClearFar;
@@ -576,9 +576,24 @@ void ViewportCore::encodeGBufferPass(WGPUCommandEncoder enc, WGPUBindGroup frame
     pass_desc.colorAttachmentCount   = 3;
     pass_desc.colorAttachments       = color;
     pass_desc.depthStencilAttachment = &depth;
-    pass_desc.label                  = gpu::label("ifcviewer-wgpu.gbuffer_pass");
+    pass_desc.label                  = gpu::label(name);
+    return wgpuCommandEncoderBeginRenderPass(enc, &pass_desc);
+}
 
-    WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &pass_desc);
+WGPUBindGroup ViewportCore::frameGroupWith(WGPUBuffer uniforms) const {
+    return gpu::group(device_, frame_bgl_, {
+        gpu::bufferAt(0, uniforms, sizeof(FrameUniforms)),
+        gpu::bufferAt(1, selection_flags_buffer_),
+        gpu::bufferAt(2, hit_flags_buffer_),
+        gpu::viewAt(3, shadow_view_),
+        gpu::samplerAt(4, shadow_sampler_),
+        gpu::bufferAt(5, object_state_buffer_),
+    }, "ifcviewer-wgpu.frame_group_with");
+}
+
+void ViewportCore::encodeGBufferPass(WGPUCommandEncoder enc, WGPUBindGroup frame_group) {
+    WGPURenderPassEncoder pass = beginPickPass(enc, pick_color_view_, pick_normal_view_, pick_position_view_,
+                                               pick_depth_view_, "ifcviewer-wgpu.gbuffer_pass");
     wgpuRenderPassEncoderSetPipeline(pass, pick_pipeline_);
     wgpuRenderPassEncoderSetBindGroup(pass, 0, frame_group, 0, nullptr);
     for (const auto& [session_model_id, m] : models_gpu_) {
@@ -595,7 +610,7 @@ void ViewportCore::encodeGBufferPass(WGPUCommandEncoder enc, WGPUBindGroup frame
 
 void ViewportCore::encodePostPasses(WGPUCommandEncoder enc, WGPUTextureView view,
                                     const Eigen::Matrix4f& vp, bool interactive) {
-    if (!gbufferWanted() || !view) return;
+    if (!gbufferWanted() || !view || !ensurePickAttachments(configured_w_, configured_h_)) return;
 
 
     const bool feature    = edges_enabled_ && edge_settings_.mode == EdgeMode::Feature;
@@ -634,14 +649,7 @@ void ViewportCore::encodePostPasses(WGPUCommandEncoder enc, WGPUTextureView view
         const Eigen::Matrix4f jvp = jitter * vp;
         std::memcpy(fu.view_proj, jvp.data(), sizeof(fu.view_proj));
         wgpuQueueWriteBuffer(queue_, line_sample_uniforms_[i], 0, &fu, sizeof(fu));
-        return gpu::group(device_, frame_bgl_, {
-            gpu::bufferAt(0, line_sample_uniforms_[i], sizeof(FrameUniforms)),
-            gpu::bufferAt(1, selection_flags_buffer_),
-            gpu::bufferAt(2, hit_flags_buffer_),
-            gpu::viewAt(3, shadow_view_),
-            gpu::samplerAt(4, shadow_sampler_),
-            gpu::bufferAt(5, object_state_buffer_),
-        }, "ifcviewer-wgpu.line_sample_frame_group");
+        return frameGroupWith(line_sample_uniforms_[i]);
     };
 
     // Camera from the view matrix, so a snapshot tile's swapped-in camera

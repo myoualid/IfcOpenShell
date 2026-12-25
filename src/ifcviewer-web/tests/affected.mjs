@@ -33,9 +33,12 @@ const AREAS = [
   [/^src\/ifcviewer\/ViewportSnapshot\.cpp$/, ['snapshot', 'background']],
   [/^src\/ifcviewer\/(MeasureReadout|LengthMeasurement)\./, ['measure']],
   [/^src\/ifcviewer\/(AxisIndicator|Grid|OriginAxes)[^/]*$/, ['axis', 'snapshot']],
-  [/^src\/ifcviewer\/(SelectionGroups|SectionGizmo)[^/]*$/, ['scripting', 'xray-marquee', 'outline']],
+  [/^src\/ifcviewer\/SelectionGroups[^/]*$/, ['scripting', 'xray-marquee', 'outline']],
+  [/^src\/ifcviewer\/Section(Gizmo|Cap|Plane)[^/]*$/, ['section-planes', 'section-caps']],
   [/^src\/ifcviewer\/(GpuBudget|GpuMemory|GpuAllocScope|BufferPool|ModelGpuData)[^/]*$/, ['memory', 'bindgroup-heap', 'remove']],
   [/^src\/ifcviewer\/(StreamedRecords|IfcView)[^/]*$/, ['model-loaded-objects', 'remove', 'opfs-cache', 'memory']],
+  [/^src\/ifcviewer\/(SnapMesh|ViewportSnap)\./, ['snap']],
+  [/^src\/ifcviewer\/LodBuilder\./, ['lod']],
   [/^src\/ifcviewer-web\/WebFederation\./, ['federation', 'model-order']],
   [/^src\/ifcviewer-web\/WebViewportHost\./, ['redraw', 'destroy']],
   // No spec covers these yet: smoke only.

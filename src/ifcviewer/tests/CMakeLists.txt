@@ -135,6 +135,12 @@ add_ifcviewer_unit_test(test_selection)
 add_ifcviewer_unit_test(test_selection_groups)
 add_ifcviewer_unit_test(test_visibility)
 
+# SnapMesh: the edges and corners of a mesh, and which of them the mouse gets.
+add_ifcviewer_unit_test(test_snap_mesh
+    SOURCES ${IFCVIEWER_SRC}/SnapMesh.cpp
+    LIBS Eigen3::Eigen
+)
+
 # GpuBudget: the pure policy deciding how much device memory the geometry
 # cache may hold and how it yields under pressure. No wgpu at all.
 add_ifcviewer_unit_test(test_gpu_budget

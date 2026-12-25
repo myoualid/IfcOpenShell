@@ -717,6 +717,11 @@ void ViewportCore::setBackfaceCulling(bool enabled) {
     host_->requestFrame();
 }
 
+void ViewportCore::setDetail(const DetailSettings& d) {
+    detail_settings_ = d;
+    host_->requestFrame();
+}
+
 void ViewportCore::setSectionCapsEnabled(bool enabled) {
     if (section_caps_enabled_ == enabled) return;
     section_caps_enabled_ = enabled;
@@ -744,14 +749,15 @@ bool ViewportCore::frameSelection() {
                     -std::numeric_limits<float>::infinity(),
                     -std::numeric_limits<float>::infinity() };
     bool any = false;
-    for (uint32_t id : selection_.selectionIds()) {
-        float mn[3], mx[3];
-        if (!computeObjectAabb(id, mn, mx)) continue;
-        for (int i = 0; i < 3; ++i) {
-            lo[i] = std::min(lo[i], mn[i]);
-            hi[i] = std::max(hi[i], mx[i]);
+    for (const auto& [session_model_id, m] : models_gpu_) {
+        for (const auto& inst : m.instances) {
+            if (!selection_.contains(inst.object_id) || visibility_.isRemoved(inst.object_id)) continue;
+            for (int i = 0; i < 3; ++i) {
+                lo[i] = std::min(lo[i], inst.world_aabb_min[i]);
+                hi[i] = std::max(hi[i], inst.world_aabb_max[i]);
+            }
+            any = true;
         }
-        any = true;
     }
     if (!any) return false;
     frameAabb(lo, hi, 1.30f);
@@ -2511,8 +2517,10 @@ bool ViewportCore::createPool() {
     // grant it, addSubBuffer halve-retries down to the 64 MB floor.
     constexpr uint64_t INITIAL_SUB_BUFFER = 256ull * 1024 * 1024;
 #endif
+    // CopySrc: snapping reads the mesh under the mouse back (ViewportSnap.cpp).
     const WGPUBufferUsage pool_usage = WGPUBufferUsage_Storage
-                                     | WGPUBufferUsage_CopyDst;
+                                     | WGPUBufferUsage_CopyDst
+                                     | WGPUBufferUsage_CopySrc;
     const uint64_t per_sub = std::min<uint64_t>(
         device_limits.maxBufferSize,
         std::max<uint64_t>(MIN_POOL_CAPACITY, INITIAL_SUB_BUFFER));
@@ -4303,6 +4311,7 @@ void ViewportCore::cullModelCpuUpload(ModelGpuData& m) {
 // ===========================================================================
 
 #include "ChunkPlanner.h"
+#include "LodBuilder.h"
 #include "VertexQuantization.h"
 
 namespace {
@@ -5590,6 +5599,8 @@ void ViewportCore::finalizeModel(std::uint32_t session_model_id) {
         return;
     }
 
+    buildLods(ifcview_data);
+
     // Build a StreamingIfcView around the staging so applyCachedModel can
     // run its chunk planner over the same shape it expects from on-disk
     // metadata. file_path is left empty — the streaming worker keys off
@@ -5616,7 +5627,8 @@ void ViewportCore::finalizeModel(std::uint32_t session_model_id) {
     }
     ModelGpuData& model_gpu_data = model_it->second;
 
-    // Gather each chunk's vertex + index bytes from the staged buffers.
+    // Gather each chunk's vertex + index bytes from the staged buffers. The
+    // indices are LOD0 of every mesh, then LOD1, as in the .ifcview.
     std::size_t chunks_uploaded = 0;
     for (std::size_t chunk_index = 0; chunk_index < model_gpu_data.chunks.size(); ++chunk_index) {
         auto& chunk = model_gpu_data.chunks[chunk_index];
@@ -5642,6 +5654,12 @@ void ViewportCore::finalizeModel(std::uint32_t session_model_id) {
                                          + (mesh.ebo_byte_offset / sizeof(std::uint32_t));
                 indices.insert(indices.end(), src, src + mesh.index_count);
             }
+        }
+        for (std::uint32_t mesh_index : chunk.mesh_ids) {
+            const MeshInfo& mesh = model_gpu_data.meshes[mesh_index];
+            const std::uint32_t* src = raw_indices.data()
+                                     + (mesh.lod1_ebo_byte_offset / sizeof(std::uint32_t));
+            indices.insert(indices.end(), src, src + mesh.lod1_index_count);
         }
 
         if (!applyStreamedChunk(model_gpu_data, chunk_index, vbytes, indices)) {
@@ -6177,7 +6195,13 @@ bool ViewportCore::ensureRenderAttachments(int width_px, int height_px) {
             ensureHizTextures(width_px, height_px);
             ensureSelectionOutlineTextures(width_px, height_px);
             section_caps_.ensureTarget(width_px, height_px);
+#if defined(__EMSCRIPTEN__)
+            // They wait for ensurePickAttachments: 32 B a pixel that most views never
+            // use, and a failure at that time does not abort as on wgpu-native.
+            if (width_px != pick_w_ || height_px != pick_h_) releasePickAttachments();
+#else
             createPickAttachments(width_px, height_px);
+#endif
             ensureAoTextures(width_px, height_px);
         },
         [&]() { releaseRenderAttachments(); },
@@ -6204,7 +6228,7 @@ void ViewportCore::releaseRenderAttachments() {
     releaseHizTextures();
     releaseSelectionOutlineTextures();
     section_caps_.releaseTarget();
-    releasePickResources();
+    releasePickAttachments();
     releaseAoTextures();
 }
 
@@ -7260,20 +7284,13 @@ bool ViewportCore::ensurePickAttachments(int w, int h) {
     return allocateRequired(
         "pick attachments", bytes,
         [&]() { createPickAttachments(w, h); },
-        [&]() { releasePickResources(); });
+        [&]() { releasePickAttachments(); },
+        [this]() { releasePickAttachments(); host_->requestFrame(); });
 }
 
 void ViewportCore::createPickAttachments(int w, int h) {
     if (w == pick_w_ && h == pick_h_ && pick_color_view_) return;
-
-    if (pick_color_view_)     { wgpuTextureViewRelease(pick_color_view_); pick_color_view_ = nullptr; }
-    if (pick_color_texture_)  { wgpuTextureRelease(pick_color_texture_);  pick_color_texture_ = nullptr; }
-    if (pick_normal_view_)    { wgpuTextureViewRelease(pick_normal_view_); pick_normal_view_ = nullptr; }
-    if (pick_normal_texture_) { wgpuTextureRelease(pick_normal_texture_); pick_normal_texture_ = nullptr; }
-    if (pick_position_view_)    { wgpuTextureViewRelease(pick_position_view_); pick_position_view_ = nullptr; }
-    if (pick_position_texture_) { wgpuTextureRelease(pick_position_texture_); pick_position_texture_ = nullptr; }
-    if (pick_depth_view_)     { wgpuTextureViewRelease(pick_depth_view_); pick_depth_view_ = nullptr; }
-    if (pick_depth_texture_)  { wgpuTextureRelease(pick_depth_texture_);  pick_depth_texture_ = nullptr; }
+    releasePickAttachments();
 
     WGPUTextureDescriptor cdesc = {};
     // TextureBinding: the same targets are the G-buffer the post passes
@@ -7348,7 +7365,7 @@ void ViewportCore::createPickAttachments(int w, int h) {
     pick_h_ = h;
 }
 
-void ViewportCore::releasePickResources() {
+void ViewportCore::releasePickAttachments() {
     if (pick_color_view_)     { wgpuTextureViewRelease(pick_color_view_); pick_color_view_ = nullptr; }
     if (pick_color_texture_)  { wgpuTextureRelease(pick_color_texture_);  pick_color_texture_ = nullptr; }
     if (pick_normal_view_)    { wgpuTextureViewRelease(pick_normal_view_); pick_normal_view_ = nullptr; }
@@ -7357,6 +7374,11 @@ void ViewportCore::releasePickResources() {
     if (pick_position_texture_) { wgpuTextureRelease(pick_position_texture_); pick_position_texture_ = nullptr; }
     if (pick_depth_view_)     { wgpuTextureViewRelease(pick_depth_view_); pick_depth_view_ = nullptr; }
     if (pick_depth_texture_)  { wgpuTextureRelease(pick_depth_texture_);  pick_depth_texture_ = nullptr; }
+    pick_w_ = pick_h_ = 0;
+}
+
+void ViewportCore::releasePickResources() {
+    releasePickAttachments();
     if (pick_staging_buffer_) { wgpuBufferRelease(pick_staging_buffer_);  pick_staging_buffer_ = nullptr; }
     if (pick_normal_staging_buffer_) {
         wgpuBufferRelease(pick_normal_staging_buffer_);
@@ -7379,14 +7401,14 @@ void ViewportCore::releasePickResources() {
         hit_flags_staging_buffer_ = nullptr;
     }
     hit_flags_staging_capacity_ = 0;
-    pick_w_ = pick_h_ = 0;
+#if defined(__EMSCRIPTEN__)
+    snap_target_.release();
+#endif
 }
 
 // Encode the one-shot pick pass (object_id + optional normal targets) and
 // copy the texel at (x, y) into the pick staging buffer(s), then submit.
-// Shared by the synchronous desktop pickObjectAt and the async web pick —
-// only the readback after this differs (blocking map-spin vs spontaneous
-// callback). Assumes the caller validated bounds + attachments.
+// Assumes the caller validated bounds + attachments.
 void ViewportCore::encodePickReadbackToStaging(int x_pixels, int y_pixels,
                                                bool want_normal) {
     // The current frame's visible_draws are already on the GPU (uploaded
@@ -7882,6 +7904,8 @@ void ViewportCore::setObjectsOffset(const std::vector<std::uint32_t>& object_ids
         if (id >= object_state_.size()) continue;
         float* o = object_state_[id].offset;
         if (o[0] == dx && o[1] == dy && o[2] == dz) continue;
+        if (o[0] == 0.0f && o[1] == 0.0f && o[2] == 0.0f) ++offset_count_;
+        if (dx == 0.0f && dy == 0.0f && dz == 0.0f) --offset_count_;
         o[0] = dx; o[1] = dy; o[2] = dz;
         changed = true;
     }
@@ -7895,6 +7919,7 @@ void ViewportCore::setObjectsOffset(const std::vector<std::uint32_t>& object_ids
 
 void ViewportCore::clearObjectOffsets() {
     for (ObjectStateGpu& s : object_state_) s.offset[0] = s.offset[1] = s.offset[2] = 0.0f;
+    offset_count_ = 0;
     object_state_dirty_ = true;
     shadow_dirty_ = true;
     line_accum_count_ = 0;
@@ -8026,71 +8051,6 @@ void ViewportCore::clearViewportGrids() {
 const std::vector<ViewportGridSpec>& ViewportCore::viewportGrids() const {
     return grid_helper_.grids();
 }
-
-#if defined(__EMSCRIPTEN__)
-void ViewportCore::pickObjectAtAsync(int x_pixels, int y_pixels,
-                                     std::function<void(std::uint32_t)> cb) {
-    // A cap is in front of everything the pick pass can see, so ask for it
-    // first and fall back to what is visible.
-    Eigen::Vector3f point, normal;
-    if (sectionCapRayEntry(x_pixels, y_pixels, point, normal)) {
-        hitFlagsPickAsync(cap_pick_pipeline_, x_pixels, y_pixels, 1, 1,
-            [this, x_pixels, y_pixels, cb = std::move(cb)](std::vector<std::uint32_t> ids) mutable {
-                if (!ids.empty()) { if (cb) cb(ids.front()); return; }
-                pickVisibleObjectAtAsync(x_pixels, y_pixels, std::move(cb));
-            });
-        return;
-    }
-    pickVisibleObjectAtAsync(x_pixels, y_pixels, std::move(cb));
-}
-
-void ViewportCore::pickVisibleObjectAtAsync(int x_pixels, int y_pixels,
-                                            std::function<void(std::uint32_t)> cb) {
-    // Async sibling of pickObjectAt for the web build, where the blocking
-    // map-spin would hang the JS event loop. Encodes the same pick pass, then
-    // maps the staging buffer with a spontaneous callback (AllowSpontaneous +
-    // the browser microtask loop) that delivers object_id to `cb`. No normal
-    // readback — object pick only (surface pick lands in a follow-up).
-    auto miss = [&cb](std::uint32_t id) { if (cb) cb(id); };
-
-    if (!pick_pipeline_ || !device_ || !queue_ || models_gpu_.empty()) { miss(0); return; }
-    if (configured_w_ <= 0 || configured_h_ <= 0) { miss(0); return; }
-    if (x_pixels < 0 || y_pixels < 0 ||
-        x_pixels >= configured_w_ || y_pixels >= configured_h_) { miss(0); return; }
-
-    if (!ensurePickAttachments(configured_w_, configured_h_)
-        || !pick_staging_buffer_) { miss(0); return; }
-
-    // One pick in flight at a time. Clicks are far slower than a readback, so
-    // dropping a pick issued while another is mapping is acceptable (and
-    // avoids racing two maps on the same staging buffer).
-    if (pick_async_in_flight_) { miss(0); return; }
-    pick_async_in_flight_ = true;
-    pick_async_cb_ = std::move(cb);
-
-    encodePickReadbackToStaging(x_pixels, y_pixels, /*want_normal=*/false);
-
-    WGPUBufferMapCallbackInfo mcb = {};
-    mcb.mode = kAsyncCbMode;  // AllowSpontaneous on web
-    mcb.callback = [](WGPUMapAsyncStatus status, WGPUStringView /*msg*/,
-                      void* ud1, void* /*ud2*/) {
-        auto* self = static_cast<ViewportCore*>(ud1);
-        std::uint32_t object_id = 0;
-        if (status == WGPUMapAsyncStatus_Success) {
-            const std::uint32_t* mapped = static_cast<const std::uint32_t*>(
-                wgpuBufferGetConstMappedRange(self->pick_staging_buffer_, 0, 256));
-            object_id = mapped ? mapped[0] : 0u;
-            wgpuBufferUnmap(self->pick_staging_buffer_);
-        }
-        auto cb = std::move(self->pick_async_cb_);
-        self->pick_async_cb_ = nullptr;
-        self->pick_async_in_flight_ = false;
-        if (cb) cb(object_id);
-    };
-    mcb.userdata1 = this;
-    wgpuBufferMapAsync(pick_staging_buffer_, WGPUMapMode_Read, 0, 256, mcb);
-}
-#endif  // __EMSCRIPTEN__
 
 bool ViewportCore::encodeBoxPickToStaging(int& x, int& y, int& w, int& h,
                                           std::uint64_t& padded_bpr_out,
@@ -8537,6 +8497,16 @@ bool ViewportCore::pickSurfaceAt(int x_pixels, int y_pixels,
                                  Eigen::Vector3f& world_normal_out,
                                  float* aabb_radius_out) {
     if (aabb_radius_out) *aabb_radius_out = 0.0f;
+    // A cap is not in the pick pass: the hit is where the ray enters through it.
+    Eigen::Vector3f cap_point, cap_normal;
+    if (sectionCapRayEntry(x_pixels, y_pixels, cap_point, cap_normal)) {
+        if (const std::uint32_t cap_id = pickSectionCapAt(x_pixels, y_pixels)) {
+            object_id_out    = cap_id;
+            world_pos_out    = cap_point;
+            world_normal_out = cap_normal;
+            return true;
+        }
+    }
     Eigen::Vector3f picked_normal(0, 0, 1);
     // pickObjectAt encodes + reads id + normal, and (now) stages the exact world
     // position into pick_position_staging_buffer_ in the same pass.
@@ -8574,102 +8544,6 @@ bool ViewportCore::pickSurfaceAt(int x_pixels, int y_pixels,
     object_id_out = id;
     return true;
 }
-
-#if defined(__EMSCRIPTEN__)
-void ViewportCore::finishSurfaceAsync(SurfaceHit hit) {
-    auto cb = std::move(surface_async_cb_);
-    surface_async_cb_ = nullptr;
-    pick_async_in_flight_ = false;
-    if (cb) cb(hit);
-}
-
-void ViewportCore::pickSurfaceAtAsync(int x_pixels, int y_pixels,
-                                      std::function<void(SurfaceHit)> cb) {
-    auto miss = [&cb]() { if (cb) cb(SurfaceHit{}); };
-    if (!pick_pipeline_ || !device_ || !queue_ || models_gpu_.empty()) { miss(); return; }
-    if (configured_w_ <= 0 || configured_h_ <= 0) { miss(); return; }
-    if (x_pixels < 0 || y_pixels < 0 ||
-        x_pixels >= configured_w_ || y_pixels >= configured_h_) { miss(); return; }
-    if (!ensurePickAttachments(configured_w_, configured_h_)
-        || !pick_staging_buffer_ || !pick_normal_staging_buffer_) { miss(); return; }
-    // Shares the single-pick staging buffers → shares the in-flight guard.
-    if (pick_async_in_flight_) { miss(); return; }
-    pick_async_in_flight_ = true;
-    surface_async_x_  = x_pixels;
-    surface_async_y_  = y_pixels;
-    surface_async_id_ = 0;
-    surface_async_cb_ = std::move(cb);
-
-    // Render pick + normal MRTs, copy both texels to their staging buffers.
-    encodePickReadbackToStaging(x_pixels, y_pixels, /*want_normal=*/true);
-
-    // Map the object-id texel; then (chained) the normal texel; then raycast.
-    WGPUBufferMapCallbackInfo idcb = {};
-    idcb.mode = kAsyncCbMode;
-    idcb.callback = [](WGPUMapAsyncStatus status, WGPUStringView /*msg*/,
-                       void* ud1, void* /*ud2*/) {
-        auto* self = static_cast<ViewportCore*>(ud1);
-        std::uint32_t id = 0;
-        if (status == WGPUMapAsyncStatus_Success) {
-            const std::uint32_t* mapped = static_cast<const std::uint32_t*>(
-                wgpuBufferGetConstMappedRange(self->pick_staging_buffer_, 0, 256));
-            id = mapped ? mapped[0] : 0u;
-            wgpuBufferUnmap(self->pick_staging_buffer_);
-        }
-        if (id == 0) { self->finishSurfaceAsync(SurfaceHit{}); return; }
-        self->surface_async_id_ = id;
-
-        // Chain: normal texel → then the exact-position texel → then deliver.
-        WGPUBufferMapCallbackInfo ncb = {};
-        ncb.mode = kAsyncCbMode;
-        ncb.callback = [](WGPUMapAsyncStatus s2, WGPUStringView /*msg*/,
-                          void* u1, void* /*u2*/) {
-            auto* self = static_cast<ViewportCore*>(u1);
-            self->surface_async_normal_ = Eigen::Vector3f::Zero();
-            if (s2 == WGPUMapAsyncStatus_Success)
-                self->decodeMappedPickNormal(self->surface_async_normal_);
-
-            WGPUBufferMapCallbackInfo pcb = {};
-            pcb.mode = kAsyncCbMode;
-            pcb.callback = [](WGPUMapAsyncStatus s3, WGPUStringView /*msg*/,
-                              void* u2, void* /*u3*/) {
-                auto* self = static_cast<ViewportCore*>(u2);
-                Eigen::Vector3f pos;
-                const bool have_pos = (s3 == WGPUMapAsyncStatus_Success)
-                                      && self->decodeMappedPickPosition(pos);
-                const bool have_n   = self->surface_async_normal_.squaredNorm() > 1e-3f;
-                SurfaceHit hit;
-                if (have_pos && have_n) {
-                    // True surface point + MRT normal — no ray-AABB.
-                    hit.found        = true;
-                    hit.object_id    = self->surface_async_id_;
-                    hit.world_pos    = pos;
-                    hit.world_normal = self->surface_async_normal_.normalized();
-                } else {
-                    // Fallback: ray-AABB (prefers the MRT position if we had it).
-                    float radius = 0.0f;
-                    Eigen::Vector3f p, n;
-                    if (self->raycastSurfaceForObject(self->surface_async_id_,
-                                                      self->surface_async_x_, self->surface_async_y_,
-                                                      self->surface_async_normal_, p, n, radius)) {
-                        hit.found        = true;
-                        hit.object_id    = self->surface_async_id_;
-                        hit.world_pos    = have_pos ? pos : p;
-                        hit.world_normal = n;
-                    }
-                }
-                self->finishSurfaceAsync(hit);
-            };
-            pcb.userdata1 = self;
-            wgpuBufferMapAsync(self->pick_position_staging_buffer_, WGPUMapMode_Read, 0, 256, pcb);
-        };
-        ncb.userdata1 = self;
-        wgpuBufferMapAsync(self->pick_normal_staging_buffer_, WGPUMapMode_Read, 0, 256, ncb);
-    };
-    idcb.userdata1 = this;
-    wgpuBufferMapAsync(pick_staging_buffer_, WGPUMapMode_Read, 0, 256, idcb);
-}
-#endif
 
 bool ViewportCore::pickMeshLocalAt(int x, int y, MeshLocalPick& out) {
     std::uint32_t obj_id = 0;
@@ -9251,7 +9125,7 @@ void ViewportCore::cullScene(const Eigen::Matrix4f& vp_this_frame, float focal_p
     // never trusts the HiZ pyramid (it was rendered for another projection)
     // and bypasses the cull cache, which it then invalidates so the next
     // interactive frame culls for its own camera again.
-    float effective_min_px  = min_pixel_radius_;
+    float effective_min_px  = detail_settings_.min_pixel_radius;
     bool  hiz_for_this_frame = false;
     HizOccludedFn hiz_occluded;
     if (interactive) {
@@ -9276,9 +9150,9 @@ void ViewportCore::cullScene(const Eigen::Matrix4f& vp_this_frame, float focal_p
         // stay coarsely culled until the next input.
         if (motion_cull_latched_ && !camera_moved) host_->requestFrame();
         const bool use_motion_threshold =
-            motion_cull_latched_ && motion_min_pixel_radius_ > min_pixel_radius_;
+            motion_cull_latched_ && detail_settings_.motion_min_pixel_radius > detail_settings_.min_pixel_radius;
         effective_min_px =
-            use_motion_threshold ? motion_min_pixel_radius_ : min_pixel_radius_;
+            use_motion_threshold ? detail_settings_.motion_min_pixel_radius : detail_settings_.min_pixel_radius;
         last_cull_was_motion_ = use_motion_threshold;
 
         // HiZ stale-VP gate. Strict by default; WGPU_HIZ_MOTION=1 trusts
@@ -9330,7 +9204,7 @@ void ViewportCore::cullScene(const Eigen::Matrix4f& vp_this_frame, float focal_p
         && last_cull_epoch_  == scene_epoch_
         && last_cull_vp_     == vp_this_frame
         && last_cull_min_px_ == effective_min_px
-        && last_cull_lod_px_ == lod1_pixel_threshold_
+        && last_cull_lod_px_ == detail_settings_.lod1_pixel_radius
         && last_cull_xray_   == xray_alpha_cap_
         && last_cull_hiz_    == hiz_for_this_frame;
     if (cull_inputs_unchanged) {
@@ -9342,7 +9216,7 @@ void ViewportCore::cullScene(const Eigen::Matrix4f& vp_this_frame, float focal_p
     last_cull_epoch_  = scene_epoch_;
     last_cull_vp_     = vp_this_frame;
     last_cull_min_px_ = effective_min_px;
-    last_cull_lod_px_ = lod1_pixel_threshold_;
+    last_cull_lod_px_ = detail_settings_.lod1_pixel_radius;
     last_cull_xray_   = xray_alpha_cap_;
     last_cull_hiz_    = hiz_for_this_frame;
     last_visible_objects_   = 0;
@@ -9371,7 +9245,7 @@ void ViewportCore::cullScene(const Eigen::Matrix4f& vp_this_frame, float focal_p
                     return cullModelCpuCompute(
                         m_ref, planes, eye_a, fwd_a, right_a, up_a,
                         focal_px,
-                        effective_min_px, lod1_pixel_threshold_,
+                        effective_min_px, detail_settings_.lod1_pixel_radius,
                         hiz_occluded);
                 }));
         }
@@ -9383,7 +9257,7 @@ void ViewportCore::cullScene(const Eigen::Matrix4f& vp_this_frame, float focal_p
             if (!m.drawable()) continue;
             hiz_reject_count_ += cullModelCpuCompute(
                 m, planes, eye_a, fwd_a, right_a, up_a, focal_px,
-                effective_min_px, lod1_pixel_threshold_,
+                effective_min_px, detail_settings_.lod1_pixel_radius,
                 hiz_occluded);
         }
     }
@@ -9553,7 +9427,8 @@ int ViewportCore::encodeScene(WGPUCommandEncoder enc, WGPUTextureView view,
         // (The desktop's OverlayRenderer no longer draws it, to avoid doubling.)
         if (section_gizmo_visible_)
         section_gizmo_.encode(pass, vp_this_frame, section_planes_,
-                              viewport_w_px, viewport_h_px, dpr, section_selected_index_);
+                              viewport_w_px, viewport_h_px, dpr, section_selected_index_,
+                              section_hovered_index_);
 
         // Orbit pivot indicator — same shared-renderer story. Drawn while the host
         // has it gated on (drag) or an afterglow is still running; in the latter
@@ -10042,11 +9917,6 @@ void ViewportCore::render() {
 bool ViewportCore::addSectionPlaneAtSurface(const Eigen::Vector3f& point,
                                             const Eigen::Vector3f& normal,
                                             float visual_radius) {
-    if (int(section_planes_.size()) >= kMaxSectionPlanes) {
-        Log::warn() << "[wgpu section] cap reached (" << kMaxSectionPlanes
-                    << " planes)";
-        return false;
-    }
     Eigen::Vector3f n = normal;
     if (n.squaredNorm() < 1e-8f) return false;
     n.normalize();
@@ -10055,6 +9925,22 @@ bool ViewportCore::addSectionPlaneAtSurface(const Eigen::Vector3f& point,
                                          camera_yaw_deg_, camera_pitch_deg_);
     const Eigen::Vector3f eye_dir = eye - point;
     if (n.dot(eye_dir) < 0.0f) n = -n;
+
+    for (int i = 0; i < int(section_planes_.size()); ++i) {
+        SectionPlane& there = section_planes_[i];
+        const float away = there.n.dot(point) + there.d;
+        if (there.n.dot(n) < 0.9999f || std::abs(away) > 0.005f) continue;
+        there.origin            = point - there.n * away;
+        section_gizmo_visible_  = true;
+        section_selected_index_ = i;
+        host_->requestFrame();
+        return true;
+    }
+    if (int(section_planes_.size()) >= kMaxSectionPlanes) {
+        Log::warn() << "[wgpu section] cap reached (" << kMaxSectionPlanes
+                    << " planes)";
+        return false;
+    }
 
     SectionPlane p;
     p.n             = n;
@@ -10080,9 +9966,32 @@ void ViewportCore::setSelectedSectionPlane(int index) {
     host_->requestFrame();
 }
 
+void ViewportCore::setHoveredSectionPlane(int index) {
+    const int clamped = (index >= 0 && index < int(section_planes_.size())) ? index : -1;
+    if (clamped == section_hovered_index_) return;
+    section_hovered_index_ = clamped;
+    host_->requestFrame();
+}
+
+void ViewportCore::setSectionGizmoVisible(bool visible) {
+    if (section_gizmo_visible_ == visible) return;
+    section_gizmo_visible_ = visible;
+    section_hovered_index_ = -1;
+    host_->requestFrame();
+}
+
+void ViewportCore::flipSectionPlane(int index) {
+    if (index < 0 || index >= int(section_planes_.size())) return;
+    SectionPlane& p = section_planes_[index];
+    p.n = -p.n;
+    p.d = -p.d;
+    host_->requestFrame();
+}
+
 void ViewportCore::removeSectionPlane(int index) {
     if (index < 0 || index >= int(section_planes_.size())) return;
     section_planes_.erase(section_planes_.begin() + index);
+    section_hovered_index_ = -1;
     // Keep the selection pointing at the same plane: clear it if it was the one
     // removed, shift it down if it sat after the removed index.
     if (section_selected_index_ == index) {
@@ -10108,6 +10017,7 @@ void ViewportCore::setSectionPlanes(const std::vector<SectionPlane>& planes, boo
         section_planes_.push_back(p);
     }
     section_selected_index_ = -1;
+    section_hovered_index_  = -1;
     section_gizmo_visible_  = show_gizmo;
     line_accum_count_ = 0;
     host_->requestFrame();
@@ -10117,6 +10027,7 @@ void ViewportCore::clearSectionPlanes() {
     if (section_planes_.empty()) return;
     section_planes_.clear();
     section_selected_index_ = -1;
+    section_hovered_index_  = -1;
     Log::info() << "[wgpu section] cleared all planes";
     host_->requestFrame();
 }
@@ -10133,14 +10044,22 @@ void ViewportCore::sectionLogicalViewport(int& w, int& h) const {
     h = std::max(1, int(std::lround(float(fb_h) / dpr)));
 }
 
-int ViewportCore::hitTestSectionGizmo(int x, int y) {
-    if (section_planes_.empty()) return -1;
+int ViewportCore::hitTestSectionGizmo(int x, int y, float reach_px) {
+    if (section_planes_.empty() || !section_gizmo_visible_) return -1;
     Eigen::Matrix4f view, proj;
     buildViewProj(view, proj);
     int w = 0, h = 0;
     sectionLogicalViewport(w, h);
-    if (w <= 0 || h <= 0) return -1;
-    return SectionGizmoRenderer::hitTest(x, y, section_planes_, view, proj, w, h);
+    return SectionGizmoRenderer::hitTest(x, y, section_planes_, proj * view, w, h, reach_px);
+}
+
+int ViewportCore::hitTestSectionPlane(int x, int y) {
+    if (section_planes_.empty() || !section_gizmo_visible_) return -1;
+    Eigen::Matrix4f view, proj;
+    buildViewProj(view, proj);
+    int w = 0, h = 0;
+    sectionLogicalViewport(w, h);
+    return SectionGizmoRenderer::hitTestPlane(x, y, section_planes_, proj * view, w, h);
 }
 
 bool ViewportCore::beginSectionDrag(int gizmo_index, int mouse_x, int mouse_y) {
@@ -10151,6 +10070,23 @@ bool ViewportCore::beginSectionDrag(int gizmo_index, int mouse_x, int mouse_y) {
     section_drag_start_mx_     = mouse_x;
     section_drag_start_my_     = mouse_y;
     return true;
+}
+
+void ViewportCore::cancelSectionDrag() {
+    if (!section_drag_active_) return;
+    section_drag_active_ = false;
+    if (section_drag_index_ < 0 || section_drag_index_ >= int(section_planes_.size())) return;
+    SectionPlane& p = section_planes_[section_drag_index_];
+    p.origin = section_drag_start_origin_;
+    p.d      = -p.n.dot(p.origin);
+    host_->requestFrame();
+}
+
+float ViewportCore::sectionDragMeters() const {
+    if (!section_drag_active_ || section_drag_index_ < 0
+        || section_drag_index_ >= int(section_planes_.size())) return 0.0f;
+    const SectionPlane& p = section_planes_[section_drag_index_];
+    return p.n.dot(p.origin - section_drag_start_origin_);
 }
 
 void ViewportCore::updateSectionDrag(int mouse_x, int mouse_y) {
@@ -10165,39 +10101,39 @@ void ViewportCore::updateSectionDrag(int mouse_x, int mouse_y) {
     buildViewProj(view, proj);
     const Eigen::Matrix4f vp = proj * view;
 
-    // Reproject the PRESS-TIME origin (and origin + n) every frame so the slide
-    // stays smooth even if the camera moves mid-drag.
-    auto to_screen = [&](const Eigen::Vector3f& world, Eigen::Vector2f& out) -> bool {
-        const Eigen::Vector4f clip = vp * Eigen::Vector4f(world.x(), world.y(), world.z(), 1.0f);
-        if (clip.w() <= 0.0f) return false;
-        const float invw = 1.0f / clip.w();
-        out = Eigen::Vector2f((clip.x() * invw * 0.5f + 0.5f) * float(w),
-                              (1.0f - (clip.y() * invw * 0.5f + 0.5f)) * float(h));
-        return true;
+    // Pixels from the window centre, before the divide by w. `at` moves with the
+    // plane, `along` by one metre of its normal: the press-time origin is used
+    // every frame, so the slide stays smooth even if the camera moves mid-drag.
+    auto to_pixels = [&](const Eigen::Vector4f& clip) {
+        return Eigen::Vector3f(clip.x() * w * 0.5f, -clip.y() * h * 0.5f, clip.w());
     };
-    Eigen::Vector2f s_origin, s_n;
-    if (!to_screen(section_drag_start_origin_, s_origin)) return;
-    // Same shortening as the hit test: a 1 m tip behind the camera must not
-    // freeze a drag that started on the visible part of the arrow.
-    bool tip_ok = false;
-    float axis_meters = 1.0f;
-    for (float len = 1.0f; len >= 0.05f; len *= 0.5f) {
-        if (to_screen(section_drag_start_origin_ + p.n * len, s_n)) {
-            axis_meters = len;
-            tip_ok = true;
-            break;
-        }
-    }
-    if (!tip_ok) return;
-    const Eigen::Vector2f axis = s_n - s_origin;
-    const float len2 = axis.squaredNorm();
-    if (len2 < 1e-3f) return;  // arrow edge-on
-
-    // Project the pixel delta onto the screen-space normal. `axis` covers
-    // `axis_meters` of the normal, so the coefficient is scaled back to metres.
+    const Eigen::Vector3f& start = section_drag_start_origin_;
+    const Eigen::Vector3f at    = to_pixels(vp * start.homogeneous());
+    const Eigen::Vector3f along = to_pixels(vp * Eigen::Vector4f(p.n.x(), p.n.y(), p.n.z(), 0.0f));
+    const float half = SectionGizmoRenderer::halfSize(vp, start, float(h));
+    if (half <= 0.0f) return;
     const Eigen::Vector2f delta(float(mouse_x - section_drag_start_mx_),
                                 float(mouse_y - section_drag_start_my_));
-    const float meters = delta.dot(axis) / len2 * axis_meters;
+
+    // The way the normal goes on screen from the origin, in pixels per metre.
+    const Eigen::Vector2f axis = (along.head<2>() - at.head<2>() / at.z() * along.z()) / at.z();
+    float meters = 0.0f;
+    if (axis.norm() * half > 0.2f * SectionGizmoRenderer::kHalfSizePx) {
+        // The plane follows the mouse exactly: where the image of the normal,
+        // (at + t * along) after the divide, has gone as far as the mouse has.
+        const Eigen::Vector2f u = axis.normalized();
+        const float to    = u.dot(at.head<2>()) / at.z() + u.dot(delta);
+        const float below = u.dot(along.head<2>()) - to * along.z();
+        if (std::abs(below) < 1e-6f) return;
+        meters = (to * at.z() - u.dot(at.head<2>())) / below;
+        // Past the point where the normal vanishes there is nothing to follow.
+        if (at.z() + meters * along.z() <= 0.05f * at.z() || meters * u.dot(delta) < 0.0f) return;
+    } else {
+        // Looking along the normal, which then has no way to go on screen:
+        // down brings the plane nearer and up pushes it away.
+        const float nearer = along.z() > 0.0f ? -1.0f : 1.0f;
+        meters = nearer * delta.y() * half / SectionGizmoRenderer::kHalfSizePx;
+    }
     p.origin = section_drag_start_origin_ + p.n * meters;
     p.d      = -p.n.dot(p.origin);
     host_->requestFrame();

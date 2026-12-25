@@ -101,9 +101,8 @@ how the host shapes its data:
 - **Transparency.** Alpha below 1 sends instances to the transparent pass.
   Large translucent context (a see-through terrain) costs fill rate like
   translucent IFC glazing does.
-- **No LOD1 on the web.** The web build has no meshoptimizer, so a mesh source
-  baked in the browser has LOD0 only, the same as a live-loaded IFC on the
-  desktop. Bakes on the desktop or a server get LOD1.
+- **LOD1.** The web build has meshoptimizer, so a mesh source baked in the
+  browser gets LOD1, the same as a bake on the desktop or a server.
 
 ### 3.2 What must be verified
 

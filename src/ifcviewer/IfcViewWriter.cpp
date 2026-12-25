@@ -31,7 +31,11 @@ namespace {
 
 // zstd level for baking. 19 is near-max ratio; decode speed is level-
 // independent and the bake is offline, so favour ratio.
+#if defined(__EMSCRIPTEN__)
+constexpr int kIfcViewZstdLevel = 3;   // here the bake runs on the thread of the page
+#else
 constexpr int kIfcViewZstdLevel = 19;
+#endif
 
 // --- In-memory serialisation (a block is built in RAM, then compressed) ------
 template<typename T>
