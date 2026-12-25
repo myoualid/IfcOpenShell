@@ -153,6 +153,9 @@
   // ---------------------------------------------------------------------------
   const $ = (id) => document.getElementById(id);
 
+  // The .ifcview format this page loads (IFCVIEW_VERSION in IfcViewFormat.h).
+  const SIDECAR_FORMAT_VERSION = 19;
+
   let viewer  = null;
   let objects = [];       // the whole element table, from viewer.getObjects()
   let models  = [];       // one name per loaded model, in load order
@@ -265,6 +268,7 @@
 
   IfcViewer.create({
     canvas: $('viewer-canvas'),
+    sidecarFormatVersion: SIDECAR_FORMAT_VERSION,
     // The camera has no change event — it moves on every frame you drag — so
     // the readout is the one thing worth polling. Everything else is event-driven.
     onFrame: (v) => renderCamera(v.getCamera()),
