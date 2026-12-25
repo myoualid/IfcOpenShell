@@ -9059,12 +9059,15 @@ void ViewportCore::clearSectionPlanes() {
 }
 
 // Logical (CSS-px) viewport from the host framebuffer + DPR.
+// Mouse events are CSS pixels. Truncating DPR to int (1.25 and 1.5 both
+// become 1) stretches this size past the canvas, so the grab line misses
+// the arrow that was drawn.
 void ViewportCore::sectionLogicalViewport(int& w, int& h) const {
     int fb_w = 0, fb_h = 0;
     host_->framebufferSize(fb_w, fb_h);
-    const float dpr = host_->dpr();
-    w = int(std::lround(float(fb_w) / dpr));
-    h = int(std::lround(float(fb_h) / dpr));
+    const float dpr = std::max(host_->dpr(), 1.0f);
+    w = std::max(1, int(std::lround(float(fb_w) / dpr)));
+    h = std::max(1, int(std::lround(float(fb_h) / dpr)));
 }
 
 int ViewportCore::hitTestSectionGizmo(int x, int y) {
