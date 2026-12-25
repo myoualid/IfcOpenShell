@@ -28,8 +28,9 @@
 #include <vector>
 
 // Click-to-place length / angle / area measurement for the wgpu viewport.
-// Mirrors src/bonsaiviewer/Measurement.h's LengthMeasurement — the
-// readout adapts to the running point count:
+// Mirrors src/bonsaiviewer/Measurement.h's LengthMeasurement. The 2+ point
+// readout is measure::lengthReadout (MeasureReadout.h), shared with the web
+// build. The readout adapts to the running point count:
 //
 //   1 point  → laser-measure: BFS the coplanar surface patch the click
 //              landed on, project its vertices into the surface's own
@@ -60,7 +61,6 @@ public:
 private:
     void rebuildOverlay(ViewportWindow& vp);
     void rebuildLaserOverlay(ViewportWindow& vp);
-    QString formatReadout() const;
 
     std::vector<std::array<float, 3>> points_;
     std::vector<std::array<float, 3>> normals_;   // surface normal at each pick

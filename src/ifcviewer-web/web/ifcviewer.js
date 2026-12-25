@@ -1023,6 +1023,16 @@
       }, pending.reject);
     };
 
+    // pickSurface(): token -> resolve. The wasm answers each surface pick once.
+    const pendingSurfacePicks = new Map();
+    let surfacePickToken = 0;
+    Module.__ifcvOnSurfacePick = function (token, found, objectId, x, y, z, nx, ny, nz) {
+      const resolve = pendingSurfacePicks.get(token);
+      if (!resolve) return;
+      pendingSurfacePicks.delete(token);
+      resolve(found ? { objectId: objectId, point: [x, y, z], normal: [nx, ny, nz] } : null);
+    };
+
     // Some test harnesses / the fullscreen page want the raw module on window.
     if (opts.exposeAsModuleGlobal) global.Module = Module;
 
@@ -1878,6 +1888,46 @@
         xyz = xyz || [0, 0, 0];
         const [ok, f] = heapCall('F32', 2, function (p) { return Module._ifcv_project_world_c(xyz[0], xyz[1], xyz[2], p); });
         return ok ? { x: f[0], y: f[1] } : null;
+      },
+
+      // ---- Measure ---------------------------------------------------------
+
+      // The surface under a canvas point (CSS px): resolves with
+      // { objectId, point, normal } in world coordinates, or null on a miss.
+      pickSurface: function (x, y) {
+        return new Promise(function (resolve) {
+          const token = ++surfacePickToken;
+          pendingSurfacePicks.set(token, resolve);
+          Module._ifcv_pick_surface_c(token, x, y);
+        });
+      },
+      // The length tool's readout of world points ([x, y, z] each), with their
+      // surface normals when given: { lines, segments }. Each segment is
+      // { a, b, color, dashed, label }, drawn from a to b with the label at its
+      // middle. 2 points: the distance and ΔX/ΔY/ΔZ (and the perpendicular
+      // distance between near-parallel surfaces); 3: the angle and triangle
+      // area; 4 or more: the polygon area and perimeter.
+      measure: function (points, normals) {
+        const n = points.length;
+        const flat = function (rows) {
+          const out = new Float32Array(Math.max(1, rows.length * 3));
+          rows.forEach(function (p, i) { out[3 * i] = p[0]; out[3 * i + 1] = p[1]; out[3 * i + 2] = p[2]; });
+          return out;
+        };
+        const withNormals = Array.isArray(normals) && normals.length === n && normals.every(Boolean);
+        let json = '';
+        writeFloats(function (pp) {
+          if (!withNormals) { json = Module.UTF8ToString(Module._ifcv_measure_c(pp, 0, n)); return; }
+          writeFloats(function (np) {
+            json = Module.UTF8ToString(Module._ifcv_measure_c(pp, np, n));
+          }, flat(normals));
+        }, flat(points));
+        return JSON.parse(json);
+      },
+      // Total volume in m³ of objects' meshes (default: the selection).
+      volumeOf: function (x) {
+        const ids = x === undefined ? api.getSelection() : resolveIds(x);
+        return withIdArray(ids, function (ptr, n) { return Module._ifcv_volume_c(ptr, n); });
       },
 
       // Pin `el` on the survey marker (the false origin, viewer 0, 0, 0). It

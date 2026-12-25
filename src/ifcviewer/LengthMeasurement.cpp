@@ -18,6 +18,7 @@
  ********************************************************************************/
 
 #include "LengthMeasurement.h"
+#include "MeasureReadout.h"
 
 #include "OverlayRenderer.h"
 
@@ -35,181 +36,6 @@
 #include <unordered_set>
 
 namespace {
-
-double dist3(const std::array<float, 3>& a, const std::array<float, 3>& b) {
-    const double dx = double(b[0]) - a[0];
-    const double dy = double(b[1]) - a[1];
-    const double dz = double(b[2]) - a[2];
-    return std::sqrt(dx*dx + dy*dy + dz*dz);
-}
-
-double triArea3(const std::array<float, 3>& a,
-                const std::array<float, 3>& b,
-                const std::array<float, 3>& c) {
-    const double bax = double(b[0]) - a[0];
-    const double bay = double(b[1]) - a[1];
-    const double baz = double(b[2]) - a[2];
-    const double cax = double(c[0]) - a[0];
-    const double cay = double(c[1]) - a[1];
-    const double caz = double(c[2]) - a[2];
-    const double nx = bay * caz - baz * cay;
-    const double ny = baz * cax - bax * caz;
-    const double nz = bax * cay - bay * cax;
-    return 0.5 * std::sqrt(nx*nx + ny*ny + nz*nz);
-}
-
-// Symmetric 3×3 eigendecomposition via Jacobi rotations. Tiny inline
-// alternative to pulling Eigen into the wgpu module for the single
-// polygon-planarity check. Converges in <10 sweeps for 3×3.
-void jacobiEigen3(double m00, double m01, double m02,
-                  double m11, double m12, double m22,
-                  double eigvals[3], double eigvecs[3][3]) {
-    double a[3][3] = {{m00, m01, m02},
-                      {m01, m11, m12},
-                      {m02, m12, m22}};
-    double v[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
-    for (int iter = 0; iter < 50; ++iter) {
-        // Pick largest off-diagonal magnitude.
-        int p = 0, q = 1;
-        double off = std::abs(a[0][1]);
-        if (std::abs(a[0][2]) > off) { p = 0; q = 2; off = std::abs(a[0][2]); }
-        if (std::abs(a[1][2]) > off) { p = 1; q = 2; off = std::abs(a[1][2]); }
-        if (off < 1e-12) break;
-        const double app = a[p][p], aqq = a[q][q], apq = a[p][q];
-        const double theta = (aqq - app) / (2.0 * apq);
-        double t = (theta >= 0.0) ? 1.0 / (theta + std::sqrt(1.0 + theta*theta))
-                                  : 1.0 / (theta - std::sqrt(1.0 + theta*theta));
-        const double c = 1.0 / std::sqrt(1.0 + t*t);
-        const double s = t * c;
-        a[p][p] = app - t * apq;
-        a[q][q] = aqq + t * apq;
-        a[p][q] = a[q][p] = 0.0;
-        for (int k = 0; k < 3; ++k) {
-            if (k == p || k == q) continue;
-            const double akp = a[k][p], akq = a[k][q];
-            a[k][p] = a[p][k] = c * akp - s * akq;
-            a[k][q] = a[q][k] = s * akp + c * akq;
-        }
-        for (int k = 0; k < 3; ++k) {
-            const double vkp = v[k][p], vkq = v[k][q];
-            v[k][p] = c * vkp - s * vkq;
-            v[k][q] = s * vkp + c * vkq;
-        }
-    }
-    eigvals[0] = a[0][0];
-    eigvals[1] = a[1][1];
-    eigvals[2] = a[2][2];
-    std::memcpy(eigvecs, v, sizeof(v));
-}
-
-struct PolygonAreaResult {
-    double      area_m2;
-    const char* method;
-};
-
-PolygonAreaResult polygonArea(const std::vector<std::array<float, 3>>& pts) {
-    const size_t n = pts.size();
-
-    // Centroid + bounding box (for the planarity threshold).
-    double centroid[3] = {0, 0, 0};
-    double bbox_min[3] = { std::numeric_limits<double>::infinity(),
-                           std::numeric_limits<double>::infinity(),
-                           std::numeric_limits<double>::infinity() };
-    double bbox_max[3] = {-std::numeric_limits<double>::infinity(),
-                          -std::numeric_limits<double>::infinity(),
-                          -std::numeric_limits<double>::infinity() };
-    for (const auto& p : pts) {
-        centroid[0] += p[0]; centroid[1] += p[1]; centroid[2] += p[2];
-        bbox_min[0] = std::min(bbox_min[0], double(p[0]));
-        bbox_min[1] = std::min(bbox_min[1], double(p[1]));
-        bbox_min[2] = std::min(bbox_min[2], double(p[2]));
-        bbox_max[0] = std::max(bbox_max[0], double(p[0]));
-        bbox_max[1] = std::max(bbox_max[1], double(p[1]));
-        bbox_max[2] = std::max(bbox_max[2], double(p[2]));
-    }
-    centroid[0] /= double(n);
-    centroid[1] /= double(n);
-    centroid[2] /= double(n);
-    const double bbx = bbox_max[0] - bbox_min[0];
-    const double bby = bbox_max[1] - bbox_min[1];
-    const double bbz = bbox_max[2] - bbox_min[2];
-    const double bbox_diag = std::sqrt(bbx*bbx + bby*bby + bbz*bbz);
-
-    // 3×3 symmetric covariance. Smallest eigenvector → plane normal.
-    double c00 = 0, c01 = 0, c02 = 0, c11 = 0, c12 = 0, c22 = 0;
-    for (const auto& p : pts) {
-        const double dx = double(p[0]) - centroid[0];
-        const double dy = double(p[1]) - centroid[1];
-        const double dz = double(p[2]) - centroid[2];
-        c00 += dx*dx; c01 += dx*dy; c02 += dx*dz;
-        c11 += dy*dy; c12 += dy*dz; c22 += dz*dz;
-    }
-    double eigvals[3];
-    double eigvecs[3][3];
-    jacobiEigen3(c00, c01, c02, c11, c12, c22, eigvals, eigvecs);
-    int min_i = 0;
-    if (eigvals[1] < eigvals[min_i]) min_i = 1;
-    if (eigvals[2] < eigvals[min_i]) min_i = 2;
-    const double normal[3] = { eigvecs[0][min_i],
-                               eigvecs[1][min_i],
-                               eigvecs[2][min_i] };
-
-    double sq_sum = 0.0;
-    for (const auto& p : pts) {
-        const double d = (double(p[0]) - centroid[0]) * normal[0]
-                       + (double(p[1]) - centroid[1]) * normal[1]
-                       + (double(p[2]) - centroid[2]) * normal[2];
-        sq_sum += d * d;
-    }
-    const double rms = std::sqrt(sq_sum / double(n));
-    const bool planar = bbox_diag > 0.0 && (rms / bbox_diag) < 1e-3;
-
-    if (planar) {
-        // In-plane orthonormal basis. Cross with whichever world axis is
-        // least parallel to the normal so u doesn't collapse.
-        double u[3];
-        u[0] = normal[1] * 0.0 - normal[2] * 0.0;  // normal × X
-        u[1] = normal[2] * 1.0 - normal[0] * 0.0;
-        u[2] = normal[0] * 0.0 - normal[1] * 1.0;
-        double ul2 = u[0]*u[0] + u[1]*u[1] + u[2]*u[2];
-        if (ul2 < 1e-6) {
-            u[0] = normal[1] * 0.0 - normal[2] * 1.0;  // normal × Y
-            u[1] = normal[2] * 0.0 - normal[0] * 0.0;
-            u[2] = normal[0] * 1.0 - normal[1] * 0.0;
-            ul2 = u[0]*u[0] + u[1]*u[1] + u[2]*u[2];
-        }
-        const double ul = std::sqrt(ul2);
-        u[0] /= ul; u[1] /= ul; u[2] /= ul;
-        const double v[3] = {
-            normal[1]*u[2] - normal[2]*u[1],
-            normal[2]*u[0] - normal[0]*u[2],
-            normal[0]*u[1] - normal[1]*u[0]
-        };
-        // Project + shoelace.
-        std::vector<std::array<double, 2>> uv(n);
-        for (size_t i = 0; i < n; ++i) {
-            const double dx = double(pts[i][0]) - centroid[0];
-            const double dy = double(pts[i][1]) - centroid[1];
-            const double dz = double(pts[i][2]) - centroid[2];
-            uv[i][0] = dx*u[0] + dy*u[1] + dz*u[2];
-            uv[i][1] = dx*v[0] + dy*v[1] + dz*v[2];
-        }
-        double s = 0.0;
-        for (size_t i = 0; i < n; ++i) {
-            const auto& a = uv[i];
-            const auto& b = uv[(i + 1) % n];
-            s += a[0] * b[1] - b[0] * a[1];
-        }
-        return { 0.5 * std::abs(s), "planar" };
-    }
-
-    // Fan from p0 — heuristic for non-planar / star-shaped 3D loops.
-    double area = 0.0;
-    for (size_t i = 1; i + 1 < n; ++i) {
-        area += triArea3(pts[0], pts[i], pts[i + 1]);
-    }
-    return { area, "fan-triangulated (non-planar)" };
-}
 
 uint64_t edgeKey(uint32_t a, uint32_t b) {
     if (a > b) std::swap(a, b);
@@ -311,13 +137,6 @@ void pushDot(std::vector<float>& xyz, const std::array<float, 3>& p) {
     xyz.push_back(p[0]); xyz.push_back(p[1]); xyz.push_back(p[2]);
 }
 
-void pushSeg(std::vector<float>& xyz,
-             const std::array<float, 3>& a,
-             const std::array<float, 3>& b) {
-    xyz.insert(xyz.end(), a.begin(), a.end());
-    xyz.insert(xyz.end(), b.begin(), b.end());
-}
-
 OverlayRenderer::Label makeLabel(const std::array<float, 3>& a,
                                      const std::array<float, 3>& b,
                                      const QString& text) {
@@ -389,104 +208,24 @@ void LengthMeasurement::rebuildOverlay(ViewportWindow& vp) {
     for (const auto& p : points_) pushDot(pts_xyz, p);
     pushDots(vp, pts_xyz);
 
+    // The segments, labels and HUD lines are measure::lengthReadout's, the
+    // same readout the web build gives the page.
+    const measure::Readout readout = measure::lengthReadout(points_, normals_);
     std::vector<OverlayRenderer::LineGroup> groups;
     std::vector<OverlayRenderer::Label> labels;
-    const size_t n = points_.size();
-
-    if (n == 2) {
-        const auto& a = points_[0];
-        const auto& b = points_[1];
-        groups.push_back(makeGroup({a[0], a[1], a[2], b[0], b[1], b[2]},
-                                   1.0f, 1.0f, 1.0f));
-        labels.push_back(makeLabel(a, b,
-            QString::number(dist3(a, b), 'f', 3) + QStringLiteral(" m")));
-
-        const std::array<float, 3> kx = {b[0], a[1], a[2]};
-        const std::array<float, 3> ky = {b[0], b[1], a[2]};
-        const double dx = std::abs(double(b[0]) - a[0]);
-        const double dy = std::abs(double(b[1]) - a[1]);
-        const double dz = std::abs(double(b[2]) - a[2]);
-        if (dx > 1e-6) {
-            groups.push_back(makeGroup({a[0],a[1],a[2], kx[0],kx[1],kx[2]},
-                                       1.00f, 0.30f, 0.30f));
-            labels.push_back(makeLabel(a, kx,
-                QStringLiteral("ΔX: ") + QString::number(dx, 'f', 3) + QStringLiteral(" m")));
-        }
-        if (dy > 1e-6) {
-            groups.push_back(makeGroup({kx[0],kx[1],kx[2], ky[0],ky[1],ky[2]},
-                                       0.30f, 0.90f, 0.30f));
-            labels.push_back(makeLabel(kx, ky,
-                QStringLiteral("ΔY: ") + QString::number(dy, 'f', 3) + QStringLiteral(" m")));
-        }
-        if (dz > 1e-6) {
-            groups.push_back(makeGroup({ky[0],ky[1],ky[2], b[0],b[1],b[2]},
-                                       0.30f, 0.55f, 1.00f));
-            labels.push_back(makeLabel(ky, b,
-                QStringLiteral("ΔZ: ") + QString::number(dz, 'f', 3) + QStringLiteral(" m")));
-        }
-
-        if (normals_.size() == 2) {
-            const auto& na = normals_[0];
-            const auto& nb = normals_[1];
-            const double dot_nn = double(na[0])*nb[0]
-                                + double(na[1])*nb[1]
-                                + double(na[2])*nb[2];
-            if (std::abs(dot_nn) > 0.95) {
-                const float sign = dot_nn >= 0.0 ? 1.0f : -1.0f;
-                float n_avg[3] = {
-                    0.5f * (na[0] + sign * nb[0]),
-                    0.5f * (na[1] + sign * nb[1]),
-                    0.5f * (na[2] + sign * nb[2]),
-                };
-                const float len = std::sqrt(n_avg[0]*n_avg[0]
-                                           + n_avg[1]*n_avg[1]
-                                           + n_avg[2]*n_avg[2]);
-                if (len > 1e-6f) {
-                    n_avg[0] /= len; n_avg[1] /= len; n_avg[2] /= len;
-                }
-                const double abx = double(b[0]) - a[0];
-                const double aby = double(b[1]) - a[1];
-                const double abz = double(b[2]) - a[2];
-                const double perp = abx*n_avg[0] + aby*n_avg[1] + abz*n_avg[2];
-                const double abs_perp = std::abs(perp);
-                constexpr double kAxisCollapseTol = 1e-3;
-                const bool redundant =
-                       std::abs(abs_perp - dx) < kAxisCollapseTol
-                    || std::abs(abs_perp - dy) < kAxisCollapseTol
-                    || std::abs(abs_perp - dz) < kAxisCollapseTol;
-                if (abs_perp > 1e-6 && !redundant) {
-                    const std::array<float, 3> tip = {
-                        float(a[0] + perp * n_avg[0]),
-                        float(a[1] + perp * n_avg[1]),
-                        float(a[2] + perp * n_avg[2]),
-                    };
-                    auto perp_grp = makeGroup(
-                        {a[0],a[1],a[2], tip[0],tip[1],tip[2]},
-                        1.0f, 1.0f, 1.0f, /*dashed*/ true);
-                    groups.push_back(perp_grp);
-                    labels.push_back(makeLabel(a, tip,
-                        QStringLiteral("perp: ") + QString::number(abs_perp, 'f', 3) + QStringLiteral(" m")));
-                }
-            }
-        }
-    } else if (n >= 3) {
-        std::vector<float> seg_xyz;
-        seg_xyz.reserve(n * 6);
-        labels.reserve(n);
-        auto addSeg = [&](const std::array<float, 3>& a,
-                          const std::array<float, 3>& b) {
-            pushSeg(seg_xyz, a, b);
-            labels.push_back(makeLabel(a, b,
-                QString::number(dist3(a, b), 'f', 3) + QStringLiteral(" m")));
-        };
-        for (size_t i = 0; i + 1 < n; ++i) addSeg(points_[i], points_[i + 1]);
-        if (n >= 4) addSeg(points_[n - 1], points_[0]);
-        groups.push_back(makeGroup(std::move(seg_xyz), 1.0f, 1.0f, 1.0f));
+    for (const auto& seg : readout.segments) {
+        groups.push_back(makeGroup({seg.a[0], seg.a[1], seg.a[2], seg.b[0], seg.b[1], seg.b[2]},
+                                   seg.color[0], seg.color[1], seg.color[2], seg.dashed));
+        labels.push_back(makeLabel(seg.a, seg.b, QString::fromStdString(seg.label)));
     }
-
+    std::string hud;
+    for (const auto& line : readout.lines) {
+        if (!hud.empty()) hud += '\n';
+        hud += line;
+    }
     vp.setOverlayLines(groups);
     vp.setOverlayLabels(labels);
-    vp.setHudText(formatReadout().toStdString());
+    vp.setHudText(hud);
 }
 
 void LengthMeasurement::rebuildLaserOverlay(ViewportWindow& vp) {
@@ -680,59 +419,4 @@ void LengthMeasurement::rebuildLaserOverlay(ViewportWindow& vp) {
     vp.setOverlayLines(groups);
     vp.setOverlayLabels(labels);
     vp.setHudText(hud_lines.join('\n').toStdString());
-}
-
-QString LengthMeasurement::formatReadout() const {
-    const size_t n = points_.size();
-    if (n == 0) return QStringLiteral("Length tool: click first point");
-    if (n == 1) return QStringLiteral("1 point  (click another)");
-
-    if (n == 2) {
-        const auto& a = points_[0];
-        const auto& b = points_[1];
-        const double d  = dist3(a, b);
-        const double dx = std::abs(double(b[0]) - a[0]);
-        const double dy = std::abs(double(b[1]) - a[1]);
-        const double dz = std::abs(double(b[2]) - a[2]);
-        return QStringLiteral("Length: %1 m\nΔX: %2  ΔY: %3  ΔZ: %4 m")
-            .arg(d, 0, 'f', 4)
-            .arg(dx, 0, 'f', 4)
-            .arg(dy, 0, 'f', 4)
-            .arg(dz, 0, 'f', 4);
-    }
-
-    if (n == 3) {
-        const auto& a = points_[0];
-        const auto& b = points_[1];
-        const auto& c = points_[2];
-        const double bax = double(a[0]) - b[0];
-        const double bay = double(a[1]) - b[1];
-        const double baz = double(a[2]) - b[2];
-        const double bcx = double(c[0]) - b[0];
-        const double bcy = double(c[1]) - b[1];
-        const double bcz = double(c[2]) - b[2];
-        const double la = std::sqrt(bax*bax + bay*bay + baz*baz);
-        const double lc = std::sqrt(bcx*bcx + bcy*bcy + bcz*bcz);
-        double angle_deg = 0.0;
-        if (la > 0.0 && lc > 0.0) {
-            const double cosang = std::clamp(
-                (bax*bcx + bay*bcy + baz*bcz) / (la * lc), -1.0, 1.0);
-            angle_deg = std::acos(cosang) * 180.0 / M_PI;
-        }
-        return QStringLiteral("Angle at pt 2: %1°\nTriangle area: %2 m²\nPerimeter: %3 m")
-            .arg(angle_deg, 0, 'f', 2)
-            .arg(triArea3(a, b, c), 0, 'f', 4)
-            .arg(dist3(a, b) + dist3(b, c) + dist3(c, a), 0, 'f', 4);
-    }
-
-    const PolygonAreaResult r = polygonArea(points_);
-    double perimeter = 0.0;
-    for (size_t i = 0; i < n; ++i) {
-        perimeter += dist3(points_[i], points_[(i + 1) % n]);
-    }
-    return QStringLiteral("Polygon (%1 pts, %2)\nArea: %3 m²\nPerimeter: %4 m")
-        .arg(n)
-        .arg(r.method)
-        .arg(r.area_m2, 0, 'f', 4)
-        .arg(perimeter, 0, 'f', 4);
 }

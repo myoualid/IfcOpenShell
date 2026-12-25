@@ -148,6 +148,7 @@ endif()
 # Keep this list explicit (no glob) — the boundary is the whole point.
 set(IFCVIEWER_CORE_SOURCES
     AxisIndicatorRenderer.cpp
+    MeasureReadout.cpp
     BufferPool.cpp
     GridHelperRenderer.cpp
     ViewportFog.cpp
@@ -230,6 +231,7 @@ endif()
 set(IFCVIEWER_CORE_HEADERS
     AxisIndicatorRenderer.h
     DepthConvention.h
+    MeasureReadout.h
     BufferPool.h
     GridHelperRenderer.h
     ViewportFog.h

@@ -35,6 +35,7 @@
 #include "IfcViewWriter.h"
 #include "StreamedRecords.h"
 #include "Log.h"
+#include "MeasureReadout.h"
 
 #include <emscripten/emscripten.h>
 #include <emscripten/html5.h>
@@ -1063,6 +1064,49 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_get_camera_c(float* out) {
     out[3] = s.distance;   out[4] = s.yaw;        out[5] = s.pitch;
     out[6] = eye.x();      out[7] = eye.y();      out[8] = eye.z();
 }
+// ---- Measure -------------------------------------------------------------
+// The surface under a canvas point (CSS px), for the page's measure tool:
+// the same async pick as the section tool (exact point and normal from the
+// pick MRTs). The answer comes back through
+// Module.__ifcvOnSurfacePick(token, found, objectId, x, y, z, nx, ny, nz).
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_pick_surface_c(int token, float css_x, float css_y) {
+    auto answer = [token](const ViewportCore::SurfaceHit& hit) {
+        EM_ASM({ if (Module.__ifcvOnSurfacePick) Module.__ifcvOnSurfacePick($0, $1, $2 >>> 0, $3, $4, $5, $6, $7, $8); },
+               token, hit.found ? 1 : 0, hit.object_id,
+               hit.world_pos.x(), hit.world_pos.y(), hit.world_pos.z(),
+               hit.world_normal.x(), hit.world_normal.y(), hit.world_normal.z());
+    };
+    if (!g_app || !g_app->ready) { answer(ViewportCore::SurfaceHit{}); return; }
+    const double dpr = emscripten_get_device_pixel_ratio();
+    const int px = int(css_x * dpr), py = int(css_y * dpr);
+    queueUserPick(g_app, [px, py, answer] {
+        g_app->core.pickSurfaceAtAsync(px, py, [answer](ViewportCore::SurfaceHit hit) {
+            answer(hit);
+            pickDone(g_app);
+        });
+    });
+}
+// The length tool's readout of n points (xyz each) and, when `normals` is not
+// null, their surface normals: measure::lengthReadout as JSON. The string
+// stays valid until the next call.
+extern "C" EMSCRIPTEN_KEEPALIVE const char* ifcv_measure_c(const float* points,
+                                                           const float* normals, int n) {
+    static std::string json;
+    std::vector<measure::Vec3> pts, nrm;
+    for (int i = 0; i < n; ++i) {
+        pts.push_back({points[3 * i], points[3 * i + 1], points[3 * i + 2]});
+        if (normals) nrm.push_back({normals[3 * i], normals[3 * i + 1], normals[3 * i + 2]});
+    }
+    json = measure::toJson(measure::lengthReadout(pts, nrm));
+    return json.c_str();
+}
+// Total volume in m³ of the objects' meshes (the mesh-local volume times the
+// placement's scale), as the desktop volume tool reports it.
+extern "C" EMSCRIPTEN_KEEPALIVE double ifcv_volume_c(const std::uint32_t* ids, int n) {
+    if (!g_app || !g_app->ready || n <= 0) return 0.0;
+    return g_app->core.volumeOfObjects(std::vector<std::uint32_t>(ids, ids + n));
+}
+
 // CSS pixels of a world point on the canvas, y down. Returns 0 when the point
 // is behind the camera. World (0,0,0) is the axes intersection. The survey
 // point is the false origin in metres, so a host pins its readout there.
