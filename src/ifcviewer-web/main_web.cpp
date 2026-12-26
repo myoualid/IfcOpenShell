@@ -30,7 +30,10 @@
 
 #include "ViewportCore.h"
 #include "WebViewportHost.h"
+#include "MeasureToolHost.h"
 #include "Log.h"
+#include "InstancedGeometry.h"
+#include "viewer_app_state.h"
 
 #include <emscripten/emscripten.h>
 #include <emscripten/html5.h>
@@ -40,6 +43,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <vector>
 
 namespace {
@@ -54,6 +58,7 @@ enum class NavKind { None, Orbit, Pan, Select };
 struct AppState {
     WebViewportHost host{ kCanvasSelector };
     ViewportCore    core{ &host };
+    std::unique_ptr<MeasureToolHost> measure;
     int             last_w = 0;
     int             last_h = 0;
     // Set true by the init callback once the device + pipelines are up.
@@ -163,8 +168,27 @@ NavKind classifyPress(const ViewportCore::NavBindings& b, int em_button,
     const M  mod = shift ? M::Shift : ctrl ? M::Ctrl : alt ? M::Alt : M::Plain;
     if (btn == b.orbit && mod == b.orbit_mod) return NavKind::Orbit;
     if (btn == b.pan   && mod == b.pan_mod)   return NavKind::Pan;
-    if (btn == b.select)                      return NavKind::Select;  // Shift/Ctrl = add/remove
+    if (b.pan_alt != MB::None && btn == b.pan_alt && mod == b.pan_alt_mod) return NavKind::Pan;
+    if (btn == b.select)                      return NavKind::Select;
     return NavKind::None;
+}
+
+bool measureToolClaimsLeftClick(const AppState* app) {
+    if (!app || !app->measure) return false;
+    const auto mode = app->measure->tools().mode();
+    return mode == MeasureTools::Mode::Length
+        || mode == MeasureTools::Mode::Area;
+}
+
+void notifyMeasureUiChanged() {
+    // Never call JS measure sync synchronously from inside a WASM export —
+    // nested ccalls during tool toggles can stall the page. Defer one tick.
+    EM_ASM({
+        if (Module.__ifcvOnMeasureModeChanged) {
+            var fn = Module.__ifcvOnMeasureModeChanged;
+            setTimeout(function() { fn(); }, 0);
+        }
+    });
 }
 
 EM_BOOL onMouseDown(int, const EmscriptenMouseEvent* e, void* user) {
@@ -174,6 +198,16 @@ EM_BOOL onMouseDown(int, const EmscriptenMouseEvent* e, void* user) {
     // Snapshot the canvas origin for this gesture so the window-targeted
     // move/up handlers can map their coords back into canvas space.
     canvasClientOrigin(app->canvas_origin_x, app->canvas_origin_y);
+    // Length / area measure tools claim plain LMB for surface picks (desktop parity).
+    if (measureToolClaimsLeftClick(app) && e->button == 0
+        && !e->shiftKey && !e->ctrlKey) {
+        app->nav_active  = true;
+        app->nav_kind    = NavKind::None;
+        app->nav_drag_px = 0.0f;
+        app->down_x      = e->targetX;
+        app->down_y      = e->targetY;
+        return EM_TRUE;
+    }
     // Section tool: LMB on a plane's gizmo arrow grabs it to slide (logical px).
     if (app->section_tool_active && e->button == 0) {
         const int hit = app->core.hitTestSectionGizmo(int(e->targetX), int(e->targetY));
@@ -246,6 +280,19 @@ EM_BOOL onMouseUp(int, const EmscriptenMouseEvent* e, void* user) {
     const double dpr     = emscripten_get_device_pixel_ratio();
     const bool   no_drag = app->nav_drag_px <= kClickDragThresholdPx;
 
+    // GPU measure tools: plain LMB click adds length / area picks.
+    if (measureToolClaimsLeftClick(app) && e->button == 0 && no_drag
+        && !e->shiftKey && !e->ctrlKey && app->measure) {
+        const int px = int(app->down_x * dpr), py = int(app->down_y * dpr);
+        if (app->measure->tools().mode() == MeasureTools::Mode::Length) {
+            app->measure->tools().onLengthPick(px, py, e->altKey);
+        } else if (app->measure->tools().mode() == MeasureTools::Mode::Area) {
+            app->measure->tools().onAreaPick(px, py, e->altKey);
+        }
+        notifyMeasureUiChanged();
+        return EM_TRUE;
+    }
+
     // Section tool claims a LEFT-button click ("click a surface to cut"); LMB
     // drag still orbits. Takes priority over nav while the tool is active.
     if (app->section_tool_active && e->button == 0 && no_drag) {
@@ -274,6 +321,7 @@ EM_BOOL onMouseUp(int, const EmscriptenMouseEvent* e, void* user) {
             app->core.picksInRectAsync(rx, ry, rw, rh,
                 [app, add, remove](std::vector<std::uint32_t> ids) {
                     app->core.applyMarqueeToSelection(ids, add, remove);
+                    if (app->measure) app->measure->tools().onSelectionChanged();
                     app->host.requestFrame();
                 });
         } else {
@@ -281,6 +329,7 @@ EM_BOOL onMouseUp(int, const EmscriptenMouseEvent* e, void* user) {
             const int px = int(app->down_x * dpr), py = int(app->down_y * dpr);
             app->core.pickObjectAtAsync(px, py, [app, add, remove](std::uint32_t id) {
                 app->core.applyPickToSelection(id, add, remove);
+                if (app->measure) app->measure->tools().onSelectionChanged();
                 // Surface the pick to JS: resolve + emit the GUID for a real hit;
                 // emit an empty selection when a plain click deselects (id 0).
                 if (id != 0) {
@@ -346,12 +395,21 @@ void setFlyMode(AppState* app, bool on) {
     app->host.requestFrame();
 }
 
+// JS sets Module.__ifcvViewportShortcutsEnabled when the pointer is over the 3D
+// interaction shell (canvas + gizmo), not floating panels or other UI overlays.
+bool viewportShortcutsEnabledFromJs() {
+    return EM_ASM_INT({
+        return (typeof Module !== 'undefined' && Module.__ifcvViewportShortcutsEnabled === true) ? 1 : 0;
+    }) != 0;
+}
+
 // Viewport hotkeys, matching the desktop bindings (ViewportWindow):
 //   Home view all · F zoom to selected · P ortho/persp · X/Y/Z (+Shift) views
 //   Shift+F enter fly · Esc exit fly · while flying: W/A/S/D/Q/E held + Shift.
 EM_BOOL onKeyDown(int, const EmscriptenKeyboardEvent* e, void* user) {
     auto* app = static_cast<AppState*>(user);
     if (!app->ready) return EM_FALSE;
+    if (!app->fly_mode && !viewportShortcutsEnabledFromJs()) return EM_FALSE;
     const char* code = e->code;
     const bool  shift = e->shiftKey;
     // Shift+F toggles fly; Esc leaves it.
@@ -361,6 +419,43 @@ EM_BOOL onKeyDown(int, const EmscriptenKeyboardEvent* e, void* user) {
     if (app->fly_mode) { if (setFlyKey(app, code, true)) return EM_TRUE; return EM_FALSE; }
     if (e->repeat) return EM_FALSE;
     const bool alt = e->altKey;
+    // Measurement tools — same bindings as desktop ViewportWindow (V/A/L toggle,
+    // Esc exit, Backspace undo last length point).
+    if (app->measure && !shift && !alt) {
+        if (!std::strcmp(code, "KeyV")) {
+            app->measure->tools().toggleVolume();
+            notifyMeasureUiChanged();
+            app->host.requestFrame();
+            return EM_TRUE;
+        }
+        if (!std::strcmp(code, "KeyA")) {
+            app->measure->tools().toggleArea();
+            notifyMeasureUiChanged();
+            app->host.requestFrame();
+            return EM_TRUE;
+        }
+        if (!std::strcmp(code, "KeyL")) {
+            app->measure->tools().toggleLength();
+            notifyMeasureUiChanged();
+            app->host.requestFrame();
+            return EM_TRUE;
+        }
+        if (!std::strcmp(code, "Escape")
+            && app->measure->tools().mode() != MeasureTools::Mode::NoTool) {
+            app->measure->tools().setMode(MeasureTools::Mode::NoTool);
+            notifyMeasureUiChanged();
+            app->host.requestFrame();
+            return EM_TRUE;
+        }
+    }
+    // Measure length tool: Backspace removes the last pick point.
+    if (app->measure
+        && app->measure->tools().mode() == MeasureTools::Mode::Length
+        && (!std::strcmp(code, "Delete") || !std::strcmp(code, "Backspace"))) {
+        app->measure->tools().onLengthBackspace();
+        notifyMeasureUiChanged();
+        return EM_TRUE;
+    }
     // Visibility + X-ray, matching desktop: H hide selected · Shift+H isolate ·
     // Alt+H show all · Alt+X x-ray.
     if (!std::strcmp(code, "KeyH")) {
@@ -403,6 +498,8 @@ EM_BOOL onKeyDown(int, const EmscriptenKeyboardEvent* e, void* user) {
 
 EM_BOOL onKeyUp(int, const EmscriptenKeyboardEvent* e, void* user) {
     auto* app = static_cast<AppState*>(user);
+    if (!app->ready) return EM_FALSE;
+    if (!app->fly_mode && !viewportShortcutsEnabledFromJs()) return EM_FALSE;
     return setFlyKey(app, e->code, false) ? EM_TRUE : EM_FALSE;
 }
 
@@ -455,6 +552,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE void raf_tick_c(void* user) {
         app->core.configureSurface(w, h);
         app->last_w = w;
         app->last_h = h;
+        app->host.requestFrame();
     }
 
     // Fly mode: integrate held-key movement each frame (dt from wall clock).
@@ -526,6 +624,142 @@ extern "C" EMSCRIPTEN_KEEPALIVE void isolate_selected_c() { if (g_app && g_app->
 extern "C" EMSCRIPTEN_KEEPALIVE void show_all_c()         { if (g_app && g_app->ready) g_app->core.showAll(); }
 extern "C" EMSCRIPTEN_KEEPALIVE void toggle_xray_c()      { if (g_app && g_app->ready) g_app->core.toggleXray(); }
 extern "C" EMSCRIPTEN_KEEPALIVE int  xray_is_active_c()   { return (g_app && g_app->ready && g_app->core.xrayActive()) ? 1 : 0; }
+
+// Ground grid + world-origin RGB axes visibility.
+extern "C" EMSCRIPTEN_KEEPALIVE void set_grid_visible_c(int visible) {
+    if (g_app && g_app->ready) g_app->core.setGridVisible(visible != 0);
+}
+extern "C" EMSCRIPTEN_KEEPALIVE int grid_is_visible_c() {
+    return (g_app && g_app->ready && g_app->core.gridVisible()) ? 1 : 0;
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void toggle_grid_c() {
+    if (g_app && g_app->ready) g_app->core.toggleGrid();
+}
+
+// Sparse RGB line grids: plane 0=XY, 1=XZ, 2=YZ. Pass negative color components to
+// keep the plane-default axis colors on upsert.
+extern "C" EMSCRIPTEN_KEEPALIVE void grid_upsert_c(
+    const char* id_utf8,
+    float ox, float oy, float oz,
+    int plane,
+    float spacing, int divisions,
+    float color_u_r, float color_u_g, float color_u_b,
+    float color_v_r, float color_v_g, float color_v_b,
+    float opacity,
+    int visible) {
+    if (!g_app || !g_app->ready || !id_utf8 || !*id_utf8) return;
+
+    ViewportGridSpec spec;
+    spec.id        = id_utf8;
+    spec.origin    = Eigen::Vector3f(ox, oy, oz);
+    spec.plane     = static_cast<ViewportGridSpec::Plane>(std::clamp(plane, 0, 2));
+    spec.spacing   = spacing;
+    spec.divisions = divisions;
+    spec.opacity   = opacity < 0.0f ? 1.0f : std::clamp(opacity, 0.0f, 1.0f);
+    spec.visible   = visible != 0;
+
+    if (color_u_r >= 0.0f && color_u_g >= 0.0f && color_u_b >= 0.0f) {
+        spec.color_u = Eigen::Vector3f(color_u_r, color_u_g, color_u_b);
+    } else {
+        spec.applyDefaultAxisColors();
+        switch (spec.plane) {
+            case ViewportGridSpec::Plane::XY: spec.color_u = ViewportGridSpec::defaultAxisColor('x'); break;
+            case ViewportGridSpec::Plane::XZ: spec.color_u = ViewportGridSpec::defaultAxisColor('x'); break;
+            case ViewportGridSpec::Plane::YZ: spec.color_u = ViewportGridSpec::defaultAxisColor('y'); break;
+        }
+    }
+    if (color_v_r >= 0.0f && color_v_g >= 0.0f && color_v_b >= 0.0f) {
+        spec.color_v = Eigen::Vector3f(color_v_r, color_v_g, color_v_b);
+    } else {
+        switch (spec.plane) {
+            case ViewportGridSpec::Plane::XY: spec.color_v = ViewportGridSpec::defaultAxisColor('y'); break;
+            case ViewportGridSpec::Plane::XZ: spec.color_v = ViewportGridSpec::defaultAxisColor('z'); break;
+            case ViewportGridSpec::Plane::YZ: spec.color_v = ViewportGridSpec::defaultAxisColor('z'); break;
+        }
+    }
+
+    g_app->core.upsertViewportGrid(spec);
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE int grid_remove_c(const char* id_utf8) {
+    if (!g_app || !g_app->ready || !id_utf8 || !*id_utf8) return 0;
+    return g_app->core.removeViewportGrid(id_utf8) ? 1 : 0;
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE void grid_clear_c() {
+    if (g_app && g_app->ready) g_app->core.clearViewportGrids();
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE void set_world_axes_visible_c(int visible) {
+    if (g_app && g_app->ready) g_app->core.setWorldAxesVisible(visible != 0);
+}
+extern "C" EMSCRIPTEN_KEEPALIVE int world_axes_is_visible_c() {
+    return (g_app && g_app->ready && g_app->core.worldAxesVisible()) ? 1 : 0;
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void toggle_world_axes_c() {
+    if (g_app && g_app->ready) g_app->core.toggleWorldAxes();
+}
+
+// Viewport clear colour (sRGB components in [0..1]).
+extern "C" EMSCRIPTEN_KEEPALIVE void set_background_color_c(float r, float g, float b, float a) {
+    if (g_app && g_app->ready) g_app->core.setBackgroundColor(r, g, b, a);
+}
+
+// Three.js-style scene fog. mode: 0=off, 1=linear (near/far), 2=exp2 (density).
+extern "C" EMSCRIPTEN_KEEPALIVE void set_fog_c(int mode, float near, float far,
+                                               float density, float r, float g, float b) {
+    if (g_app && g_app->ready) {
+        g_app->core.setFog(mode, near, far, density, r, g, b);
+    }
+}
+extern "C" EMSCRIPTEN_KEEPALIVE int fog_mode_c() {
+    if (!g_app || !g_app->ready) return 0;
+    return g_app->core.fogMode();
+}
+extern "C" EMSCRIPTEN_KEEPALIVE float fog_near_c() {
+    if (!g_app || !g_app->ready) return 1.0f;
+    return g_app->core.fogNear();
+}
+extern "C" EMSCRIPTEN_KEEPALIVE float fog_far_c() {
+    if (!g_app || !g_app->ready) return 1000.0f;
+    return g_app->core.fogFar();
+}
+extern "C" EMSCRIPTEN_KEEPALIVE float fog_density_c() {
+    if (!g_app || !g_app->ready) return 0.002f;
+    return g_app->core.fogDensity();
+}
+
+// Corner orientation widget placement: 0 top-left, 1 top-right (default),
+// 2 bottom-left, 3 bottom-right. Safe to call before ready (stored on core).
+extern "C" EMSCRIPTEN_KEEPALIVE void set_orientation_gizmo_corner_c(int corner) {
+    if (!g_app || corner < 0 || corner > 3) return;
+    g_app->core.setOrientationGizmoCorner(static_cast<OrientationGizmoCorner>(corner));
+}
+extern "C" EMSCRIPTEN_KEEPALIVE int orientation_gizmo_corner_c() {
+    if (!g_app) return int(OrientationGizmoCorner::TopRight);
+    return int(g_app->core.orientationGizmoCorner());
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void set_orientation_gizmo_visible_c(int visible) {
+    if (!g_app) return;
+    g_app->core.setOrientationGizmoVisible(visible != 0);
+}
+extern "C" EMSCRIPTEN_KEEPALIVE int orientation_gizmo_visible_c() {
+    if (!g_app) return 1;
+    return g_app->core.orientationGizmoVisible() ? 1 : 0;
+}
+extern "C" EMSCRIPTEN_KEEPALIVE float camera_yaw_c() {
+    if (!g_app || !g_app->ready) return 45.0f;
+    return g_app->core.cameraState().yaw;
+}
+extern "C" EMSCRIPTEN_KEEPALIVE float camera_pitch_c() {
+    if (!g_app || !g_app->ready) return 30.0f;
+    return g_app->core.cameraState().pitch;
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void orbit_c(float dx, float dy) {
+    if (!g_app || !g_app->ready) return;
+    g_app->core.orbitBy(dx, dy);
+    g_app->host.requestFrame();
+}
 
 // Section-cut tool: toggle the drop-a-plane mode, clear all planes, query state.
 extern "C" EMSCRIPTEN_KEEPALIVE void toggle_section_c() {
@@ -607,11 +841,105 @@ extern "C" EMSCRIPTEN_KEEPALIVE double ifcv_bytes_loaded_c() {
     return double(loaded_bytes);
 }
 
+// Direct-load staging (mirrors desktop SceneLoader → uploadStreamed* → finalizeModel).
+extern "C" EMSCRIPTEN_KEEPALIVE int viewer_allocate_model_id() {
+    if (!g_app || !g_app->ready) return 0;
+    return int(g_app->core.allocateSessionModelId());
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE int viewer_upload_mesh_chunk(
+        int model_id, int local_mesh_id,
+        float* vert_ptr, int vert_float_count,
+        std::uint32_t* idx_ptr, int idx_count) {
+    if (!g_app || !g_app->ready || !vert_ptr || !idx_ptr) return 0;
+    if (vert_float_count <= 0 || idx_count <= 0) return 0;
+    if (vert_float_count % INSTANCED_VERTEX_STRIDE_FLOATS != 0) return 0;
+
+    StreamedMesh mesh{};
+    mesh.session_model_id = std::uint32_t(model_id);
+    mesh.local_mesh_id = std::uint32_t(local_mesh_id);
+    mesh.vertices.assign(vert_ptr, vert_ptr + vert_float_count);
+    mesh.indices.assign(idx_ptr, idx_ptr + idx_count);
+    g_app->core.uploadStreamedMesh(mesh);
+    return 1;
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE int viewer_upload_instance_chunk(
+        int model_id, int local_mesh_id, int object_id, int color_rgba8,
+        double* transform_ptr) {
+    if (!g_app || !g_app->ready || !transform_ptr) return 0;
+    g_app->core.uploadStreamedInstanceWeb(
+        std::uint32_t(model_id),
+        std::uint32_t(local_mesh_id),
+        std::uint32_t(object_id),
+        std::uint32_t(color_rgba8),
+        transform_ptr);
+    return 1;
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE int viewer_commit_streamed_model(int model_id, int final_commit) {
+    if (!g_app || !g_app->ready) return 0;
+    g_app->core.commitStreamedModel(std::uint32_t(model_id), final_commit != 0);
+    g_app->host.requestFrame();
+    return 1;
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE int viewer_finalize_model(int model_id) {
+    if (!g_app || !g_app->ready) return 0;
+    g_app->core.finalizeModel(std::uint32_t(model_id));
+    g_app->host.requestFrame();
+    return 1;
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE int viewer_remove_model(int model_id) {
+    if (!g_app || !g_app->ready) return 0;
+    g_app->core.removeModel(std::uint32_t(model_id));
+    g_app->host.requestFrame();
+    return 1;
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE int viewer_model_object_id_base(int model_id) {
+    if (!g_app || !g_app->ready) return 0;
+    return int(g_app->core.modelObjectIdBase(std::uint32_t(model_id)));
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE void viewer_request_frame() {
+    if (g_app && g_app->ready) {
+        g_app->host.requestFrame();
+    }
+}
+
+ViewerAppAccess viewerAppAccess()
+{
+    ViewerAppAccess access;
+    if (!g_app) {
+        return access;
+    }
+    access.core    = &g_app->core;
+    access.host    = &g_app->host;
+    access.measure = g_app->measure.get();
+    access.ready   = g_app->ready;
+    access.viewport_w = g_app->last_w;
+    access.viewport_h = g_app->last_h;
+    return access;
+}
+
+void viewerRequestFrame(const ViewerAppAccess& app)
+{
+    if (app.host) {
+        app.host->requestFrame();
+    }
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE void set_nav_preset_c(const char* name) {
+    if (g_app) g_app->core.setNavPreset(name);
+}
+
 int main(int /*argc*/, char** /*argv*/) {
     Log::info() << "ifcviewer-web: starting";
     g_app = new AppState();
-    // Default to the web mouse scheme: LMB orbit, MMB pan, RMB select/marquee.
-    g_app->core.setNavPreset("web");
+    // Default nav preset until JS applies configuration (bonsai-web uses bonsai: LMB select).
+    g_app->core.setNavPreset("bonsai");
     g_app->core.initWgpuAsyncWeb([](bool ok) {
         if (!ok) {
             Log::warn() << "ifcviewer-web: wgpu init failed";
@@ -628,6 +956,16 @@ int main(int /*argc*/, char** /*argv*/) {
         g_app->core.buildHizPipeline();
         g_app->core.buildEdgePipeline();
         g_app->core.buildPickPipeline();
+
+        g_app->measure = std::make_unique<MeasureToolHost>(
+            g_app->core, [&host = g_app->host]() { host.requestFrame(); });
+        g_app->host.setMeasureTools(g_app->measure.get());
+        if (!g_app->measure->init(g_app->core.overlayGpuContext())) {
+            Log::warn() << "ifcviewer-web: measure overlay init failed";
+        }
+        g_app->core.setOnVolumeDirty([&]() {
+            if (g_app->measure) g_app->measure->tools().onSelectionChanged();
+        });
 
         // Load the embedded sample sidecar (mounted into MEMFS via
         // --embed-file in CMakeLists.txt). The sample stays on the

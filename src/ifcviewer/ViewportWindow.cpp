@@ -291,7 +291,10 @@ ViewportWindow::ViewportWindow(QWindow* parent)
       last_cull_compute_ms_    (core_.last_cull_compute_ms_),
       last_cull_upload_ms_     (core_.last_cull_upload_ms_),
       last_stream_ms_          (core_.last_stream_ms_),
-      interactive_frame_count_ (core_.interactive_frame_count_) {
+      interactive_frame_count_ (core_.interactive_frame_count_),
+      measure_tools_(*this, core_, [this]() {
+          if (isExposed()) requestUpdate();
+      }) {
     // wgpu doesn't need a GL context; we just need a real native window
     // whose backing layer matches the GPU API wgpu will drive.
     //
@@ -320,7 +323,7 @@ ViewportWindow::ViewportWindow(QWindow* parent)
     // freshly-arrived chunk filled in a mesh-local volume. The Volume
     // tool's HUD is the only consumer today; updateVolumeReadout is a
     // cheap no-op outside Volume mode.
-    core_.on_volume_dirty_ = [this]() { updateVolumeReadout(); };
+    core_.on_volume_dirty_ = [this]() { measure_tools_.onSelectionChanged(); };
 }
 
 ViewportWindow::~ViewportWindow() {
@@ -451,7 +454,6 @@ void ViewportWindow::encodeOverlaysInMainPass(WGPURenderPassEncoder pass,
 void ViewportWindow::encodeOverlaysPostMain(WGPUCommandEncoder enc,
                                             WGPUTextureView surface_view,
                                             const OverlayFrame& frame) {
-    overlays_.encodeCornerAxis(enc, surface_view, frame);
     overlays_.encodeMarquee(enc, surface_view, frame,
                             box_select_start_pos_,
                             box_select_current_pos_,
@@ -575,6 +577,10 @@ void ViewportWindow::uploadStreamedMesh(const StreamedMesh& mesh) { core_.upload
 
 void ViewportWindow::uploadStreamedInstance(const StreamedInstance& instance_record) {
     core_.uploadStreamedInstance(instance_record);
+}
+
+void ViewportWindow::commitStreamedModel(uint32_t session_model_id, bool final_commit) {
+    core_.commitStreamedModel(session_model_id, final_commit);
 }
 
 void ViewportWindow::finalizeModel(uint32_t session_model_id) { core_.finalizeModel(session_model_id); }
@@ -801,7 +807,7 @@ bool ViewportWindow::initWgpu() {
     if (!buildPipelines()) return false;
     if (!core_.buildHizPipeline()) return false;
     if (!core_.buildEdgePipeline()) return false;
-    if (!overlays_.init(instance_, device_, queue_, surface_format_, SAMPLE_COUNT)) {
+    if (!overlays_.init(instance_, device_, queue_, core_.surface_view_format_, SAMPLE_COUNT)) {
         Log::warn() << "OverlayRenderer init failed";
         return false;
     }
@@ -1017,11 +1023,12 @@ void ViewportWindow::setOverlayLabels(
 }
 
 void ViewportWindow::setHudText(const std::string& text) {
-    // OverlayRenderer still uses QString internally (Qt's QImage/QPainter
-    // rasterizes the HUD text). Conversion at the boundary keeps the
-    // public API Qt-free; OverlayRenderer's de-Qt comes later.
-    overlays_.setHudText(QString::fromStdString(text));
+    overlays_.setHudText(text);
     if (isExposed()) requestUpdate();
+}
+
+std::string ViewportWindow::hudText() const {
+    return overlays_.hudText();
 }
 
 void ViewportWindow::setHighlightTriangles(const std::vector<float>& world_xyz,
@@ -1032,109 +1039,32 @@ void ViewportWindow::setHighlightTriangles(const std::vector<float>& world_xyz,
 
 bool ViewportWindow::readbackMeshTriangles(uint32_t session_model_id, uint32_t mesh_id,
                                                MeshTriangles& out) const {
-    auto mit = models_gpu_.find(session_model_id);
-    if (mit == models_gpu_.end()) return false;
-    const ModelGpuData& model = mit->second;
-    if (mesh_id >= model.mesh_triangles_cache.size()) return false;
-    const auto& src = model.mesh_triangles_cache[mesh_id];
-    if (src.indices.empty() || src.positions.empty()) return false;
-    // Copy out — callers iterate freely without worrying about lifetime
-    // (streaming may evict a chunk and rebuild the shadow on next load).
-    out = src;
-    return true;
+    return core_.readbackMeshTriangles(session_model_id, mesh_id, out);
 }
 
 // pickMeshLocalAt moved to ViewportCore (#84-t).
 
-void ViewportWindow::onAreaPick(int x_phys, int y_phys, bool alt) {
-    if (!area_tool_) return;
-    area_tool_->onPick(*this, x_phys, y_phys, alt);
-    updateAreaHud();
-}
-
 bool ViewportWindow::meshLocalToGlobal(uint32_t object_id,
                                            const float mesh_local[3],
                                            double global_out[3]) const {
-    // Find the instance via the per-model object_id_to_instance map.
-    // Use the live map key (`session_model_id`) — see pickMeshLocalAt comment about
-    // stale InstanceInfo::session_model_id from sidecar writes.
-    for (const auto& [session_model_id, model] : models_gpu_) {
-        auto it = model.object_id_to_instance.find(object_id);
-        if (it == model.object_id_to_instance.end()) continue;
-        const InstanceInfo& inst = model.instances[it->second];
-        // CoordinateOperation · placement · local — gives the IFC's own
-        // georeferenced world frame (ENH). Excludes FederatedFalseOrigin
-        // and ModelTransformation, matching the GL meshLocalToGlobal
-        // contract. Runs in double so large IFC placements don't lose
-        // precision before the CoordinateOperation cancels them.
-        using Mat4dCol = Eigen::Matrix<double, 4, 4, Eigen::ColMajor>;
-        const Eigen::Matrix4d P =
-            Eigen::Map<const Mat4dCol>(inst.placement_transformation);
-        // static_cast (not `double(...)`) to dodge GCC 11's most-vexing-parse:
-        // `Vector4d local(double(mesh_local[0]),…)` is otherwise read as a
-        // function declaration of `local` whose parameter is `double mesh_local[0]`,
-        // shadowing the outer `mesh_local` parameter.
-        const Eigen::Vector4d local(static_cast<double>(mesh_local[0]),
-                                    static_cast<double>(mesh_local[1]),
-                                    static_cast<double>(mesh_local[2]),
-                                    1.0);
-        const Eigen::Vector3d global =
-            (model.coordinate_operation_meters * P * local).head<3>();
-        global_out[0] = global.x();
-        global_out[1] = global.y();
-        global_out[2] = global.z();
-        return true;
-    }
-    return false;
+    return core_.meshLocalToGlobal(object_id, mesh_local, global_out);
 }
 
 // raycast moved to ViewportCore (#84-t).
 
-void ViewportWindow::onLengthPick(int x_phys, int y_phys, bool alt) {
-    if (!length_tool_) return;
-    length_tool_->onPick(*this, x_phys, y_phys, alt);
-}
-
-void ViewportWindow::onLengthBackspace() {
-    if (length_tool_) length_tool_->removeLastPoint(*this);
-    // External listeners (bonsai's tool router) also want to know — the
-    // GL viewport emits this on the same key path.
-    emit toolBackspacePressed();
-}
-
-void ViewportWindow::updateAreaHud() {
-    if (tool_mode_ != ToolMode::Area || !area_tool_) return;
-    overlays_.setHudText(
-        QStringLiteral("Area: %1 m²  (%2 tris)")
-            .arg(area_tool_->totalArea(), 0, 'f', 4)
-            .arg(area_tool_->triangleCount()));
-    if (isExposed()) requestUpdate();
-}
-
-// |det(upper-left 3×3)| of a column-major 4×4 placement. Picks up
-// mapped-item scale / mirror so a uniformly-scaled clone of a 1 m³ mesh
-// reports its actual volume.
-static double det3OfPlacement(const double M[16]) {
-    const double m00 = M[0],  m10 = M[1],  m20 = M[2];
-    const double m01 = M[4],  m11 = M[5],  m21 = M[6];
-    const double m02 = M[8],  m12 = M[9],  m22 = M[10];
-    return m00 * (m11 * m22 - m12 * m21)
-         - m01 * (m10 * m22 - m12 * m20)
-         + m02 * (m10 * m21 - m11 * m20);
-}
-
-// computeMeshLocalVolumeQuantised moved to ViewportCore.cpp anon namespace (#84-n).
-
 void ViewportWindow::toggleAreaTool() {
-    setToolMode(tool_mode_ == ToolMode::Area ? ToolMode::NoTool : ToolMode::Area);
+    measure_tools_.toggleArea();
+    emit toolModeChanged(toolMode());
 }
 
 void ViewportWindow::toggleLengthTool() {
-    setToolMode(tool_mode_ == ToolMode::Length ? ToolMode::NoTool : ToolMode::Length);
+    measure_tools_.toggleLength();
+    emit toolModeChanged(toolMode());
 }
 
 void ViewportWindow::toggleVolumeTool() {
-    setToolMode(tool_mode_ == ToolMode::Volume ? ToolMode::NoTool : ToolMode::Volume);
+    measure_tools_.toggleVolume();
+    emit toolModeChanged(toolMode());
 }
 
 void ViewportWindow::setSelectedObjectId(uint32_t id) {
@@ -1175,41 +1105,9 @@ ViewportWindow::CameraState ViewportWindow::cameraState() const {
 }
 
 void ViewportWindow::setToolMode(ToolMode m) {
-    if (tool_mode_ == m) return;
-    tool_mode_ = m;
+    if (toolMode() == m) return;
+    measure_tools_.setMode(static_cast<MeasureTools::Mode>(m));
     emit toolModeChanged(m);
-    // Always tear down the previous tool's overlay artefacts before
-    // switching — easier than per-from-state branching, and the new
-    // tool re-primes whatever it owns on its first update.
-    if (area_tool_)   area_tool_->clear(*this);
-    if (length_tool_) length_tool_->clear(*this);
-    overlays_.setHudText(QString());
-    overlays_.setOverlayLabels({});
-    overlays_.setOverlayLines({});
-    overlays_.setOverlayPoints({}, 0,0,0,0, 0, 0,0,0,0, 0);
-    overlays_.setHighlightTriangles({}, 0, 0, 0, 0);
-
-    switch (tool_mode_) {
-    case ToolMode::NoTool:
-        Log::info() << "[wgpu measure] tool off";
-        break;
-    case ToolMode::Volume:
-        Log::info() << "[wgpu measure] volume tool — pick / marquee objects, Esc to exit";
-        overlays_.setHudText(QStringLiteral("Volume: 0.0000 m³  (0 objects)"));
-        updateVolumeReadout();
-        break;
-    case ToolMode::Area:
-        if (!area_tool_) area_tool_ = std::make_unique<AreaMeasurement>();
-        Log::info() << "[wgpu measure] area tool — LMB pick coplanar patch, Alt+LMB single tri, click again to remove, Esc exits";
-        overlays_.setHudText(QStringLiteral("Area: 0.0000 m²  (0 tris)"));
-        break;
-    case ToolMode::Length:
-        if (!length_tool_) length_tool_ = std::make_unique<LengthMeasurement>();
-        Log::info() << "[wgpu measure] length tool — LMB add point, Backspace remove last, Esc exits";
-        overlays_.setHudText(QStringLiteral("Length tool: click first point"));
-        break;
-    }
-    if (isExposed()) requestUpdate();
 }
 
 // volumeOfObjects / volumesPerObject moved to ViewportCore (#84-j).
@@ -1221,67 +1119,6 @@ std::vector<std::pair<uint32_t, double>>
 ViewportWindow::volumesPerObject(
         const std::vector<uint32_t>& object_ids) const {
     return core_.volumesPerObject(object_ids);
-}
-
-void ViewportWindow::updateVolumeReadout() {
-    if (tool_mode_ != ToolMode::Volume) return;
-
-    const auto& sel = selection_.selectionIds();
-    if (sel.empty()) {
-        overlays_.setHudText(QString());
-        overlays_.setOverlayLabels({});
-        return;
-    }
-
-    const std::vector<uint32_t> ids(sel.begin(), sel.end());
-    const auto per_obj = volumesPerObject(ids);
-
-    // Per-object label cap. Each label allocates one wgpu texture +
-    // bind group on first sight; rendering thousands of unique
-    // "X.XXXX m³" strings drives the label-texture cache off a cliff
-    // and the QPainter rasterise per label dominates the click cost.
-    // The HUD total stays correct above the cap — only the per-object
-    // overlay labels are suppressed. 200 fits a normal multi-object
-    // selection and keeps both memory and per-frame draw count bounded.
-    static constexpr size_t kMaxPerObjectLabels = 200;
-    const bool show_labels = per_obj.size() <= kMaxPerObjectLabels;
-
-    double total = 0.0;
-    std::vector<OverlayRenderer::Label> labels;
-    if (show_labels) labels.reserve(per_obj.size());
-    for (const auto& [oid, v] : per_obj) {
-        total += v;
-        if (!show_labels) continue;
-        // O(1) instance lookup via object_id_to_instance, then read the
-        // world AABB from the cached InstanceInfo directly — same data
-        // computeObjectAabb's linear scan would have produced for the
-        // first matching instance. For label placement at the AABB
-        // centre this is identical-looking; only the rare multi-
-        // representation object_id sees a slightly smaller union.
-        for (const auto& [session_model_id, model] : models_gpu_) {
-            auto it = model.object_id_to_instance.find(oid);
-            if (it == model.object_id_to_instance.end()) continue;
-            const InstanceInfo& inst = model.instances[it->second];
-            OverlayRenderer::Label lbl;
-            lbl.world_pos[0] = (inst.world_aabb_min[0] + inst.world_aabb_max[0]) * 0.5f;
-            lbl.world_pos[1] = (inst.world_aabb_min[1] + inst.world_aabb_max[1]) * 0.5f;
-            lbl.world_pos[2] = (inst.world_aabb_min[2] + inst.world_aabb_max[2]) * 0.5f;
-            lbl.text = QString::number(v, 'f', 4) + QStringLiteral(" m³");
-            labels.push_back(std::move(lbl));
-            break;
-        }
-    }
-
-    QString hud = QStringLiteral("Volume: %1 m³  (%2 object%3)")
-        .arg(total, 0, 'f', 4)
-        .arg(per_obj.size())
-        .arg(per_obj.size() == 1 ? "" : "s");
-    if (!show_labels) {
-        hud += QStringLiteral("\n(per-object labels hidden above %1)")
-            .arg(kMaxPerObjectLabels);
-    }
-    overlays_.setHudText(hud);
-    overlays_.setOverlayLabels(labels);
 }
 
 // projectWorldToLogicalScreen moved to SectionGizmoRenderer (its only users,
@@ -1473,11 +1310,12 @@ void ViewportWindow::fpsIntegrate() {
 
 static Qt::MouseButton toQtBtn(ViewportCore::MouseBtn b) {
     switch (b) {
+        case ViewportCore::MouseBtn::None:   return Qt::NoButton;
         case ViewportCore::MouseBtn::Left:   return Qt::LeftButton;
         case ViewportCore::MouseBtn::Middle: return Qt::MiddleButton;
         case ViewportCore::MouseBtn::Right:  return Qt::RightButton;
     }
-    return Qt::LeftButton;
+    return Qt::NoButton;
 }
 static Qt::KeyboardModifiers toQtMod(ViewportCore::NavMod m) {
     switch (m) {
@@ -1496,6 +1334,7 @@ void ViewportWindow::applyNavPreset(const char* name) {
     const auto& b = core_.navBindings();
     orbit_button_  = toQtBtn(b.orbit);   orbit_mods_  = toQtMod(b.orbit_mod);
     pan_button_    = toQtBtn(b.pan);      pan_mods_    = toQtMod(b.pan_mod);
+    pan_alt_button_ = toQtBtn(b.pan_alt); pan_alt_mods_ = toQtMod(b.pan_alt_mod);
     select_button_ = toQtBtn(b.select);  select_mods_ = toQtMod(b.select_mod);
 }
 
@@ -1583,10 +1422,15 @@ void ViewportWindow::mousePressEvent(QMouseEvent* event) {
             && (mods & Qt::KeyboardModifierMask) == pan_mods_) {
         nav_drag_kind_ = NavDrag::Pan;
         setPivotIndicatorVisible(true);
+    } else if (pan_alt_button_ != Qt::NoButton
+            && event->button() == pan_alt_button_
+            && (mods & Qt::KeyboardModifierMask) == pan_alt_mods_) {
+        nav_drag_kind_ = NavDrag::Pan;
+        setPivotIndicatorVisible(true);
     } else if (event->button() == select_button_
             && !section_tool_active_
-            && tool_mode_ != ToolMode::Area
-            && tool_mode_ != ToolMode::Length
+            && toolMode() != ToolMode::Area
+            && toolMode() != ToolMode::Length
             && nav_drag_kind_ == NavDrag::Inactive) {
         // Arm marquee box-select. Plain / Shift / Ctrl on the select button
         // (Shift/Ctrl = add/remove) without a tool intercepting the click; if
@@ -1641,7 +1485,7 @@ void ViewportWindow::mouseReleaseEvent(QMouseEvent* event) {
             }
             nav_active_button_ = Qt::NoButton;
             nav_drag_kind_     = NavDrag::Inactive;
-            updateVolumeReadout();
+            measure_tools_.onSelectionChanged();
             requestUpdate();
             return;
         }
@@ -1685,11 +1529,11 @@ void ViewportWindow::mouseReleaseEvent(QMouseEvent* event) {
             // single-triangle accumulate. Re-clicking inside a previously
             // accumulated patch removes it. Shift/Ctrl fall through to
             // selection so the user can still manage selection state.
-            if (tool_mode_ == ToolMode::Area
+            if (toolMode() == ToolMode::Area
                 && (event->modifiers() == Qt::NoModifier
                  || event->modifiers() == Qt::AltModifier)) {
                 const bool alt = (event->modifiers() & Qt::AltModifier) != 0;
-                onAreaPick(px, py, alt);
+                measure_tools_.onAreaPick(px, py, alt);
                 emit surfacePickedInTool(px, py, int(event->modifiers()));
                 nav_active_button_ = Qt::NoButton;
                 nav_drag_kind_     = NavDrag::Inactive;
@@ -1700,11 +1544,11 @@ void ViewportWindow::mouseReleaseEvent(QMouseEvent* event) {
             // Length tool: plain LMB appends a world-space pick point;
             // the readout adapts to the running count (laser / distance
             // / angle / polygon). Shift/Ctrl fall through to selection.
-            if (tool_mode_ == ToolMode::Length
+            if (toolMode() == ToolMode::Length
                 && (event->modifiers() == Qt::NoModifier
                  || event->modifiers() == Qt::AltModifier)) {
                 const bool alt = (event->modifiers() & Qt::AltModifier) != 0;
-                onLengthPick(px, py, alt);
+                measure_tools_.onLengthPick(px, py, alt);
                 emit surfacePickedInTool(px, py, int(event->modifiers()));
                 nav_active_button_ = Qt::NoButton;
                 nav_drag_kind_     = NavDrag::Inactive;
@@ -1787,7 +1631,7 @@ void ViewportWindow::mouseReleaseEvent(QMouseEvent* event) {
                 tracked_object_id_ = 0;
                 tracked_chunk_idx_ = SIZE_MAX;
             }
-            updateVolumeReadout();
+            measure_tools_.onSelectionChanged();
             requestUpdate();
         }
         nav_active_button_ = Qt::NoButton;
@@ -1958,27 +1802,28 @@ void ViewportWindow::keyPressEvent(QKeyEvent* event) {
     // whichever tool is active. Mirrors GL ViewportWindow + Bonsai's
     // bind_shortcut(V) / bind_shortcut(A).
     if (key == Qt::Key_V && mods == Qt::NoModifier && !event->isAutoRepeat()) {
-        setToolMode(tool_mode_ == ToolMode::Volume ? ToolMode::NoTool
-                                                   : ToolMode::Volume);
+        measure_tools_.toggleVolume();
+        emit toolModeChanged(toolMode());
         return;
     }
     if (key == Qt::Key_A && mods == Qt::NoModifier && !event->isAutoRepeat()) {
-        setToolMode(tool_mode_ == ToolMode::Area ? ToolMode::NoTool
-                                                 : ToolMode::Area);
+        measure_tools_.toggleArea();
+        emit toolModeChanged(toolMode());
         return;
     }
     if (key == Qt::Key_L && mods == Qt::NoModifier && !event->isAutoRepeat()) {
-        setToolMode(tool_mode_ == ToolMode::Length ? ToolMode::NoTool
-                                                   : ToolMode::Length);
+        measure_tools_.toggleLength();
+        emit toolModeChanged(toolMode());
         return;
     }
-    if (tool_mode_ == ToolMode::Length
+    if (toolMode() == ToolMode::Length
         && (key == Qt::Key_Backspace || key == Qt::Key_Delete)
         && !event->isAutoRepeat()) {
-        onLengthBackspace();
+        measure_tools_.onLengthBackspace();
+        emit toolBackspacePressed();
         return;
     }
-    if (tool_mode_ != ToolMode::NoTool && key == Qt::Key_Escape
+    if (toolMode() != ToolMode::NoTool && key == Qt::Key_Escape
         && !event->isAutoRepeat()) {
         setToolMode(ToolMode::NoTool);
         return;

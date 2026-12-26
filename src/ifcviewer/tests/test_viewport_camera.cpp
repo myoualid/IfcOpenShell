@@ -171,6 +171,15 @@ TEST_CASE("setNavPreset maps names to the shared button bindings", "[camera][nav
         const auto& b = core.navBindings();
         REQUIRE(b.orbit == B::Middle);  REQUIRE(b.orbit_mod == M::Plain);
         REQUIRE(b.pan   == B::Middle);  REQUIRE(b.pan_mod   == M::Shift);
+        REQUIRE(b.pan_alt == B::None);
+        REQUIRE(b.select == B::Left);   REQUIRE(b.select_mod == M::Plain);
+    }
+    SECTION("bonsai: orbit MMB, pan RMB + Shift+MMB, select LMB") {
+        core.setNavPreset("bonsai");
+        const auto& b = core.navBindings();
+        REQUIRE(b.orbit == B::Middle);  REQUIRE(b.orbit_mod == M::Plain);
+        REQUIRE(b.pan   == B::Right);   REQUIRE(b.pan_mod   == M::Plain);
+        REQUIRE(b.pan_alt == B::Middle); REQUIRE(b.pan_alt_mod == M::Shift);
         REQUIRE(b.select == B::Left);   REQUIRE(b.select_mod == M::Plain);
     }
     SECTION("web: orbit LMB, pan MMB, select RMB") {

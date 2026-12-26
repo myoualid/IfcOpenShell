@@ -20,14 +20,14 @@
 #ifndef WGPUOVERLAYRENDERER_H
 #define WGPUOVERLAYRENDERER_H
 
-#include <QHash>
-#include <QString>
-
 #include <Eigen/Dense>
 
 #include <webgpu/webgpu.h>
 
 #include <cstdint>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "OverlayFrame.h"
@@ -128,14 +128,16 @@ public:
     // World-anchored text label. Mirrors GL OverlayRenderer::Label so
     // measure-tool readouts can target either backend.
     struct Label {
-        float   world_pos[3];
-        QString text;
+        float       world_pos[3];
+        std::string text;
     };
     void setOverlayLabels(const std::vector<Label>& labels);
 
     // Top-left HUD text (tool prompts, length / area readouts). Empty
     // string hides it. Each newline starts a new line in the same rect.
-    void setHudText(const QString& text);
+    void setHudText(const std::string& text);
+
+    const std::string& hudText() const { return hud_text_; }
 
     // Encode all currently-set labels + the HUD. Per-string textures are
     // rasterised via QPainter into a small QImage on first sight and
@@ -148,12 +150,6 @@ public:
                       const OverlayFrame& f);
 
     // ---- After the edge silhouette pass, on the resolved surface ----
-
-    // Corner axis gizmo (bottom-left, 110×110 px). Independent ortho
-    // projection — only the camera direction matters.
-    void encodeCornerAxis(WGPUCommandEncoder enc,
-                          WGPUTextureView surface_view,
-                          const OverlayFrame& f);
 
     // Marquee box-select drag rect (translucent fill + thick outline).
     // No-op when `active` is false.
@@ -188,8 +184,8 @@ private:
         int             width_px   = 0;
         int             height_px  = 0;
     };
-    LabelTexture* getOrCreateLabelTexture(const QString& cache_key,
-                                          const QString& text,
+    LabelTexture* getOrCreateLabelTexture(const std::string& cache_key,
+                                          const std::string& text,
                                           int font_pt,
                                           int dpr);
     void releaseLabelTextures();
@@ -207,7 +203,6 @@ private:
     WGPUPipelineLayout  axis_pipeline_layout_     = nullptr;
     WGPURenderPipeline  axis_pivot_pipeline_      = nullptr;
     WGPURenderPipeline  axis_pivot_xray_pipeline_ = nullptr;
-    WGPURenderPipeline  axis_corner_pipeline_     = nullptr;
     WGPUBuffer          axis_vertex_buffer_       = nullptr;
     WGPUBuffer          axis_uniform_buffer_      = nullptr;
     WGPUBindGroup       axis_bind_group_          = nullptr;
@@ -290,9 +285,9 @@ private:
     WGPUSampler         label_sampler_          = nullptr;
     WGPUBuffer          label_vertex_buffer_    = nullptr;
     uint64_t            label_vertex_capacity_  = 0;
-    QHash<QString, LabelTexture> label_tex_cache_;
+    std::unordered_map<std::string, LabelTexture> label_tex_cache_;
     std::vector<Label>  labels_;
-    QString             hud_text_;
+    std::string         hud_text_;
 };
 
 #endif  // WGPUOVERLAYRENDERER_H

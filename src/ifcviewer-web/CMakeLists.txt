@@ -76,9 +76,21 @@ add_subdirectory(${IFCVIEWER_DIR} ifcviewer EXCLUDE_FROM_ALL)
 
 add_executable(IfcViewerWeb
     main_web.cpp
+    viewer_api_pick.cpp
+    viewer_api_measure.cpp
+    viewer_api_selection.cpp
+    viewer_api_procedural.cpp
+    viewer_api_camera.cpp
     WebViewportHost.cpp
     WebViewportHost.h
+    ${IFCVIEWER_DIR}/MeasureTools.cpp
+    ${IFCVIEWER_DIR}/MeasureToolHost.cpp
+    ${IFCVIEWER_DIR}/OverlayRenderer.cpp
+    ${IFCVIEWER_DIR}/OverlayTextRaster.cpp
+    ${IFCVIEWER_DIR}/LengthMeasurement.cpp
+    ${IFCVIEWER_DIR}/AreaMeasurement.cpp
 )
+target_include_directories(IfcViewerWeb PRIVATE ${IFCVIEWER_DIR})
 target_link_libraries(IfcViewerWeb PRIVATE IfcViewerCore)
 
 target_link_options(IfcViewerWeb PRIVATE
@@ -110,11 +122,11 @@ target_link_options(IfcViewerWeb PRIVATE
     # EMSCRIPTEN_KEEPALIVE alone keeps the symbols in the binary but doesn't
     # add them to Module. ccall lets the host page (web/ifcviewer.js) pass a JS string (the ?model
     # URL) to load_sidecar_from_url_c without manual heap marshalling.
-    "-sEXPORTED_FUNCTIONS=['_main','_raf_tick_c','_load_sidecar_from_source_c','_clear_scene_c','_ifcv_on_range_done','_ifcv_chunks_resident_c','_ifcv_chunks_total_c','_ifcv_model_count_c','_ifcv_model_resident_c','_ifcv_model_total_c','_ifcv_bytes_total_c','_ifcv_bytes_needed_c','_ifcv_bytes_loaded_c','_view_all_c','_frame_selection_c','_toggle_projection_c','_projection_is_ortho_c','_standard_view_c','_toggle_fly_c','_fly_is_active_c','_hide_selected_c','_isolate_selected_c','_show_all_c','_toggle_xray_c','_xray_is_active_c','_toggle_section_c','_clear_section_c','_section_is_active_c']"
+    "-sEXPORTED_FUNCTIONS=['_malloc','_free','_main','_raf_tick_c','_load_sidecar_from_source_c','_clear_scene_c','_ifcv_on_range_done','_ifcv_chunks_resident_c','_ifcv_chunks_total_c','_ifcv_model_count_c','_ifcv_model_resident_c','_ifcv_model_total_c','_ifcv_bytes_total_c','_ifcv_bytes_needed_c','_ifcv_bytes_loaded_c','_view_all_c','_frame_selection_c','_toggle_projection_c','_projection_is_ortho_c','_standard_view_c','_toggle_fly_c','_fly_is_active_c','_hide_selected_c','_isolate_selected_c','_show_all_c','_toggle_xray_c','_xray_is_active_c','_set_grid_visible_c','_grid_is_visible_c','_toggle_grid_c','_grid_upsert_c','_grid_remove_c','_grid_clear_c','_set_world_axes_visible_c','_world_axes_is_visible_c','_toggle_world_axes_c','_set_background_color_c','_set_fog_c','_fog_mode_c','_fog_near_c','_fog_far_c','_fog_density_c','_set_orientation_gizmo_corner_c','_orientation_gizmo_corner_c','_set_orientation_gizmo_visible_c','_orientation_gizmo_visible_c','_camera_yaw_c','_camera_pitch_c','_orbit_c','_toggle_section_c','_clear_section_c','_section_is_active_c','_viewer_allocate_model_id','_viewer_upload_mesh_chunk','_viewer_upload_instance_chunk','_viewer_commit_streamed_model','_viewer_finalize_model','_viewer_remove_model','_viewer_model_object_id_base','_viewer_request_frame','_viewer_pick_supported','_viewer_pick_at','_viewer_apply_pick_async','_viewer_pick_surface_async','_viewer_active_selection','_viewer_selection_count','_viewer_copy_selection_ids','_viewer_clear_selection','_viewer_select_object','_viewer_select_objects','_viewer_hide_objects','_viewer_show_objects','_viewer_isolate_objects','_viewer_volume_of_objects','_viewer_volume_of_selection','_viewer_set_measure_tool_mode','_viewer_measure_tool_mode','_viewer_toggle_measure_volume','_viewer_toggle_measure_area','_viewer_toggle_measure_length','_viewer_measure_remove_last_point','_viewer_measure_hud_text','_viewer_measure_on_selection_changed','_viewer_create_procedural_equipment','_viewer_create_procedural_box','_viewer_create_procedural_truck','_viewer_get_camera_target','_viewer_get_camera_state','_viewer_set_camera','_viewer_orbit','_viewer_pan','_viewer_zoom','_set_nav_preset_c']"
     # ccall: the host page (web/ifcviewer.js) passes the ?model URL string to load_sidecar_from_url_c.
     # HEAPU8: lets tooling/tests read the wasm heap size (e.g. to verify a large
     # sidecar streams by range instead of loading whole). Standard, zero-cost.
-    "-sEXPORTED_RUNTIME_METHODS=['ccall','HEAPU8','UTF8ToString']"
+    "-sEXPORTED_RUNTIME_METHODS=['ccall','HEAPU8','HEAPF32','HEAPU32','HEAPF64','UTF8ToString']"
     # Streaming + chunked geometry want a heap that can grow as buffers
     # arrive. 256 MB initial, 2 GB ceiling (matches the wasm32 pointer
     # cap; --shared64 / MEMORY64 would lift this later if we need it).
@@ -141,6 +153,7 @@ set_target_properties(IfcViewerWeb PROPERTIES SUFFIX ".js")
 #   /index.html         links to both
 set(IFCVIEWERWEB_STATIC
     "${CMAKE_CURRENT_SOURCE_DIR}/web/ifcviewer.js"
+    "${CMAKE_CURRENT_SOURCE_DIR}/web/orientation-gizmo.js"
     "${CMAKE_CURRENT_SOURCE_DIR}/web/IfcViewerWeb.html"
     "${CMAKE_CURRENT_SOURCE_DIR}/web/embedded.html"
     "${CMAKE_CURRENT_SOURCE_DIR}/web/index.html"

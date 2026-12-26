@@ -142,10 +142,17 @@ set(IFCVIEWER_CORE_SOURCES
     ChunkPlanner.cpp
     InstanceCompose.cpp
     LodBuilder.cpp
+    ProceduralMeshBuilder.cpp
+    ProceduralEquipmentParts.cpp
+    ProceduralEquipmentBuilders.cpp
+    ProceduralEquipment.cpp
     SidecarCache.cpp
     SidecarCompress.cpp
     StreamingLoader.cpp
     StreamingThread.cpp
+    GridHelperRenderer.cpp
+    ViewportFog.cpp
+    OrientationGizmoRenderer.cpp
     SectionGizmoRenderer.cpp
     ViewportCore.cpp
 )
@@ -192,11 +199,22 @@ set(IFCVIEWER_CORE_HEADERS
     InstancedGeometry.h
     Log.h
     LodBuilder.h
+    ProceduralEquipment.h
+    ProceduralEquipmentTypes.h
+    ProceduralEquipmentParts.h
+    ProceduralEquipmentBuilders.h
+    ProceduralCoords.h
+    ProceduralMeshBuilder.h
     Stopwatch.h
     ModelGpuData.h
     FrameStats.h
     OverlayFrame.h
+    GridHelperRenderer.h
+    ViewportFog.h
+    ViewportFogWgsl.h
+    OrientationGizmoRenderer.h
     SectionGizmoRenderer.h
+    ThickLineOverlay.h
     SectionPlane.h
     SelectionState.h
     SidecarCache.h
