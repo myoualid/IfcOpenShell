@@ -1,0 +1,15 @@
+/* Make language tab labels compact and give the active tab a stronger cue. */
+.sd-tab-set > input:checked + label {
+    border-bottom: 2px solid var(--color-brand-primary, #2b6cb0);
+    font-weight: 600;
+}
+
+.sd-tab-set > label {
+    padding: 0.4em 0.9em;
+    font-size: 0.9em;
+}
+
+/* Dim rendered inline code slightly so prose reads clearly on tab panels. */
+.sd-tab-content code {
+    font-size: 0.92em;
+}

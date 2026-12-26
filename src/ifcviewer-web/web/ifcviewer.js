@@ -37,10 +37,7 @@
 // never waits on it), a GUID can only be resolved once getObjects() has
 // resolved at least once; passing one before that throws rather than silently
 // selecting nothing.
-(function (global) {
-  'use strict';
-
-  // Resolve a remote sidecar's total size so the loader can bound its ranged
+// Resolve a remote sidecar's total size so the loader can bound its ranged
   // reads: HEAD Content-Length, falling back to a 0-0 Range's Content-Range.
   async function sizeUrl(url) {
     const head = await fetch(url, { method: 'HEAD' });
@@ -426,7 +423,7 @@
   // wasm runtime is initialised; `api.ready` resolves once the GPU app is live.
   async function create(opts) {
     opts = opts || {};
-    const factory = opts.moduleFactory || global.createIfcViewer;
+    const factory = opts.moduleFactory || globalThis.createIfcViewer;
     if (typeof factory !== 'function') {
       throw new Error('createIfcViewer not found — load IfcViewerWeb.js first');
     }
@@ -468,13 +465,22 @@
       requestAnimationFrame(tick);
     }
 
+    // Per-frame '[info] [frame] … fps …' heartbeat lines come from
+    // ViewportCore.cpp (Log::info()) and fire every render tick. Silence
+    // them by default; opt back in with { verboseFrames: true }.
+    const verboseFrames = opts.verboseFrames === true;
+    const defaultPrintErr = function (t) {
+      if (!verboseFrames && typeof t === 'string' && t.startsWith('[info] [frame]')) return;
+      console.warn(t);
+    };
+
     const Module = await factory({
       canvas: opts.canvas,
       // Keep the runtime alive after main() returns so Dawn-web's async
       // adapter/device callbacks land (they set Module._app_ptr).
       noExitRuntime: true,
       print:    opts.print    || function (t) { console.log(t); },
-      printErr: opts.printErr || function (t) { console.warn(t); },
+      printErr: opts.printErr || defaultPrintErr,
       onRuntimeInitialized: function () { startLoop(this); },
     });
 
@@ -619,7 +625,7 @@
     };
 
     // Some test harnesses / the fullscreen page want the raw module on window.
-    if (opts.exposeAsModuleGlobal) global.Module = Module;
+    if (opts.exposeAsModuleGlobal) globalThis.Module = Module;
 
     function registerFile(file) {
       const sid = Module.__ifcvSources.length;
@@ -1122,5 +1128,4 @@
     return api;
   }
 
-  global.IfcViewer = { create: create, sizeUrl: sizeUrl, packColor: packColor };
-})(window);
+export const IfcViewer = { create, sizeUrl, packColor };
