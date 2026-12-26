@@ -55,7 +55,7 @@ void WebViewportHost::framebufferSize(int& width_px, int& height_px) const {
 }
 
 float WebViewportHost::dpr() const {
-    return float(emscripten_get_device_pixel_ratio());
+    return float(emscripten_get_device_pixel_ratio()) * resolution_;
 }
 
 void WebViewportHost::requestFrame() {

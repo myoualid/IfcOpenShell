@@ -42,6 +42,8 @@ public:
     WGPUSurface createSurface(WGPUInstance instance) override;
     void  framebufferSize(int& width_px, int& height_px) const override;
     float dpr() const override;
+    // Pixels drawn for each of the screen (DetailSettings::resolution); part of dpr().
+    void setResolution(float resolution) { resolution_ = resolution; }
     // Sets request_frame_pending_ so the RAF callback knows to render
     // on the next browser tick. The actual frame scheduling is done by
     // the main_web.cpp loop; this avoids spamming RAF callbacks when
@@ -77,6 +79,7 @@ public:
 
 private:
     std::string canvas_selector_;
+    float       resolution_ = 1.0f;
     bool        request_frame_pending_ = true;  // arm an initial frame
     FrameStats  last_stats_ = {};
 };

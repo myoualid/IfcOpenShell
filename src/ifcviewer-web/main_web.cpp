@@ -430,7 +430,7 @@ EM_BOOL onMouseUp(int, const EmscriptenMouseEvent* e, void* user) {
     }
 
     if (!was_active || !app->ready) return EM_TRUE;
-    const double dpr     = emscripten_get_device_pixel_ratio();
+    const double dpr     = app->host.dpr();
     const bool   no_drag = app->nav_drag_px <= kClickDragThresholdPx;
 
     // A preset that orbits and selects with the same button ("map"): a
@@ -705,6 +705,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE void raf_tick_c(void* user) {
 
     // Reconfiguring writes canvas.width/height, which clears the bitmap, so
     // the new size must be drawn this tick or the canvas presents blank.
+    app->host.setResolution(std::clamp(app->core.detail().resolution, 0.25f, 1.0f));
     int w = 0, h = 0;
     app->host.framebufferSize(w, h);
     if (w != app->last_w || h != app->last_h) {
@@ -1164,7 +1165,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_pick_surface_c(int token, float css_x,
                hit.world_normal.x(), hit.world_normal.y(), hit.world_normal.z());
     };
     if (!g_app || !g_app->ready) { answer(ViewportCore::SurfaceHit{}); return; }
-    const double dpr = emscripten_get_device_pixel_ratio();
+    const double dpr = g_app->host.dpr();
     const int px = int(css_x * dpr), py = int(css_y * dpr);
     queueUserPick(g_app, [px, py, answer] {
         g_app->core.pickSurfaceAtAsync(px, py, [answer](ViewportCore::SurfaceHit hit) {
@@ -1187,7 +1188,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_snap_c(int token, float css_x, float c
                values[0].data());
     };
     if (!g_app || !g_app->ready) { answer({}); return; }
-    const float dpr = float(emscripten_get_device_pixel_ratio());
+    const float dpr = g_app->host.dpr();
     queueUserPick(g_app, [=] {
         g_app->core.snapAtAsync(css_x * dpr, css_y * dpr, css_reach * dpr, [answer](ViewportCore::SnapHit hit) {
             answer(hit);
@@ -1354,7 +1355,7 @@ IFCV_FLOAT_SETTINGS(ao, AoSettings, ambientOcclusion, setAmbientOcclusion,
     (s.enabled)(s.radius)(s.intensity)(s.bias))
 IFCV_FLOAT_SETTINGS(sky, SkySettings, sky, setSky, (s.enabled)(s.zenith)(s.horizon)(s.nadir))
 IFCV_FLOAT_SETTINGS(detail, DetailSettings, detail, setDetail,
-    (s.min_pixel_radius)(s.motion_min_pixel_radius)(s.lod1_pixel_radius))
+    (s.min_pixel_radius)(s.motion_min_pixel_radius)(s.lod1_pixel_radius)(s.resolution))
 IFCV_FLOAT_SETTINGS(ground, GroundSettings, ground, setGround, (s.enabled)(s.height)(s.extent)(s.opacity))
 IFCV_FLOAT_SETTINGS(shadows, ShadowSettings, shadows, setShadows,
     (s.enabled)(s.resolution)(s.strength)(s.softness)(s.normal_bias)(s.view_extent)(s.view_min)(s.view_depth))

@@ -488,6 +488,7 @@ public:
         float min_pixel_radius        = 3.0f;   // smaller instances are not drawn
         float motion_min_pixel_radius = 15.0f;  // the same while the camera moves
         float lod1_pixel_radius       = 30.0f;  // below it LOD1 is drawn; 0 = never
+        float resolution              = 1.0f;   // pixels drawn for each of the screen, 0.25 to 1 (web)
     };
     void setDetail(const DetailSettings& d);
     const DetailSettings& detail() const { return detail_settings_; }

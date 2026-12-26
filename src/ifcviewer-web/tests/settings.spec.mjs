@@ -61,7 +61,7 @@ test('settings groups round-trip', async ({ page }) => {
   expect(r.ground.extent).toBeCloseTo(2);
   expect(r.ground.opacity).toBeCloseTo(0.4);
   expect(r.groundNull).toBeNull();
-  expect(r.detail).toEqual({ minRadius: 3, movingMinRadius: 15, simpleRadius: 0 });
+  expect(r.detail).toEqual({ minRadius: 3, movingMinRadius: 15, simpleRadius: 0, resolution: 1 });
   expect(r.shadows.enabled).toBe(true);
   expect(r.shadows.viewExtent).toBeCloseTo(3);
   expect(r.shadows.viewMin).toBeCloseTo(50);
@@ -152,4 +152,39 @@ test('smooth normals light a shape that has them, and leave another alone', asyn
   expect(r.tiltedFlat).toBe(r.noneFlat);
   expect(r.tiltedSmooth).toBeLessThan(r.tiltedFlat - 5);
   expect(r.short).toContain('one normal per vertex');
+});
+
+// Half the resolution draws half the pixels on each side, and a point of the
+// page still picks what is drawn there.
+test('a lower resolution keeps the picture and the picking in place', async ({ page }) => {
+  await page.goto('/scripting.html');
+  await page.waitForFunction(() => !!(window.viewer && window.viewer.isLive()), null, { timeout: 30_000 });
+  // The page starts empty; the sample comes in through its button.
+  await page.waitForFunction(() => document.getElementById('sample-btn').onclick, null, { timeout: 30_000 });
+  await page.click('#sample-btn');
+  await page.waitForFunction(() => window.viewer.modelCount() > 0, null, { timeout: 30_000 });
+  const r = await page.evaluate(async () => {
+    const v = window.viewer, c = v.canvas(), box = c.getBoundingClientRect(), frame = () => new Promise(requestAnimationFrame);
+    v.viewAll();
+    const settle = async () => { for (let i = 0; i < 30; i++) { v.requestRedraw(); await frame(); } };
+    await settle();
+    const at = [];
+    for (let i = 1; i < 10; i++) for (let j = 1; j < 10; j++) at.push([box.width * i / 10, box.height * j / 10]);
+    const pick = async () => { const out = []; for (const p of at) { const h = await v.pickSurface(...p); out.push(h && h.point); } return out; };
+    const full = { w: c.width, h: c.height, hits: await pick() };
+    v.setDetail({ resolution: 0.5 });
+    await settle();
+    const half = { w: c.width, h: c.height, hits: await pick() };
+    v.setDetail({ resolution: 1 });
+    await settle();
+    return { full, half, back: c.width };
+  });
+  expect(Math.abs(r.half.w - r.full.w / 2)).toBeLessThanOrEqual(1);
+  expect(Math.abs(r.half.h - r.full.h / 2)).toBeLessThanOrEqual(1);
+  expect(r.back).toBe(r.full.w);
+  const both = r.full.hits.map((p, i) => [p, r.half.hits[i]]).filter(([a, b]) => a && b);
+  expect(both.length).toBeGreaterThan(5);
+  // Rays half a pixel apart, on the same surface for nearly all of them.
+  const apart = both.map(([a, b]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])).sort((x, y) => x - y);
+  expect(apart[apart.length >> 1]).toBeLessThan(0.2);
 });
