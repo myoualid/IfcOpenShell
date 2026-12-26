@@ -3456,6 +3456,9 @@ void ViewportCore::driveStreamingLoads() {
     ++streaming_frame_idx_;
 
     // Direct-load chunks that the pool could not take before (finalizeModel).
+    // This frame was culled before they are here, so it takes one more to draw
+    // them, also when all of them fit now.
+    if (!pending_direct_chunks_.empty()) host_->requestFrame();
     pending_direct_chunks_.erase(
         std::remove_if(pending_direct_chunks_.begin(), pending_direct_chunks_.end(),
                        [&](const PendingDirectChunk& p) {
@@ -3464,7 +3467,6 @@ void ViewportCore::driveStreamingLoads() {
                                || applyStreamedChunk(it->second, p.chunk_idx, p.vbytes, p.idx);
                        }),
         pending_direct_chunks_.end());
-    if (!pending_direct_chunks_.empty()) host_->requestFrame();
 
     // Refresh per-chunk frame state. (a) LRU stamp on frustum-visible
     // residents (HiZ flicker can't un-stamp them; cull-with-HiZ would
