@@ -1,5 +1,14 @@
 # @aeco-dev/viewer
 
+> **This is part of Bloody IFC, a community build of IfcOpenShell.** It is not an official release, and parts of it are experimental. Compared with v0.9.0, the web viewer has:
+>
+> - grids, fog, axes and marks for the origin and the survey point ([PR 9977](https://github.com/IfcOpenShell/IfcOpenShell/pull/9977), open);
+> - more ways to draw, with materials, shadows, a sky and path tracing (no PR yet);
+> - measuring, snapping, section planes, moves, assemblies, images and touch (no PR yet);
+> - fixes for depth, section faces, large selections and the canvas size (no PR yet).
+>
+> [All that is different in the viewer](https://github.com/myoualid/IfcOpenShell/tree/ifcviewer-horsepower#bloody-ifc).
+
 <!-- This file was generated with the assistance of an AI coding tool. -->
 
 WebGPU IFC viewer for the browser. It is the WebAssembly build of the IfcViewer

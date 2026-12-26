@@ -1,3 +1,37 @@
+# Bloody IFC
+
+**Bloody IFC is a community build of [IfcOpenShell](https://github.com/IfcOpenShell/IfcOpenShell).** It is not an official release, and parts of it are experimental. The branches have *horsepower* in their names, because that is where we build the core.
+
+| Part | What it is | Where to get it |
+| --- | --- | --- |
+| Core | IfcOpenShell for C++, Python and TypeScript, with experimental speed and fixes in the geometry | [`faster-horsepower`](https://github.com/myoualid/IfcOpenShell/tree/faster-horsepower). TypeScript: `npm install @aeco-dev/ifcopenshell@horsepower`. C++ and Python: build it from the source |
+| Viewer | The IfcViewer library, with fixes and new features | [`ifcviewer-horsepower`](https://github.com/myoualid/IfcOpenShell/tree/ifcviewer-horsepower). For the web: `0.0.1-horsepower`, which is not on npm yet. For now `npm install @aeco-dev/viewer` gives the older `0.0.0-alpha.20261225` |
+| bloody-ifc | The data of an IFC file as a store on the disk, to query and to follow as a graph, from any language | [`myoualid/bloody-ifc`](https://github.com/myoualid/bloody-ifc) |
+
+## The viewer, compared with v0.9.0
+
+This branch changes only IfcViewer. The changes of the core are in [`faster-horsepower`](https://github.com/myoualid/IfcOpenShell/tree/faster-horsepower). The new features are for the web API. Most of the fixes are in the code that the desktop shares.
+
+| What is different | Upstream |
+| --- | --- |
+| Floor grids, fog, floor axes, and marks for the origin and the survey point | [PR 9977](https://github.com/IfcOpenShell/IfcOpenShell/pull/9977), open |
+| Drawing styles, such as technical and clay, and a rendered mode with path tracing | No PR yet |
+| Finishes such as glass and metal, sun shadows, a sky, and transparent layers that blend in any order | No PR yet |
+| Measure lengths and volumes in the web API, as the desktop already does, and snap to corners, midpoints and edges | No PR yet |
+| Set section planes and a section box in the web API, and select, flip and remove a plane by its handles | No PR yet |
+| Move, turn and remove objects, and select a whole assembly with one click | No PR yet |
+| Draw shapes that the page makes, load a split model as one, and place and fade models | No PR yet |
+| Set at which size small objects get simpler or are left out | No PR yet |
+| Save the view as an image of up to 16,384 pixels a side | No PR yet |
+| Touch navigation, a mouse preset for maps, and many viewers on one page | No PR yet |
+| Fixes: far surfaces no longer flicker, a point picked on the face of a section is no longer behind it, a large selection no longer stops the viewer, a model with one mesh opens again from its `.ifcview`, and the view comes back after a new canvas size | No PR yet |
+| A package for npm, `@aeco-dev/viewer`. The version of this branch, `0.0.1-horsepower`, is not on npm yet | [PR 10429](https://github.com/IfcOpenShell/IfcOpenShell/pull/10429), merged, prepares an official one |
+
+The state of the PRs is of 26 December 2026. [All changes from v0.9.0](https://github.com/IfcOpenShell/IfcOpenShell/compare/v0.9.0...myoualid:IfcOpenShell:ifcviewer-horsepower).
+
+What follows is the README of IfcOpenShell.
+
+---
 
 IfcOpenShell 
 ============
