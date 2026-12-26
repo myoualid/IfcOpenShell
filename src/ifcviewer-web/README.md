@@ -2,16 +2,18 @@
 
 # ifcviewer-web
 
-> **This is part of Bloody IFC, a community build of IfcOpenShell.** It is not an official release, and parts of it are experimental. Compared with v0.9.0, the web viewer has:
+> **This is IfcViewer (HorsePower), a community build of IfcViewer and part of the HorsePower Pack.** It is not an official release, and parts of it are experimental. Compared with v0.9.0, the web viewer has:
 >
 > - grids, fog, axes and marks for the origin and the survey point ([PR 9977](https://github.com/IfcOpenShell/IfcOpenShell/pull/9977), open);
 > - more ways to draw, with materials, shadows, a sky and path tracing (no PR yet);
+> - surface patterns, shadows that get softer with the distance, haze, and the colour of the sun, contrast and saturation (no PR yet);
+> - many objects placed in one call, shapes from the page with smooth normals, and a lower resolution for more speed (no PR yet);
 > - measuring, snapping, section planes, moves, assemblies, images and touch (no PR yet);
 > - fixes for depth, section faces, large selections and the canvas size (no PR yet).
 >
 > The version of this branch, `0.0.1-horsepower`, is not on npm yet. For now `npm install @aeco-dev/viewer` gives the older `0.0.0-alpha.20261225`.
 >
-> [All that is different in the viewer](https://github.com/myoualid/IfcOpenShell/tree/ifcviewer-horsepower#bloody-ifc).
+> [All that is different in the viewer](https://github.com/myoualid/IfcOpenShell/tree/ifcviewer-horsepower#ifcviewer-horsepower).
 
 WebAssembly build of the IfcViewer core. Emscripten compiles `IfcViewerCore` into `IfcViewerWeb.js` and `IfcViewerWeb.wasm`. `web/ifcviewer.js` is plain JavaScript: the build copies it next to those files. It is not compiled.
 
