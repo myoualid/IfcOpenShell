@@ -152,6 +152,9 @@ set(IFCVIEWER_CORE_SOURCES
     SidecarCompress.cpp
     StreamingLoader.cpp
     StreamingThread.cpp
+    GridHelperRenderer.cpp
+    ViewportFog.cpp
+    OrientationGizmoRenderer.cpp
     SectionGizmoRenderer.cpp
     ViewportCore.cpp
     WgpuDynamicOffsets.cpp
@@ -204,7 +207,12 @@ set(IFCVIEWER_CORE_HEADERS
     ModelGpuData.h
     FrameStats.h
     OverlayFrame.h
+    GridHelperRenderer.h
+    ViewportFog.h
+    ViewportFogWgsl.h
+    OrientationGizmoRenderer.h
     SectionGizmoRenderer.h
+    ThickLineOverlay.h
     SectionPlane.h
     SelectionState.h
     FederationMath.h

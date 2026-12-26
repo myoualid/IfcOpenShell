@@ -21,14 +21,12 @@
 
 #include "OverlayRenderer.h"
 
-#include <QDebug>
-#include <QStringList>
-#include <QtGlobal>
-#include <QtMath>
-
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <limits>
+#include <string>
 #include <limits>
 #include <queue>
 #include <unordered_map>
@@ -318,9 +316,15 @@ void pushSeg(std::vector<float>& xyz,
     xyz.insert(xyz.end(), b.begin(), b.end());
 }
 
+std::string fmtFixed(double v, int prec) {
+    char buf[64];
+    std::snprintf(buf, sizeof(buf), "%.*f", prec, v);
+    return buf;
+}
+
 OverlayRenderer::Label makeLabel(const std::array<float, 3>& a,
                                      const std::array<float, 3>& b,
-                                     const QString& text) {
+                                     const std::string& text) {
     OverlayRenderer::Label lbl;
     lbl.world_pos[0] = 0.5f * (a[0] + b[0]);
     lbl.world_pos[1] = 0.5f * (a[1] + b[1]);
@@ -329,7 +333,7 @@ OverlayRenderer::Label makeLabel(const std::array<float, 3>& a,
     return lbl;
 }
 
-void pushDots(ViewportWindow& vp, const std::vector<float>& xyz) {
+void pushDots(MeasureToolViewport& vp, const std::vector<float>& xyz) {
     vp.setOverlayPoints(xyz,
                         /*inner*/  1.0f, 1.0f, 1.0f, 1.0f,
                         /*size*/   DOT_SIZE,
@@ -350,7 +354,7 @@ const char* dominantAxisLabel(const float v[3]) {
 
 LengthMeasurement::LengthMeasurement() = default;
 
-void LengthMeasurement::clear(ViewportWindow& vp) {
+void LengthMeasurement::clear(MeasureToolViewport& vp) {
     points_.clear();
     normals_.clear();
     vp.setOverlayPoints({}, 0,0,0,0, 0, 0,0,0,0, 0);
@@ -359,9 +363,9 @@ void LengthMeasurement::clear(ViewportWindow& vp) {
     vp.setHudText(std::string());
 }
 
-void LengthMeasurement::onPick(ViewportWindow& vp,
+void LengthMeasurement::onPick(MeasureToolViewport& vp,
                                    int x_phys, int y_phys, bool /*alt*/) {
-    ViewportWindow::MeshLocalPick pick;
+    MeasureToolViewport::MeshLocalPick pick;
     if (!vp.pickMeshLocalAt(x_phys, y_phys, pick)) return;
     points_.push_back({pick.world_pos[0], pick.world_pos[1], pick.world_pos[2]});
     normals_.push_back({pick.world_normal[0], pick.world_normal[1], pick.world_normal[2]});
@@ -371,14 +375,14 @@ void LengthMeasurement::onPick(ViewportWindow& vp,
     rebuildOverlay(vp);
 }
 
-void LengthMeasurement::removeLastPoint(ViewportWindow& vp) {
+void LengthMeasurement::removeLastPoint(MeasureToolViewport& vp) {
     if (points_.empty()) return;
     points_.pop_back();
     if (!normals_.empty()) normals_.pop_back();
     rebuildOverlay(vp);
 }
 
-void LengthMeasurement::rebuildOverlay(ViewportWindow& vp) {
+void LengthMeasurement::rebuildOverlay(MeasureToolViewport& vp) {
     if (points_.size() == 1 && normals_.size() == 1) {
         rebuildLaserOverlay(vp);
         return;
@@ -398,8 +402,7 @@ void LengthMeasurement::rebuildOverlay(ViewportWindow& vp) {
         const auto& b = points_[1];
         groups.push_back(makeGroup({a[0], a[1], a[2], b[0], b[1], b[2]},
                                    1.0f, 1.0f, 1.0f));
-        labels.push_back(makeLabel(a, b,
-            QString::number(dist3(a, b), 'f', 3) + QStringLiteral(" m")));
+        labels.push_back(makeLabel(a, b, fmtFixed(dist3(a, b), 3) + " m"));
 
         const std::array<float, 3> kx = {b[0], a[1], a[2]};
         const std::array<float, 3> ky = {b[0], b[1], a[2]};
@@ -409,20 +412,17 @@ void LengthMeasurement::rebuildOverlay(ViewportWindow& vp) {
         if (dx > 1e-6) {
             groups.push_back(makeGroup({a[0],a[1],a[2], kx[0],kx[1],kx[2]},
                                        1.00f, 0.30f, 0.30f));
-            labels.push_back(makeLabel(a, kx,
-                QStringLiteral("ΔX: ") + QString::number(dx, 'f', 3) + QStringLiteral(" m")));
+            labels.push_back(makeLabel(a, kx, "ΔX: " + fmtFixed(dx, 3) + " m"));
         }
         if (dy > 1e-6) {
             groups.push_back(makeGroup({kx[0],kx[1],kx[2], ky[0],ky[1],ky[2]},
                                        0.30f, 0.90f, 0.30f));
-            labels.push_back(makeLabel(kx, ky,
-                QStringLiteral("ΔY: ") + QString::number(dy, 'f', 3) + QStringLiteral(" m")));
+            labels.push_back(makeLabel(kx, ky, "ΔY: " + fmtFixed(dy, 3) + " m"));
         }
         if (dz > 1e-6) {
             groups.push_back(makeGroup({ky[0],ky[1],ky[2], b[0],b[1],b[2]},
                                        0.30f, 0.55f, 1.00f));
-            labels.push_back(makeLabel(ky, b,
-                QStringLiteral("ΔZ: ") + QString::number(dz, 'f', 3) + QStringLiteral(" m")));
+            labels.push_back(makeLabel(ky, b, "ΔZ: " + fmtFixed(dz, 3) + " m"));
         }
 
         if (normals_.size() == 2) {
@@ -465,7 +465,7 @@ void LengthMeasurement::rebuildOverlay(ViewportWindow& vp) {
                         1.0f, 1.0f, 1.0f, /*dashed*/ true);
                     groups.push_back(perp_grp);
                     labels.push_back(makeLabel(a, tip,
-                        QStringLiteral("perp: ") + QString::number(abs_perp, 'f', 3) + QStringLiteral(" m")));
+                        "perp: " + fmtFixed(abs_perp, 3) + " m"));
                 }
             }
         }
@@ -476,8 +476,7 @@ void LengthMeasurement::rebuildOverlay(ViewportWindow& vp) {
         auto addSeg = [&](const std::array<float, 3>& a,
                           const std::array<float, 3>& b) {
             pushSeg(seg_xyz, a, b);
-            labels.push_back(makeLabel(a, b,
-                QString::number(dist3(a, b), 'f', 3) + QStringLiteral(" m")));
+            labels.push_back(makeLabel(a, b, fmtFixed(dist3(a, b), 3) + " m"));
         };
         for (size_t i = 0; i + 1 < n; ++i) addSeg(points_[i], points_[i + 1]);
         if (n >= 4) addSeg(points_[n - 1], points_[0]);
@@ -486,10 +485,10 @@ void LengthMeasurement::rebuildOverlay(ViewportWindow& vp) {
 
     vp.setOverlayLines(groups);
     vp.setOverlayLabels(labels);
-    vp.setHudText(formatReadout().toStdString());
+    vp.setHudText(formatReadout());
 }
 
-void LengthMeasurement::rebuildLaserOverlay(ViewportWindow& vp) {
+void LengthMeasurement::rebuildLaserOverlay(MeasureToolViewport& vp) {
     const auto& wp = first_pick_.world_pos;
     const auto& n  = first_pick_.world_normal;
 
@@ -521,18 +520,20 @@ void LengthMeasurement::rebuildLaserOverlay(ViewportWindow& vp) {
 
     std::vector<OverlayRenderer::LineGroup> groups;
     std::vector<OverlayRenderer::Label> labels;
-    QStringList hud_lines;
-    hud_lines << QStringLiteral("Laser measure (click another point for distance)");
+    std::vector<std::string> hud_lines;
+    hud_lines.push_back("Laser measure (click another point for distance)");
     double enh[3] = {0.0, 0.0, 0.0};
     if (vp.meshLocalToGlobal(first_pick_.object_id, first_pick_.mesh_local, enh)) {
-        hud_lines << QStringLiteral("ENH: %1, %2, %3")
-                         .arg(enh[0], 0, 'f', 3)
-                         .arg(enh[1], 0, 'f', 3)
-                         .arg(enh[2], 0, 'f', 3);
+        char buf[128];
+        std::snprintf(buf, sizeof(buf), "ENH: %s, %s, %s",
+                      fmtFixed(enh[0], 3).c_str(),
+                      fmtFixed(enh[1], 3).c_str(),
+                      fmtFixed(enh[2], 3).c_str());
+        hud_lines.push_back(buf);
     }
 
     // Coplanar-patch BFS for face extent.
-    ViewportWindow::MeshTriangles tris;
+    MeasureToolViewport::MeshTriangles tris;
     bool have_extent = false;
     double min_t1 = 0.0, max_t1 = 0.0, min_t2 = 0.0, max_t2 = 0.0;
     if (vp.readbackMeshTriangles(first_pick_.session_model_id, first_pick_.mesh_id, tris)) {
@@ -640,12 +641,12 @@ void LengthMeasurement::rebuildLaserOverlay(ViewportWindow& vp) {
             float(wp[2] + mx * t[2]),
         };
         const double extent = mx - mn;
-        const QString axis = QString::fromLatin1(dominantAxisLabel(t));
+        const char* axis = dominantAxisLabel(t);
         groups.push_back(makeGroup({a[0],a[1],a[2], b[0],b[1],b[2]},
                                    1.0f, 1.0f, 1.0f, /*dashed*/ true));
-        labels.push_back(makeLabel(a, b,
-            QStringLiteral("%1 extent: %2 m").arg(axis).arg(extent, 0, 'f', 3)));
-        hud_lines << QStringLiteral("%1 extent: %2 m").arg(axis).arg(extent, 0, 'f', 3);
+        const std::string label = std::string(axis) + " extent: " + fmtFixed(extent, 3) + " m";
+        labels.push_back(makeLabel(a, b, label));
+        hud_lines.push_back(label);
     };
     if (have_extent && (max_t1 - min_t1) > 1e-6) pushBar(t1, min_t1, max_t1);
     if (have_extent && (max_t2 - min_t2) > 1e-6) pushBar(t2, min_t2, max_t2);
@@ -658,34 +659,39 @@ void LengthMeasurement::rebuildLaserOverlay(ViewportWindow& vp) {
             wp[1] + NUDGE * n[1],
             wp[2] + NUDGE * n[2],
         };
-        ViewportWindow::RaycastHit hit;
+        MeasureToolViewport::RaycastHit hit;
         if (vp.raycast(ro, n, hit)) {
             const double dist = double(hit.distance) + double(NUDGE);
             const std::array<float, 3> a = {wp[0], wp[1], wp[2]};
             const std::array<float, 3> b = {hit.world_pos[0],
                                              hit.world_pos[1],
                                              hit.world_pos[2]};
-            const QString tag = (n[2] > 0.0f)
-                ? QStringLiteral("ceiling height")
-                : QStringLiteral("floor distance");
+            const char* tag = (n[2] > 0.0f) ? "ceiling height" : "floor distance";
             groups.push_back(makeGroup({a[0],a[1],a[2], b[0],b[1],b[2]},
                                        1.0f, 1.0f, 1.0f, /*dashed*/ true));
-            labels.push_back(makeLabel(a, b,
-                QStringLiteral("%1: %2 m").arg(tag).arg(dist, 0, 'f', 3)));
-            hud_lines << QStringLiteral("%1: %2 m").arg(tag).arg(dist, 0, 'f', 3);
+            const std::string label = std::string(tag) + ": " + fmtFixed(dist, 3) + " m";
+            labels.push_back(makeLabel(a, b, label));
+            hud_lines.push_back(label);
         }
     }
 
     pushDots(vp, std::vector<float>(wp, wp + 3));
     vp.setOverlayLines(groups);
     vp.setOverlayLabels(labels);
-    vp.setHudText(hud_lines.join('\n').toStdString());
+    {
+        std::string hud;
+        for (size_t i = 0; i < hud_lines.size(); ++i) {
+            if (i) hud += '\n';
+            hud += hud_lines[i];
+        }
+        vp.setHudText(hud);
+    }
 }
 
-QString LengthMeasurement::formatReadout() const {
+std::string LengthMeasurement::formatReadout() const {
     const size_t n = points_.size();
-    if (n == 0) return QStringLiteral("Length tool: click first point");
-    if (n == 1) return QStringLiteral("1 point  (click another)");
+    if (n == 0) return "Length tool: click first point";
+    if (n == 1) return "1 point  (click another)";
 
     if (n == 2) {
         const auto& a = points_[0];
@@ -694,11 +700,14 @@ QString LengthMeasurement::formatReadout() const {
         const double dx = std::abs(double(b[0]) - a[0]);
         const double dy = std::abs(double(b[1]) - a[1]);
         const double dz = std::abs(double(b[2]) - a[2]);
-        return QStringLiteral("Length: %1 m\nΔX: %2  ΔY: %3  ΔZ: %4 m")
-            .arg(d, 0, 'f', 4)
-            .arg(dx, 0, 'f', 4)
-            .arg(dy, 0, 'f', 4)
-            .arg(dz, 0, 'f', 4);
+        char buf[256];
+        std::snprintf(buf, sizeof(buf),
+                      "Length: %s m\nΔX: %s  ΔY: %s  ΔZ: %s m",
+                      fmtFixed(d, 4).c_str(),
+                      fmtFixed(dx, 4).c_str(),
+                      fmtFixed(dy, 4).c_str(),
+                      fmtFixed(dz, 4).c_str());
+        return buf;
     }
 
     if (n == 3) {
@@ -719,10 +728,13 @@ QString LengthMeasurement::formatReadout() const {
                 (bax*bcx + bay*bcy + baz*bcz) / (la * lc), -1.0, 1.0);
             angle_deg = std::acos(cosang) * 180.0 / M_PI;
         }
-        return QStringLiteral("Angle at pt 2: %1°\nTriangle area: %2 m²\nPerimeter: %3 m")
-            .arg(angle_deg, 0, 'f', 2)
-            .arg(triArea3(a, b, c), 0, 'f', 4)
-            .arg(dist3(a, b) + dist3(b, c) + dist3(c, a), 0, 'f', 4);
+        char buf[256];
+        std::snprintf(buf, sizeof(buf),
+                      "Angle at pt 2: %s°\nTriangle area: %s m²\nPerimeter: %s m",
+                      fmtFixed(angle_deg, 2).c_str(),
+                      fmtFixed(triArea3(a, b, c), 4).c_str(),
+                      fmtFixed(dist3(a, b) + dist3(b, c) + dist3(c, a), 4).c_str());
+        return buf;
     }
 
     const PolygonAreaResult r = polygonArea(points_);
@@ -730,9 +742,11 @@ QString LengthMeasurement::formatReadout() const {
     for (size_t i = 0; i < n; ++i) {
         perimeter += dist3(points_[i], points_[(i + 1) % n]);
     }
-    return QStringLiteral("Polygon (%1 pts, %2)\nArea: %3 m²\nPerimeter: %4 m")
-        .arg(n)
-        .arg(r.method)
-        .arg(r.area_m2, 0, 'f', 4)
-        .arg(perimeter, 0, 'f', 4);
+    char buf[256];
+    std::snprintf(buf, sizeof(buf),
+                  "Polygon (%zu pts, %s)\nArea: %s m²\nPerimeter: %s m",
+                  n, r.method,
+                  fmtFixed(r.area_m2, 4).c_str(),
+                  fmtFixed(perimeter, 4).c_str());
+    return buf;
 }

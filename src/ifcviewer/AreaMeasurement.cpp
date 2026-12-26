@@ -20,10 +20,8 @@
 #include "AreaMeasurement.h"
 
 #include "OverlayRenderer.h"
-#include "ViewportWindow.h"
 
 #include <cstdio>
-#include <QString>
 
 #include <algorithm>
 #include <cmath>
@@ -140,7 +138,7 @@ constexpr double kCoplanarDot = 0.9999;  // ~0.81° tolerance, matches GL
 
 AreaMeasurement::AreaMeasurement() = default;
 
-void AreaMeasurement::clear(ViewportWindow& vp) {
+void AreaMeasurement::clear(MeasureToolViewport& vp) {
     mesh_cache_.clear();
     selected_.clear();
     total_area_m2_ = 0.0;
@@ -149,7 +147,7 @@ void AreaMeasurement::clear(ViewportWindow& vp) {
 }
 
 AreaMeasurement::MeshAdj*
-AreaMeasurement::meshAdj(ViewportWindow& vp,
+AreaMeasurement::meshAdj(MeasureToolViewport& vp,
                              uint32_t session_model_id, uint32_t mesh_id) {
     const uint64_t key = (uint64_t(session_model_id) << 32) | uint64_t(mesh_id);
     auto it = mesh_cache_.find(key);
@@ -159,7 +157,7 @@ AreaMeasurement::meshAdj(ViewportWindow& vp,
     // them in the per-mesh cache (positions can be hundreds of KB each
     // and live in the viewport already), so just look them up freshly
     // each time the user picks a brand-new mesh.
-    ViewportWindow::MeshTriangles tris;
+    MeasureToolViewport::MeshTriangles tris;
     if (!vp.readbackMeshTriangles(session_model_id, mesh_id, tris)) return nullptr;
     if (tris.indices.size() < 3) return nullptr;
 
@@ -190,12 +188,12 @@ AreaMeasurement::meshAdj(ViewportWindow& vp,
     return &mesh_cache_.emplace(key, std::move(a)).first->second;
 }
 
-void AreaMeasurement::onPick(ViewportWindow& vp,
+void AreaMeasurement::onPick(MeasureToolViewport& vp,
                                  int x_phys, int y_phys, bool alt) {
-    ViewportWindow::MeshLocalPick pick;
+    MeasureToolViewport::MeshLocalPick pick;
     if (!vp.pickMeshLocalAt(x_phys, y_phys, pick)) return;
 
-    ViewportWindow::MeshTriangles tris;
+    MeasureToolViewport::MeshTriangles tris;
     if (!vp.readbackMeshTriangles(pick.session_model_id, pick.mesh_id, tris)) return;
     const size_t n_tris = tris.indices.size() / 3;
     if (n_tris == 0) return;
@@ -286,7 +284,7 @@ void AreaMeasurement::onPick(ViewportWindow& vp,
         total_area_m2_, selected_.size());
 }
 
-void AreaMeasurement::rebuildHighlightAndLabels(ViewportWindow& vp) {
+void AreaMeasurement::rebuildHighlightAndLabels(MeasureToolViewport& vp) {
     // 1) Highlight triangle list — each selected tri's three vertices
     //    transformed by its captured composed_transform. Push as a
     //    flat world-space tri list; the overlay tints them translucent
@@ -296,20 +294,20 @@ void AreaMeasurement::rebuildHighlightAndLabels(ViewportWindow& vp) {
 
     // Cache the latest MeshTriangles per (model,mesh) for this rebuild
     // to avoid repeated viewport lookups when many tris share a mesh.
-    std::unordered_map<uint64_t, ViewportWindow::MeshTriangles> tris_cache;
+    std::unordered_map<uint64_t, MeasureToolViewport::MeshTriangles> tris_cache;
 
     auto get_tris = [&](uint32_t session_model_id, uint32_t mesh_id)
-                       -> ViewportWindow::MeshTriangles* {
+                       -> MeasureToolViewport::MeshTriangles* {
         const uint64_t k = (uint64_t(session_model_id) << 32) | uint64_t(mesh_id);
         auto it = tris_cache.find(k);
         if (it != tris_cache.end()) return &it->second;
-        ViewportWindow::MeshTriangles tris;
+        MeasureToolViewport::MeshTriangles tris;
         if (!vp.readbackMeshTriangles(session_model_id, mesh_id, tris)) return nullptr;
         return &tris_cache.emplace(k, std::move(tris)).first->second;
     };
 
     for (const auto& [key, sel] : selected_) {
-        ViewportWindow::MeshTriangles* tris = get_tris(sel.session_model_id, sel.mesh_id);
+        MeasureToolViewport::MeshTriangles* tris = get_tris(sel.session_model_id, sel.mesh_id);
         if (!tris) continue;
         if (size_t(sel.tri) * 3 + 2 >= tris->indices.size()) continue;
         const float* M = sel.composed_transform;  // column-major
@@ -342,7 +340,7 @@ void AreaMeasurement::rebuildHighlightAndLabels(ViewportWindow& vp) {
     for (const auto& [obj_id, sels] : by_object) {
         if (sels.empty()) continue;
         const SelectedTri& any = *sels[0];
-        ViewportWindow::MeshTriangles* tris = get_tris(any.session_model_id, any.mesh_id);
+        MeasureToolViewport::MeshTriangles* tris = get_tris(any.session_model_id, any.mesh_id);
         if (!tris) continue;
         MeshAdj* adj = meshAdj(vp, any.session_model_id, any.mesh_id);
         if (!adj) continue;
@@ -398,7 +396,9 @@ void AreaMeasurement::rebuildHighlightAndLabels(ViewportWindow& vp) {
             lbl.world_pos[0] = float(M[0]*cx + M[4]*cy + M[8]*cz  + M[12]);
             lbl.world_pos[1] = float(M[1]*cx + M[5]*cy + M[9]*cz  + M[13]);
             lbl.world_pos[2] = float(M[2]*cx + M[6]*cy + M[10]*cz + M[14]);
-            lbl.text = QString::number(area, 'f', 4) + QStringLiteral(" m²");
+            char area_buf[48];
+            std::snprintf(area_buf, sizeof(area_buf), "%.4f m²", area);
+            lbl.text = area_buf;
             labels.push_back(std::move(lbl));
         }
     }

@@ -736,3 +736,44 @@ TEST_CASE("composeModelTransformation with pivot=B keeps A landing on B",
     REQUIRE(std::abs(r.y() - xf.b.y()) < 1e-9);
     REQUIRE(std::abs(r.z() - xf.b.z()) < 1e-9);
 }
+
+TEST_CASE("Federation round-trips an embedded ifcscn scene object", "[federation][scene]") {
+    ensureQApp();
+    QTemporaryDir tmp;
+    REQUIRE(tmp.isValid());
+
+    QJsonObject scene;
+    scene["schema"] = "ifcscn/1";
+    QJsonArray objects;
+    QJsonObject crane;
+    crane["id"] = "crane-1";
+    crane["kind"] = "generometry";
+    crane["schema_id"] = "tower_crane";
+    QJsonObject params;
+    params["scale"] = 1.25;
+    crane["params"] = params;
+    QJsonObject xf;
+    xf["location"] = QJsonArray{10.0, 20.0, 0.0};
+    xf["rotation_deg"] = QJsonArray{0.0, 0.0, 45.0};
+    xf["scale"] = QJsonArray{1.0, 1.0, 1.0};
+    crane["transform"] = xf;
+    objects.append(crane);
+    scene["objects"] = objects;
+
+    Federation fed;
+    fed.setScene(scene);
+    REQUIRE(fed.isDirty());
+
+    const QString path = tmp.filePath("site.ifcfed");
+    QString err;
+    REQUIRE(fed.save(path, &err));
+
+    Federation loaded;
+    QStringList warnings;
+    REQUIRE(loaded.load(path, &warnings, &err));
+    REQUIRE(warnings.isEmpty());
+    REQUIRE(loaded.scene().value("schema").toString() == "ifcscn/1");
+    REQUIRE(loaded.scene().value("objects").toArray().size() == 1);
+    REQUIRE(loaded.scene().value("objects").toArray().at(0).toObject()
+                .value("schema_id").toString() == "tower_crane");
+}

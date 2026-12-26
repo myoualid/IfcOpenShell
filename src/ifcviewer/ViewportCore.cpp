@@ -18,6 +18,7 @@
  ********************************************************************************/
 
 #include "ViewportCore.h"
+#include "ViewportFogWgsl.h"
 
 // wgpu-native extensions (log callback, MULTI_DRAW_INDIRECT). The web
 // build (emdawnwebgpu / Dawn) doesn't ship this header — validation
@@ -151,6 +152,11 @@ void ViewportCore::removeModel(uint32_t session_model_id) {
     host_->requestFrame();
 }
 
+void ViewportCore::resetDirectLoadModel(std::uint32_t session_model_id) {
+    pending_direct_loads_.erase(session_model_id);
+    removeModel(session_model_id);
+}
+
 void ViewportCore::resetScene() {
     markCullInputsChanged();
     for (auto& [session_model_id, m] : models_gpu_) releaseWgpuModelGpuData(m, pool_);
@@ -242,6 +248,72 @@ void ViewportCore::setModelTransformation(uint32_t session_model_id,
     if (it->second.model_transformation_meters == matrix_meters) return;
     it->second.model_transformation_meters = matrix_meters;
     recomposeAndUploadModel(session_model_id);
+}
+
+bool ViewportCore::copyInstancePlacement(uint32_t object_id,
+                                         double placement_col_major_out[16],
+                                         uint32_t* session_model_id_out) const {
+    if (!placement_col_major_out) return false;
+    InstanceCompose::InstanceLookup lookup;
+    if (!findInstance(object_id, lookup)) return false;
+    std::memcpy(placement_col_major_out,
+                lookup.placement_transformation,
+                sizeof(lookup.placement_transformation));
+    if (session_model_id_out) *session_model_id_out = lookup.session_model_id;
+    return true;
+}
+
+bool ViewportCore::setInstancePlacement(uint32_t object_id,
+                                        const double placement_col_major[16]) {
+    if (!placement_col_major || object_id == 0) return false;
+    for (auto& kv : models_gpu_) {
+        ModelGpuData& m = kv.second;
+        bool any = false;
+        for (auto& inst : m.instances) {
+            if (inst.object_id != object_id) continue;
+            std::memcpy(inst.placement_transformation,
+                        placement_col_major,
+                        sizeof(inst.placement_transformation));
+            composeInstanceFromPlacement(inst, m);
+            any = true;
+        }
+        if (!any) continue;
+
+        for (auto& c : m.chunks) {
+            c.aabb_min[0] = c.aabb_min[1] = c.aabb_min[2] =
+                 std::numeric_limits<float>::infinity();
+            c.aabb_max[0] = c.aabb_max[1] = c.aabb_max[2] =
+                -std::numeric_limits<float>::infinity();
+            for (uint32_t inst_idx : c.instance_ids) {
+                if (inst_idx >= m.instances.size()) continue;
+                const InstanceInfo& inst = m.instances[inst_idx];
+                for (int a = 0; a < 3; ++a) {
+                    c.aabb_min[a] = std::min(c.aabb_min[a], inst.world_aabb_min[a]);
+                    c.aabb_max[a] = std::max(c.aabb_max[a], inst.world_aabb_max[a]);
+                }
+            }
+        }
+        uploadInstanceRecords(m);
+        host_->requestFrame();
+        return true;
+    }
+    return false;
+}
+
+bool ViewportCore::copyInstanceTrs(uint32_t object_id,
+                                   InstanceCompose::Trs& out,
+                                   uint32_t* session_model_id_out) const {
+    double placement[16];
+    if (!copyInstancePlacement(object_id, placement, session_model_id_out)) {
+        return false;
+    }
+    return InstanceCompose::decomposeTrs(placement, out);
+}
+
+bool ViewportCore::setInstanceTrs(uint32_t object_id, const InstanceCompose::Trs& trs) {
+    double placement[16];
+    InstanceCompose::composeTrs(trs, placement);
+    return setInstancePlacement(object_id, placement);
 }
 
 // ---- Camera math ----------------------------------------------------------
@@ -583,14 +655,17 @@ void ViewportCore::setStandardView(StandardView view) {
 
 void ViewportCore::setNavPreset(const char* name) {
     using B = MouseBtn; using M = NavMod;
-    if (name && std::strcmp(name, "rhino") == 0)
-        nav_bindings_ = { B::Right,  M::Plain,  B::Right,  M::Shift, B::Left,  M::Plain };
+    const B none = B::None;
+    if (name && std::strcmp(name, "bonsai") == 0)
+        nav_bindings_ = { B::Middle, M::Plain, B::Right, M::Plain, B::Middle, M::Shift, B::Left, M::Plain };
+    else if (name && std::strcmp(name, "rhino") == 0)
+        nav_bindings_ = { B::Right,  M::Plain, B::Right,  M::Shift, none, M::Plain, B::Left, M::Plain };
     else if (name && std::strcmp(name, "revit") == 0)
-        nav_bindings_ = { B::Middle, M::Shift, B::Middle, M::Plain,  B::Left,  M::Plain };
+        nav_bindings_ = { B::Middle, M::Shift, B::Middle, M::Plain,  none, M::Plain, B::Left, M::Plain };
     else if (name && std::strcmp(name, "web") == 0)
-        nav_bindings_ = { B::Left,   M::Plain,  B::Middle, M::Plain,  B::Right, M::Plain };
+        nav_bindings_ = { B::Left,   M::Plain, B::Middle, M::Plain,  none, M::Plain, B::Right, M::Plain };
     else  // blender (default)
-        nav_bindings_ = { B::Middle, M::Plain,  B::Middle, M::Shift, B::Left,  M::Plain };
+        nav_bindings_ = { B::Middle, M::Plain, B::Middle, M::Shift, none, M::Plain, B::Left, M::Plain };
 }
 
 void ViewportCore::setBackfaceCulling(bool enabled) {
@@ -916,7 +991,9 @@ struct FrameUniforms {
     _pad_xray_0:  f32,
     _pad_xray_1:  f32,
     _pad_xray_2:  f32,
-};
+)"
+VIEWPORT_FOG_WGSL_UNIFORM_FIELDS
+R"(};
 
 // Returns true if `world` lies on the positive (clipped-away) side of any
 // active section plane. Each plane is (n.xyz, d) and clips where
@@ -1074,18 +1151,12 @@ fn vs_main(@builtin(vertex_index) vid: u32) -> VsOut {
     return out;
 }
 
-// sRGB decode — used to undo wgpu's automatic linear→sRGB write encoding
-// on swap-chain BGRA8Unorm so the final bytes match what the GL backend
-// writes directly. The GL pipeline outputs to a non-sRGB FB and treats
-// every colour input as already-linear, so its bytes are exactly its
-// shader outputs. wgpu on the same swap chain auto-encodes, which makes
-// everything appear ~3× brighter unless we pre-decode once.
-fn srgbToLinear(s: vec3<f32>) -> vec3<f32> {
-    let lo = s / 12.92;
-    let hi = pow((s + 0.055) / 1.055, vec3<f32>(2.4));
-    return select(hi, lo, s <= vec3<f32>(0.04045));
-}
-
+// sRGB ↔ linear helpers + distance fog (see ViewportFogWgsl.h).
+)"
+VIEWPORT_FOG_WGSL_SRGB_TO_LINEAR
+VIEWPORT_FOG_WGSL_LINEAR_TO_SRGB
+VIEWPORT_FOG_WGSL_APPLY_FN
+R"(
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     if (is_section_clipped(in.world_pos)) { discard; }
@@ -1115,6 +1186,14 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         if ((flags & 1u) != 0u) { color = mix(color, vec3<f32>(0.2, 0.6, 1.0), 0.45); }
         if ((flags & 2u) != 0u) { color = mix(color, vec3<f32>(0.4, 0.8, 1.0), 0.40); }
     }
+
+    color = viewport_apply_distance_fog(
+        color,
+        in.world_pos,
+        u_frame.camera_pos.xyz,
+        u_frame.view_forward.xyz,
+        u_frame.fog_color.xyz,
+        u_frame.fog_params);
 
     // Cancel the swap chain's implicit linear→sRGB encoding so the final
     // bytes match the GL backend (see srgbToLinear above). Alpha is
@@ -1416,6 +1495,8 @@ bool ViewportCore::buildPipelines() {
     // Corner axis gizmo + orbit pivot indicator (shared desktop + web).
     // Also optional: a failure costs the indicator, not the viewport.
     axis_indicator_.init(device_, queue_, surface_view_format_, kViewportSampleCount);
+    grid_helper_.init(device_, queue_, surface_view_format_, kViewportSampleCount);
+    orientation_gizmo_.init(device_, queue_, surface_view_format_, kViewportSampleCount);
     return true;
 }
 
@@ -1544,6 +1625,13 @@ void ViewportCore::updateFrameUniforms() {
     }
     u.xray_alpha_cap = xray_alpha_cap_;
     u._pad_xray[0] = u._pad_xray[1] = u._pad_xray[2] = 0.0f;
+
+    const Eigen::Vector3f eye = orbitEye(camera_target_, camera_distance_,
+                                         camera_yaw_deg_, camera_pitch_deg_);
+    const Eigen::Vector3f target(camera_target_[0], camera_target_[1], camera_target_[2]);
+    const Eigen::Vector3f forward = (target - eye).normalized();
+    fog_.writeUniformTail(u.camera_pos, u.view_forward, u.fog_color, u.fog_params,
+                          eye, forward);
 
     wgpuQueueWriteBuffer(queue_, frame_uniform_buffer_, 0, &u, sizeof(u));
 }
@@ -2206,6 +2294,8 @@ void ViewportCore::shutdown() {
     if (main_pipeline_transparent_)  { wgpuRenderPipelineRelease(main_pipeline_transparent_); main_pipeline_transparent_ = nullptr; }
     section_gizmo_.destroy();
     axis_indicator_.destroy();
+    grid_helper_.destroy();
+    orientation_gizmo_.destroy();
     if (main_shader_module_)   { wgpuShaderModuleRelease(main_shader_module_);    main_shader_module_ = nullptr; }
     if (pipeline_layout_)      { wgpuPipelineLayoutRelease(pipeline_layout_);     pipeline_layout_ = nullptr; }
     if (model_bgl_)            { wgpuBindGroupLayoutRelease(model_bgl_);          model_bgl_ = nullptr; }
@@ -3911,6 +4001,42 @@ void ViewportCore::uploadStreamedMesh(const StreamedMesh& mesh) {
     staging.meshes[mesh.local_mesh_id] = info;
 }
 
+std::uint32_t ViewportCore::allocateSessionModelId() {
+    return next_session_model_id_++;
+}
+
+void ViewportCore::uploadStreamedInstanceWeb(const std::uint32_t session_model_id,
+                                             const std::uint32_t local_mesh_id,
+                                             const std::uint32_t object_id,
+                                             const std::uint32_t color_rgba8,
+                                             const double* transform) {
+    StreamedInstance instance_record{};
+    instance_record.session_model_id = session_model_id;
+    instance_record.local_mesh_id = local_mesh_id;
+    instance_record.object_id = object_id;
+    instance_record.color_override_rgba8 = color_rgba8;
+    for (int i = 0; i < 16; ++i) {
+        instance_record.transform[i] = transform[i];
+    }
+
+    auto staging_it = pending_direct_loads_.find(session_model_id);
+    if (staging_it != pending_direct_loads_.end()) {
+        const SidecarData& staging = *staging_it->second;
+        if (local_mesh_id < staging.meshes.size()) {
+            const MeshInfo& mesh = staging.meshes[local_mesh_id];
+            float matrix[16]{};
+            for (int i = 0; i < 16; ++i) {
+                matrix[i] = float(transform[i]);
+            }
+            InstanceCompose::worldAabbFromLocal(
+                mesh.local_aabb_min, mesh.local_aabb_max, matrix,
+                instance_record.world_aabb_min, instance_record.world_aabb_max);
+        }
+    }
+
+    uploadStreamedInstance(instance_record);
+}
+
 void ViewportCore::uploadStreamedInstance(const StreamedInstance& instance_record) {
     SidecarData& staging = getOrCreateDirectStaging(pending_direct_loads_, instance_record.session_model_id);
 
@@ -4444,22 +4570,41 @@ void ViewportCore::logSelectedObjectGuidWeb(std::uint32_t object_id) {
     InstanceCompose::InstanceLookup lk;
     if (!findInstance(object_id, lk)) return;  // empty pick / unknown id
     const std::uint32_t session_model_id = lk.session_model_id;
-    loadElementMetadataWeb(session_model_id, [this, object_id](bool ok) {
+    loadElementMetadataWeb(session_model_id, [this, object_id, session_model_id](bool ok) {
+        const int model_index = modelLoadIndex(session_model_id);
+        auto it = models_gpu_.find(session_model_id);
+        const int source_id = (it == models_gpu_.end()) ? -1 : it->second.web_source_id;
+        auto fire = [object_id](const char* guid, int model_index, int source_id) {
+            // Always surface the pick to JS. Host pages can resolve names from
+            // their own sidecar; the viewer element table may be empty for
+            // streamed geometry. 4-arg: object_id, guid, modelIndex, sourceId.
+            EM_ASM({
+                if (Module.__ifcvOnSelect)
+                    Module.__ifcvOnSelect($0, UTF8ToString($1), $2, $3);
+            }, object_id, guid, model_index, source_id);
+        };
         ElementRef e;
-        if (!ok || !elementForObject(object_id, e)) {
-            Log::warn() << "pick: no element metadata for object " << object_id;
+        if (ok && elementForObject(object_id, e)) {
+            Log::info() << "pick: object " << object_id << " GUID " << e.guid;
+            fire(e.guid.c_str(), e.model_index, e.source_id);
             return;
         }
-        Log::info() << "pick: object " << object_id << " GUID " << e.guid;
-        // Surface the selection to JS so host pages can react (e.g. show the
-        // GUID + model). Fires
-        // Module.__ifcvOnSelect(object_id, guid, modelIndex, sourceId).
-        // modelIndex is the load-order slot; sourceId is the byte-source the
-        // host added the model from, which is the one that cannot shift.
-        EM_ASM({
-            if (Module.__ifcvOnSelect)
-                Module.__ifcvOnSelect($0, UTF8ToString($1), $2, $3);
-        }, object_id, e.guid.c_str(), e.model_index, e.source_id);
+        if (!ok) {
+            Log::warn() << "pick: element metadata fetch failed for object " << object_id;
+            fire("", model_index, source_id);
+            return;
+        }
+        if (it != models_gpu_.end()) {
+            for (const auto& el : it->second.elements) {
+                if (el.object_id != object_id) continue;
+                Log::info() << "pick: object " << object_id
+                            << " ifc_id " << el.ifc_id << " (no sidecar GUID)";
+                fire("", model_index, source_id);
+                return;
+            }
+        }
+        Log::info() << "pick: object " << object_id << " not in element table";
+        fire("", model_index, source_id);
     });
 }
 #endif  // __EMSCRIPTEN__
@@ -4509,23 +4654,19 @@ void ViewportCore::streamingModelProgress(int idx, int& resident_chunks,
 
 namespace {
 
-// Resolve one element record against its model's string table. Offsets that run
-// past the table (or carry zero length) yield an empty string rather than a
-// fabricated one — the sidecar writes no string for an unnamed element.
+// v18 element records are pick identity only — GUID/Name/Type come from the
+// semantic store (RocksDB / IFC), not the sidecar string table.
 ViewportCore::ElementRef makeElementRef(const ModelGpuData& m, int model_index,
                                         const ElementTableRecord& e) {
-    auto str = [&m](std::uint32_t offset, std::uint32_t length) {
-        return (length > 0 && std::size_t(offset) + length <= m.string_table.size())
-                   ? m.string_table.substr(offset, length)
-                   : std::string();
-    };
     ViewportCore::ElementRef ref;
     ref.object_id   = e.object_id;
     ref.model_index = model_index;
     ref.source_id   = m.web_source_id;
-    ref.guid        = str(e.guid_offset, e.guid_length);
-    ref.name        = str(e.name_offset, e.name_length);
-    ref.type        = str(e.type_offset, e.type_length);
+    // v18 sidecar records are pick identity only; GUID/Name/Type come from
+    // the semantic store (RocksDB / IFC), not the sidecar string table.
+    ref.guid.clear();
+    ref.name.clear();
+    ref.type.clear();
     return ref;
 }
 
@@ -4553,24 +4694,13 @@ void ViewportCore::visitModelElements(
     auto it = models_gpu_.find(ids[std::size_t(model_index)]);
     if (it == models_gpu_.end()) return;
     const ModelGpuData& m = it->second;
-    auto slice = [&m](std::uint32_t offset, std::uint32_t length,
-                      const char*& out_ptr, std::uint32_t& out_len) {
-        // Out-of-range or zero-length offsets mean "no string was written".
-        if (length > 0 && std::size_t(offset) + length <= m.string_table.size()) {
-            out_ptr = m.string_table.data() + offset;
-            out_len = length;
-        } else {
-            out_ptr = nullptr;
-            out_len = 0;
-        }
-    };
     for (const ElementTableRecord& e : m.elements) {
         ElementSlices out;
         out.object_id = e.object_id;
         out.source_id = m.web_source_id;
-        slice(e.guid_offset, e.guid_length, out.guid, out.guid_len);
-        slice(e.name_offset, e.name_length, out.name, out.name_len);
-        slice(e.type_offset, e.type_length, out.type, out.type_len);
+        out.guid = nullptr; out.guid_len = 0;
+        out.name = nullptr; out.name_len = 0;
+        out.type = nullptr; out.type_len = 0;
         visit(out);
     }
 }
@@ -4615,26 +4745,13 @@ void ViewportCore::streamingByteProgress(std::uint64_t& total_bytes,
     }
 }
 
-void ViewportCore::finalizeModel(std::uint32_t session_model_id) {
-    auto it = pending_direct_loads_.find(session_model_id);
-    if (it == pending_direct_loads_.end()) {
-        Log::warn()
-            << "[wgpu direct] finalizeModel(" << session_model_id
-            << ") with no staged data; skipping";
-        return;
-    }
-    std::unique_ptr<SidecarData> staging_ptr = std::move(it->second);
-    pending_direct_loads_.erase(it);
-    SidecarData& sidecar_data = *staging_ptr;
-
+void ViewportCore::uploadStagedDirectLoad(std::uint32_t session_model_id,
+                                          const SidecarData& sidecar_data) {
     if (!device_ || !queue_) {
-        Log::warn() << "[wgpu direct] finalizeModel without an initialised device";
+        Log::warn() << "[wgpu direct] uploadStagedDirectLoad without an initialised device";
         return;
     }
     if (sidecar_data.meshes.empty() || sidecar_data.instances.empty()) {
-        Log::info() << "[wgpu direct] finalizeModel(" << session_model_id
-                    << "): empty staging (meshes=" << sidecar_data.meshes.size()
-                    << " instances=" << sidecar_data.instances.size() << ")";
         return;
     }
 
@@ -4644,21 +4761,21 @@ void ViewportCore::finalizeModel(std::uint32_t session_model_id) {
     // that to skip these chunks (they're already resident after the
     // applyStreamedChunk loop below).
     StreamingSidecar metadata;
-    metadata.meta = std::move(sidecar_data);
+    metadata.meta = sidecar_data;
     // Direct load: geometry is already in memory (uploaded below), streamed
     // from nothing — leave file_path empty so the streaming worker skips it.
     metadata.geometry_section_offset = 0;
     metadata.file_path.clear();
 
-    std::vector<std::uint8_t>  raw_vertices = std::move(metadata.meta.vertices);
-    std::vector<std::uint32_t> raw_indices  = std::move(metadata.meta.indices);
+    const std::vector<std::uint8_t>  raw_vertices = metadata.meta.vertices;
+    const std::vector<std::uint32_t> raw_indices  = metadata.meta.indices;
 
     applyCachedModel(session_model_id, std::move(metadata));
 
     auto model_it = models_gpu_.find(session_model_id);
     if (model_it == models_gpu_.end()) {
         Log::warn()
-            << "[wgpu direct] finalizeModel(" << session_model_id
+            << "[wgpu direct] uploadStagedDirectLoad(" << session_model_id
             << "): applyCachedModel produced no model entry";
         return;
     }
@@ -4694,7 +4811,7 @@ void ViewportCore::finalizeModel(std::uint32_t session_model_id) {
 
         if (!applyStreamedChunk(model_gpu_data, chunk_index, vbytes, indices)) {
             Log::warn()
-                << "[wgpu direct] finalizeModel(" << session_model_id
+                << "[wgpu direct] uploadStagedDirectLoad(" << session_model_id
                 << "): applyStreamedChunk failed on chunk " << chunk_index
                 << " (pool OOM?)";
             continue;
@@ -4703,12 +4820,49 @@ void ViewportCore::finalizeModel(std::uint32_t session_model_id) {
     }
 
     Log::info()
-        << "[wgpu direct] finalizeModel session_model_id=" << session_model_id
+        << "[wgpu direct] uploadStagedDirectLoad session_model_id=" << session_model_id
         << " meshes=" << model_gpu_data.meshes.size()
         << " instances=" << model_gpu_data.instances.size()
         << " chunks=" << chunks_uploaded << "/" << model_gpu_data.chunks.size()
         << " verts=" << raw_vertices.size() << "B"
         << " idx=" << raw_indices.size();
+}
+
+void ViewportCore::commitStreamedModel(std::uint32_t session_model_id, bool final_commit) {
+    auto it = pending_direct_loads_.find(session_model_id);
+    if (it == pending_direct_loads_.end()) {
+        if (final_commit) {
+            Log::warn()
+                << "[wgpu direct] commitStreamedModel(" << session_model_id
+                << ", final) with no staged data; skipping";
+        }
+        return;
+    }
+
+    const SidecarData& sidecar_data = *it->second;
+    if (sidecar_data.meshes.empty() || sidecar_data.instances.empty()) {
+        if (final_commit) {
+            pending_direct_loads_.erase(it);
+        }
+        return;
+    }
+
+    uploadStagedDirectLoad(session_model_id, sidecar_data);
+
+    if (final_commit) {
+        if (auto model_it = models_gpu_.find(session_model_id);
+            model_it != models_gpu_.end()) {
+            Log::info()
+                << "[wgpu direct] finalizeModel mid=" << session_model_id
+                << " meshes=" << model_it->second.meshes.size()
+                << " instances=" << model_it->second.instances.size();
+        }
+        pending_direct_loads_.erase(it);
+    }
+}
+
+void ViewportCore::finalizeModel(std::uint32_t session_model_id) {
+    commitStreamedModel(session_model_id, true);
 }
 
 // ===========================================================================
@@ -6591,6 +6745,70 @@ void ViewportCore::clearObjectColors() {
     host_->requestFrame();
 }
 
+void ViewportCore::hideObjects(const std::vector<std::uint32_t>& object_ids) {
+    size_t hidden = 0;
+    for (std::uint32_t id : object_ids) {
+        if (id == 0 || visibility_.isHidden(id)) continue;
+        visibility_.hide(id);
+        ++hidden;
+    }
+    if (hidden == 0) return;
+    Log::info().noquote().nospace() << "[wgpu] hid " << hidden << " object(s)";
+    host_->requestFrame();
+}
+
+void ViewportCore::showObjects(const std::vector<std::uint32_t>& object_ids) {
+    size_t shown = 0;
+    for (std::uint32_t id : object_ids) {
+        if (id == 0 || !visibility_.isHidden(id)) continue;
+        visibility_.show(id);
+        ++shown;
+    }
+    if (shown == 0) return;
+    Log::info().noquote().nospace() << "[wgpu] showed " << shown << " object(s)";
+    host_->requestFrame();
+}
+
+void ViewportCore::isolateObjects(const std::vector<std::uint32_t>& keep_ids) {
+    std::unordered_set<std::uint32_t> keep;
+    keep.reserve(keep_ids.size());
+    for (std::uint32_t id : keep_ids) {
+        if (id != 0) keep.insert(id);
+    }
+    if (keep.empty()) return;
+
+    size_t hidden = 0;
+    for (const auto& [session_model_id, m] : models_gpu_) {
+        if (m.hidden) continue;
+        for (const InstanceInfo& inst : m.instances) {
+            if (inst.object_id == 0) continue;
+            if (keep.find(inst.object_id) != keep.end()) continue;
+            if (visibility_.isHidden(inst.object_id)) continue;
+            visibility_.hide(inst.object_id);
+            ++hidden;
+        }
+    }
+    Log::info().noquote().nospace()
+        << "[wgpu] isolated " << keep.size() << " object(s), hid " << hidden;
+    host_->requestFrame();
+}
+
+void ViewportCore::selectObject(std::uint32_t object_id, bool add, bool remove) {
+    applyPickToSelection(object_id, add, remove);
+    host_->requestFrame();
+}
+
+void ViewportCore::selectObjects(const std::vector<std::uint32_t>& object_ids,
+                                 bool add, bool remove) {
+    applyMarqueeToSelection(object_ids, add, remove);
+}
+
+void ViewportCore::clearSelection() {
+    if (selection_.count() == 0 && selection_.activeId() == 0) return;
+    selection_.clear();
+    host_->requestFrame();
+}
+
 void ViewportCore::toggleXray() {
     constexpr float kXrayOnCap = 0.3f;
     xray_alpha_cap_ = (xray_alpha_cap_ < 1.0f) ? 1.0f : kXrayOnCap;
@@ -6598,6 +6816,78 @@ void ViewportCore::toggleXray() {
         << "[wgpu] x-ray " << (xray_alpha_cap_ < 1.0f ? "ON" : "OFF")
         << " (cap=" << xray_alpha_cap_ << ")";
     host_->requestFrame();
+}
+
+void ViewportCore::setGridVisible(bool visible) {
+    grid_helper_.setVisible(visible);
+    host_->requestFrame();
+}
+
+void ViewportCore::setFog(int mode, float near, float far, float density,
+                          float r, float g, float b) {
+    fog_.set(mode, near, far, density, r, g, b);
+    host_->requestFrame();
+}
+
+bool ViewportCore::gridVisible() const {
+    return grid_helper_.visible();
+}
+
+void ViewportCore::toggleGrid() {
+    setGridVisible(!gridVisible());
+}
+
+void ViewportCore::upsertViewportGrid(const ViewportGridSpec& spec) {
+    grid_helper_.upsertGrid(spec);
+    host_->requestFrame();
+}
+
+bool ViewportCore::removeViewportGrid(const std::string& id) {
+    const bool removed = grid_helper_.removeGrid(id);
+    if (removed) {
+        host_->requestFrame();
+    }
+    return removed;
+}
+
+void ViewportCore::clearViewportGrids() {
+    grid_helper_.clearGrids();
+    host_->requestFrame();
+}
+
+const std::vector<ViewportGridSpec>& ViewportCore::viewportGrids() const {
+    return grid_helper_.grids();
+}
+
+void ViewportCore::setWorldAxesVisible(bool visible) {
+    orientation_gizmo_.setWorldOriginVisible(visible);
+    host_->requestFrame();
+}
+
+bool ViewportCore::worldAxesVisible() const {
+    return orientation_gizmo_.worldOriginVisible();
+}
+
+void ViewportCore::toggleWorldAxes() {
+    setWorldAxesVisible(!worldAxesVisible());
+}
+
+void ViewportCore::setOrientationGizmoCorner(OrientationGizmoCorner corner) {
+    orientation_gizmo_.setCorner(corner);
+    host_->requestFrame();
+}
+
+OrientationGizmoCorner ViewportCore::orientationGizmoCorner() const {
+    return orientation_gizmo_.corner();
+}
+
+void ViewportCore::setOrientationGizmoVisible(bool visible) {
+    orientation_gizmo_.setCornerVisible(visible);
+    host_->requestFrame();
+}
+
+bool ViewportCore::orientationGizmoVisible() const {
+    return orientation_gizmo_.cornerVisible();
 }
 
 #if defined(__EMSCRIPTEN__)
@@ -7205,7 +7495,36 @@ void ViewportCore::pickSurfaceAtAsync(int x_pixels, int y_pixels,
 bool ViewportCore::pickMeshLocalAt(int x, int y, MeshLocalPick& out) {
     std::uint32_t obj_id = 0;
     Eigen::Vector3f world_pos, world_normal;
+#if defined(__EMSCRIPTEN__)
+    // GPU MapAsync + waitTickInstance deadlocks on web (see waitTickInstance).
+    // Measure / area tools need a pick on every click — use CPU raycast instead
+    // of the sync pickSurfaceAt path the desktop viewer uses.
+    if (configured_w_ <= 0 || configured_h_ <= 0 || models_gpu_.empty()) return false;
+    Eigen::Matrix4f view, proj;
+    buildViewProj(view, proj);
+    Eigen::Matrix4f inv_vp;
+    if (!tryInvert4f(proj * view, inv_vp)) return false;
+    const float ndc_x = (2.0f * float(x) / float(configured_w_)) - 1.0f;
+    const float ndc_y = 1.0f - (2.0f * float(y) / float(configured_h_));
+    const Eigen::Vector4f far_clip(ndc_x, ndc_y, 1.0f, 1.0f);
+    const Eigen::Vector4f far_w = inv_vp * far_clip;
+    if (std::abs(far_w.w()) < 1e-6f) return false;
+    const Eigen::Vector3f far_world = far_w.head<3>() / far_w.w();
+    const Eigen::Vector3f eye = orbitEye(
+        camera_target_, camera_distance_, camera_yaw_deg_, camera_pitch_deg_);
+    Eigen::Vector3f ray_dir = far_world - eye;
+    if (ray_dir.squaredNorm() < 1e-8f) return false;
+    ray_dir.normalize();
+    const float origin[3] = { eye.x(), eye.y(), eye.z() };
+    const float dir[3] = { ray_dir.x(), ray_dir.y(), ray_dir.z() };
+    RaycastHit hit;
+    if (!raycast(origin, dir, hit) || hit.object_id == 0) return false;
+    obj_id = hit.object_id;
+    world_pos    = Eigen::Vector3f(hit.world_pos[0], hit.world_pos[1], hit.world_pos[2]);
+    world_normal = Eigen::Vector3f(hit.world_normal[0], hit.world_normal[1], hit.world_normal[2]);
+#else
     if (!pickSurfaceAt(x, y, obj_id, world_pos, world_normal)) return false;
+#endif
 
     // Use the OUTER session_model_id (the live map key) rather than inst.session_model_id —
     // InstanceInfo::session_model_id is stale across sessions.
@@ -7424,6 +7743,57 @@ bool ViewportCore::raycast(const float origin[3], const float dir[3],
     out.world_normal[1] = best_normal[1];
     out.world_normal[2] = best_normal[2];
     return true;
+}
+
+bool ViewportCore::readbackMeshTriangles(std::uint32_t session_model_id,
+                                         std::uint32_t mesh_id,
+                                         MeshTriangles& out) const {
+    auto mit = models_gpu_.find(session_model_id);
+    if (mit == models_gpu_.end()) return false;
+    const ModelGpuData& model = mit->second;
+    if (mesh_id >= model.mesh_triangles_cache.size()) return false;
+    const auto& src = model.mesh_triangles_cache[mesh_id];
+    if (src.indices.empty() || src.positions.empty()) return false;
+    out = src;
+    return true;
+}
+
+bool ViewportCore::meshLocalToGlobal(std::uint32_t object_id,
+                                     const float mesh_local[3],
+                                     double global_out[3]) const {
+    for (const auto& [session_model_id, model] : models_gpu_) {
+        (void)session_model_id;
+        auto it = model.object_id_to_instance.find(object_id);
+        if (it == model.object_id_to_instance.end()) continue;
+        const InstanceInfo& inst = model.instances[it->second];
+        using Mat4dCol = Eigen::Matrix<double, 4, 4, Eigen::ColMajor>;
+        const Eigen::Matrix4d P =
+            Eigen::Map<const Mat4dCol>(inst.placement_transformation);
+        const Eigen::Vector4d local(static_cast<double>(mesh_local[0]),
+                                    static_cast<double>(mesh_local[1]),
+                                    static_cast<double>(mesh_local[2]),
+                                    1.0);
+        const Eigen::Vector3d global =
+            (model.coordinate_operation_meters * P * local).head<3>();
+        global_out[0] = global.x();
+        global_out[1] = global.y();
+        global_out[2] = global.z();
+        return true;
+    }
+    return false;
+}
+
+ViewportCore::OverlayGpuContext ViewportCore::overlayGpuContext() const {
+    OverlayGpuContext ctx;
+    ctx.instance       = instance_;
+    ctx.device         = device_;
+    ctx.queue          = queue_;
+    // Overlays render into the same sRGB surface view as the main pass
+    // (see render() — surface_view_format_ on web canvas). Using the
+    // raw surface_format_ here breaks label/line passes on Emscripten.
+    ctx.surface_format = surface_view_format_;
+    ctx.sample_count   = int(kViewportSampleCount);
+    return ctx;
 }
 
 // ===========================================================================
@@ -8034,6 +8404,23 @@ void ViewportCore::render() {
 
     WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(device_, nullptr);
 
+    int viewport_w_px = 0, viewport_h_px = 0;
+    host_->framebufferSize(viewport_w_px, viewport_h_px);
+    const int dpr_int = std::max(1, int(host_->dpr()));
+
+    OverlayFrame overlay_frame;
+    overlay_frame.view_proj          = vp_this_frame;
+    overlay_frame.camera_target      = Eigen::Vector3f(camera_target_[0],
+                                                       camera_target_[1],
+                                                       camera_target_[2]);
+    overlay_frame.camera_distance    = camera_distance_;
+    overlay_frame.camera_yaw_deg     = camera_yaw_deg_;
+    overlay_frame.camera_pitch_deg   = camera_pitch_deg_;
+    overlay_frame.camera_fov_y_deg   = camera_fov_y_deg_;
+    overlay_frame.viewport_w_px      = viewport_w_px;
+    overlay_frame.viewport_h_px      = viewport_h_px;
+    overlay_frame.device_pixel_ratio = dpr_int;
+
     WGPURenderPassColorAttachment color = {};
     color.view          = msaa_color_view_;
     color.resolveTarget = view;
@@ -8071,6 +8458,15 @@ void ViewportCore::render() {
 
     WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &pass_desc);
 
+    // Ground grid + world-origin axes under scene geometry (depth-tested).
+    const Eigen::Vector3f grid_eye = orbitEye(camera_target_, camera_distance_,
+                                                camera_yaw_deg_, camera_pitch_deg_);
+    const Eigen::Vector3f grid_target(camera_target_[0], camera_target_[1], camera_target_[2]);
+    const Eigen::Vector3f grid_forward = (grid_target - grid_eye).normalized();
+    grid_helper_.encode(pass, vp_this_frame, fog_, grid_eye, grid_forward,
+                        viewport_w_px, viewport_h_px, dpr_int);
+    orientation_gizmo_.encodeWorldOrigin(pass, overlay_frame);
+
     // Two-pass main render: opaque first, then transparent.
     if (main_pipeline_ && main_pipeline_no_cull_ && main_pipeline_transparent_
         && frame_bind_group_ && !models_gpu_.empty()) {
@@ -8104,26 +8500,7 @@ void ViewportCore::render() {
         }
     }
 
-    // Build the per-frame OverlayFrame snapshot.
-    int viewport_w_px = 0, viewport_h_px = 0;
-    host_->framebufferSize(viewport_w_px, viewport_h_px);
-    const int dpr_int = std::max(1, int(host_->dpr()));
-
-    OverlayFrame overlay_frame;
-    overlay_frame.view_proj          = vp_this_frame;
-    overlay_frame.camera_target      = Eigen::Vector3f(camera_target_[0],
-                                                       camera_target_[1],
-                                                       camera_target_[2]);
-    overlay_frame.camera_distance    = camera_distance_;
-    overlay_frame.camera_yaw_deg     = camera_yaw_deg_;
-    overlay_frame.camera_pitch_deg   = camera_pitch_deg_;
-    overlay_frame.camera_fov_y_deg   = camera_fov_y_deg_;
-    overlay_frame.viewport_w_px      = viewport_w_px;
-    overlay_frame.viewport_h_px      = viewport_h_px;
-    overlay_frame.device_pixel_ratio = dpr_int;
-
-    // Section-plane gizmo — shared renderer, drawn for desktop + web from here.
-    // (The desktop's OverlayRenderer no longer draws it, to avoid doubling.)
+    // Section-plane gizmo (desktop + web).
     section_gizmo_.encode(pass, vp_this_frame, section_planes_,
                           viewport_w_px, viewport_h_px, dpr_int, section_selected_index_);
 
@@ -8157,6 +8534,7 @@ void ViewportCore::render() {
     // Corner axis gizmo on the resolved surface — shared renderer, ahead of the
     // host's own post-main overlays so marquee / labels still stack on top.
     axis_indicator_.encodeCornerAxis(enc, view, overlay_frame);
+    orientation_gizmo_.encodeCorner(enc, view, overlay_frame);
 
     // Remaining post-main overlays (marquee, labels) on the resolved surface.
     // QtViewportHost forwards to overlays_.X(); the web host no-ops.
