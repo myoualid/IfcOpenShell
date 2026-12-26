@@ -78,7 +78,7 @@ SidecarData buildFixture() {
     sd.project_length_to_meters = 0.001;
     sd.map_unit_to_meters       = 1.0;
 
-    sd.string_table = std::string("\0Wall\0Slab\0", 11);
+    sd.string_table.clear();
     sd.elements.resize(2);
     for (size_t i = 0; i < sd.elements.size(); ++i) {
         sd.elements[i].object_id = uint32_t(100 + i);

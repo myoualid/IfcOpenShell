@@ -90,20 +90,14 @@ std::optional<express::base> ElementRegistry::findEntity(uint32_t object_id) con
 
 void ElementRegistry::onSidecarElementsReady(uint32_t /*session_model_id*/,
                                              std::vector<ElementTableRecord> elements,
-                                             std::string string_table) {
-    auto string_from_table = [&](uint32_t offset, uint32_t length) -> QString {
-        if (length == 0 || offset + length > string_table.size()) return {};
-        return QString::fromStdString(string_table.substr(offset, length));
-    };
-
+                                             std::string /*string_table*/) {
+    // v18 sidecar carries pick identity only. Labels come from the IFC/RDB
+    // data source (streamedElementsReady or instance_by_id).
     for (const auto& packed_element : elements) {
         BasicElementInfo info;
         info.object_id = packed_element.object_id;
         info.session_model_id = packed_element.session_model_id;
         info.ifc_id = packed_element.ifc_id;
-        info.guid = string_from_table(packed_element.guid_offset, packed_element.guid_length);
-        info.name = string_from_table(packed_element.name_offset, packed_element.name_length);
-        info.type = string_from_table(packed_element.type_offset, packed_element.type_length);
         elements_[info.object_id] = info;
     }
 }

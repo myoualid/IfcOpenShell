@@ -90,12 +90,16 @@
   <button data-act="showall" title="Show all (Alt+H)">Show all</button>
   <button data-act="xray"    id="xray-btn" title="X-ray — translucent everything (Alt+X)">X-ray</button>
   <span class="sep"></span>
+  <button data-act="grid"    id="grid-btn" title="Toggle ground grid">Grid</button>
+  <button data-act="axes"    id="axes-btn" title="Toggle world RGB axes">Axes</button>
+  <span class="sep"></span>
   <button data-act="section" id="section-btn" title="Section tool — click a surface to cut (K)">Section</button>
   <button data-act="clearcut" title="Clear all section cuts (Shift+K)">Clear cuts</button>
 </div>
 <div id="status">Starting…</div>
 
 <script src="IfcViewerWeb.js"></script>
+<script src="orientation-gizmo.js"></script>
 <script src="ifcviewer.js"></script>
 <script>
   var statusEl = document.getElementById('status');
@@ -201,6 +205,8 @@
       var M = viewer.module;
       syncButton('fly-btn', M._fly_is_active_c && M._fly_is_active_c());
       syncButton('xray-btn', M._xray_is_active_c && M._xray_is_active_c());
+      syncButton('grid-btn', M._grid_is_visible_c && M._grid_is_visible_c());
+      syncButton('axes-btn', M._world_axes_is_visible_c && M._world_axes_is_visible_c());
       syncButton('section-btn', M._section_is_active_c && M._section_is_active_c());
     },
   }).then(function (viewer) {
@@ -235,6 +241,8 @@
         else if (act === 'isolate') M._isolate_selected_c();
         else if (act === 'showall') M._show_all_c();
         else if (act === 'xray')    M._toggle_xray_c();
+        else if (act === 'grid')    M._toggle_grid_c();
+        else if (act === 'axes')    M._toggle_world_axes_c();
         else if (act === 'section') M._toggle_section_c();
         else if (act === 'clearcut') M._clear_section_c();
         else if (view !== null)     M._standard_view_c(parseInt(view, 10));

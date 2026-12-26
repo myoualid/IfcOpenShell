@@ -30,33 +30,36 @@
 
 #include "ViewportHost.h"
 
+#include "OverlayFrame.h"
+
 #include <string>
+
+class MeasureToolHost;
 
 class WebViewportHost final : public ViewportHost {
 public:
-    // `canvas_selector` is the CSS selector for the host <canvas> (e.g.
-    // "#viewer-canvas" — matches the host page (web/ifcviewer.js)). The string is stored;
-    // it must outlive the host.
     explicit WebViewportHost(std::string canvas_selector);
+
+    void setMeasureTools(MeasureToolHost* host) { measure_host_ = host; }
 
     WGPUSurface createSurface(WGPUInstance instance) override;
     void  framebufferSize(int& width_px, int& height_px) const override;
     float dpr() const override;
-    // Sets request_frame_pending_ so the RAF callback knows to render
-    // on the next browser tick. The actual frame scheduling is done by
-    // the main_web.cpp loop; this avoids spamming RAF callbacks when
-    // multiple sources request a frame in the same tick.
     void  requestFrame() override;
     void  quit() override;
 
-    // True when ViewportCore has asked for a frame since the last one
-    // was rendered. The main loop clears this before invoking
-    // core.render().
+    void encodeOverlaysInMainPass(WGPURenderPassEncoder pass,
+                                  const OverlayFrame& frame) override;
+    void encodeOverlaysPostMain(WGPUCommandEncoder enc,
+                                WGPUTextureView surface_view,
+                                const OverlayFrame& frame) override;
+
     bool consumeFrameRequest();
 
 private:
-    std::string canvas_selector_;
-    bool        request_frame_pending_ = true;  // arm an initial frame
+    std::string      canvas_selector_;
+    MeasureToolHost* measure_host_ = nullptr;
+    bool             request_frame_pending_ = true;
 };
 
 #endif  // WEBVIEWPORTHOST_H

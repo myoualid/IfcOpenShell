@@ -321,12 +321,9 @@ struct ModelGpuData {
     // from different files at once, mirroring the desktop per-model path.
     int         web_source_id = 0;
 
-    // v15 element metadata (web, on-demand). The IFC element metadata
-    // (elements + string_table — names/GUIDs, for UI/picking, never
-    // rendering) lives in a separate file block fetched only when a consumer
-    // asks, so first paint doesn't wait on it. Empty until
-    // loadElementMetadataWeb fetches [element_metadata_comp_offset, +bytes) and parses
-    // it; element_metadata_loaded latches so it fetches at most once.
+    // v18 element pick-identity table. string_table stays in the block layout
+    // but is always empty — GUID/Name/Type live in RocksDB / IFC.
+    // (elements + string_table block; labels not stored in sidecar)
     std::vector<ElementTableRecord> elements;
     std::string                    string_table;
     // v16: the element metadata block is a single zstd frame at

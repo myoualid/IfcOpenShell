@@ -91,7 +91,11 @@ static constexpr uint32_t SIDECAR_MAGIC   = 0x49465657;  // "IFVW"
 //       back-compat: regenerate sidecars.
 // v17 = Removes unused element hierarchy metadata. No back-compat: regenerate
 //       sidecars.
-static constexpr uint32_t SIDECAR_VERSION = 17;
+// v18 = Element table is pick identity only (object_id, session_model_id,
+//       ifc_id). GUID / Name / Type strings move to the RocksDB semantic store.
+//       Element string table is always empty. No back-compat: regenerate
+//       sidecars.
+static constexpr uint32_t SIDECAR_VERSION = 18;
 static constexpr uint32_t SIDECAR_ENDIAN  = 0x01020304;
 
 // Chunk table-of-contents entry (v16).  A chunk is a CONTIGUOUS range of meshes
@@ -111,18 +115,12 @@ struct SidecarChunk {
     uint64_t i_raw_size;
 };
 
-// Fixed-size element record.  Strings are stored as (offset, length) pairs
-// into a separate string table.
+// Fixed-size element record (v18): pick identity only. Labels / attributes
+// come from the RocksDB (or STEP) semantic backend via ifcopenshell.
 struct ElementTableRecord {
     uint32_t object_id;
     uint32_t session_model_id;
     int32_t  ifc_id;
-    uint32_t guid_offset;
-    uint32_t guid_length;
-    uint32_t name_offset;
-    uint32_t name_length;
-    uint32_t type_offset;
-    uint32_t type_length;
 };
 
 // Everything needed to display an already-tessellated model without
@@ -150,7 +148,8 @@ struct SidecarData {
     double   map_unit_to_meters       = 1.0;
     uint32_t has_coordinate_operation = 0;
 
-    // Element metadata.
+    // Element pick-identity table (v18). string_table remains in the on-disk
+    // block layout but is always empty — semantic labels live in RocksDB.
     std::vector<ElementTableRecord> elements;
     std::string               string_table;
 

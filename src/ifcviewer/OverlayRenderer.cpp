@@ -20,14 +20,7 @@
 #include "OverlayRenderer.h"
 
 #include "CameraMath.h"
-
-#include <QFont>
-#include <QFontMetrics>
-#include <QImage>
-#include <QPainter>
-#include <QSet>
-#include <QStringList>
-#include <QtMath>
+#include "OverlayTextRaster.h"
 
 #include <algorithm>
 #include <array>
@@ -398,7 +391,6 @@ void OverlayRenderer::destroy() {
     if (axis_bind_group_)         { wgpuBindGroupRelease(axis_bind_group_);              axis_bind_group_ = nullptr; }
     if (axis_pivot_pipeline_)     { wgpuRenderPipelineRelease(axis_pivot_pipeline_);     axis_pivot_pipeline_ = nullptr; }
     if (axis_pivot_xray_pipeline_){ wgpuRenderPipelineRelease(axis_pivot_xray_pipeline_); axis_pivot_xray_pipeline_ = nullptr; }
-    if (axis_corner_pipeline_)    { wgpuRenderPipelineRelease(axis_corner_pipeline_);    axis_corner_pipeline_ = nullptr; }
     if (axis_shader_module_)      { wgpuShaderModuleRelease(axis_shader_module_);        axis_shader_module_ = nullptr; }
     if (axis_pipeline_layout_)    { wgpuPipelineLayoutRelease(axis_pipeline_layout_);    axis_pipeline_layout_ = nullptr; }
     if (axis_bgl_)                { wgpuBindGroupLayoutRelease(axis_bgl_);               axis_bgl_ = nullptr; }
@@ -612,36 +604,7 @@ bool OverlayRenderer::buildAxisIndicator() {
                 "ifcviewer-wgpu.axis_pivot_xray_pipeline",
                 axis_pivot_xray_pipeline_);
 
-    // Corner: resolved surface, no depth, sampleCount=1.
-    {
-        WGPUColorTargetState ct = {};
-        ct.format    = surface_format_;
-        ct.blend     = &blend;
-        ct.writeMask = WGPUColorWriteMask_All;
-
-        WGPUFragmentState frag = {};
-        frag.module      = axis_shader_module_;
-        frag.entryPoint  = svFromCStr("fs_main");
-        frag.targetCount = 1;
-        frag.targets     = &ct;
-
-        WGPURenderPipelineDescriptor rp_desc = {};
-        rp_desc.layout              = axis_pipeline_layout_;
-        rp_desc.label               = svFromCStr("ifcviewer-wgpu.axis_corner_pipeline");
-        rp_desc.vertex.module       = axis_shader_module_;
-        rp_desc.vertex.entryPoint   = svFromCStr("vs_main");
-        rp_desc.vertex.bufferCount  = 1;
-        rp_desc.vertex.buffers      = &vbl;
-        rp_desc.fragment            = &frag;
-        rp_desc.primitive.topology  = WGPUPrimitiveTopology_TriangleList;
-        rp_desc.primitive.cullMode  = WGPUCullMode_None;
-        rp_desc.multisample.count   = 1;
-        rp_desc.multisample.mask    = 0xFFFFFFFFu;
-        axis_corner_pipeline_ = wgpuDeviceCreateRenderPipeline(device_, &rp_desc);
-    }
-
-    return axis_pivot_pipeline_ && axis_pivot_xray_pipeline_
-        && axis_corner_pipeline_;
+    return axis_pivot_pipeline_ && axis_pivot_xray_pipeline_;
 }
 
 void OverlayRenderer::encodePivot(WGPURenderPassEncoder pass,
@@ -651,7 +614,7 @@ void OverlayRenderer::encodePivot(WGPURenderPassEncoder pass,
     if (f.viewport_h_px <= 0) return;
 
     // Arm length = 30 logical px projected into world at the pivot's distance.
-    const float fovy_rad        = qDegreesToRadians(f.camera_fov_y_deg);
+    const float fovy_rad        = f.camera_fov_y_deg * float(M_PI) / 180.0f;
     const float world_per_pixel = f.camera_distance * std::tan(fovy_rad * 0.5f)
                                   * 2.0f / float(f.viewport_h_px);
     const float arm_pixels = 30.0f * float(f.device_pixel_ratio);
@@ -683,69 +646,6 @@ void OverlayRenderer::encodePivot(WGPURenderPassEncoder pass,
     wgpuRenderPassEncoderSetPipeline(pass, axis_pivot_pipeline_);
     wgpuRenderPassEncoderSetBindGroup(pass, 0, axis_bind_group_, 1, &visible_off);
     wgpuRenderPassEncoderDraw(pass, 18, 1, 0, 0);
-}
-
-void OverlayRenderer::encodeCornerAxis(WGPUCommandEncoder enc,
-                                           WGPUTextureView surface_view,
-                                           const OverlayFrame& f) {
-    if (!axis_corner_pipeline_ || !surface_view) return;
-    const int dpr = std::max(1, f.device_pixel_ratio);
-    const uint32_t gizmo_size = uint32_t(110 * dpr);
-    const uint32_t margin     = uint32_t(10 * dpr);
-    if (gizmo_size == 0 || f.viewport_w_px <= 0 || f.viewport_h_px <= 0) return;
-    // Bottom-left in WebGPU framebuffer space (y down).
-    const uint32_t fb_h = uint32_t(f.viewport_h_px);
-    if (gizmo_size + margin > fb_h) return;
-    const uint32_t y = fb_h - margin - gizmo_size;
-
-    // Independent ortho projection from the camera's direction. Near the
-    // poles the up axis collapses against the look direction, so swap to
-    // Y-up there — mirrors buildViewProj's identical fix on the viewport.
-    const float yaw_rad   = qDegreesToRadians(f.camera_yaw_deg);
-    const float pitch_rad = qDegreesToRadians(f.camera_pitch_deg);
-    const Eigen::Vector3f eye_dir(std::cos(pitch_rad) * std::cos(yaw_rad),
-                            std::cos(pitch_rad) * std::sin(yaw_rad),
-                            std::sin(pitch_rad));
-    const Eigen::Vector3f world_up = (std::abs(f.camera_pitch_deg) >= 89.0f)
-                                 ? Eigen::Vector3f(0.0f, 1.0f, 0.0f)
-                                 : Eigen::Vector3f(0.0f, 0.0f, 1.0f);
-    const Eigen::Matrix4f gv = lookAtRH(eye_dir * 3.0f, Eigen::Vector3f::Zero(), world_up);
-    const Eigen::Matrix4f gp = orthoGL(-1.4f, 1.4f, -1.4f, 1.4f, 0.1f, 10.0f);
-    Eigen::Matrix4f z_remap = Eigen::Matrix4f::Identity();
-    z_remap(2, 2) = 0.5f;
-    z_remap(2, 3) = 0.5f;
-    const Eigen::Matrix4f mvp = z_remap * gp * gv;
-
-    uint8_t slot[256];
-    const float line_w = 2.5f * float(dpr);
-    packAxisUniform(slot, mvp, Eigen::Vector3f(0, 0, 0), 1.0f, 1.0f, line_w,
-                    float(gizmo_size), float(gizmo_size));
-    const uint32_t slot_offset = 0u;
-    wgpuQueueWriteBuffer(queue_, axis_uniform_buffer_, slot_offset, slot, sizeof(slot));
-
-    WGPURenderPassColorAttachment color = {};
-    color.view       = surface_view;
-    color.loadOp     = WGPULoadOp_Load;
-    color.storeOp    = WGPUStoreOp_Store;
-    color.clearValue = { 0.0, 0.0, 0.0, 1.0 };
-    color.depthSlice = WGPU_DEPTH_SLICE_UNDEFINED;
-
-    WGPURenderPassDescriptor pass_desc = {};
-    pass_desc.colorAttachmentCount = 1;
-    pass_desc.colorAttachments     = &color;
-    pass_desc.label                = svFromCStr("ifcviewer-wgpu.corner_axis_pass");
-
-    WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &pass_desc);
-    wgpuRenderPassEncoderSetViewport(pass, float(margin), float(y),
-                                     float(gizmo_size), float(gizmo_size),
-                                     0.0f, 1.0f);
-    wgpuRenderPassEncoderSetPipeline(pass, axis_corner_pipeline_);
-    wgpuRenderPassEncoderSetVertexBuffer(pass, 0, axis_vertex_buffer_, 0,
-                                         WGPU_WHOLE_SIZE);
-    wgpuRenderPassEncoderSetBindGroup(pass, 0, axis_bind_group_, 1, &slot_offset);
-    wgpuRenderPassEncoderDraw(pass, 18, 1, 0, 0);
-    wgpuRenderPassEncoderEnd(pass);
-    wgpuRenderPassEncoderRelease(pass);
 }
 
 // -----------------------------------------------------------------------------
@@ -1733,10 +1633,10 @@ bool OverlayRenderer::buildLabels() {
 }
 
 void OverlayRenderer::releaseLabelTextures() {
-    for (auto it = label_tex_cache_.begin(); it != label_tex_cache_.end(); ++it) {
-        if (it.value().bind_group) wgpuBindGroupRelease(it.value().bind_group);
-        if (it.value().view)       wgpuTextureViewRelease(it.value().view);
-        if (it.value().texture)    wgpuTextureRelease(it.value().texture);
+    for (auto& entry : label_tex_cache_) {
+        if (entry.second.bind_group) wgpuBindGroupRelease(entry.second.bind_group);
+        if (entry.second.view)       wgpuTextureViewRelease(entry.second.view);
+        if (entry.second.texture)    wgpuTextureRelease(entry.second.texture);
     }
     label_tex_cache_.clear();
 }
@@ -1745,66 +1645,26 @@ void OverlayRenderer::setOverlayLabels(const std::vector<Label>& labels) {
     labels_ = labels;
 }
 
-void OverlayRenderer::setHudText(const QString& text) {
+void OverlayRenderer::setHudText(const std::string& text) {
     hud_text_ = text;
 }
 
 OverlayRenderer::LabelTexture*
-OverlayRenderer::getOrCreateLabelTexture(const QString& cache_key,
-                                             const QString& text,
+OverlayRenderer::getOrCreateLabelTexture(const std::string& cache_key,
+                                             const std::string& text,
                                              int font_pt,
                                              int dpr) {
     auto it = label_tex_cache_.find(cache_key);
-    if (it != label_tex_cache_.end()) return &it.value();
+    if (it != label_tex_cache_.end()) return &it->second;
 
-    // Rasterise: dark-grey rounded background (matches GL's #141414) +
-    // white antialiased text. Pixel-size everything by `dpr` so the
-    // texture is sharp on HiDPI surfaces.
-    QFont font;
-    font.setPointSize(font_pt);
-    font.setStyleHint(QFont::SansSerif);
-    QFontMetrics fm(font);
-    const QStringList lines = text.split('\n');
-    int text_w_logical = 0;
-    for (const auto& ln : lines) {
-        text_w_logical = std::max(text_w_logical, fm.horizontalAdvance(ln));
-    }
-    const int line_h_logical = fm.height();
-    const int text_h_logical = line_h_logical * lines.size();
-    const int pad_x_logical  = 6;
-    const int pad_y_logical  = 3;
-    const int w_logical = text_w_logical + 2 * pad_x_logical;
-    const int h_logical = text_h_logical + 2 * pad_y_logical;
-    const int w_px = std::max(1, w_logical * dpr);
-    const int h_px = std::max(1, h_logical * dpr);
-
-    QImage img(w_px, h_px, QImage::Format_RGBA8888_Premultiplied);
-    img.setDevicePixelRatio(dpr);
-    img.fill(Qt::transparent);
-    {
-        QPainter painter(&img);
-        painter.setRenderHint(QPainter::Antialiasing, true);
-        painter.setRenderHint(QPainter::TextAntialiasing, true);
-        // Background: opaque dark-grey, no border.
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(QColor(20, 20, 20, 235));
-        painter.drawRoundedRect(QRect(0, 0, w_logical, h_logical), 3, 3);
-        // Text: white.
-        painter.setPen(Qt::white);
-        painter.setFont(font);
-        painter.drawText(QRect(pad_x_logical, pad_y_logical,
-                               text_w_logical, text_h_logical),
-                         Qt::AlignLeft | Qt::AlignTop, text);
+    const OverlayTextRasterResult raster =
+        rasterizeOverlayLabelText(text, font_pt, dpr);
+    if (raster.rgba.empty() || raster.width_px <= 0 || raster.height_px <= 0) {
+        return nullptr;
     }
 
-    // Convert QImage's row layout (BGRA in Premultiplied? actually RGBA8888
-    // is byte-order RGBA, so safe) into a wgpu-friendly tightly-packed
-    // buffer with bytesPerRow padded to a 256-byte multiple (wgpu copy
-    // alignment requirement only for B2T, but Queue.writeTexture has the
-    // same constraint via bytesPerRow alignment to 256 when used with
-    // wgpuQueueWriteTexture? — actually wgpuQueueWriteTexture has NO 256
-    // alignment requirement, only buffer-based copies do). So we can pass
-    // img.bits() directly with bytesPerRow = w_px * 4.
+    const int w_px = raster.width_px;
+    const int h_px = raster.height_px;
 
     LabelTexture entry;
     entry.width_px  = w_px;
@@ -1829,7 +1689,7 @@ OverlayRenderer::getOrCreateLabelTexture(const QString& cache_key,
     layout.bytesPerRow  = uint32_t(w_px) * 4;
     layout.rowsPerImage = uint32_t(h_px);
     WGPUExtent3D extent = { uint32_t(w_px), uint32_t(h_px), 1 };
-    wgpuQueueWriteTexture(queue_, &dst, img.constBits(),
+    wgpuQueueWriteTexture(queue_, &dst, raster.rgba.data(),
                           size_t(w_px) * size_t(h_px) * 4,
                           &layout, &extent);
 
@@ -1856,15 +1716,15 @@ OverlayRenderer::getOrCreateLabelTexture(const QString& cache_key,
     bgd.label      = svFromCStr("ifcviewer-wgpu.label_bind_group");
     entry.bind_group = wgpuDeviceCreateBindGroup(device_, &bgd);
 
-    auto inserted = label_tex_cache_.insert(cache_key, entry);
-    return &inserted.value();
+    auto inserted = label_tex_cache_.emplace(cache_key, entry);
+    return &inserted.first->second;
 }
 
 void OverlayRenderer::encodeLabels(WGPUCommandEncoder enc,
                                        WGPUTextureView surface_view,
                                        const OverlayFrame& f) {
     if (!label_pipeline_ || !surface_view) return;
-    if (labels_.empty() && hud_text_.isEmpty()) {
+    if (labels_.empty() && hud_text_.empty()) {
         // Selection cleared / tool exited — drop the cache so we don't
         // pin GPU memory for unreferenced strings until destroy().
         releaseLabelTextures();
@@ -1880,7 +1740,7 @@ void OverlayRenderer::encodeLabels(WGPUCommandEncoder enc,
     // stale entries afterwards — measure tools push a new string per
     // object on every selection mutation, so without pruning the cache
     // grows by O(selections_seen) over the session.
-    QSet<QString> used_keys;
+    std::unordered_set<std::string> used_keys;
 
     // Resolve each label/HUD to (bind_group, NDC quad), expanding into
     // the per-frame vertex buffer. Store the WGPUBindGroup handle by
@@ -1924,7 +1784,7 @@ void OverlayRenderer::encodeLabels(WGPUCommandEncoder enc,
          || ndc_y < -1.0f || ndc_y > 1.0f) continue;
         const float sx_phys = (ndc_x * 0.5f + 0.5f) * w_phys;
         const float sy_phys = (1.0f - (ndc_y * 0.5f + 0.5f)) * h_phys;
-        const QString key = QStringLiteral("L9:") + lbl.text;
+        const std::string key = "L9:" + lbl.text;
         used_keys.insert(key);
         LabelTexture* tex = getOrCreateLabelTexture(key, lbl.text, 9, dpr);
         if (!tex) continue;
@@ -1943,8 +1803,8 @@ void OverlayRenderer::encodeLabels(WGPUCommandEncoder enc,
     }
 
     // HUD: top-left, point size 11 (matches GL OverlayRenderer).
-    if (!hud_text_.isEmpty()) {
-        const QString key = QStringLiteral("H11:") + hud_text_;
+    if (!hud_text_.empty()) {
+        const std::string key = "H11:" + hud_text_;
         used_keys.insert(key);
         LabelTexture* tex = getOrCreateLabelTexture(key, hud_text_, 11, dpr);
         if (tex) {
@@ -2008,13 +1868,13 @@ void OverlayRenderer::encodeLabels(WGPUCommandEncoder enc,
     // the session.
     if (label_tex_cache_.size() > used_keys.size()) {
         for (auto it = label_tex_cache_.begin(); it != label_tex_cache_.end(); ) {
-            if (used_keys.contains(it.key())) {
+            if (used_keys.count(it->first)) {
                 ++it;
                 continue;
             }
-            if (it.value().bind_group) wgpuBindGroupRelease(it.value().bind_group);
-            if (it.value().view)       wgpuTextureViewRelease(it.value().view);
-            if (it.value().texture)    wgpuTextureRelease(it.value().texture);
+            if (it->second.bind_group) wgpuBindGroupRelease(it->second.bind_group);
+            if (it->second.view)       wgpuTextureViewRelease(it->second.view);
+            if (it->second.texture)    wgpuTextureRelease(it->second.texture);
             it = label_tex_cache_.erase(it);
         }
     }

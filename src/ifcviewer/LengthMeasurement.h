@@ -20,11 +20,10 @@
 #ifndef WGPULENGTHMEASUREMENT_H
 #define WGPULENGTHMEASUREMENT_H
 
-#include "ViewportWindow.h"
-
-#include <QString>
+#include "MeasureToolViewport.h"
 
 #include <array>
+#include <string>
 #include <vector>
 
 // Click-to-place length / angle / area measurement for the wgpu viewport.
@@ -49,27 +48,21 @@ class LengthMeasurement {
 public:
     LengthMeasurement();
 
-    // Pixel coords are physical (post-DPR). `alt` is currently unused
-    // (kept for API symmetry with the Area tool).
-    void onPick(ViewportWindow& vp, int x_phys, int y_phys, bool alt);
-    void removeLastPoint(ViewportWindow& vp);
-    void clear(ViewportWindow& vp);
+    void onPick(MeasureToolViewport& vp, int x_phys, int y_phys, bool alt);
+    void removeLastPoint(MeasureToolViewport& vp);
+    void clear(MeasureToolViewport& vp);
 
     size_t pointCount() const { return points_.size(); }
 
 private:
-    void rebuildOverlay(ViewportWindow& vp);
-    void rebuildLaserOverlay(ViewportWindow& vp);
-    QString formatReadout() const;
+    void rebuildOverlay(MeasureToolViewport& vp);
+    void rebuildLaserOverlay(MeasureToolViewport& vp);
+    std::string formatReadout() const;
 
     std::vector<std::array<float, 3>> points_;
-    std::vector<std::array<float, 3>> normals_;   // surface normal at each pick
+    std::vector<std::array<float, 3>> normals_;
 
-    // Captured at the very first pick of a fresh sequence and never
-    // updated afterwards. Used by the 1-pt laser BFS to locate the
-    // mesh-local position of points_[0] without re-picking. Stays valid
-    // while points_[0] does (pop_back never touches the first element).
-    ViewportWindow::MeshLocalPick first_pick_{};
+    MeasureToolViewport::MeshLocalPick first_pick_{};
 };
 
 #endif  // WGPULENGTHMEASUREMENT_H

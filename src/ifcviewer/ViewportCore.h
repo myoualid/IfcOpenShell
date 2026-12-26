@@ -51,7 +51,10 @@
 #include "InstanceCompose.h"
 #include "InstancedGeometry.h"
 #include "ModelGpuData.h"
+#include "GridHelperRenderer.h"
+#include "OrientationGizmoRenderer.h"
 #include "SectionGizmoRenderer.h"
+#include "ViewportFog.h"
 #include "SectionPlane.h"
 #include "SelectionState.h"
 #include "SidecarCache.h"
@@ -84,13 +87,18 @@ struct FrameUniforms {
     float clip_planes[kMaxSectionPlanes][4]; // xyz = world-space unit normal, w = plane offset
     float xray_alpha_cap;   // X-ray mode: fragment alpha clamped to min(in.color.a, cap)
     float _pad_xray[3];     // pad to 16-byte alignment so the struct stays vec4-aligned
+    float camera_pos[4];    // xyz = orbit eye position (world metres), w unused
+    float view_forward[4];  // xyz = unit camera forward (world metres), w unused
+    float fog_color[4];     // xyz = sRGB fog tint (matches setBackgroundColor), w unused
+    float fog_params[4];    // x=near, y=far, z=density, w=mode (0 off, 1 linear, 2 exp2)
 };
 static_assert(sizeof(FrameUniforms)
                   == 16 * sizeof(float)
                    + 4 * 4 * sizeof(float)
                    + 4 * sizeof(int)
                    + kMaxSectionPlanes * 4 * sizeof(float)
-                   + 4 * sizeof(float),
+                   + 4 * sizeof(float)
+                   + 4 * 4 * sizeof(float),
               "FrameUniforms must match WGSL layout");
 
 class ViewportCore {
@@ -234,20 +242,21 @@ public:
     // desktop maps these to Qt::MouseButton, the web to DOM button codes. Select
     // is preset-driven too (not hardcoded to LMB) so a "web" preset can move it
     // to RMB. Marquee box-select uses the same button as select (drag vs click).
-    enum class MouseBtn { Left, Middle, Right };
+    enum class MouseBtn { None, Left, Middle, Right };
     // Plain (not "None": X11 #defines None to 0L, which would corrupt the token).
     enum class NavMod   { Plain, Shift, Ctrl, Alt };
     struct NavBindings {
-        MouseBtn orbit;  NavMod orbit_mod;
-        MouseBtn pan;    NavMod pan_mod;
-        MouseBtn select; NavMod select_mod;
+        MouseBtn orbit;     NavMod orbit_mod;
+        MouseBtn pan;       NavMod pan_mod;
+        MouseBtn pan_alt;   NavMod pan_alt_mod;  // None = unused second pan chord
+        MouseBtn select;    NavMod select_mod;
     };
-    // name: "blender" (default) | "rhino" | "revit" | "web". Unknown → blender.
-    //   blender  orbit MMB,        pan Shift+MMB,  select LMB
-    //   rhino    orbit RMB,        pan Shift+RMB,  select LMB
-    //   revit    orbit Shift+MMB,  pan MMB,        select LMB
-    //   web      orbit LMB,        pan MMB,        select RMB (LMB stays free to
-    //            orbit-drag; RMB click-selects / drag-marquees, no ambiguity)
+    // name: "blender" (default) | "bonsai" | "rhino" | "revit" | "web". Unknown → blender.
+    //   blender  orbit MMB,        pan Shift+MMB,              select LMB
+    //   bonsai   orbit MMB,        pan RMB, pan_alt Shift+MMB, select LMB  (Bonsai Web default)
+    //   rhino    orbit RMB,        pan Shift+RMB,              select LMB
+    //   revit    orbit Shift+MMB,  pan MMB,                    select LMB
+    //   web      orbit LMB,        pan MMB,                    select RMB
     void setNavPreset(const char* name);
     const NavBindings& navBindings() const { return nav_bindings_; }
 
@@ -268,7 +277,7 @@ public:
     // requests when the platform advertises it. Where it does not, the alpha is
     // ignored and the clear stays opaque. At alpha 1 — the default, and every
     // caller that leaves the background alone — the two are identical.
-    void setBackgroundColor(float r, float g, float b, float a);
+    void setBackgroundColor(float r, float g, float b, float a = 1.0f);
     const Eigen::Vector4f& backgroundColor() const { return background_color_; }
 
     // Frame the current selection: union the selected objects' world AABBs and
@@ -346,6 +355,8 @@ public:
     // total HUD and the per-object overlay labels at AABB centres.
     std::vector<std::pair<uint32_t, double>>
         volumesPerObject(const std::vector<uint32_t>& object_ids) const;
+    // Fired when streamed chunks fill mesh-local volumes (Volume tool HUD).
+    void setOnVolumeDirty(std::function<void()> cb) { on_volume_dirty_ = std::move(cb); }
 
     // ---- Pipeline construction --------------------------------------------
     //
@@ -468,6 +479,10 @@ public:
     // freshly-loaded scene frames itself).
     void applyCachedModel(std::uint32_t session_model_id, StreamingSidecar metadata);
 
+    /** GPU-upload direct-load staging (shared by finalize + progressive commit). */
+    void uploadStagedDirectLoad(std::uint32_t session_model_id,
+                                const SidecarData& sidecar_data);
+
     // Qt-free sidecar load: readSidecarMetadata + applyCachedModel.
     // Used by the web build (and any other non-Qt embedder) so the
     // public ViewportWindow::loadSidecar's QString + QFile triage
@@ -576,7 +591,23 @@ public:
     // ViewportCore so both halves can share it.
     void uploadStreamedMesh(const StreamedMesh& mesh);
     void uploadStreamedInstance(const StreamedInstance& instance_record);
+    /** Upload staged direct-load geometry to GPU. When final_commit is false,
+     *  staging is preserved so more meshes can arrive (progressive ingest). */
+    void commitStreamedModel(std::uint32_t session_model_id, bool final_commit);
     void finalizeModel(std::uint32_t session_model_id);
+
+    /** Drop GPU model and any in-flight direct-load staging for `session_model_id`. */
+    void resetDirectLoadModel(std::uint32_t session_model_id);
+
+    /** Reserve a session model id for direct-load staging (web + desktop stream). */
+    std::uint32_t allocateSessionModelId();
+
+    /** Upload one instance; world AABB is derived from the staged mesh local AABB. */
+    void uploadStreamedInstanceWeb(std::uint32_t session_model_id,
+                                   std::uint32_t local_mesh_id,
+                                   std::uint32_t object_id,
+                                   std::uint32_t color_rgba8,
+                                   const double* transform);
 
     // ---- Cross-chunk + screenshot capture (#84-v) -------------------------
     //
@@ -852,6 +883,12 @@ public:
     // Marks selection_ dirty for the next render's flush.
     void applyPickToSelection(std::uint32_t object_id, bool add, bool remove);
 
+    std::uint32_t activeSelectionId() const { return selection_.activeId(); }
+    size_t selectionCount() const { return selection_.count(); }
+    const std::unordered_set<std::uint32_t>& selectionIds() const {
+        return selection_.selectionIds();
+    }
+
     // Apply a marquee box-pick result to the selection: plain = replace with
     // `ids`, add = union, remove = subtract. Schedules a frame. Also the
     // programmatic selection primitive for host UIs (an empty `ids` with
@@ -877,6 +914,12 @@ public:
     void setObjectsVisible(const std::vector<std::uint32_t>& object_ids, bool visible);
     bool isObjectHidden(std::uint32_t object_id) const { return visibility_.isHidden(object_id); }
     const std::unordered_set<std::uint32_t>& hiddenIds() const { return visibility_.hiddenIds(); }
+    void hideObjects(const std::vector<std::uint32_t>& object_ids);
+    void showObjects(const std::vector<std::uint32_t>& object_ids);
+    void isolateObjects(const std::vector<std::uint32_t>& keep_ids);
+    void selectObject(std::uint32_t object_id, bool add, bool remove);
+    void selectObjects(const std::vector<std::uint32_t>& object_ids, bool add, bool remove);
+    void clearSelection();
     size_t hiddenCount() const { return visibility_.hiddenCount(); }
 
     // Runtime colour override. `rgba8` is packed 0xAABBGGRR (the byte order the
@@ -894,6 +937,31 @@ public:
     // the cull classifier routes every instance through the transparent pass.
     void toggleXray();
     bool xrayActive() const { return xray_alpha_cap_ < 1.0f; }
+
+    void setGridVisible(bool visible);
+    bool gridVisible() const;
+    void toggleGrid();
+    void upsertViewportGrid(const ViewportGridSpec& spec);
+    bool removeViewportGrid(const std::string& id);
+    void clearViewportGrids();
+    const std::vector<ViewportGridSpec>& viewportGrids() const;
+    void setWorldAxesVisible(bool visible);
+    bool worldAxesVisible() const;
+    void toggleWorldAxes();
+
+    // Three.js-style scene fog. mode: 0=off, 1=Fog (linear near/far),
+    // 2=FogExp2 (density). Color is sRGB [0..1], matching setBackgroundColor.
+    void setFog(int mode, float near, float far, float density,
+                float r, float g, float b);
+    int  fogMode() const { return int(fog_.mode()); }
+    float fogNear() const { return fog_.near(); }
+    float fogFar() const { return fog_.far(); }
+    float fogDensity() const { return fog_.density(); }
+
+    void setOrientationGizmoCorner(OrientationGizmoCorner corner);
+    OrientationGizmoCorner orientationGizmoCorner() const;
+    void setOrientationGizmoVisible(bool visible);
+    bool orientationGizmoVisible() const;
 
 #if defined(__EMSCRIPTEN__)
     // Async object pick for the web build: encodes the same pick pass as
@@ -981,6 +1049,27 @@ public:
         float         world_normal[3] = {0, 0, 0};
     };
     bool raycast(const float origin[3], const float dir[3], RaycastHit& out) const;
+
+    // CPU mesh shadow for measure tools (Area BFS, Length laser mode).
+    using MeshTriangles = ModelGpuData::MeshTriangles;
+    bool readbackMeshTriangles(std::uint32_t session_model_id,
+                               std::uint32_t mesh_id,
+                               MeshTriangles& out) const;
+
+    // Resolve mesh-local → IFC georeferenced world (pre-federation shift).
+    bool meshLocalToGlobal(std::uint32_t object_id,
+                           const float mesh_local[3],
+                           double global_out[3]) const;
+
+    // wgpu handles for overlay init on web (after initWgpuAsyncWeb).
+    struct OverlayGpuContext {
+        WGPUInstance      instance       = nullptr;
+        WGPUDevice        device         = nullptr;
+        WGPUQueue         queue          = nullptr;
+        WGPUTextureFormat surface_format = WGPUTextureFormat_Undefined;
+        int               sample_count   = 1;
+    };
+    OverlayGpuContext overlayGpuContext() const;
 
     // ---- Cull (#84-p) -----------------------------------------------------
     //
@@ -1092,6 +1181,9 @@ private:
     // Lifted out of the Qt-coupled OverlayRenderer so one identical gizmo draws
     // everywhere; the desktop's OverlayRenderer no longer draws it.
     SectionGizmoRenderer section_gizmo_;
+    GridHelperRenderer     grid_helper_;
+    OrientationGizmoRenderer orientation_gizmo_;
+    ViewportFog            fog_;
 
     // HiZ occlusion-cull pipeline group. Downsamples MSAA depth into a
     // mip pyramid; consumed by next-frame cull.
@@ -1557,6 +1649,7 @@ private:
     // Nav mouse bindings; default matches the historical "blender" preset.
     NavBindings nav_bindings_ = { MouseBtn::Middle, NavMod::Plain,
                                   MouseBtn::Middle, NavMod::Shift,
+                                  MouseBtn::None,   NavMod::Plain,
                                   MouseBtn::Left,   NavMod::Plain };
     // Perspective by default; toggleProjection (P key) flips this. When
     // true, buildViewProj uses an orthographic matrix sized by

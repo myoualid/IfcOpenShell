@@ -47,6 +47,8 @@
 #include "OverlayRenderer.h"
 #include "SelectionState.h"
 #include "StreamingThread.h"
+#include "MeasureToolViewport.h"
+#include "MeasureTools.h"
 #include "ViewportCore.h"
 #include "ViewportHost.h"
 #include "VisibilityState.h"
@@ -67,7 +69,7 @@
 // side. Today most state still lives here; the override implementations
 // at the bottom of the class are the bridge for whatever has already
 // moved.
-class ViewportWindow : public QWindow, public ViewportHost {
+class ViewportWindow : public QWindow, public ViewportHost, public MeasureToolViewport {
     Q_OBJECT
 public:
     explicit ViewportWindow(QWindow* parent = nullptr);
@@ -124,8 +126,9 @@ public:
     // Direct-IFC ingestion (mirrors GL ViewportWindow). The host (typically
     // a GeometryStreamer running on a worker) calls uploadStreamedMesh +
     // uploadStreamedInstance once per representation / placement as the IFC
-    // triangulates; finalizeModel commits when the iterator finishes.
-    // Staged in CPU memory; finalizeModel runs the chunk planner over the
+    // triangulates; commitStreamedModel(..., false) can reveal geometry
+    // mid-stream; finalizeModel (final_commit=true) clears staging.
+    // Staged in CPU memory; commit runs the chunk planner over the
     // staged data, allocates pool slices, and uploads — same render path
     // as a sidecar load. Bytes are gathered from memory (no disk I/O), so
     // every chunk lands `is_resident=true` immediately. The streamer's
@@ -133,6 +136,7 @@ public:
     // object_id rebasing happens at finalize time.
     void uploadStreamedMesh(const struct StreamedMesh& mesh);
     void uploadStreamedInstance(const struct StreamedInstance& instance_record);
+    void commitStreamedModel(uint32_t session_model_id, bool final_commit);
     void finalizeModel(uint32_t session_model_id);
 
     void removeModel(uint32_t session_model_id);
@@ -380,6 +384,7 @@ public:
     // Empty list disables; color is RGBA in [0, 1].
     void  setHighlightTriangles(const std::vector<float>& world_xyz,
                                 float r, float g, float b, float a);
+    std::string hudText() const override;
 
     // CPU mesh shadow: positions (3 floats/vert, mesh-local) + indices
     // (LOD0). Populated at applyCachedModel / applyStreamedChunk —
@@ -470,10 +475,14 @@ public:
     // remove-last-point semantics.
     // NoTool (not None) because X11/X.h #define's None as 0L; including
     // it transitively via Qt's xcb back-end breaks any enum named None.
-    enum class ToolMode { NoTool, Volume, Area, Length };
+    // Measurement tools — same MeasureTools class as web (MeasureToolHost).
+    // ToolMode values match MeasureTools::Mode exactly.
+    enum class ToolMode : std::uint8_t { NoTool, Volume, Area, Length };
     Q_ENUM(ToolMode)
-    ToolMode toolMode() const { return tool_mode_; }
-    void     setToolMode(ToolMode m);
+    ToolMode toolMode() const {
+        return static_cast<ToolMode>(measure_tools_.mode());
+    }
+    void setToolMode(ToolMode m);
 
     // Per-frame snapshot of cull / scene stats, emitted via
     // frameStatsUpdated at the end of each render(). Mirrors GL
@@ -681,29 +690,7 @@ private:
     // encode each overlay; see OverlayRenderer.h.
     OverlayRenderer overlays_;
 
-    // Active measurement tool. setToolMode() / setSelection mutations
-    // both funnel into updateVolumeReadout() which pushes the HUD +
-    // per-object labels into overlays_.
-    ToolMode tool_mode_ = ToolMode::NoTool;
-    // Recompute the volume HUD + per-object labels from the current
-    // selection. No-op unless tool_mode_ == Volume; on the first call
-    // after entering Volume mode this primes the overlay.
-    void updateVolumeReadout();
-
-    // Area tool state lives in AreaMeasurement (header below). The
-    // viewport owns it for the session and routes LMB picks in Area
-    // mode through onAreaPick.
-    std::unique_ptr<class AreaMeasurement> area_tool_;
-    void onAreaPick(int x_phys, int y_phys, bool alt);
-    void updateAreaHud();
-
-    // Length tool state lives in LengthMeasurement. Same lifecycle
-    // pattern: lazily constructed on first L press, cleared on tool
-    // exit, click handler routes LMB through onLengthPick + Backspace
-    // through onLengthBackspace.
-    std::unique_ptr<class LengthMeasurement> length_tool_;
-    void onLengthPick(int x_phys, int y_phys, bool alt);
-    void onLengthBackspace();
+    MeasureTools measure_tools_;
 
     // Pick pass (stage 4). Single-sample R32UInt target + depth, vertex-
     // pulled from the same visible_draws / instances buffers as the main
@@ -804,6 +791,8 @@ private:
     Qt::KeyboardModifiers orbit_mods_    = Qt::NoModifier;
     Qt::MouseButton       pan_button_    = Qt::MiddleButton;
     Qt::KeyboardModifiers pan_mods_      = Qt::ShiftModifier;
+    Qt::MouseButton       pan_alt_button_ = Qt::NoButton;
+    Qt::KeyboardModifiers pan_alt_mods_   = Qt::NoModifier;
     Qt::MouseButton       select_button_ = Qt::LeftButton;
     Qt::KeyboardModifiers select_mods_   = Qt::NoModifier;
     // Set by mousePressEvent based on which binding matched; consumed by

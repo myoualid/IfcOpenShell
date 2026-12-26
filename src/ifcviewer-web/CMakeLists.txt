@@ -76,10 +76,21 @@ add_subdirectory(${IFCVIEWER_DIR} ifcviewer EXCLUDE_FROM_ALL)
 
 add_executable(IfcViewerWeb
     main_web.cpp
+    viewer_api_pick.cpp
+    viewer_api_measure.cpp
+    viewer_api_selection.cpp
+    viewer_api_camera.cpp
     WebViewportHost.cpp
     WebFederation.cpp
     WebViewportHost.h
+    ${IFCVIEWER_DIR}/MeasureTools.cpp
+    ${IFCVIEWER_DIR}/MeasureToolHost.cpp
+    ${IFCVIEWER_DIR}/OverlayRenderer.cpp
+    ${IFCVIEWER_DIR}/OverlayTextRaster.cpp
+    ${IFCVIEWER_DIR}/LengthMeasurement.cpp
+    ${IFCVIEWER_DIR}/AreaMeasurement.cpp
 )
+target_include_directories(IfcViewerWeb PRIVATE ${IFCVIEWER_DIR})
 target_link_libraries(IfcViewerWeb PRIVATE IfcViewerCore)
 
 target_link_options(IfcViewerWeb PRIVATE
@@ -115,11 +126,11 @@ target_link_options(IfcViewerWeb PRIVATE
     # EMSCRIPTEN_KEEPALIVE alone keeps the symbols in the binary but doesn't
     # add them to Module. ccall lets the host page (web/ifcviewer.js) pass a JS string (the ?model
     # URL) to load_sidecar_from_url_c without manual heap marshalling.
-    "-sEXPORTED_FUNCTIONS=['_main','_malloc','_free','_raf_tick_c','_load_sidecar_from_source_c','_clear_scene_c','_ifcv_on_range_done','_ifcv_chunks_resident_c','_ifcv_chunks_total_c','_ifcv_model_count_c','_ifcv_model_resident_c','_ifcv_model_total_c','_ifcv_bytes_total_c','_ifcv_bytes_needed_c','_ifcv_bytes_loaded_c','_view_all_c','_frame_selection_c','_toggle_projection_c','_projection_is_ortho_c','_standard_view_c','_toggle_fly_c','_fly_is_active_c','_hide_selected_c','_isolate_selected_c','_show_all_c','_hide_all_c','_toggle_xray_c','_xray_is_active_c','_toggle_section_c','_clear_section_c','_section_is_active_c','_ifcv_get_camera_c','_ifcv_set_camera_c','_ifcv_set_ortho_c','_ifcv_set_nav_preset_c','_ifcv_set_background_c','_ifcv_get_selection_c','_ifcv_get_active_object_c','_ifcv_apply_selection_c','_ifcv_set_visible_c','_ifcv_get_hidden_c','_ifcv_set_color_c','_ifcv_clear_colors_c','_ifcv_request_objects_c','_ifcv_set_selection_outline_c','_ifcv_selection_outline_is_on_c','_ifcv_set_federation_unit_c','_ifcv_set_false_origin_c','_ifcv_get_false_origin_c','_ifcv_set_model_transform_c','_ifcv_clear_model_transform_c','_ifcv_set_model_name_c','_ifcv_get_model_georef_c']"
+    "-sEXPORTED_FUNCTIONS=['_main','_malloc','_free','_raf_tick_c','_load_sidecar_from_source_c','_clear_scene_c','_ifcv_on_range_done','_ifcv_chunks_resident_c','_ifcv_chunks_total_c','_ifcv_model_count_c','_ifcv_model_resident_c','_ifcv_model_total_c','_ifcv_bytes_total_c','_ifcv_bytes_needed_c','_ifcv_bytes_loaded_c','_view_all_c','_frame_selection_c','_toggle_projection_c','_projection_is_ortho_c','_standard_view_c','_toggle_fly_c','_fly_is_active_c','_hide_selected_c','_isolate_selected_c','_show_all_c','_hide_all_c','_toggle_xray_c','_xray_is_active_c','_toggle_section_c','_clear_section_c','_section_is_active_c','_ifcv_get_camera_c','_ifcv_set_camera_c','_ifcv_set_ortho_c','_ifcv_set_nav_preset_c','_ifcv_set_background_c','_ifcv_get_selection_c','_ifcv_get_active_object_c','_ifcv_apply_selection_c','_ifcv_set_visible_c','_ifcv_get_hidden_c','_ifcv_set_color_c','_ifcv_clear_colors_c','_ifcv_request_objects_c','_ifcv_set_selection_outline_c','_ifcv_selection_outline_is_on_c','_ifcv_set_federation_unit_c','_ifcv_set_false_origin_c','_ifcv_get_false_origin_c','_ifcv_set_model_transform_c','_ifcv_clear_model_transform_c','_ifcv_set_model_name_c','_ifcv_get_model_georef_c','_set_grid_visible_c','_grid_is_visible_c','_toggle_grid_c','_grid_upsert_c','_grid_remove_c','_grid_clear_c','_set_world_axes_visible_c','_world_axes_is_visible_c','_toggle_world_axes_c','_set_background_color_c','_set_fog_c','_fog_mode_c','_fog_near_c','_fog_far_c','_fog_density_c','_set_orientation_gizmo_corner_c','_orientation_gizmo_corner_c','_set_orientation_gizmo_visible_c','_orientation_gizmo_visible_c','_camera_yaw_c','_camera_pitch_c','_orbit_c','_viewer_allocate_model_id','_viewer_begin_direct_load','_viewer_upload_mesh_chunk','_viewer_upload_instance_chunk','_viewer_commit_streamed_model','_viewer_finalize_model','_viewer_remove_model','_viewer_model_object_id_base','_viewer_request_frame','_viewer_pick_supported','_viewer_pick_at','_viewer_apply_pick_async','_viewer_pick_surface_async','_viewer_active_selection','_viewer_selection_count','_viewer_copy_selection_ids','_viewer_clear_selection','_viewer_select_object','_viewer_select_objects','_viewer_hide_objects','_viewer_show_objects','_viewer_isolate_objects','_viewer_volume_of_objects','_viewer_volume_of_selection','_viewer_set_measure_tool_mode','_viewer_measure_tool_mode','_viewer_toggle_measure_volume','_viewer_toggle_measure_area','_viewer_toggle_measure_length','_viewer_measure_remove_last_point','_viewer_measure_hud_text','_viewer_measure_on_selection_changed','_viewer_get_camera_target','_viewer_get_camera_state','_viewer_set_camera','_viewer_orbit','_viewer_pan','_viewer_zoom','_set_nav_preset_c']"
     # ccall: the host page (web/ifcviewer.js) passes the ?model URL string to load_sidecar_from_url_c,
     # and the nav-preset name to ifcv_set_nav_preset_c.
     # HEAPU8: lets tooling/tests read the wasm heap size (e.g. to verify a large
-    # sidecar streams by range instead of loading whole). HEAPU32/HEAPF32: the
+    # sidecar streams by range instead of loading whole). HEAPU32/HEAPF32/HEAPF64: the
     # scripting API marshals object-id arrays and the camera state through them.
     "-sEXPORTED_RUNTIME_METHODS=['ccall','HEAPU8','HEAPU32','HEAPF32','HEAPF64','UTF8ToString']"
     # Streaming + chunked geometry want a heap that can grow as buffers
@@ -156,6 +167,7 @@ set_property(TARGET IfcViewerWeb APPEND
 #   /index.html         links to all three
 set(IFCVIEWERWEB_STATIC
     "${CMAKE_CURRENT_SOURCE_DIR}/web/ifcviewer.js"
+    "${CMAKE_CURRENT_SOURCE_DIR}/web/orientation-gizmo.js"
     "${CMAKE_CURRENT_SOURCE_DIR}/web/IfcViewerWeb.html"
     "${CMAKE_CURRENT_SOURCE_DIR}/web/embedded.html"
     "${CMAKE_CURRENT_SOURCE_DIR}/web/scripting.html"
