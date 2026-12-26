@@ -1355,7 +1355,7 @@ IFCV_FLOAT_SETTINGS(edges, EdgeSettings, edges, setEdges,
     (s.enabled).e(s.mode, 1)(s.color)(s.opacity)(s.width_px)(s.crease_deg)(s.antialias))
 IFCV_FLOAT_SETTINGS(ao, AoSettings, ambientOcclusion, setAmbientOcclusion,
     (s.enabled)(s.radius)(s.intensity)(s.bias))
-IFCV_FLOAT_SETTINGS(sky, SkySettings, sky, setSky, (s.enabled)(s.zenith)(s.horizon)(s.nadir))
+IFCV_FLOAT_SETTINGS(sky, SkySettings, sky, setSky, (s.enabled)(s.zenith)(s.horizon)(s.nadir)(s.haze))
 IFCV_FLOAT_SETTINGS(detail, DetailSettings, detail, setDetail,
     (s.min_pixel_radius)(s.motion_min_pixel_radius)(s.lod1_pixel_radius)(s.resolution))
 IFCV_FLOAT_SETTINGS(ground, GroundSettings, ground, setGround, (s.enabled)(s.height)(s.extent)(s.opacity))

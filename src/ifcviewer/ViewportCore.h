@@ -103,7 +103,7 @@ struct FrameUniforms {
                                // z = penumbra (map widths per unit of map depth; 0 = fixed softness),
                                // w = how far the caster search reaches (map widths)
     float ground_params[4];    // x = on (0/1), y = height (z), z = radius, w = opacity
-    float ground_center[4];    // xy = centre of the ground disc
+    float ground_center[4];    // xy = centre of the ground disc, z = 1 / haze distance (0 = off)
     float inv_view_proj[16];   // clip -> world, for the sky's view rays
     float sky_zenith[4];       // rgb = linear zenith colour, w = sky on (0/1)
     float sky_horizon[4];      // rgb = linear horizon colour
@@ -529,6 +529,10 @@ public:
         float zenith[3]  = { 0.42f, 0.62f, 0.86f };  // sRGB
         float horizon[3] = { 0.86f, 0.90f, 0.94f };
         float nadir[3]   = { 0.80f, 0.78f, 0.74f };
+        // Distance (metres) over which a surface fades to the horizon colour
+        // by two thirds, as through air; 0 = clear. Works without the sky too,
+        // in linear light only.
+        float haze       = 0.0f;
     };
     void setSky(const SkySettings& s);
     const SkySettings& sky() const { return sky_settings_; }

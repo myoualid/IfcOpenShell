@@ -1138,7 +1138,7 @@
     const edgesGroup = floatGroup('edges', [['enabled', 'b'], ['mode', EDGE_MODES], ['color', 'c'],
       ['opacity', 'n'], ['width', 'n'], ['creaseAngle', 'n'], ['antialias', 'b']]);
     const aoGroup = floatGroup('ao', [['enabled', 'b'], ['radius', 'n'], ['intensity', 'n'], ['bias', 'n']]);
-    const skyGroup = floatGroup('sky', [['enabled', 'b'], ['zenith', 'c'], ['horizon', 'c'], ['ground', 'c']]);
+    const skyGroup = floatGroup('sky', [['enabled', 'b'], ['zenith', 'c'], ['horizon', 'c'], ['ground', 'c'], ['haze', 'n']]);
     const detailGroup = floatGroup('detail', [['minRadius', 'n'], ['movingMinRadius', 'n'], ['simpleRadius', 'n'],
       ['resolution', 'n']]);
     const groundGroup = floatGroup('ground', [['enabled', 'b'], ['height', 'z'], ['extent', 'n'], ['opacity', 'n']]);
@@ -1349,7 +1349,9 @@
       //   edges    enabled, mode ('depth' | 'feature'); feature only: color,
       //            opacity, width (CSS px), creaseAngle (degrees), antialias
       //   ambient occlusion  enabled, radius (m; 0 follows the view), intensity, bias
-      //   sky      enabled, zenith, horizon, ground (colours)
+      //   sky      enabled, zenith, horizon, ground (colours), haze (m over which
+      //            a surface fades to the horizon colour; 0 = clear air),
+      //            also with the sky off; haze is in linear light only
       //   ground   enabled, height (m; null = scene bottom), extent, opacity;
       //            shows only the shadows on it
       //   shadows  enabled, resolution (512..8192), strength (0..1), softness

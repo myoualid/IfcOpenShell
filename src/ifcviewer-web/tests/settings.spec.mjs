@@ -28,7 +28,7 @@ test('settings groups round-trip', async ({ page }) => {
     v.setAmbientOcclusion(true);
     v.setAmbientOcclusion({ radius: 2, intensity: 0.5 });
     out.ao = v.getAmbientOcclusion();
-    v.setSky({ enabled: true, zenith: '#0000ff', horizon: '#00ff00', ground: '#ff0000' });
+    v.setSky({ enabled: true, zenith: '#0000ff', horizon: '#00ff00', ground: '#ff0000', haze: 250 });
     out.sky = v.getSky();
     v.setGround({ enabled: true, height: 3, extent: 2, opacity: 0.4 });
     out.ground = v.getGround();
@@ -57,7 +57,7 @@ test('settings groups round-trip', async ({ page }) => {
   expect(r.edges).toMatchObject({ enabled: true, mode: 'feature', color: '#ff0000', opacity: 0.5,
                                   width: 2, creaseAngle: 40, antialias: false });
   expect(r.ao).toMatchObject({ enabled: true, radius: 2, intensity: 0.5 });
-  expect(r.sky).toEqual({ enabled: true, zenith: '#0000ff', horizon: '#00ff00', ground: '#ff0000' });
+  expect(r.sky).toEqual({ enabled: true, zenith: '#0000ff', horizon: '#00ff00', ground: '#ff0000', haze: 250 });
   expect(r.ground.enabled).toBe(true);
   expect(r.ground.height).toBeCloseTo(3);
   expect(r.ground.extent).toBeCloseTo(2);
@@ -265,4 +265,39 @@ test('a sun radius softens a shadow with the distance it falls', async ({ page }
   const low = apart(r.lowSharp, r.lowSoft), high = apart(r.highSharp, r.highSoft);
   expect(high, JSON.stringify({ low, high })).toBeGreaterThan(4);
   expect(high).toBeGreaterThan(low * 3);
+});
+
+// Haze takes a far surface to the horizon colour and leaves a near one, with the
+// sky on or off.
+test('haze fades a far surface into the horizon, also without a sky', async ({ page }) => {
+  await page.goto('/scripting.html');
+  await page.waitForFunction(() => !!(window.viewer && window.viewer.isLive()), null, { timeout: 30_000 });
+  const r = await page.evaluate(async () => {
+    const v = window.viewer;
+    const { sessionModelId } = v.streamBegin({ name: 'floor' });
+    v.streamShapes(sessionModelId, [{
+      geometryId: 'floor', verts: new Float64Array([-50, -50, 0, 50, -50, 0, 50, 50, 0, -50, 50, 0]),
+      faces: new Int32Array([0, 1, 2, 0, 2, 3]), materialIds: new Int32Array(2),
+      materials: new Float32Array([0.5, 0.5, 0.5, 1]),
+      placement: new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
+      id: 1, guid: '0000000000000000000001', name: 'Floor', type: 'IfcSlab',
+    }]);
+    await v.streamEnd(sessionModelId);
+    v.setShading({ linear: true });
+    const colour = async (distance, sky) => {
+      v.setCamera({ target: [0, 0, 0], distance, yaw: 0, pitch: 60 });
+      v.setSky({ enabled: false, horizon: '#ff0000', haze: 0, ...sky });
+      for (let f = 0; f < 10; ++f) await new Promise((resolve) => requestAnimationFrame(resolve));
+      const bitmap = await createImageBitmap(await v.snapshot({ width: 32, height: 32 }));
+      const ctx = new OffscreenCanvas(32, 32).getContext('2d');
+      ctx.drawImage(bitmap, 0, 0);
+      return Array.from(ctx.getImageData(16, 16, 1, 1).data.slice(0, 3));
+    };
+    return { clear: await colour(60, {}), far: await colour(60, { haze: 20 }), near: await colour(1, { haze: 20 }), sky: await colour(60, { haze: 20, enabled: true }) };
+  });
+  const red = ([r, g]) => r - g;
+  expect(red(r.clear)).toBeLessThan(10);
+  expect(red(r.near)).toBeLessThan(20);
+  expect(red(r.far)).toBeGreaterThan(80);
+  expect(r.sky).toEqual(r.far);
 });

@@ -1113,7 +1113,7 @@ struct FrameUniforms {
     shadow_bias:   vec4<f32>,
     // Shadow-catching ground: x = on, y = height, z = radius, w = opacity.
     ground_params: vec4<f32>,
-    // xy = centre of the ground disc.
+    // xy = centre of the ground disc, z = 1 / haze distance (0 = off).
     ground_center: vec4<f32>,
     // Clip to world, for the sky's view rays.
     inv_view_proj: mat4x4<f32>,
@@ -1159,8 +1159,8 @@ struct PerModel {
 };
 
 // What stands between "@scene" and "@end" is only in the shader of a scene that
-// uses it (mainWgsl): soft shadows, contrast, saturation and the colour of the
-// sun. A plain model never compiles it.
+// uses it (mainWgsl): soft shadows, haze, contrast, saturation and the colour
+// of the sun. A plain model never compiles it.
 
 @group(0) @binding(0) var<uniform> u_frame: FrameUniforms;
 // Selection flags indexed by object_id. bit 0 = in selection, bit 1 = active.
@@ -1642,6 +1642,10 @@ fn shadeSurface(in: VsOut, front_facing: bool) -> vec4<f32> {
         color = pow(color, vec3<f32>(u_frame.light_dir.w));
         let grey = dot(color, vec3<f32>(0.2126, 0.7152, 0.0722));
         color = clamp(mix(vec3<f32>(grey), color, lp.w), vec3<f32>(0.0), vec3<f32>(1.0));
+        if (u_frame.ground_center.z > 0.0) {
+            let far_off = 1.0 - exp(-length(in.world_pos - u_frame.eye.xyz) * u_frame.ground_center.z);
+            color = mix(color, u_frame.sky_horizon.xyz, far_off * far_off);
+        }
         //@end
     } else {
         // Legacy: the GL viewer's gamma-space formula (defaults reproduce it).
@@ -2004,7 +2008,8 @@ void ViewportCore::updateSceneLook() {
     const ShadingSettings& sh = shading_;
     const bool wanted = sh.contrast != 1.0f || sh.saturation != 1.0f
         || std::any_of(sh.key_color, sh.key_color + 3, [](float c) { return c != 1.0f; })
-        || (shadow_settings_.enabled && shadow_settings_.sun_radius > 0.0f);
+        || (shadow_settings_.enabled && shadow_settings_.sun_radius > 0.0f)
+        || sky_settings_.haze > 0.0f;
     if (wanted == scene_look_) return;
     scene_look_ = wanted;
     ifcviewer::gpu::drop(main_pipeline_, main_pipeline_no_cull_, main_pipeline_transparent_,
@@ -2496,6 +2501,7 @@ void ViewportCore::updateFrameUniforms() {
         u.ground_params[3] = std::clamp(ground_settings_.opacity, 0.0f, 1.0f);
         u.ground_center[0] = 0.5f * (mn[0] + mx[0]);
         u.ground_center[1] = 0.5f * (mn[1] + mx[1]);
+        u.ground_center[2] = sky_settings_.haze > 0.0f ? 1.0f / sky_settings_.haze : 0.0f;
     }
 
     last_frame_uniforms_ = u;
