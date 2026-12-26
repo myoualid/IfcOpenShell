@@ -1108,7 +1108,8 @@ struct FrameUniforms {
     light_view_proj: mat4x4<f32>,
     // x = on, y = strength, z = 1 / map size, w = softness (texels).
     shadow_params: vec4<f32>,
-    // x = normal offset (world units), y = depth bias.
+    // x = normal offset (world units), y = depth bias, z = penumbra (map
+    // widths per unit of map depth, 0 = fixed), w = caster search (map widths).
     shadow_bias:   vec4<f32>,
     // Shadow-catching ground: x = on, y = height, z = radius, w = opacity.
     ground_params: vec4<f32>,
@@ -1158,8 +1159,8 @@ struct PerModel {
 };
 
 // What stands between "@scene" and "@end" is only in the shader of a scene that
-// uses it (mainWgsl): contrast, saturation and the colour of the sun. A plain
-// model never compiles it.
+// uses it (mainWgsl): soft shadows, contrast, saturation and the colour of the
+// sun. A plain model never compiles it.
 
 @group(0) @binding(0) var<uniform> u_frame: FrameUniforms;
 // Selection flags indexed by object_id. bit 0 = in selection, bit 1 = active.
@@ -1205,11 +1206,68 @@ fn animatedWorld(object_id: u32, world: vec3<f32>) -> vec3<f32> {
 @group(0) @binding(3) var shadow_map: texture_depth_2d;
 @group(0) @binding(4) var shadow_sampler: sampler_comparison;
 
+// A number in 0..1 for a pixel, with no visible grid (interleaved gradient noise).
+fn pixelNoise(frag: vec2<f32>) -> f32 {
+    return fract(52.9829189 * fract(dot(floor(frag), vec2<f32>(0.06711056, 0.00583715))));
+}
+
+//@scene
+// Point `i` of `count` on a disc of radius 1, spread evenly (a sunflower).
+fn discPoint(i: i32, count: f32, turn: f32) -> vec2<f32> {
+    let a = f32(i) * 2.39996323 + turn;
+    return vec2<f32>(cos(a), sin(a)) * sqrt((f32(i) + 0.5) / count);
+}
+
+// Shadows that soften with the distance they fall (ShadowSettings::sun_radius).
+// First how far in front of the surface the casters around it are, on average;
+// that and the size of the sun give the width of the half shadow, and the map
+// is averaged over it. The pattern is turned by each pixel's noise, which
+// leaves fine grain in place of bands. A pixel with no caster around it is lit,
+// one with casters all around is not: only the edges pay for the average.
+// `slope` is how the depth of the surface itself changes across the map
+// (surfaceSlope): each point is compared with the surface there, or a wall the
+// sun grazes would be covered in its own shadow.
+fn softShadow(uv: vec2<f32>, ref_z: f32, slope: vec2<f32>, noise: f32) -> f32 {
+    let sp = u_frame.shadow_params;
+    let sb = u_frame.shadow_bias;
+    let turn = noise * 6.2831853;
+    let size = vec2<f32>(textureDimensions(shadow_map));
+    var depth = 0.0;
+    var found = 0.0;
+    for (var i = 0; i < 10; i = i + 1) {
+        let o = discPoint(i, 10.0, turn) * sb.w;
+        let q = clamp(vec2<i32>((uv + o) * size), vec2<i32>(0), vec2<i32>(size) - vec2<i32>(1));
+        let z = textureLoad(shadow_map, q, 0) - dot(slope, o);
+        if (z < ref_z) { depth = depth + z; found = found + 1.0; }
+    }
+    if (found == 0.0) { return 1.0; }
+    if (found == 10.0) { return 0.0; }
+    let least = sp.z * max(sp.w, 0.75);
+    let reach = clamp((ref_z - depth / found) * sb.z, least, max(sb.w, least));
+    var lit = 0.0;
+    for (var i = 0; i < 20; i = i + 1) {
+        let o = discPoint(i, 20.0, turn) * reach;
+        lit = lit + textureSampleCompareLevel(shadow_map, shadow_sampler, uv + o, ref_z + dot(slope, o));
+    }
+    return lit / 20.0;
+}
+
+// Depth per unit of uv, in the shadow map, of a plane with the normal `n`.
+// Held back where the light runs along the plane: it is hardly lit there.
+fn surfaceSlope(n: vec3<f32>) -> vec2<f32> {
+    let m = transpose(u_frame.light_view_proj);
+    let size = vec3<f32>(length(m[0].xyz), length(m[1].xyz), length(m[2].xyz));
+    let c = vec3<f32>(dot(n, m[0].xyz), dot(n, m[1].xyz), dot(n, m[2].xyz)) / size;
+    let facing = select(-1.0, 1.0, c.z >= 0.0) * max(abs(c.z), 0.1);
+    return vec2<f32>(-2.0 * c.x / size.x, 2.0 * c.y / size.y) * size.z / facing;
+}
+//@end
+
 // Fraction of the key light that reaches `world`: 1 lit, 1 - strength fully
 // shadowed. Sixteen bilinear comparison taps over a square `softness` texels
-// wide; the point is first pushed off the surface along `n` so a face does
-// not shadow itself.
-fn shadowFactor(world: vec3<f32>, n: vec3<f32>) -> f32 {
+// wide, or softShadow; the point is first pushed off the surface along `n` so
+// a face does not shadow itself. `frag` is the fragment's window position.
+fn shadowFactor(world: vec3<f32>, n: vec3<f32>, frag: vec2<f32>) -> f32 {
     let sp = u_frame.shadow_params;
     if (sp.x < 0.5) { return 1.0; }
     let p = u_frame.light_view_proj * vec4<f32>(world + n * u_frame.shadow_bias.x, 1.0);
@@ -1218,6 +1276,14 @@ fn shadowFactor(world: vec3<f32>, n: vec3<f32>) -> f32 {
     // A receiver beyond the far plane (a long shadow on the ground) is behind
     // every caster: compare it as if it sat on that plane.
     let ref_z = min(p.z, 1.0) - u_frame.shadow_bias.y;
+    //@scene
+    if (u_frame.shadow_bias.z > 0.0) {
+        // A map fitted to the view ends inside the scene: fade out before its rim.
+        let rim = max(abs(p.x), abs(p.y));
+        let lit = softShadow(uv, ref_z, surfaceSlope(n), pixelNoise(frag));
+        return 1.0 - sp.y * (1.0 - lit) * (1.0 - smoothstep(0.85, 1.0, rim));
+    }
+    //@end
     let step = sp.z * sp.w / 1.5;
     var lit = 0.0;
     for (var y = 0; y < 4; y = y + 1) {
@@ -1258,7 +1324,7 @@ struct VsOut {
 // models at shares s and 1 - s split every pixel between them.
 fn fadeHidden(fade: u32, frag: vec2<f32>) -> bool {
     if ((fade & 0x20000u) == 0u) { return false; }
-    var t = fract(52.9829189 * fract(dot(floor(frag), vec2<f32>(0.06711056, 0.00583715))));
+    var t = pixelNoise(frag);
     // Low 16 bits: a threshold on t. The normal half draws where t is below
     // it, the other half where t is at or above it, so a model at share s
     // (normal) and one at share 1 - s (other) draw every pixel exactly once.
@@ -1520,7 +1586,7 @@ fn shadeSurface(in: VsOut, front_facing: bool) -> vec4<f32> {
     let ambient = mix(u_frame.ground_color.xyz, u_frame.sky_color.xyz, hemi_t);
 
     var key  = max(dot(n, u_frame.light_dir.xyz), 0.0);
-    if (key > 0.0) { key = key * shadowFactor(in.world_pos, n); }
+    if (key > 0.0) { key = key * shadowFactor(in.world_pos, n, in.clip_pos.xy); }
     let fill = max(dot(n, u_frame.fill_dir.xyz),  0.0);
     let lp   = u_frame.light_params;
 
@@ -1849,7 +1915,7 @@ fn fs_ground(in: VsOutGround) -> @location(0) vec4<f32> {
              + max(u_frame.fill_dir.z, 0.0) * lp.y;
     let sun  = max(u_frame.light_dir.z, 0.0) * lp.x;
     if (sun <= 0.0) { discard; }
-    let lit  = shadowFactor(in.world_pos, vec3<f32>(0.0, 0.0, 1.0));
+    let lit  = shadowFactor(in.world_pos, vec3<f32>(0.0, 0.0, 1.0), in.clip_pos.xy);
     let dark = 1.0 - (rest + sun * lit) / max(rest + sun, 1e-4);
     let a = dark * g.w * (1.0 - smoothstep(0.6, 1.0, r));
     if (a <= 0.0) { discard; }
@@ -1937,7 +2003,8 @@ WGPUShaderModule ViewportCore::surfaceModule() {
 void ViewportCore::updateSceneLook() {
     const ShadingSettings& sh = shading_;
     const bool wanted = sh.contrast != 1.0f || sh.saturation != 1.0f
-        || std::any_of(sh.key_color, sh.key_color + 3, [](float c) { return c != 1.0f; });
+        || std::any_of(sh.key_color, sh.key_color + 3, [](float c) { return c != 1.0f; })
+        || (shadow_settings_.enabled && shadow_settings_.sun_radius > 0.0f);
     if (wanted == scene_look_) return;
     scene_look_ = wanted;
     ifcviewer::gpu::drop(main_pipeline_, main_pipeline_no_cull_, main_pipeline_transparent_,
@@ -2385,6 +2452,15 @@ void ViewportCore::updateFrameUniforms() {
     u.shadow_bias[0] = shadow_settings_.normal_bias > 0.0f ? shadow_settings_.normal_bias
                                                            : 2.0f * shadow_texel_world_;
     u.shadow_bias[1] = shadow_depth_bias_;
+    if (shadows_on && shadow_settings_.sun_radius > 0.0f) {
+        const float spread = std::tan(std::min(shadow_settings_.sun_radius, 10.0f) * kPiF / 180.0f);
+        const float width  = shadow_texel_world_ * float(shadow_size_);
+        const float depth  = shadow_texel_world_ / std::max(shadow_depth_bias_, 1e-9f);
+        u.shadow_bias[2] = spread * depth / width;
+        // Casters up to 25 m in front of a surface soften its shadow; the
+        // search stays within 48 texels, or it would step over thin ones.
+        u.shadow_bias[3] = std::min(spread * 25.0f / width, 48.0f / float(shadow_size_));
+    }
     {
         Eigen::Matrix4f inv;
         if (!tryInvert4f(view_proj, inv)) inv = Eigen::Matrix4f::Identity();

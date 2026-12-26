@@ -1143,7 +1143,8 @@
       ['resolution', 'n']]);
     const groundGroup = floatGroup('ground', [['enabled', 'b'], ['height', 'z'], ['extent', 'n'], ['opacity', 'n']]);
     const shadowsGroup = floatGroup('shadows', [['enabled', 'b'], ['resolution', 'n'], ['strength', 'n'],
-      ['softness', 'n'], ['normalBias', 'n'], ['viewExtent', 'n'], ['viewMin', 'n'], ['viewDepth', 'n']]);
+      ['softness', 'n'], ['normalBias', 'n'], ['viewExtent', 'n'], ['viewMin', 'n'], ['viewDepth', 'n'],
+      ['sunRadius', 'n']]);
 
     api = {
       module: Module,
@@ -1354,7 +1355,9 @@
       //   shadows  enabled, resolution (512..8192), strength (0..1), softness
       //            (texels), normalBias (m; 0 = auto), viewExtent (> 0 fits the
       //            map to a square of viewExtent x the camera distance, at least
-      //            viewMin m), viewDepth (m along the light; 0 = auto)
+      //            viewMin m), viewDepth (m along the light; 0 = auto),
+      //            sunRadius (degrees; > 0 softens a shadow with the distance
+      //            it falls, 0 = the same softness everywhere)
       //   detail   the radius on screen, in pixels, under which an element is
       //            not drawn (minRadius; movingMinRadius while the camera
       //            moves), and under which its simplified mesh (LOD1) is drawn

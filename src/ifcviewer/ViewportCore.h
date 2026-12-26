@@ -99,7 +99,9 @@ struct FrameUniforms {
     float eye[4];           // xyz = camera position (world), w unused
     float light_view_proj[16]; // world -> shadow map clip space (depth 0..1)
     float shadow_params[4];    // x = on (0/1), y = strength, z = 1 / map size, w = softness (texels)
-    float shadow_bias[4];      // x = normal offset (world units), y = depth bias
+    float shadow_bias[4];      // x = normal offset (world units), y = depth bias,
+                               // z = penumbra (map widths per unit of map depth; 0 = fixed softness),
+                               // w = how far the caster search reaches (map widths)
     float ground_params[4];    // x = on (0/1), y = height (z), z = radius, w = opacity
     float ground_center[4];    // xy = centre of the ground disc
     float inv_view_proj[16];   // clip -> world, for the sky's view rays
@@ -483,6 +485,12 @@ public:
         float view_extent = 0.0f;
         float view_min    = 30.0f;
         float view_depth  = 0.0f;
+        // > 0: the shadow of a thing starts sharp where it touches and gets
+        // softer with the distance it falls, as under a sun of this angular
+        // radius in degrees (the real one is 0.27; 1 to 2 reads as a bright
+        // hazy day). `softness` is then the least it is blurred. 0: the same
+        // blur everywhere, which costs the fewest texture reads.
+        float sun_radius  = 0.0f;
     };
     void setShadows(const ShadowSettings& s);
     const ShadowSettings& shadows() const { return shadow_settings_; }

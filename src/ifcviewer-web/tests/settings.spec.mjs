@@ -37,7 +37,7 @@ test('settings groups round-trip', async ({ page }) => {
     v.setDetail({ simpleRadius: 0 });
     out.detail = v.getDetail();
     v.setShadows({ enabled: true, resolution: 2048, strength: 0.6, softness: 2, normalBias: 0.1,
-                   viewExtent: 3, viewMin: 50, viewDepth: 500 });
+                   viewExtent: 3, viewMin: 50, viewDepth: 500, sunRadius: 0.5 });
     out.shadows = v.getShadows();
     v.setShadows(false);
     out.shadowsOff = v.getShadows();
@@ -69,6 +69,7 @@ test('settings groups round-trip', async ({ page }) => {
   expect(r.shadows.viewMin).toBeCloseTo(50);
   expect(r.shadows.viewDepth).toBeCloseTo(500);
   expect(r.shadows.strength).toBeCloseTo(0.6);
+  expect(r.shadows.sunRadius).toBeCloseTo(0.5);
   expect(r.shadowsOff.enabled).toBe(false);
   expect(r.shadowsOff.strength).toBeCloseTo(0.6);
   near(r.sunKey, r.sun.direction);
@@ -222,4 +223,46 @@ test('a snapshot has the look that was just set', async ({ page }) => {
   });
   expect(first).toEqual(second);
   expect(Math.max(...first) - Math.min(...first), 'grey').toBeLessThan(4);
+});
+
+// Under a sun with a size, the edge of a shadow is wide where the thing that
+// casts it is high above the floor, and sharp where it is close.
+test('a sun radius softens a shadow with the distance it falls', async ({ page }) => {
+  await page.goto('/scripting.html');
+  await page.waitForFunction(() => !!(window.viewer && window.viewer.isLive()), null, { timeout: 30_000 });
+  const r = await page.evaluate(async () => {
+    const v = window.viewer, PLACE = new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+    const plate = (name, i, x0, x1, half, z) => ({
+      geometryId: name, verts: new Float64Array([x0, -half, z, x1, -half, z, x1, half, z, x0, half, z]),
+      faces: new Int32Array([0, 1, 2, 0, 2, 3]), materialIds: new Int32Array(2), materials: new Float32Array([0.6, 0.6, 0.6, 1]),
+      placement: PLACE, id: i, guid: '000000000000000000000' + i, name, type: 'IfcSlab',
+    });
+    const { sessionModelId } = v.streamBegin({ name: 'plates' });
+    v.streamShapes(sessionModelId, [plate('floor', 1, -10, 10, 10, 0), plate('low', 2, -8, -3, 4, 0.3), plate('high', 3, 3, 8, 4, 8)]);
+    await v.streamEnd(sessionModelId);
+    const rows = await v.getObjects(), id = (name) => rows.find((o) => o.name === name).objectId;
+    v.setShading({ keyDir: [0, 0, 1] });
+    v.setCamera({ target: [0, 0, 0], distance: 24, yaw: 0, pitch: 89, ortho: true });
+    // How many pixels of a row across the shadow's inner edge are half lit.
+    const edge = async (name, sunRadius) => {
+      v.showAll();
+      v.hide([id(name === 'low' ? 'high' : 'low')]);
+      v.setShadows({ enabled: true, resolution: 4096, strength: 1, softness: 1, sunRadius });
+      v.setSectionPlanes([]);
+      for (let f = 0; f < 10; ++f) await new Promise((resolve) => requestAnimationFrame(resolve));
+      const bitmap = await createImageBitmap(await v.snapshot({ width: 1024, height: 256 }));
+      const ctx = new OffscreenCanvas(1024, 256).getContext('2d');
+      ctx.drawImage(bitmap, 0, 0);
+      const d = ctx.getImageData(0, 60, 1024, 136).data, mean = [];
+      for (let x = 0; x < 1024; ++x) { let s = 0; for (let y = 0; y < 136; ++y) s += d[(y * 1024 + x) * 4 + 1]; mean.push(s / 136); }
+      return mean;
+    };
+    return { lowSharp: await edge('low', 0), lowSoft: await edge('low', 2), highSharp: await edge('high', 0), highSoft: await edge('high', 2) };
+  });
+  // The camera looks straight down, so the plate hides its own shadow but for the
+  // soft rim that comes out from under it.
+  const apart = (a, b) => a.filter((x, i) => Math.abs(x - b[i]) > 1.5).length;
+  const low = apart(r.lowSharp, r.lowSoft), high = apart(r.highSharp, r.highSoft);
+  expect(high, JSON.stringify({ low, high })).toBeGreaterThan(4);
+  expect(high).toBeGreaterThan(low * 3);
 });
