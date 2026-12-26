@@ -2,10 +2,14 @@
 
 # @aeco-dev/ifcopenshell
 
+> **This is IfcOpenShell JS (HorsePower), a community build of IfcOpenShell for TypeScript and JavaScript.** It is not an official release, and parts of it are experimental. Its WebAssembly is made from IfcOpenShell C++ Core (HorsePower).
+>
+> [All parts, and all that is different](https://github.com/myoualid/IfcOpenShell/tree/faster-horsepower#horsepower).
+
 IfcOpenShell for JavaScript, in Node and in the browser: the `ifcopenshell` JS wrapper and its WebAssembly build, in one package. It has features that the upstream packages (`ifcopenshell` and `@ifcopenshell/wasm`) do not have yet. When upstream has them, use upstream.
 
 ```sh
-npm install @aeco-dev/ifcopenshell@horsepower
+npm install @aeco-dev/ifcopenshell@0.0.1-horsepower
 ```
 
 ```js
@@ -18,13 +22,42 @@ const file = ifcopenshell.open( bytes, 'model.ifc' );
 
 ## Not in upstream
 
+What this package has and IfcOpenShell v0.9.0 does not. The state of the PRs is of 26 December 2026.
+
+### Features
+
 | Feature | Use | Upstream |
 | --- | --- | --- |
-| Lazy open | `open( bytes, name, { lazy: true } )` reads an entity when the code asks for it. For reading and editing large files: geometry on a lazily opened file throws, so open in full for geometry | PR #10427, open |
-| Split schema | Each schema loads in about 85 ms and 119 MB, not 1.4 s and 1.1 GB | PR #10439, open |
-| Parallel parse | A large file is parsed on several threads (threaded wasm and native) | PR #10625, open |
+| `util` and `api` | `ifcopenshell.util` and `ifcopenshell.api` in TypeScript, translated from the Python code | [PR 9968](https://github.com/IfcOpenShell/IfcOpenShell/pull/9968), open |
+| `toolkit` | Functions for building and infrastructure apps: models, quantities, costs, schedules, structures, clashes, BCF and more | Not proposed |
+| Lazy open | `open( bytes, name, { lazy: true } )` reads an entity when the code asks for it. It is for reading and editing large files | [PR 10427](https://github.com/IfcOpenShell/IfcOpenShell/pull/10427), open |
+| Transactions | Undo and redo of changes to a file | [PR 10409](https://github.com/IfcOpenShell/IfcOpenShell/pull/10409), closed. Upstream has them in C++: [PR 10592](https://github.com/IfcOpenShell/IfcOpenShell/pull/10592), merged |
+| Measures of a mesh | Footprint, areas, perimeter and horizontal cut, calculated in C++ | [PR 10406](https://github.com/IfcOpenShell/IfcOpenShell/pull/10406), open |
 | Threaded wasm | `wasm-threads/`: geometry and parse on up to 16 threads | Not proposed |
-| Faster geometry setup | Mapped representations in a set, mapping by a table per schema, entity filter result kept per declaration | Not proposed |
+
+### Speed and size
+
+| Change | Effect | Upstream |
+| --- | --- | --- |
+| Split schema | The IFC4 schema loads in 85 ms with 119 MB of memory, and not in 1.4 s with 1.1 GB | [PR 10439](https://github.com/IfcOpenShell/IfcOpenShell/pull/10439), open |
+| Parallel parse | A file of more than 4 MB is parsed on several threads, with the threaded wasm | [PR 10625](https://github.com/IfcOpenShell/IfcOpenShell/pull/10625), open |
+| Faster numbers | A file opens 23 to 31% faster, measured on four files of 7 to 76 MB | Not proposed |
+| Faster geometry | Less repeated work for each shape, in the setup and in the manifold kernel | Not proposed |
+| Smaller JavaScript | Gzipped, the script that starts the wasm has 59 KB, and not 376 KB | Not proposed |
+
+### Fixes
+
+| Fix | Upstream |
+| --- | --- |
+| The manifold kernel cuts openings and clippings that it left uncut, or cut in the wrong place. In one file of 6 MB, 113 of 650 elements had another volume or area than with OpenCASCADE. Now none has | Not proposed |
+| A call that returns a list, such as the attributes of an entity, does not write past the end of its memory | Not proposed |
+| Schedules count in hours and minutes, and the critical path has fixes | Most of [PR 10293](https://github.com/IfcOpenShell/IfcOpenShell/pull/10293) and [PR 10312](https://github.com/IfcOpenShell/IfcOpenShell/pull/10312), both open |
+
+### Known limits
+
+- Geometry on a lazily opened file throws an error: open the file in full for geometry.
+- The wasm files are larger than those of v0.9.0: gzipped, all of the non-threaded ones together have 11.5 MB, and not 9.4 MB.
+- With the threaded wasm, clash detection does not finish on a computer with more than 17 cores. Use the non-threaded wasm for it.
 
 ## The wasm files are gzipped
 
@@ -88,7 +121,7 @@ await runtime.loadPlugin( 'schema', 'ifc4' );
 To write `ifcopenshell/…` in place of `@aeco-dev/ifcopenshell/…`, install the package under that name:
 
 ```sh
-npm install ifcopenshell@npm:@aeco-dev/ifcopenshell@horsepower
+npm install ifcopenshell@npm:@aeco-dev/ifcopenshell@0.0.1-horsepower
 ```
 
 A page with no build tool maps each entry that it uses to its file (see `exports` in `package.json`):
