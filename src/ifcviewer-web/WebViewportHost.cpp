@@ -18,6 +18,7 @@
  ********************************************************************************/
 
 #include "WebViewportHost.h"
+#include "MeasureToolHost.h"
 
 #include <emscripten/emscripten.h>
 #include <emscripten/html5.h>
@@ -72,4 +73,19 @@ bool WebViewportHost::consumeFrameRequest() {
     const bool pending = request_frame_pending_;
     request_frame_pending_ = false;
     return pending;
+}
+
+void WebViewportHost::encodeOverlaysInMainPass(WGPURenderPassEncoder pass,
+                                               const OverlayFrame& frame) {
+    if (measure_host_) {
+        measure_host_->encodeOverlaysInMainPass(pass, frame);
+    }
+}
+
+void WebViewportHost::encodeOverlaysPostMain(WGPUCommandEncoder enc,
+                                             WGPUTextureView surface_view,
+                                             const OverlayFrame& frame) {
+    if (measure_host_) {
+        measure_host_->encodeOverlaysPostMain(enc, surface_view, frame);
+    }
 }

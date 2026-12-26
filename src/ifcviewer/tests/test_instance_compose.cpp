@@ -445,3 +445,95 @@ TEST_CASE("modelsWorldAabb reports empty for unloaded / unnamed models",
     REQUIRE(InstanceCompose::modelsWorldAabb(models, {99u, 1u}, mn, mx));
     REQUIRE(mx[0] == 1.0f);
 }
+
+// -----------------------------------------------------------------------------
+// TRS compose / decompose + writePlacementForObjectId
+// -----------------------------------------------------------------------------
+
+TEST_CASE("composeTrs identity is an identity matrix", "[instance_compose][trs]") {
+    InstanceCompose::Trs trs;
+    double M[16];
+    InstanceCompose::composeTrs(trs, M);
+    for (int i = 0; i < 16; ++i) {
+        const double expected = (i % 5 == 0) ? 1.0 : 0.0;
+        REQUIRE(std::fabs(M[i] - expected) < 1e-12);
+    }
+}
+
+TEST_CASE("composeTrs translation writes the last column", "[instance_compose][trs]") {
+    InstanceCompose::Trs trs;
+    trs.location = Eigen::Vector3d(10.0, 20.0, 30.0);
+    double M[16];
+    InstanceCompose::composeTrs(trs, M);
+    REQUIRE(std::fabs(M[12] - 10.0) < 1e-12);
+    REQUIRE(std::fabs(M[13] - 20.0) < 1e-12);
+    REQUIRE(std::fabs(M[14] - 30.0) < 1e-12);
+    REQUIRE(std::fabs(M[15] - 1.0) < 1e-12);
+}
+
+TEST_CASE("composeTrs 90° Z rotation swaps X onto Y", "[instance_compose][trs]") {
+    InstanceCompose::Trs trs;
+    trs.rotation_deg = Eigen::Vector3d(0.0, 0.0, 90.0);
+    double M[16];
+    InstanceCompose::composeTrs(trs, M);
+    // Column 0 (local +X) should land on world +Y: (0, 1, 0)
+    REQUIRE(std::fabs(M[0] - 0.0) < 1e-9);
+    REQUIRE(std::fabs(M[1] - 1.0) < 1e-9);
+    REQUIRE(std::fabs(M[2] - 0.0) < 1e-9);
+}
+
+TEST_CASE("decomposeTrs round-trips location rotation scale", "[instance_compose][trs]") {
+    InstanceCompose::Trs in;
+    in.location = Eigen::Vector3d(1.5, -2.0, 4.0);
+    in.rotation_deg = Eigen::Vector3d(15.0, -30.0, 45.0);
+    in.scale = Eigen::Vector3d(2.0, 0.5, 1.25);
+    double M[16];
+    InstanceCompose::composeTrs(in, M);
+
+    InstanceCompose::Trs out;
+    REQUIRE(InstanceCompose::decomposeTrs(M, out));
+    REQUIRE(std::fabs(out.location.x() - in.location.x()) < 1e-9);
+    REQUIRE(std::fabs(out.location.y() - in.location.y()) < 1e-9);
+    REQUIRE(std::fabs(out.location.z() - in.location.z()) < 1e-9);
+    REQUIRE(std::fabs(out.scale.x() - in.scale.x()) < 1e-9);
+    REQUIRE(std::fabs(out.scale.y() - in.scale.y()) < 1e-9);
+    REQUIRE(std::fabs(out.scale.z() - in.scale.z()) < 1e-9);
+
+    // Euler angles are not unique; compare by recomposing.
+    double M2[16];
+    InstanceCompose::composeTrs(out, M2);
+    for (int i = 0; i < 16; ++i) {
+        REQUIRE(std::fabs(M[i] - M2[i]) < 1e-9);
+    }
+}
+
+TEST_CASE("writePlacementForObjectId updates every instance with that id",
+          "[instance_compose][placement]") {
+    std::unordered_map<uint32_t, ModelGpuData> models;
+    ModelGpuData m = make_model_with_one_instance(8u, 1u, 0.0);
+    InstanceInfo extra = m.instances.front();
+    extra.mesh_id = 2;
+    m.instances.push_back(extra);
+    models.emplace(3u, std::move(m));
+    models.emplace(4u, make_model_with_one_instance(9u, 0u, 5.0));
+
+    double placement[16]{};
+    placement[0] = placement[5] = placement[10] = placement[15] = 1.0;
+    placement[12] = 42.0;
+
+    REQUIRE(InstanceCompose::writePlacementForObjectId(8u, placement, models) == 2);
+    REQUIRE(models.at(3u).instances[0].placement_transformation[12] == 42.0);
+    REQUIRE(models.at(3u).instances[1].placement_transformation[12] == 42.0);
+    REQUIRE(models.at(4u).instances[0].placement_transformation[12] == 5.0);
+}
+
+TEST_CASE("writePlacementForObjectId is a no-op for unknown or zero ids",
+          "[instance_compose][placement]") {
+    std::unordered_map<uint32_t, ModelGpuData> models;
+    models.emplace(1u, make_model_with_one_instance(7u, 0u, 1.0));
+    double identity[16]{};
+    identity[0] = identity[5] = identity[10] = identity[15] = 1.0;
+    REQUIRE(InstanceCompose::writePlacementForObjectId(0u, identity, models) == 0);
+    REQUIRE(InstanceCompose::writePlacementForObjectId(99u, identity, models) == 0);
+    REQUIRE(models.at(1u).instances[0].placement_transformation[12] == 1.0);
+}

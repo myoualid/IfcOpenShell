@@ -215,6 +215,11 @@ public:
     const FederationConfig& config() const { return config_; }
     const FederatedFalseOrigin& federatedFalseOrigin() const { return federated_false_origin_; }
 
+    // Optional `.ifcscn` document (or `{ path }`) embedded under `scene`.
+    // Stored opaquely so desktop round-trips web-authored extra meshes.
+    const QJsonObject& scene() const { return scene_; }
+    void setScene(const QJsonObject& scene);
+
     // .ifcfed.manifest sidecar — present iff this project came from a
     // cloud connector. Read best-effort during load() (no warning if
     // absent); the connector owns writing. setManifest is called after
@@ -287,6 +292,7 @@ private:
     FederatedFalseOrigin federated_false_origin_;
     bool has_home_view_ = false;
     HomeView home_view_;
+    QJsonObject scene_;
     bool has_manifest_ = false;
     QJsonObject manifest_;
     bool dirty_ = false;

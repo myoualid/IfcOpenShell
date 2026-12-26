@@ -106,16 +106,13 @@ SidecarData buildFixture() {
     sd.project_length_to_meters = 0.001;  // mm project
     sd.map_unit_to_meters       = 1.0;    // metres map
 
-    sd.string_table = std::string("\0Wall\0Slab\0", 11);  // includes embedded NULs
+    sd.string_table.clear();  // v18: element labels live in RocksDB, not sidecar
     sd.elements.resize(3);
     for (size_t i = 0; i < sd.elements.size(); ++i) {
         ElementTableRecord& e = sd.elements[i];
         e.object_id = uint32_t(100 + i);
         e.session_model_id  = 1;
         e.ifc_id    = int32_t(1000 + i);
-        e.guid_offset = 0;  e.guid_length = 0;
-        e.name_offset = 1;  e.name_length = 4;   // "Wall"
-        e.type_offset = 6;  e.type_length = 4;   // "Slab"
     }
     // v16 stores geometry per-chunk (compressed), so a fixture with geometry
     // needs a chunk TOC covering its meshes for write/read to round-trip.
@@ -158,8 +155,8 @@ TEST_CASE("MeshInfo and InstanceInfo have stable layouts (sidecar wire format)",
     REQUIRE(sizeof(MeshInfo) == 56);
     REQUIRE(sizeof(InstanceInfo) == 232);
     REQUIRE(sizeof(InstanceGpu) == 80);
-    REQUIRE(sizeof(ElementTableRecord) == 36);
-    REQUIRE(SIDECAR_VERSION == 17);
+    REQUIRE(sizeof(ElementTableRecord) == 12);
+    REQUIRE(SIDECAR_VERSION == 18);
     REQUIRE(sizeof(SidecarChunk) == 56);
     REQUIRE(SIDECAR_MAGIC == 0x49465657u);
 }

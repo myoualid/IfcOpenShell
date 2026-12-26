@@ -114,7 +114,7 @@ bool parseSidecarGeometryMetadata(const uint8_t* data, size_t n, SidecarData& ou
 }
 
 bool parseSidecarElementMetadata(const uint8_t* data, size_t n, SidecarData& out) {
-    // v15+ element metadata block: elements + string table (UI/picking, not rendered).
+    // v18 element block: pick-identity records + empty string table.
     BufCursor c{data, n};
     if (!c.takeVec(out.elements)) return false;
     uint32_t stbl_len = 0;

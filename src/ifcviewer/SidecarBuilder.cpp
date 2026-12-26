@@ -140,24 +140,14 @@ SidecarData SidecarBuilder::finalize(const ModelGeoref& georef,
     sidecar_data_.project_length_to_meters = georef.units.project_length_to_meters;
     sidecar_data_.map_unit_to_meters       = georef.units.map_unit_to_meters;
 
+    // v18: sidecar holds pick identity only. Keep ElementInfo.guid/name/type for
+    // the live streamer / ElementRegistry path; do not write them into .ifcview.
+    sidecar_data_.string_table.clear();
     for (const auto& info : elements) {
         ElementTableRecord packed;
         packed.object_id = info.object_id;
         packed.session_model_id  = info.session_model_id;
         packed.ifc_id    = info.ifc_id;
-
-        packed.guid_offset = static_cast<uint32_t>(sidecar_data_.string_table.size());
-        packed.guid_length = static_cast<uint32_t>(info.guid.size());
-        sidecar_data_.string_table += info.guid;
-
-        packed.name_offset = static_cast<uint32_t>(sidecar_data_.string_table.size());
-        packed.name_length = static_cast<uint32_t>(info.name.size());
-        sidecar_data_.string_table += info.name;
-
-        packed.type_offset = static_cast<uint32_t>(sidecar_data_.string_table.size());
-        packed.type_length = static_cast<uint32_t>(info.type.size());
-        sidecar_data_.string_table += info.type;
-
         sidecar_data_.elements.push_back(packed);
     }
 

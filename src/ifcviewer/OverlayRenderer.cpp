@@ -18,14 +18,8 @@
  ********************************************************************************/
 
 #include "OverlayRenderer.h"
+#include "OverlayTextRaster.h"
 #include "WgpuDynamicOffsets.h"
-
-#include <QFont>
-#include <QFontMetrics>
-#include <QImage>
-#include <QPainter>
-#include <QSet>
-#include <QStringList>
 
 #include <algorithm>
 #include <array>
@@ -1370,10 +1364,10 @@ bool OverlayRenderer::buildLabels() {
 }
 
 void OverlayRenderer::releaseLabelTextures() {
-    for (auto it = label_tex_cache_.begin(); it != label_tex_cache_.end(); ++it) {
-        if (it.value().bind_group) wgpuBindGroupRelease(it.value().bind_group);
-        if (it.value().view)       wgpuTextureViewRelease(it.value().view);
-        if (it.value().texture)    wgpuTextureRelease(it.value().texture);
+    for (auto& entry : label_tex_cache_) {
+        if (entry.second.bind_group) wgpuBindGroupRelease(entry.second.bind_group);
+        if (entry.second.view)       wgpuTextureViewRelease(entry.second.view);
+        if (entry.second.texture)    wgpuTextureRelease(entry.second.texture);
     }
     label_tex_cache_.clear();
 }
@@ -1382,66 +1376,26 @@ void OverlayRenderer::setOverlayLabels(const std::vector<Label>& labels) {
     labels_ = labels;
 }
 
-void OverlayRenderer::setHudText(const QString& text) {
+void OverlayRenderer::setHudText(const std::string& text) {
     hud_text_ = text;
 }
 
 OverlayRenderer::LabelTexture*
-OverlayRenderer::getOrCreateLabelTexture(const QString& cache_key,
-                                             const QString& text,
+OverlayRenderer::getOrCreateLabelTexture(const std::string& cache_key,
+                                             const std::string& text,
                                              int font_pt,
                                              int dpr) {
     auto it = label_tex_cache_.find(cache_key);
-    if (it != label_tex_cache_.end()) return &it.value();
+    if (it != label_tex_cache_.end()) return &it->second;
 
-    // Rasterise: dark-grey rounded background (matches GL's #141414) +
-    // white antialiased text. Pixel-size everything by `dpr` so the
-    // texture is sharp on HiDPI surfaces.
-    QFont font;
-    font.setPointSize(font_pt);
-    font.setStyleHint(QFont::SansSerif);
-    QFontMetrics fm(font);
-    const QStringList lines = text.split('\n');
-    int text_w_logical = 0;
-    for (const auto& ln : lines) {
-        text_w_logical = std::max(text_w_logical, fm.horizontalAdvance(ln));
-    }
-    const int line_h_logical = fm.height();
-    const int text_h_logical = line_h_logical * lines.size();
-    const int pad_x_logical  = 6;
-    const int pad_y_logical  = 3;
-    const int w_logical = text_w_logical + 2 * pad_x_logical;
-    const int h_logical = text_h_logical + 2 * pad_y_logical;
-    const int w_px = std::max(1, w_logical * dpr);
-    const int h_px = std::max(1, h_logical * dpr);
-
-    QImage img(w_px, h_px, QImage::Format_RGBA8888_Premultiplied);
-    img.setDevicePixelRatio(dpr);
-    img.fill(Qt::transparent);
-    {
-        QPainter painter(&img);
-        painter.setRenderHint(QPainter::Antialiasing, true);
-        painter.setRenderHint(QPainter::TextAntialiasing, true);
-        // Background: opaque dark-grey, no border.
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(QColor(20, 20, 20, 235));
-        painter.drawRoundedRect(QRect(0, 0, w_logical, h_logical), 3, 3);
-        // Text: white.
-        painter.setPen(Qt::white);
-        painter.setFont(font);
-        painter.drawText(QRect(pad_x_logical, pad_y_logical,
-                               text_w_logical, text_h_logical),
-                         Qt::AlignLeft | Qt::AlignTop, text);
+    const OverlayTextRasterResult raster =
+        rasterizeOverlayLabelText(text, font_pt, dpr);
+    if (raster.rgba.empty() || raster.width_px <= 0 || raster.height_px <= 0) {
+        return nullptr;
     }
 
-    // Convert QImage's row layout (BGRA in Premultiplied? actually RGBA8888
-    // is byte-order RGBA, so safe) into a wgpu-friendly tightly-packed
-    // buffer with bytesPerRow padded to a 256-byte multiple (wgpu copy
-    // alignment requirement only for B2T, but Queue.writeTexture has the
-    // same constraint via bytesPerRow alignment to 256 when used with
-    // wgpuQueueWriteTexture? — actually wgpuQueueWriteTexture has NO 256
-    // alignment requirement, only buffer-based copies do). So we can pass
-    // img.bits() directly with bytesPerRow = w_px * 4.
+    const int w_px = raster.width_px;
+    const int h_px = raster.height_px;
 
     LabelTexture entry;
     entry.width_px  = w_px;
@@ -1466,7 +1420,7 @@ OverlayRenderer::getOrCreateLabelTexture(const QString& cache_key,
     layout.bytesPerRow  = uint32_t(w_px) * 4;
     layout.rowsPerImage = uint32_t(h_px);
     WGPUExtent3D extent = { uint32_t(w_px), uint32_t(h_px), 1 };
-    wgpuQueueWriteTexture(queue_, &dst, img.constBits(),
+    wgpuQueueWriteTexture(queue_, &dst, raster.rgba.data(),
                           size_t(w_px) * size_t(h_px) * 4,
                           &layout, &extent);
 
@@ -1493,15 +1447,15 @@ OverlayRenderer::getOrCreateLabelTexture(const QString& cache_key,
     bgd.label      = svFromCStr("ifcviewer-wgpu.label_bind_group");
     entry.bind_group = wgpuDeviceCreateBindGroup(device_, &bgd);
 
-    auto inserted = label_tex_cache_.insert(cache_key, entry);
-    return &inserted.value();
+    auto inserted = label_tex_cache_.emplace(cache_key, entry);
+    return &inserted.first->second;
 }
 
 void OverlayRenderer::encodeLabels(WGPUCommandEncoder enc,
                                        WGPUTextureView surface_view,
                                        const OverlayFrame& f) {
     if (!label_pipeline_ || !surface_view) return;
-    if (labels_.empty() && hud_text_.isEmpty()) {
+    if (labels_.empty() && hud_text_.empty()) {
         // Selection cleared / tool exited — drop the cache so we don't
         // pin GPU memory for unreferenced strings until destroy().
         releaseLabelTextures();
@@ -1517,7 +1471,7 @@ void OverlayRenderer::encodeLabels(WGPUCommandEncoder enc,
     // stale entries afterwards — measure tools push a new string per
     // object on every selection mutation, so without pruning the cache
     // grows by O(selections_seen) over the session.
-    QSet<QString> used_keys;
+    std::unordered_set<std::string> used_keys;
 
     // Resolve each label/HUD to (bind_group, NDC quad), expanding into
     // the per-frame vertex buffer. Store the WGPUBindGroup handle by
@@ -1561,7 +1515,7 @@ void OverlayRenderer::encodeLabels(WGPUCommandEncoder enc,
          || ndc_y < -1.0f || ndc_y > 1.0f) continue;
         const float sx_phys = (ndc_x * 0.5f + 0.5f) * w_phys;
         const float sy_phys = (1.0f - (ndc_y * 0.5f + 0.5f)) * h_phys;
-        const QString key = QStringLiteral("L9:") + lbl.text;
+        const std::string key = "L9:" + lbl.text;
         used_keys.insert(key);
         LabelTexture* tex = getOrCreateLabelTexture(key, lbl.text, 9, dpr);
         if (!tex) continue;
@@ -1580,8 +1534,8 @@ void OverlayRenderer::encodeLabels(WGPUCommandEncoder enc,
     }
 
     // HUD: top-left, point size 11 (matches GL OverlayRenderer).
-    if (!hud_text_.isEmpty()) {
-        const QString key = QStringLiteral("H11:") + hud_text_;
+    if (!hud_text_.empty()) {
+        const std::string key = "H11:" + hud_text_;
         used_keys.insert(key);
         LabelTexture* tex = getOrCreateLabelTexture(key, hud_text_, 11, dpr);
         if (tex) {
@@ -1645,13 +1599,13 @@ void OverlayRenderer::encodeLabels(WGPUCommandEncoder enc,
     // the session.
     if (label_tex_cache_.size() > used_keys.size()) {
         for (auto it = label_tex_cache_.begin(); it != label_tex_cache_.end(); ) {
-            if (used_keys.contains(it.key())) {
+            if (used_keys.count(it->first)) {
                 ++it;
                 continue;
             }
-            if (it.value().bind_group) wgpuBindGroupRelease(it.value().bind_group);
-            if (it.value().view)       wgpuTextureViewRelease(it.value().view);
-            if (it.value().texture)    wgpuTextureRelease(it.value().texture);
+            if (it->second.bind_group) wgpuBindGroupRelease(it->second.bind_group);
+            if (it->second.view)       wgpuTextureViewRelease(it->second.view);
+            if (it->second.texture)    wgpuTextureRelease(it->second.texture);
             it = label_tex_cache_.erase(it);
         }
     }

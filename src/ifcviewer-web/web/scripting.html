@@ -94,6 +94,10 @@
           <button class="secondary" id="cam-save">Save view</button>
           <button class="secondary" id="cam-restore" disabled>Restore</button>
         </div>
+        <div class="row">
+          <button class="secondary" id="cam-snapshot">Snapshot…</button>
+          <button class="secondary" id="cam-snapshot-alpha">Snapshot transparent…</button>
+        </div>
       </div>
     </div>
 
@@ -294,6 +298,8 @@
     };
     // A whole getCamera() result is valid input to setCamera, so a view round-trips.
     $('cam-restore').onclick = () => viewer.setCamera(savedView);
+    $('cam-snapshot').onclick = () => viewer.showSnapshotPreview();
+    $('cam-snapshot-alpha').onclick = () => viewer.showSnapshotPreview({ transparent: true });
 
     // ---- Selection: read multiple (3), set / add / clear (4) ------------------
 
