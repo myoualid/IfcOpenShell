@@ -2351,7 +2351,8 @@
       //
       // streamBegin mints a source id, valid at once like addFile's; pass
       // `sourceId` to add the model to a source that is already in the scene.
-      // A shape is { geometryId, verts (Float64Array, xyz), faces (Int32Array),
+      // A shape is { geometryId, verts (Float64Array, xyz), normals
+      // (Float32Array, xyz per vertex, or none: each face its own), faces (Int32Array),
       // materialIds (Int32Array, one per triangle), materials (Float32Array,
       // rgba per material), placement (Float64Array, 4x4 column-major), id,
       // guid, name, type }. A shape may leave verts empty when its geometryId
@@ -2381,7 +2382,10 @@
             .map(function (text) { return utf8.encode(text); });
           const placementAt = 0;
           const vertsAt = placementAt + 128;
-          const facesAt = align8(vertsAt + verts.length * 8);
+          const normals = s.normals && verts.length ? s.normals : new Float32Array(0);
+          if (normals.length && normals.length !== verts.length) throw new Error('streamShapes: one normal per vertex');
+          const normalsAt = align8(vertsAt + verts.length * 8);
+          const facesAt = align8(normalsAt + normals.length * 4);
           const materialIdsAt = align8(facesAt + faces.length * 4);
           const materialsAt = align8(materialIdsAt + materialIds.length * 4);
           let stringAt = align8(materialsAt + materials.length * 4);
@@ -2389,6 +2393,7 @@
           const base = shapeBlock(total);
           Module.HEAPF64.set(s.placement, (base + placementAt) >>> 3);
           Module.HEAPF64.set(verts, (base + vertsAt) >>> 3);
+          Module.HEAPF32.set(normals, (base + normalsAt) >>> 2);
           Module.HEAPU32.set(faces, (base + facesAt) >>> 2);
           Module.HEAPU32.set(materialIds, (base + materialIdsAt) >>> 2);
           Module.HEAPF32.set(materials, (base + materialsAt) >>> 2);
@@ -2400,7 +2405,7 @@
             return at;
           });
           Module._ifcv_stream_shape_c(sessionModelId >>> 0, stringPtrs[0],
-            base + vertsAt, verts.length / 3, base + facesAt, faces.length / 3,
+            base + vertsAt, normals.length ? base + normalsAt : 0, verts.length / 3, base + facesAt, faces.length / 3,
             base + materialIdsAt, materialIds.length, base + materialsAt, materials.length / 4,
             base + placementAt, s.id | 0, stringPtrs[1], stringPtrs[2], stringPtrs[3]);
         }

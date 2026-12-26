@@ -1353,7 +1353,10 @@ fn pullVertex(item: VisibleDraw, local_v: u32) -> VsOut {
         if (ca > 0.0) { color = vec4<f32>(cr, cg, cb, ca); has_override = 1u; }
     }
 
-    let n_local = octDecode(vec2<f32>(f32(extractI8(w1, 2u)), f32(extractI8(w1, 3u))) / 127.0);
+    // -128 is no normal (VertexQuantization.h): the fragment keeps its face.
+    let oct_x = extractI8(w1, 2u);
+    var n_local = vec3<f32>(0.0);
+    if (oct_x != -128) { n_local = octDecode(vec2<f32>(f32(oct_x), f32(extractI8(w1, 3u))) / 127.0); }
 
     var out: VsOut;
     out.fade = u_model.fade;

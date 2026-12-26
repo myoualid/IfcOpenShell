@@ -65,10 +65,14 @@ inline void quantizeVertex(const float src[INSTANCED_VERTEX_STRIDE_FLOATS],
         p[a] = static_cast<uint16_t>(t * 65535.0f + 0.5f);
     }
     // Normal -> oct i8x2.  int8 gives ~1.4° worst-case error — fine for BIM.
+    // A mesh that has none keeps -128, which no direction encodes to: the
+    // shader then lights the triangle's own face.
+    int8_t* n = reinterpret_cast<int8_t*>(dst + INSTANCED_VERTEX_NORMAL_OFFSET);
     float oct[2];
     octEncodeNormal(src + 3, oct);
-    int8_t* n = reinterpret_cast<int8_t*>(dst + INSTANCED_VERTEX_NORMAL_OFFSET);
+    const bool none = src[3] == 0.0f && src[4] == 0.0f && src[5] == 0.0f;
     for (int a = 0; a < 2; ++a) {
+        if (none) { n[a] = -128; continue; }
         float v = oct[a];
         if (v < -1.0f) v = -1.0f; else if (v > 1.0f) v = 1.0f;
         n[a] = static_cast<int8_t>(std::lrintf(v * 127.0f));

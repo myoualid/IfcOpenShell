@@ -418,6 +418,7 @@ public:
         float ground_color[3] = { 0.35f, 0.32f, 0.28f };
         // Light with the baked vertex normals instead of each triangle's own,
         // so curved surfaces (furniture, round columns, pipes) read smooth.
+        // A mesh without them (an .ifc read in the browser) keeps its faces.
         // Lines and ambient occlusion keep the true faces.
         bool  smooth_normals = false;
     };

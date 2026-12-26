@@ -122,7 +122,9 @@ StreamedMesh buildStreamedMesh(uint32_t session_model_id,
             if (p[a] < local_aabb_min[a]) local_aabb_min[a] = p[a];
             if (p[a] > local_aabb_max[a]) local_aabb_max[a] = p[a];
         }
-        for (int a = 0; a < 3; ++a) mesh.vertices.push_back(0.0f);  // unused normal slot
+        for (int a = 0; a < 3; ++a) {
+            mesh.vertices.push_back(triangulation.normals ? triangulation.normals[orig_idx * 3 + a] : 0.0f);
+        }
 
         MaterialInfo m;
         if (mat_id >= 0 && static_cast<size_t>(mat_id) < triangulation.material_count) {

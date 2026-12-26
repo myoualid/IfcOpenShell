@@ -154,6 +154,28 @@ TEST_CASE("quantizeVertex handles a degenerate (zero-extent) axis", "[instgeom]"
     REQUIRE(q[2] == 0);  // degenerate axis collapses to the grid origin
 }
 
+TEST_CASE("quantizeVertex marks a vertex without a normal", "[instgeom]") {
+    const float aabb_min[3]     = {0.0f, 0.0f, 0.0f};
+    const float extent_recip[3] = {1.0f, 1.0f, 1.0f};
+    auto packed = [&](float x, float y, float z) {
+        const float src[INSTANCED_VERTEX_STRIDE_FLOATS] = {0.5f, 0.5f, 0.5f, x, y, z, 0.0f};
+        uint8_t dst[INSTANCED_VERTEX_STRIDE_BYTES];
+        quantizeVertex(src, aabb_min, extent_recip, dst);
+        const int8_t* n = reinterpret_cast<const int8_t*>(dst + INSTANCED_VERTEX_NORMAL_OFFSET);
+        return std::pair<int, int>(n[0], n[1]);
+    };
+    REQUIRE((packed(0, 0, 0) == std::pair<int, int>(-128, -128)));
+    // No direction encodes to that mark, also not the ones at the rim of the map.
+    for (int i = 0; i <= 64; ++i) {
+        for (int j = 0; j < 128; ++j) {
+            const float polar = float(i) * 3.14159265f / 64.0f, around = float(j) * 3.14159265f / 64.0f;
+            const auto n = packed(std::sin(polar) * std::cos(around), std::sin(polar) * std::sin(around), std::cos(polar));
+            REQUIRE(n.first != -128);
+            REQUIRE(n.second != -128);
+        }
+    }
+}
+
 TEST_CASE("octEncodeNormal / octDecodeNormal round-trip unit normals", "[instgeom]") {
     // The float-precision oct map is a bijection on the sphere — encode then
     // decode must recover the original direction tightly (the i8 packing,

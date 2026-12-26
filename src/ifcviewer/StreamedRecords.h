@@ -64,6 +64,7 @@ struct TriangulationArrays {
     std::size_t   material_id_count = 0;
     const float*  material_rgba = nullptr;
     std::size_t   material_count = 0;
+    const float*  normals = nullptr;       // xyz per vertex, or none
 };
 
 // Record builders shared by the live streamer (GeometryStreamer::run), the

@@ -76,6 +76,46 @@ test('the filter changes the picture without new samples', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('a slope without normals is lit as a slope', async ({ page }) => {
+  await page.goto('/scripting.html');
+  await page.waitForFunction(() => window.viewer && window.viewer.isLive(), null, { timeout: 30_000 });
+  // The same roof twice, side by side in one picture, as the exposure adapts to
+  // it: without normals, and with the one that its triangles have.
+  const at = await page.evaluate(async () => {
+    const v = window.viewer, n = [0.5, 0, Math.sqrt(0.75)], drop = 2 * Math.tan(Math.PI / 6);
+    v.setFalseOrigin({ easting: 0, northing: 0, elevation: 0 });
+    const { sessionModelId } = v.streamBegin({ name: 'roofs' });
+    v.streamShapes(sessionModelId, [null, new Float32Array([...n, ...n, ...n, ...n])].map((normals, i) => ({
+      geometryId: 'roof' + i, verts: new Float64Array([-2, -2, drop, 2, -2, -drop, 2, 2, -drop, -2, 2, drop]), normals,
+      faces: new Int32Array([0, 1, 2, 0, 2, 3]), materialIds: new Int32Array(2),
+      materials: new Float32Array([0.5, 0.5, 0.5, 1]),
+      placement: new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, i ? 3 : -3, 0, 1]),
+      id: i + 1, guid: '000000000000000000000' + (i + 1), name: 'Roof ' + i, type: 'IfcRoof',
+    })));
+    await v.streamEnd(sessionModelId);
+    v.setCamera({ target: [0, 0, 0], distance: 16, yaw: 0, pitch: 80 });
+    v.setPathTracing({ samples: 64 });
+    v.setRenderMode('rendered');
+    v.setShading({ keyDir: [-0.5, 0, 0.5] });   // after the mode, which sets its own
+    return [-3, 3].map((y) => v.projectWorld([0, y, 0]));
+  });
+  await page.waitForFunction(() => { const s = window.viewer.pathTracingState(); return s.objects === 2 && s.done; }, null, { timeout: 30_000 });
+  const png = (await picture(page)).toString('base64');
+  const [none, own] = await page.evaluate(async ([png, at]) => {
+    const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + png)).blob());
+    const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
+    ctx.drawImage(bitmap, 0, 0);
+    return at.map(({ x, y }) => {
+      const d = ctx.getImageData(x - 10, y - 10, 20, 20).data;
+      let sum = 0;
+      for (let i = 0; i < d.length; i += 4) sum += d[i + 1];
+      return sum / (d.length / 4);
+    });
+  }, [png, at]);
+  expect(own).toBeGreaterThan(60);
+  expect(Math.abs(none - own), `${none} and ${own}`).toBeLessThan(4);
+});
+
 test('a viewer destroyed while it traces lets go of everything', async ({ page }) => {
   const errors = await rendered(page);
   await done(page);

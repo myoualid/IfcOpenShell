@@ -271,6 +271,7 @@ fn surface(o : vec3f, d : vec3f, h : Hit) -> Surface {
   normal = normal / max(length(normal), 1e-20);
   normal = select(normal, -normal, dot(normal, face) < 0.0);
   normal = select(face, normal, dot(normal, face) > 0.7 && dot(normal, d) < 0.0);
+  if ((w5 & 0xffffu) == 0x8080u) { normal = face; }   // -128 twice: the mesh has none (VertexQuantization.h)
   let color = color_of(h.tri, h.instance);
   return Surface(o + d * h.t, face, normal, pow(color.rgb, vec3f(2.2)) * 0.9, color.a);
 }

@@ -83,6 +83,7 @@ MeshDedup::CanonicalMesh MeshDedup::canonicaliseMesh(const StreamedMesh& mesh) {
     canonical_mesh.centered_positions.resize(vertex_count * 3);
     canonical_mesh.centroid_distances.resize(vertex_count);
     double sq = 0.0;
+    bool has_normals = false;
     for (std::size_t i = 0; i < vertex_count; ++i) {
         const float* v = mesh.vertices.data() + i * INSTANCED_VERTEX_STRIDE_FLOATS;
         const Eigen::Vector3d c = Eigen::Vector3d(v[0], v[1], v[2]) - canonical_mesh.centroid;
@@ -91,7 +92,10 @@ MeshDedup::CanonicalMesh MeshDedup::canonicaliseMesh(const StreamedMesh& mesh) {
         canonical_mesh.centered_positions[i * 3 + 2] = static_cast<float>(c.z());
         canonical_mesh.centroid_distances[i] = static_cast<float>(c.norm());
         sq += c.squaredNorm();
+        canonical_mesh.normals.insert(canonical_mesh.normals.end(), v + 3, v + 6);
+        has_normals = has_normals || v[3] != 0.0f || v[4] != 0.0f || v[5] != 0.0f;
     }
+    if (!has_normals) canonical_mesh.normals.clear();
     if (vertex_count > 0) canonical_mesh.radius_of_gyration = std::sqrt(sq / double(vertex_count));
     return canonical_mesh;
 }
@@ -101,7 +105,8 @@ bool MeshDedup::rigidFit(const CanonicalMesh& registered, const CanonicalMesh& c
     const double tol = tolerance_meters_
         + kFloatRelativeError * std::max(registered.max_abs_coordinate,
                                          candidate.max_abs_coordinate);
-    if (std::fabs(registered.radius_of_gyration - candidate.radius_of_gyration) > tol) {
+    if (registered.normals.size() != candidate.normals.size()
+        || std::fabs(registered.radius_of_gyration - candidate.radius_of_gyration) > tol) {
         return false;
     }
     // Rotation-invariant and order-dependent: a necessary condition for the
@@ -126,6 +131,13 @@ bool MeshDedup::rigidFit(const CanonicalMesh& registered, const CanonicalMesh& c
         Eigen::umeyama(a, b, /*with_scaling=*/false).topLeftCorner<3, 3>();
 
     if ((r * a - b).cwiseAbs().maxCoeff() > tol) return false;
+
+    // The same shape with other normals is lit differently. The packed normals
+    // are about a degree off themselves, so closer than that is the same.
+    for (std::size_t i = 0; i < registered.normals.size(); i += 3) {
+        const Eigen::Vector3f from(&registered.normals[i]), to(&candidate.normals[i]);
+        if ((r * from.cast<double>() - to.cast<double>()).norm() > 0.02) return false;
+    }
 
     // x_candidate = R (x_registered - c_registered) + c_candidate
     canonical_to_instance_matrix = Eigen::Matrix4d::Identity();

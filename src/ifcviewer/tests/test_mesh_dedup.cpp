@@ -164,6 +164,32 @@ TEST_CASE("a retriangulation of the same points matches, other colours do not", 
     CHECK_FALSE(dedup.findCongruentMesh(tetrahedron(0xFF112233u)).has_value());
 }
 
+TEST_CASE("the same shape with other normals does not match", "[mesh_dedup]") {
+    auto with_normals = [](StreamedMesh m, const Eigen::Vector3f& n) {
+        for (std::size_t i = 0; i < m.vertices.size(); i += INSTANCED_VERTEX_STRIDE_FLOATS) {
+            for (int a = 0; a < 3; ++a) m.vertices[i + 3 + a] = n[a];
+        }
+        return m;
+    };
+    const Eigen::Vector3f x(1.0f, 0.0f, 0.0f), y(0.0f, 1.0f, 0.0f), none(0.0f, 0.0f, 0.0f);
+    MeshDedup dedup;
+    const StreamedMesh base = tetrahedron();
+    dedup.registerMesh(3, with_normals(base, x));
+    CHECK(dedup.findCongruentMesh(with_normals(base, x)).has_value());
+    CHECK_FALSE(dedup.findCongruentMesh(with_normals(base, y)).has_value());
+    CHECK_FALSE(dedup.findCongruentMesh(with_normals(base, none)).has_value());
+
+    // A turned copy has turned normals.
+    const StreamedMesh turned = transformed(base, rigid(1.57079632679, {5.0, 0.0, 0.0}));
+    CHECK(dedup.findCongruentMesh(with_normals(turned, y)).has_value());
+    CHECK_FALSE(dedup.findCongruentMesh(with_normals(turned, x)).has_value());
+
+    dedup.registerMesh(4, with_normals(base, none));
+    const auto match = dedup.findCongruentMesh(with_normals(turned, none));
+    REQUIRE(match.has_value());
+    CHECK(match->mesh_id == 4);
+}
+
 TEST_CASE("an empty mesh never matches, even after one was registered", "[mesh_dedup]") {
     MeshDedup dedup;
     dedup.registerMesh(0, StreamedMesh{});

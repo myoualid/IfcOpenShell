@@ -115,3 +115,41 @@ test('technical and clay draw a translucent model opaque', async ({ page }) => {
     expect(Math.abs(centre[mode][0] - centre[mode][1]), mode).toBeLessThan(25);
   }
 });
+
+// Normals that come with a shape round off its light. A shape without them keeps
+// the light of its own faces.
+test('smooth normals light a shape that has them, and leave another alone', async ({ page }) => {
+  await page.goto('/scripting.html');
+  await page.waitForFunction(() => !!(window.viewer && window.viewer.isLive()), null, { timeout: 30_000 });
+  const r = await page.evaluate(async () => {
+    const v = window.viewer, tilt = [Math.SQRT1_2, 0, Math.SQRT1_2];
+    const { sessionModelId } = v.streamBegin({ name: 'floors' });
+    v.streamShapes(sessionModelId, [null, new Float32Array([...tilt, ...tilt, ...tilt, ...tilt])].map((normals, i) => ({
+      geometryId: 'floor' + i, verts: new Float64Array([-2, -2, 0, 2, -2, 0, 2, 2, 0, -2, 2, 0]), normals,
+      faces: new Int32Array([0, 1, 2, 0, 2, 3]), materialIds: new Int32Array(2),
+      materials: new Float32Array([0.5, 0.5, 0.5, 1]),
+      placement: new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
+      id: i + 1, guid: '000000000000000000000' + (i + 1), name: 'Floor ' + i, type: 'IfcSlab',
+    })));
+    const out = {};
+    try { v.streamShapes(sessionModelId, [{ geometryId: 'bad', verts: new Float64Array(9), normals: new Float32Array(3), faces: new Int32Array(3), materialIds: new Int32Array(1), materials: new Float32Array(4), placement: new Float64Array(16) }]); } catch (e) { out.short = e.message; }
+    await v.streamEnd(sessionModelId);
+    v.setCamera({ target: [0, 0, 0], distance: 1, yaw: 0, pitch: 60 });
+    const rows = (await v.getObjects()).sort((a, b) => a.name.localeCompare(b.name));
+    for (const [name, i] of [['none', 0], ['tilted', 1]]) for (const smoothNormals of [false, true]) {
+      v.showAll();
+      v.hide([rows[1 - i].objectId]);
+      v.setShading({ keyDir: [0, 0, 1], smoothNormals });
+      for (let f = 0; f < 10; ++f) await new Promise((resolve) => requestAnimationFrame(resolve));
+      const bitmap = await createImageBitmap(await v.snapshot({ width: 32, height: 32 }));
+      const ctx = new OffscreenCanvas(32, 32).getContext('2d');
+      ctx.drawImage(bitmap, 0, 0);
+      out[name + (smoothNormals ? 'Smooth' : 'Flat')] = ctx.getImageData(16, 16, 1, 1).data[1];
+    }
+    return out;
+  });
+  expect(r.noneSmooth).toBe(r.noneFlat);
+  expect(r.tiltedFlat).toBe(r.noneFlat);
+  expect(r.tiltedSmooth).toBeLessThan(r.tiltedFlat - 5);
+  expect(r.short).toContain('one normal per vertex');
+});

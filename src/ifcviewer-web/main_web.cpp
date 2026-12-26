@@ -789,7 +789,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE std::uint32_t ifcv_stream_begin_c(int source_id)
 // only the placement. `placement` is the element's 4x4, column-major.
 extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_stream_shape_c(
         std::uint32_t session_model_id, const char* geometry_id,
-        const double* verts, int vert_count,
+        const double* verts, const float* normals, int vert_count,
         const int* faces, int triangle_count,
         const int* material_ids, int material_id_count,
         const float* material_rgba, int material_count,
@@ -821,6 +821,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_stream_shape_c(
     triangulation.material_id_count = std::size_t(std::max(material_id_count, 0));
     triangulation.material_rgba     = material_rgba;
     triangulation.material_count    = std::size_t(std::max(material_count, 0));
+    triangulation.normals           = normals;   // null when the shape has none
 
     std::optional<StreamedMesh> new_mesh;
     const UniqueMesh unique_mesh = stream.registry.resolve(

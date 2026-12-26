@@ -42,7 +42,8 @@
 //   * the radius of gyration and every vertex's distance from the centroid
 //     agree, in order, within the tolerance (both are rotation-invariant);
 //   * the best-fit proper rotation + translation (Kabsch) carries every
-//     registered vertex onto the candidate vertex within the tolerance.
+//     registered vertex onto the candidate vertex within the tolerance;
+//   * that rotation carries the vertex normals over too, or neither has any.
 // Note the iterator may vary triangulation diagonals between identical shapes,
 // so we don't check ordered indices. Mirror images will not match.
 //
@@ -85,6 +86,7 @@ private:
         Eigen::Vector3d centroid = Eigen::Vector3d::Zero();
         std::vector<float> centered_positions;  // xyz per vertex, relative to centroid
         std::vector<float> centroid_distances;  // |centered position| per vertex
+        std::vector<float> normals;             // xyz per vertex, empty when it has none
     };
 
     static Key getMeshKey(const StreamedMesh& mesh);
