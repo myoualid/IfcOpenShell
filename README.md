@@ -5,8 +5,8 @@
 | Part | What it is | Where to get it |
 | --- | --- | --- |
 | IfcOpenShell C++ Core (HorsePower) | The C++ library, with experimental speed and fixes in the geometry. The Python package is made from it | [`faster-horsepower`](https://github.com/myoualid/IfcOpenShell/tree/faster-horsepower). Build it from the source, also for Python |
-| IfcOpenShell JS (HorsePower) | The same for JavaScript and TypeScript, with the `util` and `api` modules of Python | `npm install @aeco-dev/ifcopenshell@0.0.1-horsepower`, which is not on npm yet |
-| IfcViewer (HorsePower) | The IfcViewer library for C++ and the web, with fixes and new features | [`ifcviewer-horsepower`](https://github.com/myoualid/IfcOpenShell/tree/ifcviewer-horsepower). For the web: `0.0.1-horsepower`, which is not on npm yet. For now `npm install @aeco-dev/viewer` gives the older `0.0.0-alpha.20261225` |
+| IfcOpenShell JS (HorsePower) | The same for JavaScript and TypeScript, with the `util` and `api` modules of Python | `npm install @aeco-dev/ifcopenshell@0.0.1-horsepower` |
+| IfcViewer (HorsePower) | The IfcViewer library for C++ and the web, with fixes and new features | [`ifcviewer-horsepower`](https://github.com/myoualid/IfcOpenShell/tree/ifcviewer-horsepower). For the web: `npm install @aeco-dev/viewer` |
 
 ## The viewer, compared with v0.9.0
 
@@ -29,7 +29,7 @@ This branch changes only IfcViewer. The changes of the core are in [`faster-hors
 | Save the view as an image of up to 16,384 pixels a side, and set the field of view | No PR yet |
 | Touch navigation, a mouse preset for maps, and many viewers on one page | No PR yet |
 | Fixes: far surfaces no longer flicker, a point picked on the face of a section is no longer behind it, a large selection no longer stops the viewer, a model with one mesh opens again from its `.ifcview`, edge lines show on a clear background, the event for a loaded model waits for its list of objects, and the view comes back after a new canvas size | No PR yet |
-| A package for npm, `@aeco-dev/viewer`. The version of this branch, `0.0.1-horsepower`, is not on npm yet | [PR 10429](https://github.com/IfcOpenShell/IfcOpenShell/pull/10429), merged, prepares an official one |
+| A package for npm, `@aeco-dev/viewer`, with the version `0.0.1-horsepower` of this branch | [PR 10429](https://github.com/IfcOpenShell/IfcOpenShell/pull/10429), merged, prepares an official one |
 
 The state of the PRs is of 26 December 2026. [All changes from v0.9.0](https://github.com/IfcOpenShell/IfcOpenShell/compare/v0.9.0...myoualid:IfcOpenShell:ifcviewer-horsepower).
 

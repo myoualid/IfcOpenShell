@@ -11,7 +11,7 @@
 > - measuring, snapping, section planes, moves, assemblies, images and touch (no PR yet);
 > - fixes for depth, section faces, large selections and the canvas size (no PR yet).
 >
-> The version of this branch, `0.0.1-horsepower`, is not on npm yet. For now `npm install @aeco-dev/viewer` gives the older `0.0.0-alpha.20261225`.
+> `npm install @aeco-dev/viewer` gives the version of this branch, `0.0.1-horsepower`.
 >
 > [All that is different in the viewer](https://github.com/myoualid/IfcOpenShell/tree/ifcviewer-horsepower#ifcviewer-horsepower).
 
