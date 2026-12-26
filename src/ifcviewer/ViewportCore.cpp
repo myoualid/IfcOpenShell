@@ -1169,39 +1169,29 @@ struct PerModel {
 // only, because WebGPU forbids a read_write storage buffer in the vertex stage.
 @group(0) @binding(2) var<storage, read_write> hit_flags: array<atomic<u32>>;
 
-// Per-object animation state, indexed by object id (setObjectsOffset).
+// Per-object motion, indexed by object id (setObjectsOffset, -Rotation and
+// -Pose): the first three rows of its matrix less the identity, so an object
+// at rest is all zeros.
 struct ObjectState {
-    offset: vec4<f32>,
-    // Rotation (setObjectsRotation): xyz = a point on the axis, w = the
-    // angle in radians; then xyz = the unit axis.
-    pivot:  vec4<f32>,
-    axis:   vec4<f32>,
+    x: vec4<f32>,
+    y: vec4<f32>,
+    z: vec4<f32>,
 };
 @group(0) @binding(5) var<storage, read> object_state: array<ObjectState>;
 
-// `v` turned by `angle` about the unit axis `k` (Rodrigues).
-fn rotateAbout(v: vec3<f32>, k: vec3<f32>, angle: f32) -> vec3<f32> {
-    let c = cos(angle);
-    return v * c + cross(k, v) * sin(angle) + k * (dot(k, v) * (1.0 - c));
-}
-
-// A world normal after the object's rotation.
+// A world normal after the object's motion.
 fn animatedNormal(object_id: u32, n: vec3<f32>) -> vec3<f32> {
     if (object_id >= arrayLength(&object_state)) { return n; }
     let s = object_state[object_id];
-    if (s.pivot.w == 0.0) { return n; }
-    return rotateAbout(n, s.axis.xyz, s.pivot.w);
+    return n + vec3<f32>(dot(s.x.xyz, n), dot(s.y.xyz, n), dot(s.z.xyz, n));
 }
 
-// World position after the object's rotation and its animation offset.
+// World position after the object's motion.
 fn animatedWorld(object_id: u32, world: vec3<f32>) -> vec3<f32> {
     if (object_id >= arrayLength(&object_state)) { return world; }
     let s = object_state[object_id];
-    var p = world;
-    if (s.pivot.w != 0.0) {
-        p = rotateAbout(world - s.pivot.xyz, s.axis.xyz, s.pivot.w) + s.pivot.xyz;
-    }
-    return p + s.offset.xyz;
+    let p = vec4<f32>(world, 1.0);
+    return world + vec3<f32>(dot(s.x, p), dot(s.y, p), dot(s.z, p));
 }
 
 // Sun shadow map (a 1x1 placeholder while shadows are off) and its
@@ -2179,12 +2169,14 @@ void ViewportCore::ensureSelectionFlagsBuffer() {
             object_state_buffer_ = nullptr;
         }
         object_state_.resize(new_cap, ObjectStateGpu{});
+        object_moved_.resize(new_cap, 0);
         WGPUBufferDescriptor ob = {};
         ob.size  = uint64_t(new_cap) * sizeof(ObjectStateGpu);
         ob.usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst;
         ob.label = svFromCStr("ifcviewer-wgpu.object_state");
         object_state_buffer_ = wgpuDeviceCreateBuffer(device_, &ob);
-        object_state_dirty_  = true;
+        object_state_dirty_first_ = 0;
+        object_state_dirty_last_  = new_cap;
     }
 
     // Rebuild the frame bind group against the (possibly new) buffer.
@@ -2248,10 +2240,13 @@ void ViewportCore::buildFrameBindGroup() {
 }
 
 void ViewportCore::flushObjectState() {
-    if (!object_state_dirty_ || !object_state_buffer_ || object_state_.empty()) return;
-    wgpuQueueWriteBuffer(queue_, object_state_buffer_, 0, object_state_.data(),
-                         object_state_.size() * sizeof(ObjectStateGpu));
-    object_state_dirty_ = false;
+    const std::size_t last = std::min(object_state_dirty_last_, object_state_.size());
+    if (!object_state_buffer_ || object_state_dirty_first_ >= last) return;
+    wgpuQueueWriteBuffer(queue_, object_state_buffer_,
+                         object_state_dirty_first_ * sizeof(ObjectStateGpu),
+                         object_state_.data() + object_state_dirty_first_,
+                         (last - object_state_dirty_first_) * sizeof(ObjectStateGpu));
+    object_state_dirty_first_ = object_state_dirty_last_ = 0;
 }
 
 void ViewportCore::uploadSelectionFlagsIfDirty() {
@@ -4086,18 +4081,19 @@ std::uint32_t ViewportCore::cullModelCpuCompute(
     std::vector<std::uint32_t> running_vertex_count(m.chunks.size(), 0);
 
     auto process_instance = [&](std::uint32_t i) {
-        const ModelGpuData::CullInstance& inst = m.cull_instances[i];
+        ModelGpuData::CullInstance inst = m.cull_instances[i];
         if (inst.mesh_id >= m.meshes.size()) return;
         if (visibility_.isHidden(inst.object_id)) return;
+        if (isMoved(inst.object_id)) {
+            float mn[3], mx[3];
+            movedBounds(inst.object_id, inst.aabb_min, inst.aabb_max, mn, mx);
+            std::copy(mn, mn + 3, inst.aabb_min);
+            std::copy(mx, mx + 3, inst.aabb_max);
+        }
         // Per-instance frustum still needed: a partially-covered subtree
         // descended this far means *some* leaves are visible, but not
         // necessarily this one.
-        // A rotated object is not where its bounds say, so it skips the
-        // bounds tests and is always drawn.
-        const bool rotated = rotated_count_ != 0
-                          && inst.object_id < object_state_.size()
-                          && object_state_[inst.object_id].pivot[3] != 0.0f;
-        if (!rotated && !aabbInFrustum(inst.aabb_min, inst.aabb_max, planes)) return;
+        if (!aabbInFrustum(inst.aabb_min, inst.aabb_max, planes)) return;
 
         const std::uint32_t chunk_idx = inst.chunk_idx;
         ModelGpuData::Chunk& c = m.chunks[chunk_idx];
@@ -4146,7 +4142,7 @@ std::uint32_t ViewportCore::cullModelCpuCompute(
         // Contribution cull before HiZ: HiZ is by far the most expensive
         // per-instance test, so letting cheap contribution drops happen
         // first cuts the HiZ-tested population by ~5× on real scenes.
-        if (!rotated && contrib_enabled && projected_px < min_radius_px) return;
+        if (contrib_enabled && projected_px < min_radius_px) return;
 
         // Passed frustum + contribution (pre-HiZ). Streaming uses this to
         // decide what's worth fetching for the current view.
@@ -4159,8 +4155,7 @@ std::uint32_t ViewportCore::cullModelCpuCompute(
         // render() skipped anyway.
         if (!c.is_resident) return;
 
-        if (hiz_active && !rotated
-            && hiz_occluded(inst.aabb_min, inst.aabb_max)) {
+        if (hiz_active && hiz_occluded(inst.aabb_min, inst.aabb_max)) {
             ++hiz_rejects;
             return;
         }
@@ -4222,9 +4217,9 @@ std::uint32_t ViewportCore::cullModelCpuCompute(
     // win, with zero traversal overhead.
     for (auto& c : m.chunks) {
         if (c.instance_ids.empty()) continue;
-        // With rotated objects about, a chunk off screen may still hold one
-        // that has turned into view; its instances are then tested one by one.
-        if (rotated_count_ == 0 && !aabbInFrustum(c.aabb_min, c.aabb_max, planes)) continue;
+        // With moved objects about, a chunk off screen may still hold one that
+        // has come into view; its instances are then tested one by one.
+        if (object_motion_.empty() && !aabbInFrustum(c.aabb_min, c.aabb_max, planes)) continue;
         for (std::uint32_t i : c.instance_ids) process_instance(i);
     }
 
@@ -7910,76 +7905,122 @@ void ViewportCore::setObjectsMaterial(const std::vector<std::uint32_t>& object_i
     host_->requestFrame();
 }
 
+bool ViewportCore::applyMotion(std::uint32_t object_id) {
+    if (object_id >= object_state_.size()) return false;
+    ObjectStateGpu now{};
+    const auto it = object_motion_.find(object_id);
+    if (it != object_motion_.end()) {
+        const ObjectMotion& m = it->second;
+        Eigen::Affine3f move(Eigen::Translation3f(m.offset + m.pivot));
+        if (m.angle != 0.0f) move.rotate(Eigen::AngleAxisf(m.angle, m.axis));
+        const Eigen::Matrix4f less = (move.translate(-m.pivot).matrix() * m.pose) - Eigen::Matrix4f::Identity();
+        Eigen::Map<Eigen::Matrix<float, 3, 4, Eigen::RowMajor>>(now.rows) = less.topRows<3>();
+    }
+    const bool at_rest = std::all_of(now.rows, now.rows + 12, [](float v) { return v == 0.0f; });
+    if (at_rest && it != object_motion_.end()) object_motion_.erase(it);
+    ObjectStateGpu& was = object_state_[object_id];
+    if (std::equal(now.rows, now.rows + 12, was.rows)) return false;
+    was = now;
+    object_moved_[object_id] = at_rest ? 0 : 1;
+    if (object_state_dirty_first_ >= object_state_dirty_last_) {
+        object_state_dirty_first_ = object_id;
+        object_state_dirty_last_  = object_id + 1;
+    } else {
+        object_state_dirty_first_ = std::min<std::size_t>(object_state_dirty_first_, object_id);
+        object_state_dirty_last_  = std::max<std::size_t>(object_state_dirty_last_, object_id + 1);
+    }
+    return true;
+}
+
+void ViewportCore::motionChanged() {
+    ++object_state_epoch_;
+    shadow_dirty_ = true;   // the map holds the old positions
+    line_accum_count_ = 0;
+    host_->requestFrame();
+}
+
+Eigen::Matrix4f ViewportCore::motionOf(std::uint32_t object_id) const {
+    Eigen::Matrix4f m = Eigen::Matrix4f::Identity();
+    if (isMoved(object_id)) {
+        m.topRows<3>() += Eigen::Map<const Eigen::Matrix<float, 3, 4, Eigen::RowMajor>>(object_state_[object_id].rows);
+    }
+    return m;
+}
+
+void ViewportCore::movedBounds(std::uint32_t object_id, const float mn[3], const float mx[3],
+                               float out_mn[3], float out_mx[3]) const {
+    // Each axis of the box adds its reach along each world axis.
+    const float* r = object_state_[object_id].rows;
+    for (int row = 0; row < 3; ++row) {
+        float centre = r[row * 4 + 3], reach = 0.0f;
+        for (int col = 0; col < 3; ++col) {
+            const float k = r[row * 4 + col] + (row == col ? 1.0f : 0.0f);
+            centre += k * 0.5f * (mn[col] + mx[col]);
+            reach  += std::fabs(k) * 0.5f * (mx[col] - mn[col]);
+        }
+        out_mn[row] = centre - reach;
+        out_mx[row] = centre + reach;
+    }
+}
+
 void ViewportCore::setObjectsOffset(const std::vector<std::uint32_t>& object_ids,
                                     float dx, float dy, float dz) {
     bool changed = false;
     for (std::uint32_t id : object_ids) {
         if (id >= object_state_.size()) continue;
-        float* o = object_state_[id].offset;
-        if (o[0] == dx && o[1] == dy && o[2] == dz) continue;
-        if (o[0] == 0.0f && o[1] == 0.0f && o[2] == 0.0f) ++offset_count_;
-        if (dx == 0.0f && dy == 0.0f && dz == 0.0f) --offset_count_;
-        o[0] = dx; o[1] = dy; o[2] = dz;
-        changed = true;
+        object_motion_[id].offset = Eigen::Vector3f(dx, dy, dz);
+        changed = applyMotion(id) || changed;
     }
-    if (!changed) return;
-    object_state_dirty_ = true;
-    ++object_state_epoch_;
-    // The shadow map holds the old positions; the cull does not depend on it.
-    shadow_dirty_ = true;
-    line_accum_count_ = 0;
-    host_->requestFrame();
-}
-
-void ViewportCore::clearObjectOffsets() {
-    for (ObjectStateGpu& s : object_state_) s.offset[0] = s.offset[1] = s.offset[2] = 0.0f;
-    offset_count_ = 0;
-    object_state_dirty_ = true;
-    ++object_state_epoch_;
-    shadow_dirty_ = true;
-    line_accum_count_ = 0;
-    host_->requestFrame();
+    if (changed) motionChanged();
 }
 
 void ViewportCore::setObjectsRotation(const std::vector<std::uint32_t>& object_ids,
                                       const float origin[3], const float axis[3],
                                       float angle_rad) {
-    const float len = std::sqrt(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
+    const Eigen::Vector3f direction(axis[0], axis[1], axis[2]);
     // No axis to turn about: treat as "back in place".
-    if (!(len > 1e-12f) || !std::isfinite(angle_rad)) angle_rad = 0.0f;
-    const float inv = angle_rad != 0.0f ? 1.0f / len : 0.0f;
-    const float pivot[4] = {origin[0], origin[1], origin[2], angle_rad};
-    const float unit[4]  = {axis[0] * inv, axis[1] * inv, axis[2] * inv, 0.0f};
+    if (!(direction.norm() > 1e-12f) || !std::isfinite(angle_rad)) angle_rad = 0.0f;
     bool changed = false;
     for (std::uint32_t id : object_ids) {
         if (id >= object_state_.size()) continue;
-        ObjectStateGpu& s = object_state_[id];
-        if (std::equal(pivot, pivot + 4, s.pivot) && std::equal(unit, unit + 4, s.axis)) continue;
-        if (s.pivot[3] == 0.0f && angle_rad != 0.0f) ++rotated_count_;
-        if (s.pivot[3] != 0.0f && angle_rad == 0.0f) --rotated_count_;
-        std::copy(pivot, pivot + 4, s.pivot);
-        std::copy(unit, unit + 4, s.axis);
-        changed = true;
+        ObjectMotion& m = object_motion_[id];
+        m.angle = angle_rad;
+        m.pivot = angle_rad != 0.0f ? Eigen::Vector3f(origin[0], origin[1], origin[2]) : Eigen::Vector3f::Zero();
+        m.axis  = angle_rad != 0.0f ? direction.normalized() : Eigen::Vector3f::Zero();
+        changed = applyMotion(id) || changed;
     }
-    if (!changed) return;
-    object_state_dirty_ = true;
-    ++object_state_epoch_;
-    shadow_dirty_ = true;
-    line_accum_count_ = 0;
-    host_->requestFrame();
+    if (changed) motionChanged();
+}
+
+void ViewportCore::setObjectsPose(const std::uint32_t* object_ids, std::size_t count, const float* matrices) {
+    bool changed = false;
+    for (std::size_t i = 0; i < count; ++i) {
+        if (object_ids[i] >= object_state_.size()) continue;
+        object_motion_[object_ids[i]].pose = Eigen::Map<const Eigen::Matrix4f>(matrices + i * 16);
+        changed = applyMotion(object_ids[i]) || changed;
+    }
+    if (changed) motionChanged();
+}
+
+void ViewportCore::clearObjectOffsets() {
+    clearMotions([](ObjectMotion& m) { m.offset.setZero(); });
 }
 
 void ViewportCore::clearObjectRotations() {
-    for (ObjectStateGpu& s : object_state_) {
-        std::fill(s.pivot, s.pivot + 4, 0.0f);
-        std::fill(s.axis, s.axis + 4, 0.0f);
-    }
-    rotated_count_ = 0;
-    object_state_dirty_ = true;
-    ++object_state_epoch_;
-    shadow_dirty_ = true;
-    line_accum_count_ = 0;
-    host_->requestFrame();
+    clearMotions([](ObjectMotion& m) { m.angle = 0.0f; m.pivot.setZero(); m.axis.setZero(); });
+}
+
+void ViewportCore::clearObjectPoses() {
+    clearMotions([](ObjectMotion& m) { m.pose.setIdentity(); });
+}
+
+void ViewportCore::clearMotions(const std::function<void(ObjectMotion&)>& reset) {
+    std::vector<std::uint32_t> ids;
+    ids.reserve(object_motion_.size());
+    for (auto& [id, m] : object_motion_) { reset(m); ids.push_back(id); }
+    bool changed = false;
+    for (std::uint32_t id : ids) changed = applyMotion(id) || changed;
+    if (changed) motionChanged();
 }
 
 void ViewportCore::moveObjects(const std::vector<std::uint32_t>& object_ids,
@@ -9219,6 +9260,7 @@ void ViewportCore::cullScene(const Eigen::Matrix4f& vp_this_frame, float focal_p
         && bench_total_ == 0
         && has_last_cull_
         && last_cull_epoch_  == scene_epoch_
+        && last_cull_motion_epoch_ == object_state_epoch_
         && last_cull_vp_     == vp_this_frame
         && last_cull_min_px_ == effective_min_px
         && last_cull_lod_px_ == detail_settings_.lod1_pixel_radius
@@ -9231,6 +9273,7 @@ void ViewportCore::cullScene(const Eigen::Matrix4f& vp_this_frame, float focal_p
     }
     has_last_cull_    = interactive;
     last_cull_epoch_  = scene_epoch_;
+    last_cull_motion_epoch_ = object_state_epoch_;
     last_cull_vp_     = vp_this_frame;
     last_cull_min_px_ = effective_min_px;
     last_cull_lod_px_ = detail_settings_.lod1_pixel_radius;

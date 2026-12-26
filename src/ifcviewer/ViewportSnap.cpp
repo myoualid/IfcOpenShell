@@ -118,15 +118,12 @@ std::vector<ViewportCore::NearDraw> ViewportCore::drawsNear(const Eigen::Matrix4
     float planes[6][4];
     extractFrustumPlanes(near_mouse.data(), planes);
     // An object that is moved or turned for now is not where its box says.
-    const bool moved = rotated_count_ != 0 || offset_count_ != 0;
+    const bool moved = !object_motion_.empty();
     auto isNear = [&](const ModelGpuData::CullInstance& inst) {
-        if (!moved || inst.object_id >= object_state_.size())
-            return aabbInFrustum(inst.aabb_min, inst.aabb_max, planes);
-        const ObjectStateGpu& s = object_state_[inst.object_id];
-        if (s.pivot[3] != 0.0f) return true;
-        const Eigen::Vector3f offset(s.offset);
-        const Eigen::Vector3f lo = Eigen::Vector3f(inst.aabb_min) + offset, hi = Eigen::Vector3f(inst.aabb_max) + offset;
-        return aabbInFrustum(lo.data(), hi.data(), planes);
+        if (!isMoved(inst.object_id)) return aabbInFrustum(inst.aabb_min, inst.aabb_max, planes);
+        float lo[3], hi[3];
+        movedBounds(inst.object_id, inst.aabb_min, inst.aabb_max, lo, hi);
+        return aabbInFrustum(lo, hi, planes);
     };
     std::vector<NearDraw> draws;
     for (const auto& [session_model_id, m] : models_gpu_) {
@@ -299,14 +296,8 @@ void ViewportCore::snapAtAsync(float x, float y, float reach, std::function<void
                 const SnapInstance its = snapInstance(id);
                 const auto it = its.model ? snap_meshes_.find(its.mesh) : snap_meshes_.end();
                 if (it == snap_meshes_.end()) continue;
-                Eigen::Matrix4f transform = Eigen::Map<const Eigen::Matrix4f>(its.model->instances[its.index].transform);
-                if (id < object_state_.size()) {   // as animatedWorld in the shader
-                    const ObjectStateGpu& s = object_state_[id];
-                    const Eigen::Vector3f pivot(s.pivot), axis(s.axis), offset(s.offset);
-                    Eigen::Affine3f moved(Eigen::Translation3f(offset + pivot));
-                    if (s.pivot[3] != 0.0f) moved.rotate(Eigen::AngleAxisf(s.pivot[3], axis));
-                    transform = moved.translate(-pivot).matrix() * transform;
-                }
+                const Eigen::Matrix4f transform = motionOf(id)
+                    * Eigen::Map<const Eigen::Matrix4f>(its.model->instances[its.index].transform);
                 snapTo(it->second, transform, id, *view, hit.snap);
             }
             cb(hit);

@@ -174,8 +174,11 @@ void ViewportCore::updateShadowState() {
         if (!m.drawable()) continue;
         for (const auto& ci : m.cull_instances) {
             if (visibility_.isHidden(ci.object_id)) continue;
-            mn = mn.cwiseMin(Eigen::Vector3f(ci.aabb_min[0], ci.aabb_min[1], ci.aabb_min[2]));
-            mx = mx.cwiseMax(Eigen::Vector3f(ci.aabb_max[0], ci.aabb_max[1], ci.aabb_max[2]));
+            Eigen::Vector3f lo(ci.aabb_min[0], ci.aabb_min[1], ci.aabb_min[2]);
+            Eigen::Vector3f hi(ci.aabb_max[0], ci.aabb_max[1], ci.aabb_max[2]);
+            if (isMoved(ci.object_id)) movedBounds(ci.object_id, ci.aabb_min, ci.aabb_max, lo.data(), hi.data());
+            mn = mn.cwiseMin(lo);
+            mx = mx.cwiseMax(hi);
         }
     }
     if (!(mn.x() <= mx.x())) { shadow_texel_world_ = 0.0f; return; }
@@ -309,7 +312,12 @@ void ViewportCore::encodeShadowPassIfDirty(WGPUCommandEncoder enc) {
                 if (ci.mesh_id >= m.meshes.size() || visibility_.isHidden(ci.object_id)) continue;
                 // Map fitted to the view: casters outside its box cast nothing
                 // into it.
-                if (shadow_view_fit_ && !aabbInShadowBox(ci.aabb_min, ci.aabb_max)) continue;
+                if (shadow_view_fit_) {
+                    float lo[3], hi[3];
+                    const bool moved = isMoved(ci.object_id);
+                    if (moved) movedBounds(ci.object_id, ci.aabb_min, ci.aabb_max, lo, hi);
+                    if (!aabbInShadowBox(moved ? lo : ci.aabb_min, moved ? hi : ci.aabb_max)) continue;
+                }
                 const bool transparent = ci.color_override_rgba8 != 0u
                     ? ((ci.color_override_rgba8 >> 24) & 0xFFu) < 255u
                     : (ci.mesh_id < m.mesh_has_alpha.size() && m.mesh_has_alpha[ci.mesh_id] != 0);

@@ -69,14 +69,8 @@ const ViewportCore::TraceScene& ViewportCore::traceScene() {
                 }
             }
 
-            Eigen::Matrix4f transform = Eigen::Map<const Eigen::Matrix4f>(inst.transform);
-            if (inst.object_id < object_state_.size()) {   // as animatedWorld in the shader
-                const ObjectStateGpu& s = object_state_[inst.object_id];
-                const Eigen::Vector3f pivot(s.pivot), axis(s.axis), offset(s.offset);
-                Eigen::Affine3f moved(Eigen::Translation3f(offset + pivot));
-                if (s.pivot[3] != 0.0f) moved.rotate(Eigen::AngleAxisf(s.pivot[3], axis));
-                transform = moved.translate(-pivot).matrix() * transform;
-            }
+            const Eigen::Matrix4f transform = motionOf(inst.object_id)
+                                            * Eigen::Map<const Eigen::Matrix4f>(inst.transform);
             TraceInstance t_inst = {};
             t_inst.mesh      = at->second;
             t_inst.object_id = inst.object_id;

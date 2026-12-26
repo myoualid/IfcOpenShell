@@ -1519,6 +1519,13 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_rotation_c(const std::uint32_t* id
 extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_clear_rotations_c() {
     if (g_app && g_app->ready) g_app->core.clearObjectRotations();
 }
+// One matrix per object, 16 floats each, column-major; see ViewportCore::setObjectsPose.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_pose_c(const std::uint32_t* ids, int n, const float* matrices) {
+    if (g_app && g_app->ready && n > 0) g_app->core.setObjectsPose(ids, std::size_t(n), matrices);
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_clear_poses_c() {
+    if (g_app && g_app->ready) g_app->core.clearObjectPoses();
+}
 // A move for good, 4x4 column-major in metres; see ViewportCore::moveObjects.
 extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_move_objects_c(const std::uint32_t* ids, int n,
                                                          const double* matrix) {

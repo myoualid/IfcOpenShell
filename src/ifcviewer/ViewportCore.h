@@ -1391,9 +1391,8 @@ public:
     // placement: an animation aid (an element lowered into place, a storey
     // lifted apart). Held per object id in a GPU buffer the vertex shaders
     // add, so moving thousands of objects every frame costs one buffer
-    // write, not an instance re-upload. Culling, picking and the shadow fit
-    // still use the unmoved bounds, so keep offsets modest or frame the
-    // moved result yourself.
+    // write, not an instance re-upload. Culling and the shadow fit follow the
+    // moved bounds.
     void setObjectsOffset(const std::vector<std::uint32_t>& object_ids,
                           float dx, float dy, float dz);
     void clearObjectOffsets();
@@ -1402,13 +1401,18 @@ public:
     // `angle_rad`, right-handed about `axis`; an angle of 0 puts them back.
     // For moving parts: a crane's slewing unit, a jib, a gate leaf. Held
     // beside the offset in the same GPU buffer and applied before it, so a
-    // turn and a shift together give any rigid move. A turned object is
-    // drawn without frustum, contribution or occlusion culling, because its
-    // stored bounds are those of the unturned object; picking and the
-    // shadow fit still use those bounds.
+    // turn and a shift together give any rigid move.
     void setObjectsRotation(const std::vector<std::uint32_t>& object_ids,
                             const float origin[3], const float axis[3], float angle_rad);
     void clearObjectRotations();
+
+    // Put each object where its own matrix says (4x4, column-major, world,
+    // metres; 16 floats per object), on top of its placement and before a turn
+    // or an offset. For a machine whose parts all move at once: one call and
+    // one buffer write for the whole pose. The matrix may stretch (a rope, a
+    // cylinder rod).
+    void setObjectsPose(const std::uint32_t* object_ids, std::size_t count, const float* matrices);
+    void clearObjectPoses();
 
     // Move objects for good: `matrix` (4x4, column-major, metres) goes before
     // the placement of each one, in the frame of its file. The mesh stays; the
@@ -2100,27 +2104,52 @@ private:
     uint32_t      selection_flags_capacity_ = 0;  // u32 entries
 
     // Per-object animation state, indexed by object id like the selection
-    // flags and sized with them. Must match the WGSL ObjectState.
+    // flags and sized with them. Must match the WGSL ObjectState: the first
+    // three rows of the object's motion less the identity, so that zeros mean
+    // "at rest".
     struct ObjectStateGpu {
-        float         offset[4];   // xyz = world offset (metres)
-        float         pivot[4];    // xyz = a point on the rotation axis, w = angle (radians)
-        float         axis[4];     // xyz = unit rotation axis
+        float         rows[12];
     };
     static_assert(sizeof(ObjectStateGpu) == 48, "ObjectStateGpu must match the WGSL ObjectState");
 
+    // What an object's motion is made of: pose, then turn, then offset. Only
+    // objects that are not at rest have one.
+    struct ObjectMotion {
+        Eigen::Matrix4f pose   = Eigen::Matrix4f::Identity();
+        Eigen::Vector3f pivot  = Eigen::Vector3f::Zero();
+        Eigen::Vector3f axis   = Eigen::Vector3f::Zero();
+        float           angle  = 0.0f;
+        Eigen::Vector3f offset = Eigen::Vector3f::Zero();
+    };
+    std::unordered_map<std::uint32_t, ObjectMotion> object_motion_;
+    // Writes one object's motion into object_state_; drops it when at rest.
+    // False when nothing changed.
+    bool applyMotion(std::uint32_t object_id);
+    // After applyMotion changed something: what has to be drawn again.
+    void motionChanged();
+    // Takes one part of every motion back to rest.
+    void clearMotions(const std::function<void(ObjectMotion&)>& reset);
+    bool isMoved(std::uint32_t object_id) const {
+        return object_id < object_moved_.size() && object_moved_[object_id] != 0;
+    }
+    // The object's motion as a matrix; identity at rest.
+    Eigen::Matrix4f motionOf(std::uint32_t object_id) const;
+    // World bounds after the object's motion.
+    void movedBounds(std::uint32_t object_id, const float mn[3], const float mx[3],
+                     float out_mn[3], float out_mx[3]) const;
+
     WGPUBuffer                  object_state_buffer_ = nullptr;
     std::vector<ObjectStateGpu> object_state_;
-    // How many objects have a rotation; the cull only looks for them when
-    // there are any.
-    std::size_t                 rotated_count_ = 0;
-    // Counts the changes of the offsets and rotations, which the cull does not see.
+    std::vector<std::uint8_t>   object_moved_;   // 1 = not at rest; sized with object_state_
+    // Counts the changes of the motions.
     std::uint64_t               object_state_epoch_ = 0;
+    std::uint64_t               last_cull_motion_epoch_ = 0;
 #if defined(__EMSCRIPTEN__)
     TraceScene                  trace_scene_;
 #endif
-    // How many have an offset, for snapping: their boxes are where they were.
-    std::size_t                 offset_count_ = 0;
-    bool                        object_state_dirty_  = false;
+    // The part of object_state_ the GPU does not have yet: [first, last).
+    std::size_t                 object_state_dirty_first_ = 0;
+    std::size_t                 object_state_dirty_last_  = 0;
     void flushObjectState();
     std::vector<uint32_t> selection_flags_scratch_;
 

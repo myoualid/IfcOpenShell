@@ -1807,7 +1807,7 @@
 
       // Move objects by a world offset [dx, dy, dz] in metres (null = back in
       // place) without changing their placement. Cheap enough to call every
-      // frame for many objects. Culling and picking keep the unmoved bounds.
+      // frame for many objects.
       setOffset: function (x, offset) {
         const o = offset || [0, 0, 0];
         withIdArray(resolveIds(x), function (ptr, n) {
@@ -1822,8 +1822,7 @@
       // the axis. null, or an angle of 0, puts them back. For moving parts:
       //   viewer.setRotation(slewingUnitIds, { origin: mastBase, angle: 120 });
       // The turn is applied before setOffset, so the two together give any
-      // rigid move. Cheap enough to call every frame. A turned object is
-      // always drawn (no culling); picking keeps the unturned bounds.
+      // rigid move. Cheap enough to call every frame.
       setRotation: function (x, r) {
         if (typeof Module._ifcv_set_rotation_c !== 'function') {
           throw new Error('setRotation needs a newer IfcViewerWeb.wasm');
@@ -1840,6 +1839,23 @@
       clearRotations: function () {
         if (typeof Module._ifcv_clear_rotations_c === 'function') Module._ifcv_clear_rotations_c();
       },
+      // Put many objects where their own matrices say, in one call: `ids` (a
+      // Uint32Array of objectIds) and `matrices` (a Float32Array, 16 numbers per
+      // object, column-major, metres), on top of the placement each was loaded
+      // with. For a machine whose parts all move in a frame; a matrix may also
+      // stretch (a rope). Applied before setRotation and setOffset. The matrices
+      // are in the coordinates the scene is drawn in: set setFalseOrigin() first,
+      // or one guessed from the first model shifts what they turn and stretch.
+      setPoses: function (ids, matrices) {
+        const n = ids.length;
+        if (matrices.length !== n * 16) throw new Error('setPoses needs 16 numbers per object');
+        if (!n) return;
+        const base = shapeBlock(n * 68);
+        Module.HEAPU32.set(ids, base >>> 2);
+        Module.HEAPF32.set(matrices, (base + n * 4) >>> 2);
+        Module._ifcv_set_pose_c(base, n, base + n * 4);
+      },
+      clearPoses: function () { Module._ifcv_clear_poses_c(); },
       // Move objects for good, after an edit of their placements: `matrix`
       // (4x4, column-major, metres) goes before the placement of each one, in
       // the frame of its file. No mesh is made again; culling and picking use
