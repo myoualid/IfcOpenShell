@@ -15,7 +15,8 @@ test('settings groups round-trip', async ({ page }) => {
     const out = {};
     const s0 = v.getShading();
     v.setShading({ surface: 'clay', baseColor: '#336699', linear: true, exposure: 1.5, toneMap: 'agx',
-                   keyDir: [0, 0, 1], key: 0.75, sky: '#ffffff', smoothNormals: true });
+                   keyDir: [0, 0, 1], key: 0.75, sky: '#ffffff', smoothNormals: true,
+                   keyColor: '#ffcc99', contrast: 1.25, saturation: 0.5 });
     out.shading = v.getShading();
     out.shadingKept = { fillDir: s0.fillDir, fill: s0.fill, ambient: s0.ambient, ground: s0.ground };
     v.setShading({ keyDir: null });
@@ -47,7 +48,8 @@ test('settings groups round-trip', async ({ page }) => {
 
   const near = (a, b) => a.forEach((x, i) => expect(x).toBeCloseTo(b[i], 4));
   expect(r.shading).toMatchObject({ surface: 'clay', baseColor: '#336699', linear: true, exposure: 1.5,
-                                    toneMap: 'agx', key: 0.75, sky: '#ffffff', smoothNormals: true });
+                                    toneMap: 'agx', key: 0.75, sky: '#ffffff', smoothNormals: true,
+                                    keyColor: '#ffcc99', contrast: 1.25, saturation: 0.5 });
   near(r.shading.keyDir, [0, 0, 1]);
   expect(r.shading).toMatchObject(r.shadingKept);
   near(r.keyDirAfterNull, [0, 0, 1]);
@@ -187,4 +189,37 @@ test('a lower resolution keeps the picture and the picking in place', async ({ p
   // Rays half a pixel apart, on the same surface for nearly all of them.
   const apart = both.map(([a, b]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])).sort((x, y) => x - y);
   expect(apart[apart.length >> 1]).toBeLessThan(0.2);
+});
+
+// A picture taken right after a setting shows it, with no frame drawn before.
+test('a snapshot has the look that was just set', async ({ page }) => {
+  await page.goto('/scripting.html');
+  await page.waitForFunction(() => !!(window.viewer && window.viewer.isLive()), null, { timeout: 30_000 });
+  const [first, second] = await page.evaluate(async () => {
+    const v = window.viewer;
+    v.setSky({ enabled: false });
+    const { sessionModelId } = v.streamBegin({ name: 'floor' });
+    v.streamShapes(sessionModelId, [{
+      geometryId: 'floor', verts: new Float64Array([-2, -2, 0, 2, -2, 0, 2, 2, 0, -2, 2, 0]),
+      faces: new Int32Array([0, 1, 2, 0, 2, 3]), materialIds: new Int32Array(2),
+      materials: new Float32Array([0.3, 0.6, 0.3, 1]),
+      placement: new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
+      id: 1, guid: '0000000000000000000001', name: 'Floor', type: 'IfcSlab',
+    }]);
+    await v.streamEnd(sessionModelId);
+    v.setCamera({ target: [0, 0, 0], distance: 1, yaw: 0, pitch: 60 });
+    // On the GPU first: then the snapshot is all that comes after the setting.
+    const there = () => { const set = v.stats()?.workingSet; return set?.chunks > 0 && set.chunksMissing === 0; };
+    while (!there()) await new Promise((done) => setTimeout(done, 20));
+    v.setShading({ linear: true, saturation: 0 });
+    const colour = async () => {
+      const bitmap = await createImageBitmap(await v.snapshot({ width: 32, height: 32 }));
+      const ctx = new OffscreenCanvas(32, 32).getContext('2d');
+      ctx.drawImage(bitmap, 0, 0);
+      return Array.from(ctx.getImageData(16, 16, 1, 1).data.slice(0, 3));
+    };
+    return [await colour(), await colour()];
+  });
+  expect(first).toEqual(second);
+  expect(Math.max(...first) - Math.min(...first), 'grey').toBeLessThan(4);
 });

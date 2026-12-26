@@ -31,6 +31,7 @@
 
 #include "CameraMath.h"
 #include "FederationMath.h"
+#include "GpuKit.h"
 #include "GpuAllocScope.h"
 #include "InstanceCompose.h"
 #include "ModelLookup.h"
@@ -1090,15 +1091,16 @@ struct FrameUniforms {
     // so the blend stage actually fires (an opaque-pass fragment with
     // capped alpha would still overwrite the back buffer).
     xray_alpha_cap: f32,
-    _pad_xray_0:  f32,
-    _pad_xray_1:  f32,
-    _pad_xray_2:  f32,
+    // Linear colour of the key light.
+    key_r:        f32,
+    key_g:        f32,
+    key_b:        f32,
     // x = surface style (0 model colours, 1 technical, 2 clay), y = linear
     // lighting (0/1), z = exposure, w = tone map (0 none, 1 ACES, 2 AgX).
     shading:      vec4<f32>,
     // Technical / clay surface colour, sRGB; w = smooth normals (0/1).
     base_color:   vec4<f32>,
-    // x = key, y = fill, z = ambient intensity.
+    // x = key, y = fill, z = ambient intensity, w = saturation.
     light_params: vec4<f32>,
     // xyz = camera position, world space.
     eye:          vec4<f32>,
@@ -1154,6 +1156,10 @@ struct PerModel {
     // Cross-fade (ModelGpuData::fade_bits); 0 = drawn in full.
     fade:                 u32,
 };
+
+// What stands between "@scene" and "@end" is only in the shader of a scene that
+// uses it (mainWgsl): contrast, saturation and the colour of the sun. A plain
+// model never compiles it.
 
 @group(0) @binding(0) var<uniform> u_frame: FrameUniforms;
 // Selection flags indexed by object_id. bit 0 = in selection, bit 1 = active.
@@ -1549,6 +1555,10 @@ fn shadeSurface(in: VsOut, front_facing: bool) -> vec4<f32> {
         spec = m_spec * pow(max(dot(n, H), 0.0), shin) * (shin + 8.0) / 25.0 * key;
     }
 
+    var key_color = vec3<f32>(1.0);
+    //@scene
+    key_color = vec3<f32>(u_frame.key_r, u_frame.key_g, u_frame.key_b);
+    //@end
     var color: vec3<f32>;
     if (style == 1u) {
         // Technical: near-flat, just enough key light to tell faces apart.
@@ -1558,12 +1568,18 @@ fn shadeSurface(in: VsOut, front_facing: bool) -> vec4<f32> {
         // The result is display-referred linear; the sRGB target encodes it.
         let a_lin   = srgbToLinear(albedo);
         let amb_lin = srgbToLinear(ambient);
-        var hdr = a_lin * (amb_lin * lp.z + vec3<f32>(key * lp.x + fill * lp.y));
-        hdr = mix(hdr, srgbToLinear(env) * lp.z, fres) + vec3<f32>(spec * lp.x);
+        var hdr = a_lin * (amb_lin * lp.z + key_color * (key * lp.x) + vec3<f32>(fill * lp.y));
+        hdr = mix(hdr, srgbToLinear(env) * lp.z, fres) + key_color * (spec * lp.x);
         color = toneMap(hdr * u_frame.shading.z, u32(u_frame.shading.w + 0.5));
+        //@scene
+        // The look on top of the tone map: 1 and 1 leave it alone.
+        color = pow(color, vec3<f32>(u_frame.light_dir.w));
+        let grey = dot(color, vec3<f32>(0.2126, 0.7152, 0.0722));
+        color = clamp(mix(vec3<f32>(grey), color, lp.w), vec3<f32>(0.0), vec3<f32>(1.0));
+        //@end
     } else {
         // Legacy: the GL viewer's gamma-space formula (defaults reproduce it).
-        color = albedo * (ambient * lp.z + key * lp.x + fill * lp.y);
+        color = albedo * (ambient * lp.z + key_color * (key * lp.x) + fill * lp.y);
         color = mix(color, env * lp.z, fres) + vec3<f32>(spec * lp.x);
     }
     let encoded_out = u_frame.shading.y > 0.5 && style != 1u;
@@ -1898,87 +1914,48 @@ fn fs_cappick(in: VsOutPick) {
     atomicXor(&hit_flags[word], 1u << (in.object_id & 31u));
 }
 )";
+
+// MAIN_WGSL, for a scene that uses the parts between "//@scene" and "//@end" or without them.
+std::string mainWgsl(bool scene) {
+    std::string code = MAIN_WGSL;
+    const std::string from = "//@scene", to = "//@end";
+    for (std::size_t at; !scene && (at = code.find(from)) != std::string::npos;) {
+        code.erase(at, code.find(to, at) + to.size() - at);
+    }
+    return code;
+}
 } // namespace
 
-bool ViewportCore::buildPipelines() {
-    // ---- Bind group layouts ----------------------------------------------
-    WGPUBindGroupLayoutEntry frame_entries[6] = {};
-    frame_entries[0].binding = 0;
-    frame_entries[0].visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
-    frame_entries[0].buffer.type = WGPUBufferBindingType_Uniform;
-    frame_entries[0].buffer.minBindingSize = sizeof(FrameUniforms);
-    frame_entries[1].binding = 1;
-    frame_entries[1].visibility = WGPUShaderStage_Fragment;
-    frame_entries[1].buffer.type = WGPUBufferBindingType_ReadOnlyStorage;
-    // X-ray marquee hit bits. Fragment-only: a read_write storage buffer is
-    // illegal in the vertex stage, and every pipeline shares this layout.
-    frame_entries[2].binding = 2;
-    frame_entries[2].visibility = WGPUShaderStage_Fragment;
-    frame_entries[2].buffer.type = WGPUBufferBindingType_Storage;
-    // Sun shadow map + comparison sampler (ViewportShadow.cpp).
-    frame_entries[3].binding = 3;
-    frame_entries[3].visibility = WGPUShaderStage_Fragment;
-    frame_entries[3].texture.sampleType    = WGPUTextureSampleType_Depth;
-    frame_entries[3].texture.viewDimension = WGPUTextureViewDimension_2D;
-    frame_entries[4].binding = 4;
-    frame_entries[4].visibility = WGPUShaderStage_Fragment;
-    frame_entries[4].sampler.type = WGPUSamplerBindingType_Comparison;
-    // Per-object animation state (offsets), read by every vertex stage.
-    frame_entries[5].binding = 5;
-    frame_entries[5].visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
-    frame_entries[5].buffer.type = WGPUBufferBindingType_ReadOnlyStorage;
-
-    WGPUBindGroupLayoutDescriptor frame_bgl_desc = {};
-    frame_bgl_desc.entryCount = 6;
-    frame_bgl_desc.entries    = frame_entries;
-    frame_bgl_desc.label      = svFromCStr("ifcviewer-wgpu.frame_bgl");
-    frame_bgl_ = wgpuDeviceCreateBindGroupLayout(device_, &frame_bgl_desc);
-
-    // 6 read-only storage buffers (vertices, meshes, instances, indices,
-    // visible_draws, prefix_sums) + 1 uniform (per-model count). All read
-    // in the vertex shader. WebGPU's mandatory min is 8 storage / 12 uniform
-    // per stage, so we're comfortably under the cap.
-    WGPUBindGroupLayoutEntry model_entries[7] = {};
-    for (int i = 0; i < 6; ++i) {
-        model_entries[i].binding     = uint32_t(i);
-        model_entries[i].visibility  = WGPUShaderStage_Vertex;
-        model_entries[i].buffer.type = WGPUBufferBindingType_ReadOnlyStorage;
+WGPUShaderModule ViewportCore::surfaceModule() {
+    if (!scene_look_) return main_shader_module_;
+    if (!scene_shader_module_) {
+        scene_shader_module_ = ifcviewer::gpu::wgslModule(device_, mainWgsl(true).c_str(), "ifcviewer-wgpu.scene_wgsl");
     }
-    model_entries[6].binding             = 6;
-    model_entries[6].visibility          = WGPUShaderStage_Vertex;
-    model_entries[6].buffer.type         = WGPUBufferBindingType_Uniform;
-    model_entries[6].buffer.minBindingSize = 16;
-    WGPUBindGroupLayoutDescriptor model_bgl_desc = {};
-    model_bgl_desc.entryCount = 7;
-    model_bgl_desc.entries    = model_entries;
-    model_bgl_desc.label      = svFromCStr("ifcviewer-wgpu.model_bgl");
-    model_bgl_ = wgpuDeviceCreateBindGroupLayout(device_, &model_bgl_desc);
+    return scene_shader_module_;
+}
 
-    // ---- Pipeline layout -------------------------------------------------
-    WGPUBindGroupLayout bgls[2] = { frame_bgl_, model_bgl_ };
-    WGPUPipelineLayoutDescriptor pl_desc = {};
-    pl_desc.bindGroupLayoutCount = 2;
-    pl_desc.bindGroupLayouts     = bgls;
-    pl_desc.label                = svFromCStr("ifcviewer-wgpu.pipeline_layout");
-    pipeline_layout_ = wgpuDeviceCreatePipelineLayout(device_, &pl_desc);
+void ViewportCore::updateSceneLook() {
+    const ShadingSettings& sh = shading_;
+    const bool wanted = sh.contrast != 1.0f || sh.saturation != 1.0f
+        || std::any_of(sh.key_color, sh.key_color + 3, [](float c) { return c != 1.0f; });
+    if (wanted == scene_look_) return;
+    scene_look_ = wanted;
+    ifcviewer::gpu::drop(main_pipeline_, main_pipeline_no_cull_, main_pipeline_transparent_,
+                         oit_pipeline_, ground_pipeline_);
+    buildSurfacePipelines();
+    buildOitSurfacePipeline();
+    if (ground_pipeline_layout_) buildGroundPipeline();
+}
 
-    // ---- Shader module ---------------------------------------------------
-    WGPUShaderSourceWGSL wgsl_src = {};
-    wgsl_src.chain.sType = WGPUSType_ShaderSourceWGSL;
-    wgsl_src.code        = svFromCStr(MAIN_WGSL);
-
-    WGPUShaderModuleDescriptor sm_desc = {};
-    sm_desc.nextInChain = &wgsl_src.chain;
-    sm_desc.label       = svFromCStr("ifcviewer-wgpu.main_wgsl");
-    main_shader_module_ = wgpuDeviceCreateShaderModule(device_, &sm_desc);
-
+// The pipelines that draw surfaces with fs_main.
+bool ViewportCore::buildSurfacePipelines() {
     // ---- Render pipeline -------------------------------------------------
     WGPUColorTargetState color_target = {};
     color_target.format    = surface_view_format_;  // sRGB view (see configureSurface)
     color_target.writeMask = WGPUColorWriteMask_All;
 
     WGPUFragmentState frag = {};
-    frag.module      = main_shader_module_;
+    frag.module      = surfaceModule();
     frag.entryPoint  = svFromCStr("fs_main");
     frag.targetCount = 1;
     frag.targets     = &color_target;
@@ -2074,6 +2051,75 @@ bool ViewportCore::buildPipelines() {
         Log::warn() << "wgpu main transparent render pipeline creation failed";
         return false;
     }
+    return true;
+}
+
+bool ViewportCore::buildPipelines() {
+    // ---- Bind group layouts ----------------------------------------------
+    WGPUBindGroupLayoutEntry frame_entries[6] = {};
+    frame_entries[0].binding = 0;
+    frame_entries[0].visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
+    frame_entries[0].buffer.type = WGPUBufferBindingType_Uniform;
+    frame_entries[0].buffer.minBindingSize = sizeof(FrameUniforms);
+    frame_entries[1].binding = 1;
+    frame_entries[1].visibility = WGPUShaderStage_Fragment;
+    frame_entries[1].buffer.type = WGPUBufferBindingType_ReadOnlyStorage;
+    // X-ray marquee hit bits. Fragment-only: a read_write storage buffer is
+    // illegal in the vertex stage, and every pipeline shares this layout.
+    frame_entries[2].binding = 2;
+    frame_entries[2].visibility = WGPUShaderStage_Fragment;
+    frame_entries[2].buffer.type = WGPUBufferBindingType_Storage;
+    // Sun shadow map + comparison sampler (ViewportShadow.cpp).
+    frame_entries[3].binding = 3;
+    frame_entries[3].visibility = WGPUShaderStage_Fragment;
+    frame_entries[3].texture.sampleType    = WGPUTextureSampleType_Depth;
+    frame_entries[3].texture.viewDimension = WGPUTextureViewDimension_2D;
+    frame_entries[4].binding = 4;
+    frame_entries[4].visibility = WGPUShaderStage_Fragment;
+    frame_entries[4].sampler.type = WGPUSamplerBindingType_Comparison;
+    // Per-object animation state (offsets), read by every vertex stage.
+    frame_entries[5].binding = 5;
+    frame_entries[5].visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
+    frame_entries[5].buffer.type = WGPUBufferBindingType_ReadOnlyStorage;
+
+    WGPUBindGroupLayoutDescriptor frame_bgl_desc = {};
+    frame_bgl_desc.entryCount = 6;
+    frame_bgl_desc.entries    = frame_entries;
+    frame_bgl_desc.label      = svFromCStr("ifcviewer-wgpu.frame_bgl");
+    frame_bgl_ = wgpuDeviceCreateBindGroupLayout(device_, &frame_bgl_desc);
+
+    // 6 read-only storage buffers (vertices, meshes, instances, indices,
+    // visible_draws, prefix_sums) + 1 uniform (per-model count). All read
+    // in the vertex shader. WebGPU's mandatory min is 8 storage / 12 uniform
+    // per stage, so we're comfortably under the cap.
+    WGPUBindGroupLayoutEntry model_entries[7] = {};
+    for (int i = 0; i < 6; ++i) {
+        model_entries[i].binding     = uint32_t(i);
+        model_entries[i].visibility  = WGPUShaderStage_Vertex;
+        model_entries[i].buffer.type = WGPUBufferBindingType_ReadOnlyStorage;
+    }
+    model_entries[6].binding             = 6;
+    model_entries[6].visibility          = WGPUShaderStage_Vertex;
+    model_entries[6].buffer.type         = WGPUBufferBindingType_Uniform;
+    model_entries[6].buffer.minBindingSize = 16;
+    WGPUBindGroupLayoutDescriptor model_bgl_desc = {};
+    model_bgl_desc.entryCount = 7;
+    model_bgl_desc.entries    = model_entries;
+    model_bgl_desc.label      = svFromCStr("ifcviewer-wgpu.model_bgl");
+    model_bgl_ = wgpuDeviceCreateBindGroupLayout(device_, &model_bgl_desc);
+
+    // ---- Pipeline layout -------------------------------------------------
+    WGPUBindGroupLayout bgls[2] = { frame_bgl_, model_bgl_ };
+    WGPUPipelineLayoutDescriptor pl_desc = {};
+    pl_desc.bindGroupLayoutCount = 2;
+    pl_desc.bindGroupLayouts     = bgls;
+    pl_desc.label                = svFromCStr("ifcviewer-wgpu.pipeline_layout");
+    pipeline_layout_ = wgpuDeviceCreatePipelineLayout(device_, &pl_desc);
+
+    // ---- Shader module ---------------------------------------------------
+    main_shader_module_ = ifcviewer::gpu::wgslModule(device_, mainWgsl(false).c_str(), "ifcviewer-wgpu.main_wgsl");
+
+    if (!buildSurfacePipelines()) return false;
 
     // ---- Per-frame uniform buffer ---------------------------------------
     WGPUBufferDescriptor fb_desc = {};
@@ -2287,7 +2333,7 @@ void ViewportCore::updateFrameUniforms() {
     Eigen::Vector3f F(sh.fill_dir[0], sh.fill_dir[1], sh.fill_dir[2]);
     if (L.squaredNorm() > 0.0f) L.normalize();
     if (F.squaredNorm() > 0.0f) F.normalize();
-    u.light_dir[0] = L.x(); u.light_dir[1] = L.y(); u.light_dir[2] = L.z(); u.light_dir[3] = 0;
+    u.light_dir[0] = L.x(); u.light_dir[1] = L.y(); u.light_dir[2] = L.z(); u.light_dir[3] = sh.contrast;
     u.fill_dir [0] = F.x(); u.fill_dir [1] = F.y(); u.fill_dir [2] = F.z(); u.fill_dir [3] = 0;
     for (int i = 0; i < 3; ++i) {
         u.sky_color[i]    = sh.sky_color[i];
@@ -2302,6 +2348,7 @@ void ViewportCore::updateFrameUniforms() {
     u.light_params[0] = sh.key_intensity;
     u.light_params[1] = sh.fill_intensity;
     u.light_params[2] = sh.ambient_intensity;
+    u.light_params[3] = sh.saturation;
     {
         const Eigen::Matrix3f R = view.block<3, 3>(0, 0);
         const Eigen::Vector3f eye = -R.transpose() * view.block<3, 1>(0, 3);
@@ -2321,7 +2368,9 @@ void ViewportCore::updateFrameUniforms() {
         u.clip_planes[i][3] = p.d;
     }
     u.xray_alpha_cap = xray_alpha_cap_;
-    u._pad_xray[0] = u._pad_xray[1] = u._pad_xray[2] = 0.0f;
+    for (int i = 0; i < 3; ++i) {
+        u.key_color[i] = sh.linear ? srgbToLinearScalar(sh.key_color[i]) : sh.key_color[i];
+    }
 
     // Sun shadows: refit the light to the scene when it changed, so the map
     // the shader samples and the matrix it samples with always agree.
@@ -3065,6 +3114,7 @@ void ViewportCore::shutdown() {
     axis_indicator_.destroy();
     grid_helper_.destroy();
     if (main_shader_module_)   { wgpuShaderModuleRelease(main_shader_module_);    main_shader_module_ = nullptr; }
+    ifcviewer::gpu::drop(scene_shader_module_);
     releaseShadowResources();
     releaseSkyResources();
     releaseOitResources();
@@ -9616,6 +9666,9 @@ void ViewportCore::render() {
     if (hiz_enabled_) drainHizReadbacks();
 
     uploadSelectionFlagsIfDirty();
+
+    // Before a snapshot too: it may be the first thing drawn with these settings.
+    updateSceneLook();
 
     // A snapshot job owns the frame while it streams and draws its tiles.
     if (stepSnapshot()) return;

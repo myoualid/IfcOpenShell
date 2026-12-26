@@ -84,7 +84,7 @@ constexpr uint32_t kViewportSampleCount = 4;
 // single source of truth.
 struct FrameUniforms {
     float view_proj[16];
-    float light_dir[4];     // xyz = unit dir toward light, w unused
+    float light_dir[4];     // xyz = unit dir toward light, w = contrast
     float fill_dir[4];      // xyz = secondary fill dir
     float sky_color[4];     // xyz = sky-tint ambient, w unused
     float ground_color[4];  // xyz = ground-tint ambient, w unused
@@ -92,10 +92,10 @@ struct FrameUniforms {
     int   _pad_clip[3];     // pad to 16-byte alignment for the array below
     float clip_planes[kMaxSectionPlanes][4]; // xyz = world-space unit normal, w = plane offset
     float xray_alpha_cap;   // X-ray mode: fragment alpha clamped to min(in.color.a, cap)
-    float _pad_xray[3];     // pad to 16-byte alignment so the struct stays vec4-aligned
+    float key_color[3];     // linear colour of the key light
     float shading[4];       // x = SurfaceStyle, y = linear (0/1), z = exposure, w = ToneMap
     float base_color[4];    // xyz = Technical / Clay surface colour (sRGB), w = smooth normals (0/1)
-    float light_params[4];  // x = key, y = fill, z = ambient intensity
+    float light_params[4];  // x = key, y = fill, z = ambient intensity, w = saturation
     float eye[4];           // xyz = camera position (world), w unused
     float light_view_proj[16]; // world -> shadow map clip space (depth 0..1)
     float shadow_params[4];    // x = on (0/1), y = strength, z = 1 / map size, w = softness (texels)
@@ -421,6 +421,11 @@ public:
         // A mesh without them (an .ifc read in the browser) keeps its faces.
         // Lines and ambient occlusion keep the true faces.
         bool  smooth_normals = false;
+        float key_color[3] = { 1.0f, 1.0f, 1.0f };  // sRGB colour of the key light
+        // The look after the tone map, linear only: a power on the colour
+        // (above 1 deepens the shade) and how far colours are from grey.
+        float contrast   = 1.0f;
+        float saturation = 1.0f;
     };
     struct EdgeSettings {
         bool     enabled = true;
@@ -680,6 +685,15 @@ public:
     // selection_.fillFlagsArray() into the GPU when selection_'s dirty
     // flag is set — called once per frame at render time.
     bool buildPipelines();
+    // Pick the shader for what the settings ask and rebuild the pipelines that
+    // use it when that changes.
+    void updateSceneLook();
+    // The one that draws surfaces now: the main shader, or the one with the
+    // "@scene" parts of MAIN_WGSL, made when a scene first asks for it.
+    WGPUShaderModule surfaceModule();
+    bool buildSurfacePipelines();
+    bool buildOitSurfacePipeline();
+    bool buildGroundPipeline();
     void ensureSelectionFlagsBuffer();
     void uploadSelectionFlagsIfDirty();
 
@@ -1743,6 +1757,7 @@ private:
     // shader and layout; it differs only in depthWriteEnabled=False
     // and the SrcAlpha / OneMinusSrcAlpha blend on the color target.
     WGPUShaderModule    main_shader_module_       = nullptr;
+    WGPUShaderModule    scene_shader_module_      = nullptr;
     WGPUBindGroupLayout frame_bgl_                = nullptr;  // group 0
     WGPUBindGroupLayout model_bgl_                = nullptr;  // group 1
     WGPUPipelineLayout  pipeline_layout_          = nullptr;
@@ -2124,6 +2139,7 @@ private:
         Eigen::Vector3f offset = Eigen::Vector3f::Zero();
     };
     std::unordered_map<std::uint32_t, ObjectMotion> object_motion_;
+    bool scene_look_ = false;   // the surfaces are drawn with scene_shader_module_
     // Writes one object's motion into object_state_; drops it when at rest.
     // False when nothing changed.
     bool applyMotion(std::uint32_t object_id);

@@ -1133,7 +1133,8 @@
     }
     const shadingGroup = floatGroup('shading', [['surface', SURFACES], ['baseColor', 'c'], ['linear', 'b'],
       ['exposure', 'n'], ['toneMap', TONE_MAPS], ['keyDir', 'v'], ['fillDir', 'v'], ['key', 'n'], ['fill', 'n'],
-      ['ambient', 'n'], ['sky', 'c'], ['ground', 'c'], ['smoothNormals', 'b']]);
+      ['ambient', 'n'], ['sky', 'c'], ['ground', 'c'], ['smoothNormals', 'b'], ['keyColor', 'c'],
+      ['contrast', 'n'], ['saturation', 'n']]);
     const edgesGroup = floatGroup('edges', [['enabled', 'b'], ['mode', EDGE_MODES], ['color', 'c'],
       ['opacity', 'n'], ['width', 'n'], ['creaseAngle', 'n'], ['antialias', 'b']]);
     const aoGroup = floatGroup('ao', [['enabled', 'b'], ['radius', 'n'], ['intensity', 'n'], ['bias', 'n']]);
@@ -1342,7 +1343,8 @@
       //   shading  surface ('color' | 'technical' | 'clay'), baseColor, linear,
       //            exposure, toneMap ('none' | 'aces' | 'agx'), keyDir, fillDir
       //            ([x, y, z] toward the light, +Z up), key, fill, ambient, sky,
-      //            ground (hemisphere colours), smoothNormals
+      //            ground (hemisphere colours), smoothNormals, keyColor, contrast
+      //            and saturation (after the tone map, 1 = as it is)
       //   edges    enabled, mode ('depth' | 'feature'); feature only: color,
       //            opacity, width (CSS px), creaseAngle (degrees), antialias
       //   ambient occlusion  enabled, radius (m; 0 follows the view), intensity, bias

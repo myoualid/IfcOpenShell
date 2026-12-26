@@ -61,6 +61,25 @@ void ViewportCore::encodeGround(WGPURenderPassEncoder pass) {
     wgpuRenderPassEncoderDraw(pass, 6, 1, 0, 0);
 }
 
+// Shadow-catching ground: the main pass's targets, blended over, depth tested
+// but not written so the edge pass ignores it.
+bool ViewportCore::buildGroundPipeline() {
+    const WGPUBlendState over = gpu::blend(WGPUBlendFactor_SrcAlpha, WGPUBlendFactor_OneMinusSrcAlpha,
+                                           WGPUBlendFactor_One, WGPUBlendFactor_OneMinusSrcAlpha);
+    gpu::Pipeline g;
+    g.layout        = ground_pipeline_layout_;
+    g.module        = main_shader_module_;
+    g.fs_module     = surfaceModule();
+    g.vs            = "vs_ground";
+    g.fs            = "fs_ground";
+    g.targets       = { { surface_view_format_, &over } };
+    g.depth_format  = WGPUTextureFormat_Depth32Float;
+    g.depth_compare = ifcviewer::depth::kNearer;
+    g.samples       = kViewportSampleCount;
+    ground_pipeline_ = g.build(device_, "ifcviewer-wgpu.ground_pipeline");
+    return ground_pipeline_ != nullptr;
+}
+
 bool ViewportCore::buildShadowPipeline() {
     if (!device_ || !main_shader_module_ || !model_bgl_ || !frame_uniform_buffer_) return false;
 
@@ -96,21 +115,8 @@ bool ViewportCore::buildShadowPipeline() {
     shadow_pipeline_ = p.build(device_, "ifcviewer-wgpu.shadow_pipeline");
     if (!shadow_pipeline_) return false;
 
-    // Shadow-catching ground: the main pass's targets, blended over, depth
-    // tested but not written so the edge pass ignores it.
     ground_pipeline_layout_ = gpu::pipelineLayout(device_, { frame_bgl_ }, "ifcviewer-wgpu.ground_pipeline_layout");
-    const WGPUBlendState over = gpu::blend(WGPUBlendFactor_SrcAlpha, WGPUBlendFactor_OneMinusSrcAlpha,
-                                           WGPUBlendFactor_One, WGPUBlendFactor_OneMinusSrcAlpha);
-    gpu::Pipeline g;
-    g.layout        = ground_pipeline_layout_;
-    g.module        = main_shader_module_;
-    g.vs            = "vs_ground";
-    g.fs            = "fs_ground";
-    g.targets       = { { surface_view_format_, &over } };
-    g.depth_format  = WGPUTextureFormat_Depth32Float;
-    g.depth_compare = ifcviewer::depth::kNearer;
-    g.samples       = kViewportSampleCount;
-    ground_pipeline_ = g.build(device_, "ifcviewer-wgpu.ground_pipeline");
+    if (!buildGroundPipeline()) return false;
     return true;
 }
 

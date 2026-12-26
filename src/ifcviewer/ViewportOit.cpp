@@ -92,24 +92,34 @@ bool ViewportCore::oitWanted() const {
     return false;
 }
 
-bool ViewportCore::buildOitPipelines() {
-    if (!device_ || !main_shader_module_ || !pipeline_layout_) return false;
+bool ViewportCore::buildOitSurfacePipeline() {
     const WGPUBlendState add = gpu::blend(WGPUBlendFactor_One, WGPUBlendFactor_One);
     const WGPUBlendState reveal = gpu::blend(WGPUBlendFactor_Zero, WGPUBlendFactor_OneMinusSrc);
     gpu::Pipeline p;
     p.layout        = pipeline_layout_;
     p.module        = main_shader_module_;
+    p.fs_module     = surfaceModule();
     p.fs            = "fs_oit";
     p.targets       = { { kAccumFormat, &add }, { kRevealFormat, &reveal, WGPUColorWriteMask_Red } };
     p.depth_format  = WGPUTextureFormat_Depth32Float;
     p.depth_compare = ifcviewer::depth::kNearer;
     p.samples       = kViewportSampleCount;
     oit_pipeline_ = p.build(device_, "ifcviewer-wgpu.oit_accumulate");
-    if (!oit_pipeline_) return false;
+    return oit_pipeline_ != nullptr;
+}
 
-    p.fs          = "fs_depth_only";
-    p.targets     = { { surface_view_format_, nullptr, WGPUColorWriteMask_None } };
-    p.depth_write = true;
+bool ViewportCore::buildOitPipelines() {
+    if (!device_ || !main_shader_module_ || !pipeline_layout_ || !buildOitSurfacePipeline()) return false;
+
+    gpu::Pipeline p;
+    p.layout        = pipeline_layout_;
+    p.module        = main_shader_module_;
+    p.fs            = "fs_depth_only";
+    p.targets       = { { surface_view_format_, nullptr, WGPUColorWriteMask_None } };
+    p.depth_format  = WGPUTextureFormat_Depth32Float;
+    p.depth_write   = true;
+    p.depth_compare = ifcviewer::depth::kNearer;
+    p.samples       = kViewportSampleCount;
     oit_depth_pipeline_ = p.build(device_, "ifcviewer-wgpu.oit_depth");
     if (!oit_depth_pipeline_) return false;
 

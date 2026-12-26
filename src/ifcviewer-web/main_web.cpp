@@ -1264,7 +1264,8 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_set_background_c(float r, float g,
 // partial update can be merged on the JS side (get, patch, set):
 //   shading: [surface, base r, g, b, linear, exposure, tone_map,
 //             key dir x, y, z, fill dir x, y, z,
-//             key, fill, ambient intensity, sky r, g, b, ground r, g, b]  (22)
+//             key, fill, ambient intensity, sky r, g, b, ground r, g, b,
+//             smooth normals, key colour r, g, b, contrast, saturation]   (28)
 //   edges:   [enabled, mode, r, g, b, opacity, width_px, crease_deg,
 //             antialias]                                                     (9)
 //   ao:      [enabled, radius, intensity, bias]                            (4)
@@ -1348,7 +1349,8 @@ struct FloatFields {
     }
 IFCV_FLOAT_SETTINGS(shading, ShadingSettings, shading, setShading,
     .e(s.surface, 2)(s.base_color)(s.linear)(s.exposure).e(s.tone_map, 2)(s.key_dir)(s.fill_dir)
-    (s.key_intensity)(s.fill_intensity)(s.ambient_intensity)(s.sky_color)(s.ground_color)(s.smooth_normals))
+    (s.key_intensity)(s.fill_intensity)(s.ambient_intensity)(s.sky_color)(s.ground_color)(s.smooth_normals)
+    (s.key_color)(s.contrast)(s.saturation))
 IFCV_FLOAT_SETTINGS(edges, EdgeSettings, edges, setEdges,
     (s.enabled).e(s.mode, 1)(s.color)(s.opacity)(s.width_px)(s.crease_deg)(s.antialias))
 IFCV_FLOAT_SETTINGS(ao, AoSettings, ambientOcclusion, setAmbientOcclusion,
