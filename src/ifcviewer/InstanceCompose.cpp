@@ -19,6 +19,9 @@
 
 #include "InstanceCompose.h"
 
+#include <Eigen/Geometry>
+
+#include <cmath>
 #include <cstring>
 #include <limits>
 
@@ -144,6 +147,75 @@ bool modelsWorldAabb(const std::unordered_map<uint32_t, ModelGpuData>& models,
         any |= foldModelAabb(it->second, world_min_out, world_max_out);
     }
     return any;
+}
+
+namespace {
+
+constexpr double kDeg2Rad = 3.14159265358979323846 / 180.0;
+constexpr double kRad2Deg = 180.0 / 3.14159265358979323846;
+constexpr double kScaleEps = 1e-12;
+
+}  // namespace
+
+void composeTrs(const Trs& trs, double placement_col_major_out[16]) {
+    using Mat4dCol = Eigen::Matrix<double, 4, 4, Eigen::ColMajor>;
+    const Eigen::Affine3d a =
+        Eigen::Translation3d(trs.location) *
+        Eigen::AngleAxisd(trs.rotation_deg.z() * kDeg2Rad, Eigen::Vector3d::UnitZ()) *
+        Eigen::AngleAxisd(trs.rotation_deg.y() * kDeg2Rad, Eigen::Vector3d::UnitY()) *
+        Eigen::AngleAxisd(trs.rotation_deg.x() * kDeg2Rad, Eigen::Vector3d::UnitX()) *
+        Eigen::Scaling(trs.scale);
+    Eigen::Map<Mat4dCol> mapped(placement_col_major_out);
+    mapped = a.matrix();
+}
+
+bool decomposeTrs(const double placement_col_major[16], Trs& out) {
+    using Mat4dCol = Eigen::Matrix<double, 4, 4, Eigen::ColMajor>;
+    const Eigen::Matrix4d M = Eigen::Map<const Mat4dCol>(placement_col_major);
+    if (std::abs(M(3, 3)) < kScaleEps) return false;
+
+    out.location = M.col(3).head<3>() / M(3, 3);
+    Eigen::Matrix3d linear = M.block<3, 3>(0, 0);
+    Eigen::Vector3d scale(
+        linear.col(0).norm(),
+        linear.col(1).norm(),
+        linear.col(2).norm());
+    if (scale.x() < kScaleEps) scale.x() = 1.0;
+    if (scale.y() < kScaleEps) scale.y() = 1.0;
+    if (scale.z() < kScaleEps) scale.z() = 1.0;
+
+    Eigen::Matrix3d R;
+    R.col(0) = linear.col(0) / scale.x();
+    R.col(1) = linear.col(1) / scale.y();
+    R.col(2) = linear.col(2) / scale.z();
+    if (R.determinant() < 0.0) {
+        scale.z() = -scale.z();
+        R.col(2) = -R.col(2);
+    }
+
+    const Eigen::Vector3d zyx = R.eulerAngles(2, 1, 0);
+    out.rotation_deg = Eigen::Vector3d(zyx.z(), zyx.y(), zyx.x()) * kRad2Deg;
+    out.scale = scale;
+    return true;
+}
+
+int writePlacementForObjectId(
+        uint32_t object_id,
+        const double placement_col_major[16],
+        std::unordered_map<uint32_t, ModelGpuData>& models) {
+    if (object_id == 0) return 0;
+    for (auto& kv : models) {
+        int updated = 0;
+        for (auto& instance : kv.second.instances) {
+            if (instance.object_id != object_id) continue;
+            std::memcpy(instance.placement_transformation,
+                        placement_col_major,
+                        sizeof(instance.placement_transformation));
+            ++updated;
+        }
+        if (updated > 0) return updated;
+    }
+    return 0;
 }
 
 } // namespace InstanceCompose

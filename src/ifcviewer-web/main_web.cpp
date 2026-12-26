@@ -914,13 +914,15 @@ extern "C" EMSCRIPTEN_KEEPALIVE double ifcv_bytes_loaded_c() {
     return double(loaded_bytes);
 }
 
+extern "C" EMSCRIPTEN_KEEPALIVE void set_nav_preset_c(const char* name) {
+    if (g_app) g_app->core.setNavPreset(name);
+}
+
 int main(int /*argc*/, char** /*argv*/) {
     Log::info() << "ifcviewer-web: starting";
     g_app = new AppState();
-    // Default to the web mouse scheme: LMB orbit, MMB pan, RMB select/marquee.
-    // Host pages override it with ifcv_set_nav_preset_c (IfcViewer.create's
-    // `navPreset` option) — e.g. "blender" for MMB-orbit.
-    g_app->core.setNavPreset("web");
+    // Default nav preset until JS applies configuration (bonsai-web uses blender: LMB select).
+    g_app->core.setNavPreset("blender");
     g_app->core.initWgpuAsyncWeb([](bool ok) {
         if (!ok) {
             Log::warn() << "ifcviewer-web: wgpu init failed";

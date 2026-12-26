@@ -103,6 +103,22 @@ bool modelsWorldAabb(const std::unordered_map<uint32_t, ModelGpuData>& models,
                      const std::vector<uint32_t>& session_model_ids,
                      float world_min_out[3], float world_max_out[3]);
 
+// Location (metres) × XYZ Euler (degrees, R = Rz Ry Rx) × non-uniform scale.
+// Matches Blender's XYZ Euler convention and the `.ifcscn` transform block.
+struct Trs {
+    Eigen::Vector3d location     = Eigen::Vector3d::Zero();
+    Eigen::Vector3d rotation_deg = Eigen::Vector3d::Zero();
+    Eigen::Vector3d scale        = Eigen::Vector3d::Ones();
+};
+
+void composeTrs(const Trs& trs, double placement_col_major_out[16]);
+bool decomposeTrs(const double placement_col_major[16], Trs& out);
+
+int writePlacementForObjectId(
+    uint32_t object_id,
+    const double placement_col_major[16],
+    std::unordered_map<uint32_t, ModelGpuData>& models);
+
 } // namespace InstanceCompose
 
 #endif  // INSTANCECOMPOSE_H

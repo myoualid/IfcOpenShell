@@ -163,6 +163,16 @@ public:
     void setModelTransformation(uint32_t session_model_id,
                                 const Eigen::Matrix4d& matrix_meters);
 
+    bool copyInstancePlacement(uint32_t object_id,
+                               double placement_col_major_out[16],
+                               uint32_t* session_model_id_out = nullptr) const;
+    bool setInstancePlacement(uint32_t object_id,
+                              const double placement_col_major[16]);
+    bool copyInstanceTrs(uint32_t object_id,
+                         InstanceCompose::Trs& out,
+                         uint32_t* session_model_id_out = nullptr) const;
+    bool setInstanceTrs(uint32_t object_id, const InstanceCompose::Trs& trs);
+
     // Walk every instance of `session_model_id`, recompose its transform from
     // the current federation matrices, refresh per-chunk world AABBs,
     // and re-upload InstanceGpu[] into m.instance_storage. No-op if

@@ -158,6 +158,72 @@ void ViewportCore::setModelTransformation(uint32_t session_model_id,
     recomposeAndUploadModel(session_model_id);
 }
 
+bool ViewportCore::copyInstancePlacement(uint32_t object_id,
+                                         double placement_col_major_out[16],
+                                         uint32_t* session_model_id_out) const {
+    if (!placement_col_major_out) return false;
+    InstanceCompose::InstanceLookup lookup;
+    if (!findInstance(object_id, lookup)) return false;
+    std::memcpy(placement_col_major_out,
+                lookup.placement_transformation,
+                sizeof(lookup.placement_transformation));
+    if (session_model_id_out) *session_model_id_out = lookup.session_model_id;
+    return true;
+}
+
+bool ViewportCore::setInstancePlacement(uint32_t object_id,
+                                        const double placement_col_major[16]) {
+    if (!placement_col_major || object_id == 0) return false;
+    for (auto& kv : models_gpu_) {
+        ModelGpuData& m = kv.second;
+        bool any = false;
+        for (auto& inst : m.instances) {
+            if (inst.object_id != object_id) continue;
+            std::memcpy(inst.placement_transformation,
+                        placement_col_major,
+                        sizeof(inst.placement_transformation));
+            composeInstanceFromPlacement(inst, m);
+            any = true;
+        }
+        if (!any) continue;
+
+        for (auto& c : m.chunks) {
+            c.aabb_min[0] = c.aabb_min[1] = c.aabb_min[2] =
+                 std::numeric_limits<float>::infinity();
+            c.aabb_max[0] = c.aabb_max[1] = c.aabb_max[2] =
+                -std::numeric_limits<float>::infinity();
+            for (uint32_t inst_idx : c.instance_ids) {
+                if (inst_idx >= m.instances.size()) continue;
+                const InstanceInfo& inst = m.instances[inst_idx];
+                for (int a = 0; a < 3; ++a) {
+                    c.aabb_min[a] = std::min(c.aabb_min[a], inst.world_aabb_min[a]);
+                    c.aabb_max[a] = std::max(c.aabb_max[a], inst.world_aabb_max[a]);
+                }
+            }
+        }
+        uploadInstanceRecords(m);
+        host_->requestFrame();
+        return true;
+    }
+    return false;
+}
+
+bool ViewportCore::copyInstanceTrs(uint32_t object_id,
+                                   InstanceCompose::Trs& out,
+                                   uint32_t* session_model_id_out) const {
+    double placement[16];
+    if (!copyInstancePlacement(object_id, placement, session_model_id_out)) {
+        return false;
+    }
+    return InstanceCompose::decomposeTrs(placement, out);
+}
+
+bool ViewportCore::setInstanceTrs(uint32_t object_id, const InstanceCompose::Trs& trs) {
+    double placement[16];
+    InstanceCompose::composeTrs(trs, placement);
+    return setInstancePlacement(object_id, placement);
+}
+
 // ---- Camera math ----------------------------------------------------------
 
 void ViewportCore::buildViewProj(Eigen::Matrix4f& view_out,

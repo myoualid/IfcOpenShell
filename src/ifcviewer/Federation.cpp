@@ -113,6 +113,7 @@ void Federation::clear() {
     federated_false_origin_ = FederatedFalseOrigin{};
     has_home_view_ = false;
     home_view_ = HomeView{};
+    scene_ = QJsonObject{};
     has_manifest_ = false;
     manifest_ = QJsonObject{};
     setDirty(false);
@@ -132,6 +133,12 @@ void Federation::setFederatedFalseOrigin(const FederatedFalseOrigin& o) {
     federated_false_origin_ = o;
     setDirty(true);
     emit federatedFalseOriginChanged();
+}
+
+void Federation::setScene(const QJsonObject& scene) {
+    if (scene_ == scene) return;
+    scene_ = scene;
+    setDirty(true);
 }
 
 void Federation::setModelTransformation(const QString& model_id,
@@ -625,6 +632,11 @@ bool Federation::load(const QString& path,
         has_home_view_ = true;
     }
 
+    QJsonValue sv = root.value("scene");
+    if (sv.isObject()) {
+        scene_ = sv.toObject();
+    }
+
     // Best-effort manifest read. Missing file is not a warning — most
     // .ifcfed files are local-only and never have a manifest. A malformed
     // manifest is logged as a warning but does not fail the load.
@@ -810,6 +822,10 @@ bool Federation::writeJsonAt(const QString& abs_path,
         root["home_view"] = ho;
     } else {
         root["home_view"] = QJsonValue();  // null
+    }
+
+    if (!scene_.isEmpty()) {
+        root["scene"] = scene_;
     }
 
     QSaveFile f(abs_path);
