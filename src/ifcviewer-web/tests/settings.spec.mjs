@@ -301,3 +301,86 @@ test('haze fades a far surface into the horizon, also without a sky', async ({ p
   expect(red(r.far)).toBeGreaterThan(80);
   expect(r.sky).toEqual(r.far);
 });
+
+// A pattern breaks up a plain surface in linear light, and no two of them look
+// the same. Without linear light it does nothing.
+test('each surface pattern draws a surface of its own', async ({ page }) => {
+  await page.goto('/scripting.html');
+  await page.waitForFunction(() => !!(window.viewer && window.viewer.isLive()), null, { timeout: 30_000 });
+  const patterns = ['grass', 'asphalt', 'concrete', 'earth', 'foliage', 'gravel'];
+  const r = await page.evaluate(async (patterns) => {
+    const v = window.viewer;
+    const { sessionModelId } = v.streamBegin({ name: 'floor' });
+    v.streamShapes(sessionModelId, [{
+      geometryId: 'floor', verts: new Float64Array([-2, -2, 0, 2, -2, 0, 2, 2, 0, -2, 2, 0]),
+      faces: new Int32Array([0, 1, 2, 0, 2, 3]), materialIds: new Int32Array(2),
+      materials: new Float32Array([0.5, 0.5, 0.5, 1]),
+      placement: new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
+      id: 1, guid: '0000000000000000000001', name: 'Floor', type: 'IfcSlab',
+    }]);
+    await v.streamEnd(sessionModelId);
+    v.setCamera({ target: [0, 0, 0], distance: 0.6, yaw: 0, pitch: 60 });
+    const [{ objectId }] = await v.getObjects();
+    const look = async (pattern) => {
+      v.setMaterial(objectId, pattern ? { pattern } : null);
+      for (let i = 0; i < 10; ++i) await new Promise((resolve) => requestAnimationFrame(resolve));
+      const bitmap = await createImageBitmap(await v.snapshot({ width: 128, height: 128 }));
+      const ctx = new OffscreenCanvas(128, 128).getContext('2d');
+      ctx.drawImage(bitmap, 0, 0);
+      return Array.from(ctx.getImageData(44, 44, 40, 40).data).filter((_, i) => i % 4 === 1);
+    };
+    const out = { flat: await look('gravel') };
+    v.setShading({ linear: true });
+    out.plain = await look(null);
+    for (const name of patterns) out[name] = await look(name);
+    try { v.setMaterial(objectId, { pattern: 'lava' }); } catch (e) { out.unknown = e.message; }
+    return out;
+  }, patterns);
+  const spread = (a) => Math.max(...a) - Math.min(...a);
+  const apart = (a, b) => a.reduce((sum, x, i) => sum + Math.abs(x - b[i]), 0) / a.length;
+  expect(spread(r.flat)).toBeLessThan(4);
+  expect(spread(r.plain)).toBeLessThan(4);
+  for (const name of patterns) {
+    // Leaves are drawn by the light that comes through them, not by a grain.
+    if (name === 'foliage') expect(apart(r.foliage, r.plain)).toBeGreaterThan(1);
+    else expect(spread(r[name]), name).toBeGreaterThan(spread(r.plain) + 4);
+    for (const other of patterns) if (other !== name) expect(apart(r[name], r[other]), `${name} and ${other}`).toBeGreaterThan(1);
+  }
+  expect(r.unknown).toContain('unknown pattern');
+});
+
+// Without linear light, and on a clay surface, no pattern changes the picture.
+test('surface patterns leave other looks alone', async ({ page }) => {
+  await page.goto('/scripting.html');
+  await page.waitForFunction(() => !!(window.viewer && window.viewer.isLive()), null, { timeout: 30_000 });
+  const r = await page.evaluate(async () => {
+    const v = window.viewer;
+    const { sessionModelId } = v.streamBegin({ name: 'floor' });
+    v.streamShapes(sessionModelId, [{
+      geometryId: 'floor', verts: new Float64Array([-2, -2, 0, 2, -2, 0, 2, 2, 0, -2, 2, 0]),
+      faces: new Int32Array([0, 1, 2, 0, 2, 3]), materialIds: new Int32Array(2),
+      materials: new Float32Array([0.5, 0.5, 0.5, 1]),
+      placement: new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
+      id: 1, guid: '0000000000000000000001', name: 'Floor', type: 'IfcSlab',
+    }]);
+    await v.streamEnd(sessionModelId);
+    v.setCamera({ target: [0, 0, 0], distance: 0.6, yaw: 0, pitch: 60 });
+    const [{ objectId }] = await v.getObjects(), out = [];
+    for (const shading of [{ surface: 'color', linear: false }, { surface: 'clay', linear: true }]) {
+      v.setShading({ keyDir: [1, 0, 0.3], ...shading });
+      for (const pattern of [null, 'foliage', 'gravel']) {
+        v.setMaterial(objectId, pattern ? { pattern } : null);
+        for (let f = 0; f < 10; ++f) await new Promise((resolve) => requestAnimationFrame(resolve));
+        const bitmap = await createImageBitmap(await v.snapshot({ width: 64, height: 64 }));
+        const ctx = new OffscreenCanvas(64, 64).getContext('2d');
+        ctx.drawImage(bitmap, 0, 0);
+        out.push(Array.from(ctx.getImageData(32, 32, 1, 1).data.slice(0, 3)).join());
+      }
+    }
+    return out;
+  });
+  expect(r[1]).toBe(r[0]);
+  expect(r[2]).toBe(r[0]);
+  expect(r[4]).toBe(r[3]);
+  expect(r[5]).toBe(r[3]);
+});

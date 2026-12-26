@@ -1060,7 +1060,8 @@ struct InstanceRecord {
     object_id: u32,
     color_override: u32,
     mesh_id: u32,
-    // Surface finish: byte 0 specular, 1 gloss, 2 sky reflection. 0 = matte.
+    // Surface finish: byte 0 specular, 1 gloss, 2 sky reflection, 3 pattern
+    // (SurfacePattern). 0 = matte and plain.
     material: u32,
 };
 
@@ -1159,8 +1160,8 @@ struct PerModel {
 };
 
 // What stands between "@scene" and "@end" is only in the shader of a scene that
-// uses it (mainWgsl): soft shadows, haze, contrast, saturation and the colour
-// of the sun. A plain model never compiles it.
+// uses it (mainWgsl): soft shadows, surface patterns, haze, contrast, saturation
+// and the colour of the sun. A plain model never compiles it.
 
 @group(0) @binding(0) var<uniform> u_frame: FrameUniforms;
 // Selection flags indexed by object_id. bit 0 = in selection, bit 1 = active.
@@ -1565,9 +1566,94 @@ fn selectionTint(base: vec3<f32>, object_id: u32) -> vec3<f32> {
     return color;
 }
 
+//@scene
+// ---- Surface patterns (SurfacePattern) ------------------------------------
+// Variation from the world position: no texture to load, no seams, any size.
+// An octave finer than a pixel is left out, so nothing shimmers far away.
+
+fn cellNoise(c: vec2<i32>) -> f32 {
+    var h = u32(c.x) * 374761393u + u32(c.y) * 668265263u;
+    h = (h ^ (h >> 13u)) * 1274126177u;
+    return f32((h ^ (h >> 16u)) & 0xFFFFu) / 65535.0;
+}
+
+// Smooth noise in -1..1, `scale` cells per metre, 0 where a cell is under a pixel.
+fn octave(p: vec2<f32>, scale: f32, pixel: f32) -> f32 {
+    let show = 1.0 - smoothstep(0.35, 0.9, pixel * scale);
+    if (show <= 0.0) { return 0.0; }
+    let q = p * scale;
+    let c = vec2<i32>(floor(q));
+    let f = fract(q);
+    let u = f * f * (3.0 - 2.0 * f);
+    let a = mix(cellNoise(c), cellNoise(c + vec2<i32>(1, 0)), u.x);
+    let b = mix(cellNoise(c + vec2<i32>(0, 1)), cellNoise(c + vec2<i32>(1, 1)), u.x);
+    return (mix(a, b, u.y) * 2.0 - 1.0) * show;
+}
+
+// Loose stones, `scale` across a metre: the shade of each one and the dark
+// between them; 1 where a stone is under a pixel.
+fn stones(p: vec2<f32>, scale: f32, pixel: f32) -> f32 {
+    let show = 1.0 - smoothstep(0.35, 0.9, pixel * scale);
+    if (show <= 0.0) { return 1.0; }
+    let q = p * scale;
+    let c = vec2<i32>(floor(q));
+    let f = fract(q);
+    var near = 9.0;
+    var next = 9.0;
+    var stone = c;
+    var side = vec2<f32>(0.0);
+    for (var j = -1; j <= 1; j = j + 1) {
+        for (var i = -1; i <= 1; i = i + 1) {
+            let o = vec2<i32>(i, j);
+            let mid = vec2<f32>(o) + 0.12 + 0.76 * vec2<f32>(cellNoise(c + o), cellNoise(c + o + vec2<i32>(71, 29)));
+            let d = f - mid;
+            let r = length(d);
+            if (r < near) { next = near; near = r; stone = c + o; side = d; } else if (r < next) { next = r; }
+        }
+    }
+    let gap = smoothstep(0.0, 0.3, next - near);
+    let round = 1.0 + 0.45 * dot(side, normalize(u_frame.light_dir.xy + vec2<f32>(1e-4, 0.0)));
+    return mix(1.0, mix(0.34, 0.86 + 0.5 * cellNoise(stone + vec2<i32>(13, 57)), gap) * round, show);
+}
+
+// The albedo (linear) of a patterned surface at `w`. `pixel` is the size of a
+// pixel there, in metres.
+fn patterned(kind: u32, a: vec3<f32>, w: vec3<f32>, n: vec3<f32>, pixel: f32) -> vec3<f32> {
+    var p = w.xy;
+    if (abs(n.z) < 0.6) { p = select(vec2<f32>(w.x, w.z), vec2<f32>(w.y, w.z), abs(n.x) > abs(n.y)); }
+    if (kind == 1u) {   // grass: patches of drier and greener, then tufts, then blades
+        let dry = octave(p, 0.045, pixel) * 0.6 + octave(p, 0.21, pixel) * 0.4;
+        let tuft = octave(p, 1.7, pixel) * 0.5 + octave(p, 5.3, pixel) * 0.5;
+        let blade = octave(p * vec2<f32>(1.0, 0.45), 38.0, pixel);
+        let tint = mix(vec3<f32>(0.90, 1.05, 0.86), vec3<f32>(1.12, 1.03, 0.92), dry * 0.5 + 0.5);
+        return a * tint * (1.0 + 0.10 * tuft + 0.22 * blade);
+    }
+    if (kind == 2u) {   // asphalt: worn patches and stones
+        let worn = octave(p, 0.16, pixel) * 0.6 + octave(p, 0.9, pixel) * 0.4;
+        return a * (1.0 + 0.07 * worn + 0.10 * octave(p, 21.0, pixel) + 0.24 * octave(p, 95.0, pixel));
+    }
+    if (kind == 3u) {   // concrete: clouds of the pour and pores
+        let cloud = octave(p, 0.35, pixel) * 0.55 + octave(p, 1.6, pixel) * 0.45;
+        return a * (1.0 + 0.045 * cloud + 0.03 * octave(p, 13.0, pixel) - 0.10 * max(octave(p, 47.0, pixel) - 0.55, 0.0));
+    }
+    if (kind == 4u) {   // earth: clods and damp
+        let damp = octave(p, 0.5, pixel) * 0.5 + octave(p, 2.3, pixel) * 0.5;
+        return a * (1.0 + 0.13 * damp + 0.16 * octave(p, 9.0, pixel) + 0.18 * octave(p, 33.0, pixel));
+    }
+    if (kind == 6u) {   // gravel: loose stones, some darker, some browner
+        let warm = octave(p, 1.3, pixel) * 0.5 + octave(p, 24.0, pixel) * 0.5;
+        return a * mix(vec3<f32>(0.95, 0.99, 1.05), vec3<f32>(1.07, 1.0, 0.90), warm * 0.5 + 0.5) * stones(p, 34.0, pixel);
+    }
+    return a;
+}
+//@end
+
 // The lit surface colour (as written to the sRGB target) and its alpha.
 // fs_main returns it; fs_oit accumulates it.
 fn shadeSurface(in: VsOut, front_facing: bool) -> vec4<f32> {
+    //@scene
+    let pixel = length(fwidth(in.world_pos));
+    //@end
     if (is_section_clipped(in.world_pos)) { discard; }
     if (fadeHidden(in.fade, in.clip_pos.xy)) { discard; }
 
@@ -1586,6 +1672,12 @@ fn shadeSurface(in: VsOut, front_facing: bool) -> vec4<f32> {
     let ambient = mix(u_frame.ground_color.xyz, u_frame.sky_color.xyz, hemi_t);
 
     var key  = max(dot(n, u_frame.light_dir.xyz), 0.0);
+    //@scene
+    let pattern = in.material >> 24u;
+    // Leaves let light through: a crown has no black side. As the other patterns,
+    // on the model's own colours in linear light only.
+    if (pattern == 5u && u_frame.shading.x < 0.5 && u_frame.shading.y > 0.5) { key = pow(clamp(dot(n, u_frame.light_dir.xyz) * 0.6 + 0.4, 0.0, 1.0), 1.3); }
+    //@end
     if (key > 0.0) { key = key * shadowFactor(in.world_pos, n, in.clip_pos.xy); }
     let fill = max(dot(n, u_frame.fill_dir.xyz),  0.0);
     let lp   = u_frame.light_params;
@@ -1605,7 +1697,7 @@ fn shadeSurface(in: VsOut, front_facing: bool) -> vec4<f32> {
     var fres = 0.0;
     var spec = 0.0;
     var env  = vec3<f32>(0.0);
-    if (in.material != 0u && style != 1u) {
+    if ((in.material & 0xFFFFFFu) != 0u && style != 1u) {
         let m_spec  = f32(in.material & 0xFFu) / 255.0;
         let m_gloss = f32((in.material >> 8u) & 0xFFu) / 255.0;
         let m_refl  = f32((in.material >> 16u) & 0xFFu) / 255.0;
@@ -1632,7 +1724,10 @@ fn shadeSurface(in: VsOut, front_facing: bool) -> vec4<f32> {
     } else if (u_frame.shading.y > 0.5) {
         // Linear light: decode the sRGB inputs, light, expose, tone map.
         // The result is display-referred linear; the sRGB target encodes it.
-        let a_lin   = srgbToLinear(albedo);
+        var a_lin   = srgbToLinear(albedo);
+        //@scene
+        if (pattern != 0u && style == 0u) { a_lin = patterned(pattern, a_lin, in.world_pos, n, pixel); }
+        //@end
         let amb_lin = srgbToLinear(ambient);
         var hdr = a_lin * (amb_lin * lp.z + key_color * (key * lp.x) + vec3<f32>(fill * lp.y));
         hdr = mix(hdr, srgbToLinear(env) * lp.z, fres) + key_color * (spec * lp.x);
@@ -2006,7 +2101,7 @@ WGPUShaderModule ViewportCore::surfaceModule() {
 
 void ViewportCore::updateSceneLook() {
     const ShadingSettings& sh = shading_;
-    const bool wanted = sh.contrast != 1.0f || sh.saturation != 1.0f
+    const bool wanted = patterned_ || sh.contrast != 1.0f || sh.saturation != 1.0f
         || std::any_of(sh.key_color, sh.key_color + 3, [](float c) { return c != 1.0f; })
         || (shadow_settings_.enabled && shadow_settings_.sun_radius > 0.0f)
         || sky_settings_.haze > 0.0f;
@@ -8026,6 +8121,7 @@ void ViewportCore::setObjectsColor(const std::vector<std::uint32_t>& object_ids,
 void ViewportCore::setObjectsMaterial(const std::vector<std::uint32_t>& object_ids,
                                       std::uint32_t material) {
     if (object_ids.empty()) return;
+    if (material >> 24u) patterned_ = true;
     const std::unordered_set<std::uint32_t> wanted(object_ids.begin(), object_ids.end());
     for (auto& [session_model_id, m] : models_gpu_) {
         bool touched = false;
@@ -8178,6 +8274,7 @@ void ViewportCore::moveObjects(const std::vector<std::uint32_t>& object_ids,
 }
 
 void ViewportCore::clearObjectMaterials() {
+    patterned_ = false;
     for (auto& [session_model_id, m] : models_gpu_) {
         bool touched = false;
         for (InstanceInfo& inst : m.instances) {

@@ -1788,10 +1788,13 @@
       // Drop every override in the scene at once.
       clearColors: function () { Module._ifcv_clear_colors_c(); },
 
-      // Surface finish, each 0..1: { specular, gloss, reflect }.
+      // Surface finish, each 0..1: { specular, gloss, reflect, pattern }.
       //   specular  strength of the key light's highlight
       //   gloss     0 broad .. 1 tight highlight
       //   reflect   sky reflection at grazing angles (glass ~0.9)
+      //   pattern   'grass', 'asphalt', 'concrete', 'earth', 'foliage' or
+      //             'gravel': breaks up a plain surface, drawn from its place with
+      //             no texture. In linear light only
       // Or a preset name: 'matte', 'glass', 'satin', 'polished', 'metal'.
       // null / 'matte' restores the default.
       setMaterial: function (x, m) {
@@ -1802,12 +1805,15 @@
           metal:    { specular: 0.9,  gloss: 0.6,  reflect: 0.6 },
           glass:    { specular: 0.9,  gloss: 0.9,  reflect: 0.9 },
         };
+        const PATTERNS = [undefined, 'grass', 'asphalt', 'concrete', 'earth', 'foliage', 'gravel'];
         if (typeof m === 'string') {
           if (!(m in PRESETS)) throw new Error('unknown material: ' + m);
           m = PRESETS[m];
         }
         const b = function (v) { return Math.round(Math.max(0, Math.min(1, +v || 0)) * 255); };
-        const packed = m ? ((b(m.specular) | (b(m.gloss) << 8) | (b(m.reflect) << 16)) >>> 0) : 0;
+        const pattern = PATTERNS.indexOf(m && m.pattern || undefined);
+        if (pattern < 0) throw new Error('unknown pattern: ' + m.pattern);
+        const packed = m ? ((b(m.specular) | (b(m.gloss) << 8) | (b(m.reflect) << 16) | (pattern << 24)) >>> 0) : 0;
         withIdArray(resolveIds(x), function (ptr, n) {
           Module._ifcv_set_material_c(ptr, n, packed);
         });

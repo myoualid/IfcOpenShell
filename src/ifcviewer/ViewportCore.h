@@ -1408,10 +1408,13 @@ public:
 
     // Surface finish per object, packed into one word: byte 0 specular
     // strength, byte 1 gloss (0 broad .. 255 tight highlight), byte 2 sky
-    // reflection at grazing angles (Fresnel), 0..255 each. 0 is matte, the
-    // default. Glass wants a high reflection, which also makes it read more
-    // opaque at grazing angles; polished stone or metal a tight highlight.
+    // reflection at grazing angles (Fresnel), 0..255 each; byte 3 the pattern
+    // that breaks up a large plain surface, drawn from its world position with
+    // no texture (SurfacePattern). 0 is matte and plain, the default. Glass
+    // wants a high reflection, which also makes it read more opaque at grazing
+    // angles; polished stone or metal a tight highlight.
     // Same upload path as setObjectsColor.
+    enum class SurfacePattern { None = 0, Grass = 1, Asphalt = 2, Concrete = 3, Earth = 4, Foliage = 5, Gravel = 6 };
     void setObjectsMaterial(const std::vector<std::uint32_t>& object_ids, std::uint32_t material);
     void clearObjectMaterials();
 
@@ -2152,6 +2155,7 @@ private:
     };
     std::unordered_map<std::uint32_t, ObjectMotion> object_motion_;
     bool scene_look_ = false;   // the surfaces are drawn with scene_shader_module_
+    bool patterned_  = false;   // an object has a SurfacePattern
     // Writes one object's motion into object_state_; drops it when at rest.
     // False when nothing changed.
     bool applyMotion(std::uint32_t object_id);
