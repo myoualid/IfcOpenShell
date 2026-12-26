@@ -28,6 +28,8 @@ serve `dist/` as static files and do not bundle `IfcViewerWeb.js`. Load
 </script>
 ```
 
+The package also has a module entry, `createIfcViewer`, built with `npm run build` into `lib/`. The engine files it loads are the ones `npm run stage` puts in `dist/`.
+
 The canvas element must have `id="viewer-canvas"`. The browser must support
 WebGPU. The comment at the top of `dist/ifcviewer.js` describes the full API.
 
