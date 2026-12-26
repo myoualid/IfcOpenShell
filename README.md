@@ -5,9 +5,8 @@
 | Part | What it is | Where to get it |
 | --- | --- | --- |
 | IfcOpenShell C++ Core (HorsePower) | The C++ library, with experimental speed and fixes in the geometry. The Python package is made from it | [`faster-horsepower`](https://github.com/myoualid/IfcOpenShell/tree/faster-horsepower). Build it from the source, also for Python |
-| IfcOpenShell JS (HorsePower) | The same for JavaScript and TypeScript, with the `util` and `api` modules of Python | `npm install @aeco-dev/ifcopenshell@horsepower` |
+| IfcOpenShell JS (HorsePower) | The same for JavaScript and TypeScript, with the `util` and `api` modules of Python | `npm install @aeco-dev/ifcopenshell@0.0.1-horsepower`, which is not on npm yet |
 | IfcViewer (HorsePower) | The IfcViewer library for C++ and the web, with fixes and new features | [`ifcviewer-horsepower`](https://github.com/myoualid/IfcOpenShell/tree/ifcviewer-horsepower). For the web: `0.0.1-horsepower`, which is not on npm yet. For now `npm install @aeco-dev/viewer` gives the older `0.0.0-alpha.20261225` |
-| Bloody IFC | The `.ifcdata` format, with the tools and workflows around it: the data of an IFC file as a store on the disk, to query and to follow as a graph, from any language | [`myoualid/bloody-ifc`](https://github.com/myoualid/bloody-ifc) |
 
 ## The viewer, compared with v0.9.0
 
