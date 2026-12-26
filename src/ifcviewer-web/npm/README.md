@@ -39,8 +39,8 @@ the full API.
 jsDelivr serves the same files:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@aeco-dev/viewer@0.0.1/dist/IfcViewerWeb.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@aeco-dev/viewer@0.0.1/dist/ifcviewer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@aeco-dev/viewer@0.0.1-horsepower/dist/IfcViewerWeb.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@aeco-dev/viewer@0.0.1-horsepower/dist/ifcviewer.js"></script>
 ```
 
 ## What the viewer draws
