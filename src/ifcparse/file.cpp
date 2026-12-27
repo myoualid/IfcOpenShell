@@ -624,7 +624,21 @@ bool ifcopenshell::file::retain_deleted_instance_(uint32_t id) {
         delta->lifetimes.erase(life);
         return false;
     }
-    life->second.retain(log.storage->byid_.at(id));
+    const auto& data = log.storage->byid_.at(id);
+    if (!log.replaying) {
+        // Its attributes can still refer to an instance that was created and
+        // deleted in this transaction, which is not retained. Undo needs the
+        // values from before the transaction, and redo only deletes it again,
+        // so put those back now instead of replaying the edits.
+        auto it = delta->edits.lower_bound({data->identity(), 0});
+        while (it != delta->edits.end() && it->first.first == data->identity()) {
+            attribute_value(&it->second.value, 0).apply_visitor([&](const auto& value) {
+                data->storage_->set(it->first.second, value);
+            });
+            it = delta->edits.erase(it);
+        }
+    }
+    life->second.retain(data);
     return true;
 }
 

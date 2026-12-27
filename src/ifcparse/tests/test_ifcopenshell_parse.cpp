@@ -1429,6 +1429,62 @@ TEST_CASE("Native transactions restore edited deleted objects and inline values"
     CHECK((express::base)property.get_attribute_value(2) == label);
 }
 
+TEST_CASE("Native transactions restore deleted objects that used a transient instance", "[ifcparse][transaction]") {
+    // The transient instance is not retained, so the retained object may not refer to it.
+    for (const std::string order : {"object first", "transient first", "batched"}) {
+        CAPTURE(order);
+        ifcopenshell::file file;
+        auto point = file.create(file.schema()->declaration_by_name("IfcCartesianPoint"));
+        point.set_attribute_value(0, std::vector<double>{0., 0., 0.});
+        auto placement = file.create(file.schema()->declaration_by_name("IfcLocalPlacement"));
+        auto axes = file.create(file.schema()->declaration_by_name("IfcAxis2Placement3D"));
+        axes.set_attribute_value(0, point);
+        placement.set_attribute_value(1, axes);
+        auto project = file.create(file.schema()->declaration_by_name("IfcProject"));
+        project.set_attribute_value(0, std::string("0123456789012345678901"));
+        file.enable_transaction_log();
+        const auto before = file.hash();
+
+        const auto edit = [&] {
+            file.begin_transaction();
+            auto transient = file.create(file.schema()->declaration_by_name("IfcCartesianPoint"));
+            transient.set_attribute_value(0, std::vector<double>{1., 1., 1.});
+            axes.set_attribute_value(0, transient);
+            project.set_attribute_value(0, std::string("abcdefghijklmnopqrstuv"));
+            if (order == "batched") {
+                file.batch();
+            }
+            for (auto& instance : order == "transient first" ? std::vector<express::base>{transient, axes, project} : std::vector<express::base>{axes, project, transient}) {
+                file.remove_entity(instance);
+            }
+            file.unbatch();
+        };
+        const auto check_restored = [&] {
+            CHECK(file.hash() == before);
+            CHECK((express::base)axes.get_attribute_value(0) == point);
+            CHECK(file.get_total_inverses(point.id()) == 1);
+            CHECK(file.get_total_inverses(axes.id()) == 1);
+            CHECK(file.instance_by_guid("0123456789012345678901") == project);
+            CHECK_THROWS(file.instance_by_guid("abcdefghijklmnopqrstuv"));
+        };
+
+        edit();
+        REQUIRE_NOTHROW(file.rollback_transaction());
+        check_restored();
+        edit();
+        file.commit_transaction();
+        const auto after = file.hash();
+        for (int repeat = 0; repeat < 3; ++repeat) {
+            REQUIRE(file.undo());
+            check_restored();
+            REQUIRE(file.redo());
+            CHECK(file.hash() == after);
+            CHECK(file.get_total_inverses(point.id()) == 0);
+            CHECK_THROWS(file.instance_by_guid("0123456789012345678901"));
+        }
+    }
+}
+
 TEST_CASE("Native transactions retain self references and cancel transient deletions", "[ifcparse][transaction]") {
     ifcopenshell::file file;
     auto placement = file.create(file.schema()->declaration_by_name("IfcLocalPlacement"));
