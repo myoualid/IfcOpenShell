@@ -1233,13 +1233,15 @@ fn softShadow(uv: vec2<f32>, ref_z: f32, slope: vec2<f32>, noise: f32) -> f32 {
     let sb = u_frame.shadow_bias;
     let turn = noise * 6.2831853;
     let size = vec2<f32>(textureDimensions(shadow_map));
+    let end = 1.0 - sb.y; // the map is 1 where nothing casts: no receiver compares beyond it
     var depth = 0.0;
     var found = 0.0;
     for (var i = 0; i < 10; i = i + 1) {
         let o = discPoint(i, 10.0, turn) * sb.w;
         let q = clamp(vec2<i32>((uv + o) * size), vec2<i32>(0), vec2<i32>(size) - vec2<i32>(1));
-        let z = textureLoad(shadow_map, q, 0) - dot(slope, o);
-        if (z < ref_z) { depth = depth + z; found = found + 1.0; }
+        let z = textureLoad(shadow_map, q, 0);
+        let along = dot(slope, o);
+        if (z < min(ref_z + along, end)) { depth = depth + z - along; found = found + 1.0; }
     }
     if (found == 0.0) { return 1.0; }
     if (found == 10.0) { return 0.0; }
@@ -1248,7 +1250,7 @@ fn softShadow(uv: vec2<f32>, ref_z: f32, slope: vec2<f32>, noise: f32) -> f32 {
     var lit = 0.0;
     for (var i = 0; i < 20; i = i + 1) {
         let o = discPoint(i, 20.0, turn) * reach;
-        lit = lit + textureSampleCompareLevel(shadow_map, shadow_sampler, uv + o, ref_z + dot(slope, o));
+        lit = lit + textureSampleCompareLevel(shadow_map, shadow_sampler, uv + o, min(ref_z + dot(slope, o), end));
     }
     return lit / 20.0;
 }
@@ -1281,7 +1283,7 @@ fn shadowFactor(world: vec3<f32>, n: vec3<f32>, frag: vec2<f32>) -> f32 {
     if (u_frame.shadow_bias.z > 0.0) {
         // A map fitted to the view ends inside the scene: fade out before its rim.
         let rim = max(abs(p.x), abs(p.y));
-        let lit = softShadow(uv, ref_z, surfaceSlope(n), pixelNoise(frag));
+        let lit = softShadow(uv, p.z - u_frame.shadow_bias.y, surfaceSlope(n), pixelNoise(frag));
         return 1.0 - sp.y * (1.0 - lit) * (1.0 - smoothstep(0.85, 1.0, rim));
     }
     //@end

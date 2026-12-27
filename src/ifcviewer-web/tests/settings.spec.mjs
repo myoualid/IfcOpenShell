@@ -267,6 +267,44 @@ test('a sun radius softens a shadow with the distance it falls', async ({ page }
   expect(high).toBeGreaterThan(low * 3);
 });
 
+// The ground far behind the model lies past the end of the shadow map, where
+// nothing casts: a sun with a size leaves it as lit as a sharp one.
+test('a soft sun leaves the ground past the shadow map lit', async ({ page }) => {
+  await page.goto('/scripting.html');
+  await page.waitForFunction(() => !!(window.viewer && window.viewer.isLive()), null, { timeout: 30_000 });
+  const dark = await page.evaluate(async () => {
+    const v = window.viewer;
+    const { sessionModelId } = v.streamBegin({ name: 'box' });
+    v.streamShapes(sessionModelId, [{
+      geometryId: 'box', verts: new Float64Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1]),
+      faces: new Int32Array([0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]),
+      materialIds: new Int32Array(12), materials: new Float32Array([0.8, 0.8, 0.8, 1]),
+      placement: new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
+      id: 1, guid: '0000000000000000000001', name: 'Box', type: 'IfcWall',
+    }]);
+    await v.streamEnd(sessionModelId);
+    v.setBackground('#ffffff');
+    v.setGridVisible(false);
+    v.setGround({ enabled: true, extent: 20, opacity: 1 });
+    v.setShading({ keyDir: [-0.5, -0.62, 0.78] });
+    v.setCamera({ target: [0.5, 0.5, 0], distance: 12, yaw: 0, pitch: 89, ortho: true });
+    const covered = async (sunRadius) => {
+      v.setShadows({ enabled: true, resolution: 2048, strength: 1, softness: 2, sunRadius });
+      for (let f = 0; f < 10; ++f) await new Promise((resolve) => requestAnimationFrame(resolve));
+      const bitmap = await createImageBitmap(await v.snapshot({ width: 256, height: 256 }));
+      const ctx = new OffscreenCanvas(256, 256).getContext('2d');
+      ctx.drawImage(bitmap, 0, 0);
+      const d = ctx.getImageData(0, 0, 256, 256).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i + 1] < 250) ++n;
+      return n;
+    };
+    return { sharp: await covered(0), soft: await covered(0.5) };
+  });
+  expect(dark.sharp).toBeGreaterThan(100);
+  expect(dark.soft, JSON.stringify(dark)).toBeLessThan(dark.sharp * 1.05);
+});
+
 // Haze takes a far surface to the horizon colour and leaves a near one, with the
 // sky on or off.
 test('haze fades a far surface into the horizon, also without a sky', async ({ page }) => {
