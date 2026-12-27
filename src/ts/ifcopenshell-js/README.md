@@ -1,5 +1,16 @@
 # ifcopenshell
 
+> **This is part of IfcOpenShell JS (HorsePower), a community build of IfcOpenShell.** It is not an official release, and parts of it are experimental. On npm it is `@aeco-dev/ifcopenshell`; `ifcopenshell` is the official package.
+>
+> Compared with v0.9.0, it has:
+>
+> - `util` and `api`, translated from the Python code ([PR 9968](https://github.com/IfcOpenShell/IfcOpenShell/pull/9968), open);
+> - a lazy open ([PR 10427](https://github.com/IfcOpenShell/IfcOpenShell/pull/10427), open);
+> - transactions, with undo and redo, by the C++ library ([PR 10592](https://github.com/IfcOpenShell/IfcOpenShell/pull/10592), merged, has the C++; no PR yet for TypeScript);
+> - `toolkit`, with functions for building and infrastructure apps, and a viewer and editor page (no PR yet).
+>
+> [All parts, and all that is different](https://github.com/myoualid/IfcOpenShell/tree/faster-horsepower#horsepower).
+
 TypeScript/JavaScript bindings for the IfcOpenShell WASM runtime.
 
 IFC (Industry Foundation Classes) is the main open standard to encode our built environment in multi-faceted information models. A discipline called BIM (Building Information Modelling) that enables many novel use cases such as 3D coordination, scheduling, define handover information requirements and advanced spatial and programmatic analysis.

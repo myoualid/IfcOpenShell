@@ -2,6 +2,10 @@
 
 # ui-kit
 
+> **This is part of HorsePower, a community build of IfcOpenShell.** It is not an official release, and parts of it are experimental. v0.9.0 does not have these components, and there is no PR for them yet.
+>
+> [All parts, and all that is different](https://github.com/myoualid/IfcOpenShell/tree/faster-horsepower#horsepower).
+
 Web components for apps that show a building model. They know nothing about IFC: they take plain data and send events.
 
 | Element | What it is | Give it | It sends |

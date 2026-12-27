@@ -31,7 +31,7 @@ What this package has and IfcOpenShell v0.9.0 does not. The state of the PRs is 
 | `util` and `api` | `ifcopenshell.util` and `ifcopenshell.api` in TypeScript, translated from the Python code | [PR 9968](https://github.com/IfcOpenShell/IfcOpenShell/pull/9968), open |
 | `toolkit` | Functions for building and infrastructure apps: models, quantities, costs, schedules, structures, clashes, BCF and more | Not proposed |
 | Lazy open | `open( bytes, name, { lazy: true } )` reads an entity when the code asks for it. It is for reading and editing large files | [PR 10427](https://github.com/IfcOpenShell/IfcOpenShell/pull/10427), open |
-| Transactions | Undo and redo of changes to a file | [PR 10409](https://github.com/IfcOpenShell/IfcOpenShell/pull/10409), closed. Upstream has them in C++: [PR 10592](https://github.com/IfcOpenShell/IfcOpenShell/pull/10592), merged |
+| Transactions | Undo and redo of changes to a file, by the C++ library | [PR 10592](https://github.com/IfcOpenShell/IfcOpenShell/pull/10592), merged, has the C++. Not proposed for TypeScript |
 | Measures of a mesh | Footprint, areas, perimeter and horizontal cut, calculated in C++ | [PR 10406](https://github.com/IfcOpenShell/IfcOpenShell/pull/10406), open |
 | Threaded wasm | `wasm-threads/`: geometry and parse on up to 16 threads | Not proposed |
 

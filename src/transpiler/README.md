@@ -2,6 +2,10 @@
 
 # Python to TypeScript transpiler
 
+> **This is part of HorsePower, a community build of IfcOpenShell.** It is not an official release, and parts of it are experimental. v0.9.0 does not have this transpiler. It is proposed upstream in [PR 9968](https://github.com/IfcOpenShell/IfcOpenShell/pull/9968), and the types that it needs in the Python code in [PR 10405](https://github.com/IfcOpenShell/IfcOpenShell/pull/10405). Both are open.
+>
+> [All parts, and all that is different](https://github.com/myoualid/IfcOpenShell/tree/faster-horsepower#horsepower).
+
 Transpiles `ifcopenshell.util` and `ifcopenshell.api` into the `ifcopenshell` npm
 package (`src/ts/ifcopenshell-js`), as `ifcopenshell/util/<module>` and
 `ifcopenshell/api/<package>`. From the repository root (Python dependencies: `requirements.txt`):

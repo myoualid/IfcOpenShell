@@ -2,6 +2,10 @@
 
 # BonsaiWeb
 
+> **This is part of HorsePower, a community build of IfcOpenShell.** It is not an official release, and parts of it are experimental. v0.9.0 does not have this app, and there is no PR for it yet.
+>
+> [All parts, and all that is different](https://github.com/myoualid/IfcOpenShell/tree/faster-horsepower#horsepower).
+
 Opens and edits building and infrastructure models in the browser. It is an app on top of `ifcopenshell` (with its `toolkit`) and the parts of `ui-kit`.
 
 ## Run it

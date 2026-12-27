@@ -1,5 +1,15 @@
 # @ifcopenshell/wasm
 
+> **This is part of IfcOpenShell JS (HorsePower), a community build of IfcOpenShell.** It is not an official release, and parts of it are experimental. On npm these files are in `@aeco-dev/ifcopenshell`; `@ifcopenshell/wasm` is the official package.
+>
+> Compared with v0.9.0, it has:
+>
+> - schemas that load in about 85 ms, and not in 1.4 s ([PR 10439](https://github.com/IfcOpenShell/IfcOpenShell/pull/10439), open);
+> - a build with threads, for the parse ([PR 10625](https://github.com/IfcOpenShell/IfcOpenShell/pull/10625), open) and the geometry (no PR yet);
+> - faster geometry, and a script to start the wasm that is 59 KB gzipped, and not 376 KB (no PR yet).
+>
+> [All parts, and all that is different](https://github.com/myoualid/IfcOpenShell/tree/faster-horsepower#horsepower).
+
 WASM binaries and generated API glue for [`ifcopenshell`](https://www.npmjs.com/package/ifcopenshell).
 
 | Entry | Content |
