@@ -9,7 +9,7 @@
 IfcOpenShell for JavaScript, in Node and in the browser: the `ifcopenshell` JS wrapper and its WebAssembly build, in one package. It has features that the upstream packages (`ifcopenshell` and `@ifcopenshell/wasm`) do not have yet. When upstream has them, use upstream.
 
 ```sh
-npm install @aeco-dev/ifcopenshell@0.0.1-horsepower
+npm install @aeco-dev/ifcopenshell@0.0.2-horsepower
 ```
 
 ```js
@@ -51,6 +51,7 @@ What this package has and IfcOpenShell v0.9.0 does not. The state of the PRs is 
 | --- | --- |
 | The manifold kernel cuts openings and clippings that it left uncut, or cut in the wrong place. In one file of 6 MB, 113 of 650 elements had another volume or area than with OpenCASCADE. Now none has | Not proposed |
 | A call that returns a list, such as the attributes of an entity, does not write past the end of its memory | Not proposed |
+| Undo and rollback work after a transaction that created an object, set it on an older one, and deleted both. Upstream stops with "Trying to access deleted instance reference" | Not proposed |
 | Schedules count in hours and minutes, and the critical path has fixes | Most of [PR 10293](https://github.com/IfcOpenShell/IfcOpenShell/pull/10293) and [PR 10312](https://github.com/IfcOpenShell/IfcOpenShell/pull/10312), both open |
 
 ### Known limits
@@ -121,7 +122,7 @@ await runtime.loadPlugin( 'schema', 'ifc4' );
 To write `ifcopenshell/…` in place of `@aeco-dev/ifcopenshell/…`, install the package under that name:
 
 ```sh
-npm install ifcopenshell@npm:@aeco-dev/ifcopenshell@0.0.1-horsepower
+npm install ifcopenshell@npm:@aeco-dev/ifcopenshell@0.0.2-horsepower
 ```
 
 A page with no build tool maps each entry that it uses to its file (see `exports` in `package.json`):
