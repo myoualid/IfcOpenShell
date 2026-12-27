@@ -22,6 +22,7 @@
 | A lazy open reads an entity when the code asks for it | TypeScript | [PR 10427](https://github.com/IfcOpenShell/IfcOpenShell/pull/10427), open |
 | The IFC4 schema loads in 85 ms with 119 MB of memory, and not in 1.4 s with 1.1 GB | TypeScript | [PR 10439](https://github.com/IfcOpenShell/IfcOpenShell/pull/10439), open |
 | Transactions, with undo and redo, by the C++ library | TypeScript | [PR 10592](https://github.com/IfcOpenShell/IfcOpenShell/pull/10592), merged, has the C++. No PR yet for TypeScript |
+| Undo and rollback work after a transaction that created an object, set it on an older one, and deleted both. Upstream stops with "Trying to access deleted instance reference" | C++, Python, TypeScript | Not fixed upstream yet, no PR |
 | WebAssembly with threads, and a smaller script to start the WebAssembly | TypeScript | No PR yet |
 | `toolkit`, with functions for models, quantities, costs, schedules, structures, clashes, BCF and more | TypeScript | No PR yet |
 | A viewer and editor page, the `ui-kit` components and the BonsaiWeb app | TypeScript | No PR yet |
