@@ -7,9 +7,8 @@ name: Build @aeco-dev/ifcopenshell
 #
 # The version is the one in src/ts/aeco-ifcopenshell/package.json.
 #
-# publish true: also npm publish the .tgz with the dist-tag of the input tag (default
-# horsepower). Never latest: the latest release comes from aeco. A version that npm
-# already has stops the publish job.
+# publish true: also npm publish the .tgz as latest. A version that npm already has stops
+# the publish job.
 #
 # Authentication: repository secret EXPERIMENTALIFC, the npm token of the @aeco-dev scope.
 
@@ -21,11 +20,6 @@ on:
         required: false
         type: boolean
         default: false
-      tag:
-        description: "npm dist-tag of the publish (not latest)"
-        required: false
-        type: string
-        default: horsepower
 
 permissions: {}
 
@@ -157,14 +151,9 @@ jobs:
       - name: Publish
         env:
           NODE_AUTH_TOKEN: ${{ secrets.EXPERIMENTALIFC }}
-          TAG: ${{ inputs.tag }}
         run: |
           if [ -z "$NODE_AUTH_TOKEN" ]; then
             echo "::error::The EXPERIMENTALIFC secret is empty."
-            exit 1
-          fi
-          if [ -z "$TAG" ] || [ "$TAG" = "latest" ]; then
-            echo "::error::Give a dist-tag other than latest: the latest release comes from aeco."
             exit 1
           fi
           for file in packs/aeco-dev-ifcopenshell-*.tgz; do
@@ -174,5 +163,6 @@ jobs:
               exit 1
             fi
             # "./": npm reads a bare "packs/x.tgz" as the GitHub repository packs/x.tgz.
-            npm publish "./$file" --access public --tag "$TAG"
+            # --tag latest: npm has higher version numbers from before 0.0.1-horsepower.
+            npm publish "./$file" --access public --tag latest
           done
