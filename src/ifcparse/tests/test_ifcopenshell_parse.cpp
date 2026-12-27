@@ -1055,6 +1055,7 @@ TEST_CASE("Native transactions coalesce edits and use symmetric replay", "[ifcpa
     auto point = file.create(file.schema()->declaration_by_name("IfcCartesianPoint"));
     point.set_attribute_value(0, std::vector<double>{1., 2., 3.});
     CHECK_FALSE(file.transaction_log_enabled());
+    CHECK(file.transaction_instance_ids().empty());
     CHECK_FALSE(file.undo());
     file.begin_transaction();
     CHECK(file.transaction_log_enabled());
@@ -1357,6 +1358,7 @@ TEST_CASE("Native transactions restore batched deletion and reference multiplici
     file.unbatch();
     file.commit_transaction();
     CHECK(file.transaction_operation_count() == 3); // Two lifetimes, one aggregate.
+    CHECK(file.transaction_instance_ids() == std::vector<int>{(int)a_id, (int)b_id, (int)line.id()});
     CHECK_THROWS(file.instance_by_id(a_id));
     CHECK_THROWS(file.create(file.schema()->declaration_by_name("IfcCartesianPoint"), a_id));
     for (int i = 0; i < 3; ++i) {

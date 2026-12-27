@@ -490,6 +490,8 @@ public:
     bool undo();
     bool redo();
     size_t transaction_operation_count() const;
+    // The instances that the active or else the last committed transaction created, edited or deleted.
+    std::vector<int> transaction_instance_ids() const;
 
 #ifndef SWIG
     // Internal mutation hook, also used for inline (id == 0) values.

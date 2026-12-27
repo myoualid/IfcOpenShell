@@ -654,6 +654,30 @@ size_t ifcopenshell::file::transaction_operation_count() const {
     return delta ? delta->edits.size() + delta->lifetimes.size() : 0;
 }
 
+std::vector<int> ifcopenshell::file::transaction_instance_ids() const {
+    if (std::holds_alternative<impl::rocks_db_file_storage>(storage_)) {
+        throw exception("RocksDB supports begin/commit/rollback only; undo/redo history is unavailable");
+    }
+    if (!transactions_) {
+        return {};
+    }
+    auto& log = *transactions_;
+    auto* delta = log.active ? log.active.get() : (log.history.empty() ? nullptr : log.history.back().get());
+    std::set<int> ids;
+    if (delta) {
+        for (const auto& p : delta->edits) {
+            // Inline values such as IfcLabel have no id.
+            if (p.second.instance.id()) {
+                ids.insert((int)p.second.instance.id());
+            }
+        }
+        for (const auto& p : delta->lifetimes) {
+            ids.insert((int)p.first);
+        }
+    }
+    return {ids.begin(), ids.end()};
+}
+
 void ifcopenshell::file::commit_transaction() {
     if (auto* storage = std::get_if<impl::rocks_db_file_storage>(&storage_)) {
         storage->commit_transaction();
