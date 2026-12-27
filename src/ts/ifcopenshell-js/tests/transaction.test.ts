@@ -1,4 +1,4 @@
-// Port of TestTransaction in ifcopenshell-python/test/test_file.py.
+// Port of TestTransaction in ifcopenshell-python/test/test_file.py, on the transactions of the C++ library.
 import { beforeAll, beforeEach, afterEach, expect, it } from 'vitest';
 import * as ifcopenshell from 'ifcopenshell';
 import { createInstance, describeOrSkip } from './_helper.js';
@@ -18,7 +18,8 @@ describeOrSkip('Transaction', () => {
 
   it('does nothing without a transaction', () => {
     const wall = file.create('IfcWall');
-    file.undo();
+    expect(file.undo()).toBe(false);
+    expect(file.redo()).toBe(false);
     expect(file.byId(wall.id()).isA()).toBe('IfcWall');
   });
 
@@ -34,10 +35,10 @@ describeOrSkip('Transaction', () => {
     expect(file.byId(2).isA()).toBe('IfcWall');
   });
 
-  it('records a creation with its attributes, not their edits', () => {
+  it('undoes and redoes creation with attributes', () => {
     file.beginTransaction();
     const id = file.create('IfcWall', { GlobalId: 'id', Name: 'foo' }).id();
-    expect(file.transaction!.operations.map(o => o.action)).toEqual(['create']);
+    expect(file.transactionInstanceIds()).toEqual([id]);
     file.endTransaction();
     file.undo();
     file.redo();
@@ -169,28 +170,11 @@ describeOrSkip('Transaction', () => {
     file.undo();
   });
 
-  it('sets the history size', () => {
-    file.setHistorySize(2);
-    for (let i = 0; i < 3; i++) {
-      file.beginTransaction();
-      file.endTransaction();
-    }
-    expect(file.history).toHaveLength(2);
-    file.setHistorySize(1);
-    expect(file.history).toHaveLength(1);
-  });
-
-  it('records nothing with a history size of 0', () => {
-    file.setHistorySize(0);
-    file.beginTransaction();
-    expect(file.transaction).toBeNull();
-  });
-
   it('discards the active transaction', () => {
     file.beginTransaction();
     file.discardTransaction();
     file.endTransaction();
-    expect(file.history).toHaveLength(0);
+    expect(file.undo()).toBe(false);
   });
 
   it('reverts the changes of a discarded transaction', () => {
@@ -201,22 +185,108 @@ describeOrSkip('Transaction', () => {
     file.discardTransaction();
     expect(wall.Name).toBe('foo');
     expect(file.entityCount).toBe(1);
-    expect(file.history).toHaveLength(0);
+    expect(file.undo()).toBe(false);
   });
 
-  it('clears the redo stack when a transaction ends', () => {
-    file.beginTransaction();
-    file.create('IfcWall');
+  it('clears the redo steps when a transaction with a change ends, not when one is discarded', () => {
+    const wall = file.create('IfcWall', { GlobalId: 'id', Name: 'foo' });
+    const rename = (name: string) => {
+      file.beginTransaction();
+      wall.Name = name;
+    };
+    rename('bar');
     file.endTransaction();
     file.undo();
-    expect(file.future).toHaveLength(1);
-    file.beginTransaction();
+    rename('baz');
+    file.discardTransaction();
+    expect(file.redo()).toBe(true);
+    expect(wall.Name).toBe('bar');
+    file.undo();
+    rename('baz');
     file.endTransaction();
-    expect(file.future).toHaveLength(0);
+    expect(file.redo()).toBe(false);
   });
 
-  it('redoes without anything in the redo stack', () => {
+  it('discards a transaction that stopped inside a deletion batch', () => {
+    const wall = file.create('IfcWall', { GlobalId: 'id', Name: 'foo' });
+    file.beginTransaction();
+    file.batch();
+    file.remove(wall);
+    file.discardTransaction();
+    expect(wall.Name).toBe('foo');
+    file.beginTransaction();
+    file.endTransaction();
+  });
+
+  it('makes no step of a transaction without a change', () => {
+    const wall = file.create('IfcWall', { GlobalId: 'id', Name: 'foo' });
+    file.beginTransaction();
+    wall.Name = 'bar';
+    file.endTransaction();
+    file.beginTransaction();
+    expect(file.transactionOperationCount()).toBe(0);
+    file.endTransaction();
+    file.undo();
+    expect(wall.Name).toBe('foo');
+  });
+
+  it('clears the steps when something changes outside a transaction', () => {
+    const wall = file.create('IfcWall', { GlobalId: 'id', Name: 'foo' });
+    file.beginTransaction();
+    wall.Name = 'bar';
+    file.endTransaction();
+    wall.Name = 'baz';
+    expect(file.undo()).toBe(false);
+    expect(wall.Name).toBe('baz');
+  });
+
+  it('refuses a transaction inside a transaction', () => {
+    file.beginTransaction();
+    expect(() => file.beginTransaction()).toThrow('nested');
+    file.discardTransaction();
+  });
+
+  it('brings the same entity back', () => {
+    const wall = file.create('IfcWall', { GlobalId: 'id', Name: 'foo' });
+    const id = wall.id();
+    file.beginTransaction();
+    file.remove(wall);
+    const other = file.create('IfcWall', { GlobalId: 'other' });
+    const otherId = other.id();
+    file.endTransaction();
+    expect(() => wall.Name).toThrow('deleted');
+    file.undo();
+    expect(file.byId(id)).toBe(wall);
+    expect(wall.Name).toBe('foo');
+    expect(() => other.GlobalId).toThrow('deleted');
     file.redo();
+    expect(file.byId(otherId)).toBe(other);
+  });
+
+  it('undoes and redoes the editing of a type wrapper itself', () => {
+    const wrapper = file.createEntityByName('IfcLabel') as ifcopenshell.EntityInstance;
+    wrapper.set(0, 'foo');
+    const property = file.create('IfcPropertySingleValue', { Name: 'p', NominalValue: wrapper });
+    file.beginTransaction();
+    property.NominalValue.wrappedValue = 'bar';
+    file.endTransaction();
+    file.undo();
+    expect(property.NominalValue.wrappedValue).toBe('foo');
+    file.redo();
+    expect(property.NominalValue.wrappedValue).toBe('bar');
+  });
+
+  it('gives the ids of what a transaction created, edited and deleted', () => {
+    const wall = file.create('IfcWall', { GlobalId: 'wall' });
+    const rel = file.create('IfcRelAggregates', { GlobalId: 'rel', RelatedObjects: [wall] });
+    const [wallId, relId] = [wall.id(), rel.id()];
+    expect(file.transactionInstanceIds()).toEqual([]);
+    file.beginTransaction();
+    const slab = file.create('IfcSlab', { GlobalId: 'slab' });
+    file.remove(wall);
+    expect(file.transactionInstanceIds()).toEqual([wallId, relId, slab.id()]);
+    file.endTransaction();
+    expect(file.transactionInstanceIds()).toEqual([wallId, relId, slab.id()]);
   });
 
   it('undoes and redoes added elements', () => {
@@ -244,13 +314,48 @@ describeOrSkip('Transaction', () => {
     expect(file.entityCount).toBe(2);
   });
 
-  it('wraps errors of undo and redo in UndoSystemError', () => {
-    const broken = new ifcopenshell.Transaction(file);
-    broken.operations.push({ action: 'edit', id: 999, index: 0, old: null, new: null });
-    file.future.push(broken);
-    expect(() => file.redo()).toThrow(ifcopenshell.UndoSystemError);
-    broken.operations = [{ action: 'create', value: { id: 999, type: 'IfcWall' } }];
-    file.history.push(broken);
-    expect(() => file.undo()).toThrow(ifcopenshell.UndoSystemError);
+  it('adds an element again after its addition was undone', () => {
+    using other = new ifcopenshell.File('IFC4');
+    const element = other.create('IfcWall', { GlobalId: 'id', Name: 'foo' });
+    file.beginTransaction();
+    file.add(element);
+    file.endTransaction();
+    file.undo();
+    expect(file.add(element).Name).toBe('foo');
+    expect(file.entityCount).toBe(1);
   });
+
+  // The entity goes together with a new one that it used, so nothing of the new one may stay behind in it.
+  for (const [name, remove] of Object.entries({
+    'the entity first': (entity, made) => { file.remove(entity); file.remove(made); },
+    'the new one first': (entity, made) => { file.remove(made); file.remove(entity); },
+    'both in a batch': (entity, made) => { file.batch(); file.remove(entity); file.remove(made); file.unbatch(); },
+  } as Record<string, (entity: ifcopenshell.EntityInstance, made: ifcopenshell.EntityInstance) => void>)) {
+    it(`brings back an entity that used a new one, removed with ${name}`, () => {
+      const point = file.create('IfcCartesianPoint', { Coordinates: [0, 0, 0] });
+      const placement = file.create('IfcAxis2Placement3D', { Location: point });
+      const edit = () => {
+        file.beginTransaction();
+        const made = file.create('IfcCartesianPoint', { Coordinates: [1, 1, 1] });
+        placement.set('Location', made);
+        remove(placement, made);
+      };
+      const check = () => {
+        expect(placement.get('Location').id()).toBe(point.id());
+        expect([...file.getInverse(point)].map((user) => user.id())).toEqual([placement.id()]);
+      };
+      edit();
+      file.discardTransaction();
+      check();
+      edit();
+      file.endTransaction();
+      for (let i = 0; i < 2; i++) {
+        expect(file.undo()).toBe(true);
+        check();
+        expect(file.redo()).toBe(true);
+        expect(() => file.byId(placement.id())).toThrow();
+        expect(file.getInverse(point).size).toBe(0);
+      }
+    });
+  }
 });

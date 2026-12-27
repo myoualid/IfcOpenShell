@@ -170,10 +170,7 @@ export class EntityInstance extends IfcOpenshellInstance {
    * recreated in this one, since they have no identity; Python accepts them the same way.
    */
   override setArgument(index: number, value: AttributeValueType): void {
-    const owned = this.ownValue(value);
-    // The edit is recorded in the transaction of the file, if any.
-    this.file()?.transaction?.storeEdit(this, index, owned);
-    super.setArgument(index, owned as never);
+    super.setArgument(index, this.ownValue(value) as never);
   }
 
   private ownValue(value: unknown): unknown {
