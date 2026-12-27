@@ -10,6 +10,10 @@ name: Build @aeco-dev/ifcopenshell
 # publish true: also npm publish the .tgz as latest. A version that npm already has stops
 # the publish job.
 #
+# run: the number of a finished run. Its package goes to npm in about a minute, without a
+# new build, with the version and the README of this commit. It stops if any code has
+# changed since that run.
+#
 # Authentication: repository secret EXPERIMENTALIFC, the npm token of the @aeco-dev scope.
 
 on:
@@ -20,6 +24,11 @@ on:
         required: false
         type: boolean
         default: false
+      run:
+        description: "npm publish the package of this finished run, without a new build"
+        required: false
+        type: string
+        default: ""
 
 permissions: {}
 
@@ -29,7 +38,7 @@ concurrency:
 
 jobs:
   wasm:
-    if: github.repository == 'myoualid/IfcOpenShell'
+    if: github.repository == 'myoualid/IfcOpenShell' && inputs.run == ''
     permissions:
       contents: read
     uses: ./.github/workflows/build-ifcopenshell-native-wasm.yml # zizmor: ignore[self-repository] the ./ form is the documented reusable-workflow call
@@ -39,7 +48,7 @@ jobs:
       BUILD_REPO_TOKEN: ${{ secrets.BUILD_REPO_TOKEN }}
 
   wasm-threads:
-    if: github.repository == 'myoualid/IfcOpenShell'
+    if: github.repository == 'myoualid/IfcOpenShell' && inputs.run == ''
     permissions:
       contents: read
     uses: ./.github/workflows/build-ifcopenshell-native-wasm.yml # zizmor: ignore[self-repository] the ./ form is the documented reusable-workflow call
@@ -130,23 +139,61 @@ jobs:
 
   publish:
     needs: package
-    if: ${{ inputs.publish }}
+    if: ${{ !cancelled() && (inputs.run != '' || (inputs.publish && needs.package.result == 'success')) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     permissions:
+      actions: read
       contents: read
     steps:
+      - name: Checkout
+        if: ${{ inputs.run != '' }}
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check that the run has the code of this commit
+        if: ${{ inputs.run != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run }}
+        run: |
+          read -r conclusion built <<< "$(gh run view "$RUN" --json conclusion,headSha --jq '"\(.conclusion) \(.headSha)"')"
+          if [ "$conclusion" != "success" ]; then
+            echo "::error::Run $RUN did not succeed."
+            exit 1
+          fi
+          git fetch --quiet --depth=1 origin "$built"
+          # Not in the package, or replaced below: the version, READMEs, apps and this file.
+          if ! git diff --exit-code --stat -I'^  "version": ' "$built" HEAD -- . ':!*.md' ':!src/ts/bonsaiweb' ':!src/ts/ui-kit' ':!src/ts/ifcopenshell-js/examples' ':!.github/workflows/build-aeco-dev-ifcopenshell.yml'; then
+            echo "::error::Code has changed since run $RUN: it needs a new build."
+            exit 1
+          fi
+
       - name: Download the package
         uses: actions/download-artifact@v8.0.2
         with:
           name: aeco-dev-ifcopenshell
           path: packs
+          run-id: ${{ inputs.run || github.run_id }}
+          github-token: ${{ inputs.run && github.token }}
 
       - name: Set up Node
         uses: actions/setup-node@v7.2.0
         with:
           node-version: "22"
           registry-url: "https://registry.npmjs.org"
+
+      - name: Give the package the version and README of this commit
+        if: ${{ inputs.run != '' }}
+        run: |
+          tar -xzf packs/aeco-dev-ifcopenshell-*.tgz
+          rm packs/aeco-dev-ifcopenshell-*.tgz
+          cp src/ts/aeco-ifcopenshell/README.md package/
+          version=$(node -p 'require("./src/ts/aeco-ifcopenshell/package.json").version')
+          cd package
+          npm pkg set version="$version" gitHead="$GITHUB_SHA"
+          npm pack --ignore-scripts --pack-destination ../packs
 
       - name: Publish
         env:
