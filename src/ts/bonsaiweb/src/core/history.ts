@@ -1,23 +1,63 @@
 // This file was generated with the assistance of an AI coding tool.
 
-import { schemaByName, type EntityInstance, type File, type Transaction } from 'ifcopenshell/core';
+import type { EntityInstance, File } from 'ifcopenshell/core';
 
-/** Runs any code as one step of undo, and gives what it returns. An error leaves no trace in the file. */
-export function edit<T>( file: File, run: () => T ): T {
+/** One step of undo: the GlobalIds of the elements, types and storeys that it made, changed or removed. */
+export interface Step { readonly changed: readonly string[] }
 
-	if ( file.transaction ) return run(); // an edit inside an edit is part of the outer step
-	file.beginTransaction();
-	try {
+/** The steps of undo of a file. The file can take them back itself, and this knows what they changed. */
+export function createHistory( file: File ) {
 
-		const result = run();
-		if ( file.transaction!.operations.length ) file.endTransaction();
-		else file.discardTransaction();
-		return result;
+	const steps: Step[] = []; // from the oldest to the newest
+	const undone: Step[] = []; // the last one is the next to make again
+	let running = false;
+	return {
+		steps: steps as readonly Step[],
+		undone: undone as readonly Step[],
 
-	} catch ( error ) {
+		/** Runs any code as one step of undo, and gives what it returns. An error leaves no trace in the file. */
+		edit<T>( run: () => T ): T {
 
-		file.discardTransaction();
-		throw error;
+			if ( running ) return run(); // an edit inside an edit is part of the outer step
+			file.beginTransaction();
+			running = true;
+			let result: T;
+			try {
+
+				result = run();
+
+			} catch ( error ) {
+
+				file.discardTransaction();
+				throw error;
+
+			} finally {
+
+				running = false;
+
+			}
+
+			const isStep = file.transactionOperationCount() > 0;
+			file.endTransaction();
+			if ( isStep ) {
+
+				steps.push( { changed: changedElements( file ) } );
+				undone.length = 0;
+
+			}
+
+			return result;
+
+		},
+		undo: () => go( file.undo(), steps, undone ),
+		redo: () => go( file.redo(), undone, steps ),
+	};
+
+	/** The file forgets its steps when something changes it outside of an edit. */
+	function go( done: boolean, from: Step[], to: Step[] ): void {
+
+		if ( done ) to.push( from.pop()! );
+		else steps.length = undone.length = 0;
 
 	}
 
@@ -32,16 +72,12 @@ const ABOUT: Record<string, string> = {
 	IfcStyledItem: 'Item',
 	IfcMaterialDefinitionRepresentation: 'RepresentedMaterial',
 };
-const known = new WeakMap<Transaction, string[]>();
 
-/** The GlobalIds of the elements, types and storeys that a step made, changed or removed. Ask before the first undo. */
-export function changedElements( step: Transaction ): string[] {
+/** The GlobalIds of what the last step of a file made, changed or removed. It looks at the file before and after the step. */
+function changedElements( file: File ): string[] {
 
-	const { file, operations } = step;
-	const before = known.get( step );
-	if ( before ) return before;
 	const guids = new Set<string>();
-	const seen = new Set<number>();
+	const touched = file.transactionInstanceIds();
 	const get = ( id: number ) => {
 
 		try {
@@ -50,67 +86,68 @@ export function changedElements( step: Transaction ): string[] {
 
 		} catch {
 
-			return null; // removed in the same step
+			return null; // made or removed in the step
 
 		}
 
 	};
-	const schema = schemaByName( file.schemaIdentifier() )!;
-	const isElement = ( name: string ) => schema.declarationByName( name )!.isA( 'IfcObjectDefinition' );
 	const listOf = ( value: any ): any[] => value === null || value === undefined ? [] : Array.isArray( value ) ? value : [ value ];
 	const aboutOf = ( entity: EntityInstance ) => ABOUT[ Object.keys( ABOUT ).find( ( name ) => entity.isA( name ) ) ?? '' ];
-	const read = new Map<number, Map<number, EntityInstance>>(); // a relation can have thousands of targets: read them once
-	const targetsOf = ( relation: EntityInstance, about: string ) => {
+	const targetsOf = ( relation: EntityInstance ): number[] => listOf( relation.get( aboutOf( relation )! ) ).map( ( target ) => target.id() );
+	const restOf = ( relation: EntityInstance ) => JSON.stringify( relation.attributes().filter( ( name ) => name !== aboutOf( relation ) ).map( ( name ) => listOf( relation.get( name ) ).map( ( item ) => item?.id?.() ?? item ) ) );
+	const relations = () => new Map( touched.flatMap( ( id ) => {
 
-		const targets = read.get( relation.id() ) ?? new Map( listOf( ( relation as any )[ about ] ).map( ( target ) => [ target.id(), target ] ) );
-		read.set( relation.id(), targets );
-		return targets;
+		const entity = get( id );
+		return entity && aboutOf( entity ) ? [ [ id, { targets: targetsOf( entity ), rest: restOf( entity ) } ] as const ] : [];
 
-	};
-	const visit = ( entity: EntityInstance | null ): void => {
+	} ) );
 
-		if ( ! entity || seen.has( entity.id() ) ) return;
-		seen.add( entity.id() );
-		if ( entity.isA( 'IfcObjectDefinition' ) ) guids.add( entity.GlobalId );
-		for ( const user of file.getInverse( entity ) ) {
+	const after = relations();
+	file.undo();
+	const before = relations();
+	const ids = new Set( touched.filter( ( id ) => ! before.has( id ) && ! after.has( id ) ) );
+	for ( const id of new Set( [ ...before.keys(), ...after.keys() ] ) ) {
 
-			const about = aboutOf( user );
-			if ( ! about && ! user.isA( 'IfcRelationship' ) ) visit( user );
-			if ( about && ! targetsOf( user, about ).has( entity.id() ) ) targetsOf( user, about ).forEach( visit );
-
-		}
-
-	};
-	const idsOf = ( value: any ) => listOf( value ).map( ( item ) => item?.id ).filter( Boolean );
-	for ( const operation of operations ) {
-
-		if ( operation.action === 'edit' ) {
-
-			const entity = get( operation.id );
-			const about = entity && aboutOf( entity );
-			if ( ! about ) visit( entity );
-			else {
-
-				const [ old, next ] = [ operation.old, operation.new ].map( idsOf );
-				const isTarget = entity.attributeName( operation.index ) === about;
-				const ids = isTarget ? [ ...old.filter( ( id ) => ! next.includes( id ) ), ...next.filter( ( id ) => ! old.includes( id ) ) ] : [ ...targetsOf( entity, about ).keys() ];
-				ids.forEach( ( id ) => visit( get( id ) ) );
-
-			}
-
-		} else {
-
-			if ( operation.action === 'delete' && isElement( operation.value.type ) ) guids.add( operation.value.GlobalId as string );
-			if ( operation.action !== 'create' ) operation.inverses.forEach( ( _, id ) => visit( get( id ) ) );
-			if ( operation.action === 'create' ) visit( get( operation.value.id ) );
-			if ( operation.action !== 'batch_delete' ) for ( const name of Object.values( ABOUT ) ) idsOf( operation.value[ name ] ).forEach( ( id ) => visit( get( id ) ) );
-
-		}
+		const [ old, next ] = [ before.get( id ), after.get( id ) ];
+		const [ had, has ] = [ old, next ].map( ( relation ) => new Set( relation?.targets ) );
+		if ( old?.rest !== next?.rest ) ids.add( id );
+		for ( const target of had.union( has ) ) if ( old?.rest !== next?.rest || ! had.has( target ) || ! has.has( target ) ) ids.add( target );
 
 	}
 
-	const result = [ ...guids ];
-	known.set( step, result );
-	return result;
+	lookAt();
+	file.redo();
+	lookAt();
+	return [ ...guids ];
+
+	// Goes from what was touched to the elements that use it, in the file as it is now.
+	function lookAt() {
+
+		const isSeen = new Set<number>();
+		const read = new Map<number, Set<number>>(); // a relation can have thousands of targets: read them once
+		const visit = ( entity: EntityInstance | null ): void => {
+
+			if ( ! entity || isSeen.has( entity.id() ) ) return;
+			isSeen.add( entity.id() );
+			if ( entity.isA( 'IfcObjectDefinition' ) ) guids.add( entity.GlobalId );
+			for ( const user of file.getInverse( entity ) ) {
+
+				if ( ! aboutOf( user ) ) {
+
+					if ( ! user.isA( 'IfcRelationship' ) ) visit( user );
+					continue;
+
+				}
+
+				const targets = read.get( user.id() ) ?? new Set( targetsOf( user ) );
+				read.set( user.id(), targets );
+				if ( ! targets.has( entity.id() ) ) targets.forEach( ( id ) => visit( get( id ) ) );
+
+			}
+
+		};
+		ids.forEach( ( id ) => visit( get( id ) ) );
+
+	}
 
 }

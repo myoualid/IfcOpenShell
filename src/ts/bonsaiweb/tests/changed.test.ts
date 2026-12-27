@@ -2,7 +2,7 @@
 
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { addType, editWall, joinWalls, moveFilling, regenerateType, layersOf, setOf, setElementType, setHeight, setMaterialColor, setOpening, removeElement, setProperties } from 'ifcopenshell/toolkit/model';
-import { changedElements, edit } from '../src/core/history.js';
+import { createHistory } from '../src/core/history.js';
 import { Iterator, Settings } from 'ifcopenshell/geom';
 import * as api from 'ifcopenshell/api/geometry';
 import * as root from 'ifcopenshell/api/root';
@@ -118,16 +118,16 @@ for ( const [ name, run ] of Object.entries( EDITS ) ) it( name, async () => {
 
 	const h = await house();
 	const before = lookAt( h.file );
-	edit( h.file, () => run( h ) );
+	const history = createHistory( h.file );
+	history.edit( () => run( h ) );
 	const after = lookAt( h.file );
 	const truth = differ( before, after );
-	const step = h.file.history.at( - 1 )!;
-	const found = changedElements( step );
+	const found = history.steps.at( - 1 )!.changed;
 	const openings = found.filter( ( guid ) => { try { return h.file.byGuid( guid ).isA( 'IfcFeatureElement' ); } catch { return false; } } );
-	table.push( { name, operations: step.operations.length, truth: truth.length, found: found.length, openings: openings.length, missed: truth.filter( ( guid ) => ! found.includes( guid ) ).map( ( g ) => { try { return h.file.byGuid( g ).isA() + ' ' + h.file.byGuid( g ).Name; } catch { return 'gone'; } } ).join() } );
-	h.file.undo();
+	table.push( { name, operations: h.file.transactionOperationCount(), truth: truth.length, found: found.length, openings: openings.length, missed: truth.filter( ( guid ) => ! found.includes( guid ) ).map( ( g ) => { try { return h.file.byGuid( g ).isA() + ' ' + h.file.byGuid( g ).Name; } catch { return 'gone'; } } ).join() } );
+	history.undo();
 	expect( differ( before, lookAt( h.file ) ) ).toEqual( [] );
-	h.file.redo();
+	history.redo();
 	expect( differ( after, lookAt( h.file ) ) ).toEqual( [] );
 	expect( truth.filter( ( guid ) => ! found.includes( guid ) ) ).toEqual( [] );
 

@@ -76,13 +76,13 @@ it( 'says what to draw again after an edit, an undo and a redo', async () => {
 	expect( drawn ).toEqual( [ 0, 1, 0, 1 ] );
 
 } );
-it( 'agrees with the file when the oldest steps are dropped', async () => {
+it( 'agrees with the file after many steps', async () => {
 
 	const { file, app, session, storey, count } = await start();
 	for ( let i = 0; i < 66; i ++ ) session.edit( 'Add a wall', ( file ) => drawWall( file, file.byGuid( storey ), [ 0, 0 ], [ 5, 0 ] ) );
-	expect( session.steps ).toHaveLength( file.historySize );
+	expect( session.steps ).toHaveLength( 66 );
 	while ( app.press( 'Ctrl+z' ) );
-	expect( [ count( 'IfcWall' ), session.steps ] ).toEqual( [ 2, [] ] );
+	expect( [ count( 'IfcWall' ), session.steps ] ).toEqual( [ 0, [] ] );
 
 } );
 it( 'shows the elements and the properties as plain data, and none for what undo took away', async () => {
