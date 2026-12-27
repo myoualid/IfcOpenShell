@@ -154,8 +154,11 @@
 
   // Resolve a remote .ifcview's total size so the loader can bound its ranged
   // reads: HEAD Content-Length, falling back to a 0-0 Range's Content-Range.
+  // The Range in HEAD makes the browser ask for the file as it is: a server that
+  // compresses files (GitHub Pages, jsDelivr) gives the compressed size without it.
+  const HEAD = { method: 'HEAD', headers: { Range: 'bytes=0-' } };
   async function sizeUrl(url) {
-    const head = await fetch(url, { method: 'HEAD' });
+    const head = await fetch(url, HEAD);
     const len = head.ok ? parseInt(head.headers.get('Content-Length') || '0', 10) : 0;
     if (len > 0) return len;
     const probe = await fetch(url, { headers: { Range: 'bytes=0-0' } });
@@ -171,8 +174,8 @@
   // (Browsers do not populate their HTTP cache from ranged fetches: measured
   // 0 of 78 range requests served from cache even with a strong ETag.)
   //
-  // Entries are keyed by a hash of the URL and validated by ETag (falling
-  // back to Last-Modified + size); a byte-span ledger records which ranges
+  // Entries are keyed by a hash of the URL and validated by size and ETag
+  // (falling back to Last-Modified); a byte-span ledger records which ranges
   // are really on disk, so a partial copy is never mistaken for a whole one —
   // a read is served locally only when its span is fully covered. On the next
   // visit a complete validated copy loads with zero geometry traffic; if the
@@ -316,7 +319,7 @@
 
   async function headValidators(url) {
     try {
-      const res = await fetch(url, { method: 'HEAD' });
+      const res = await fetch(url, HEAD);
       if (!res.ok) return null;
       return {
         etag: res.headers.get('ETag') || null,
@@ -328,11 +331,9 @@
     }
   }
   function validatorsMatch(meta, head) {
+    if (meta.size !== head.size) return false;    // also a copy with the compressed size
     if (meta.etag && head.etag) return meta.etag === head.etag;
-    if (meta.lastModified && head.lastModified) {
-      return meta.lastModified === head.lastModified && meta.size === head.size;
-    }
-    return false;
+    return !!meta.lastModified && meta.lastModified === head.lastModified;
   }
 
   // A Blob-shaped source (`size` + `slice(a, b).arrayBuffer()`) backed by the

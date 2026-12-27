@@ -51,6 +51,23 @@ http.createServer(async (req, res) => {
     // validation exactly the way a real Accept-Ranges host would offer it.
     const etag = '"' + createHash('sha1').update(body).digest('hex').slice(0, 16) + '"';
 
+    // ?packed: like GitHub Pages, which compresses a file for a browser that
+    // accepts it. HEAD has the compressed size then, which is made up here: gzip
+    // does not make the small test models smaller. Another origin does not see
+    // Content-Range.
+    const packed = url.searchParams.has('packed');
+    if (packed) res.setHeader('Access-Control-Allow-Origin', '*');
+    if (packed && req.method === 'HEAD' && /gzip/.test(req.headers['accept-encoding'])) {
+      res.writeHead(200, {
+        'Content-Type': ctype,
+        'Content-Encoding': 'gzip',
+        'Content-Length': Math.floor(body.length * 0.9),
+        'ETag': 'W/' + etag,
+      });
+      res.end();
+      return;
+    }
+
     // HEAD: headers only — lets the remote backend resolve total size.
     if (req.method === 'HEAD') {
       res.writeHead(200, {
@@ -65,7 +82,9 @@ http.createServer(async (req, res) => {
 
     // Range: serve 206 partial content so the HTTP-Range backend is exercised
     // exactly as a real Accept-Ranges host would (handles bytes=a-b and a-).
-    const range = req.headers['range'];
+    // ?whole: the whole file for every range, which is what a server without
+    // ranges does, and any server when the browser has parts of an older file.
+    const range = url.searchParams.has('whole') ? undefined : req.headers['range'];
     const m = range && /^bytes=(\d*)-(\d*)$/.exec(range.trim());
     if (m) {
       let start = m[1] === '' ? undefined : parseInt(m[1], 10);
