@@ -309,7 +309,10 @@ bool passthrough_kernel::convert_impl(const taxonomy::solid::ptr solid, std::vec
 	}
 	auto shell = solid->children.front();
 	if (!shell_supported(shell)) {
-		return false;
+		shell = shell ? triangulate_shell_caps(shell, settings_.get<settings::Precision>().get()) : shell;
+		if (!shell_supported(shell)) {
+			return false;
+		}
 	}
 	results.emplace_back(ifcopenshell::geom::conversion_result(
 		solid->instance.id(),

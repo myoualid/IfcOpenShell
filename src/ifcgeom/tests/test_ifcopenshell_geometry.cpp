@@ -891,6 +891,48 @@ TEST_CASE("Manifold skips degenerate faces and preserves valid faces", "[kernels
     REQUIRE(log.str().find("unsupported face boundary") != std::string::npos);
 }
 
+TEST_CASE("Passthrough keeps the outline of concave and larger faces", "[kernels][passthrough]") {
+    namespace tx = ifcopenshell::geom::taxonomy;
+    using namespace ifcopenshell::geom;
+    hierarchy_helper<IfcSchema> file;
+    std::vector<Eigen::Vector3d> outline;
+    double area = 0.;
+    SECTION("Concave quad") {
+        outline = {{0., 0., 0.}, {4., 0., 0.}, {1., 1., 0.}, {0., 4., 0.}};
+        area = 4.;
+    }
+    SECTION("Concave face with six corners") {
+        outline = {{0., 0., 0.}, {4., 0., 0.}, {4., 1., 0.}, {1., 1., 0.}, {1., 4., 0.}, {0., 4., 0.}};
+        area = 7.;
+    }
+    settings settings;
+    ifcopenshell::logger logger;
+    auto kernel = kernels::construct(nullptr, "passthrough", settings, logger);
+    for (size_t first = 0; first < outline.size(); ++first) {
+        CAPTURE(first);
+        std::vector<tx::point3::ptr> points;
+        for (size_t i = 0; i <= outline.size(); ++i) {
+            points.push_back(tx::make<tx::point3>(outline[(first + i) % outline.size()]));
+        }
+        auto face = tx::make<tx::face>();
+        face->children.push_back(polygon_from_points(points));
+        auto shell = tx::make<tx::shell>();
+        shell->instance = file.create<IfcSchema::IfcBuildingElementProxy>();
+        shell->children = {face};
+        auto solid = tx::make<tx::solid>();
+        solid->instance = shell->instance;
+        solid->children = {shell};
+        std::vector<conversion_result> converted;
+        REQUIRE(kernel->convert(shell, converted));
+        REQUIRE(kernel->convert(solid, converted));
+        REQUIRE(converted.size() == 2);
+        for (const auto& result : converted) {
+            REQUIRE(result.shape()->area().to_double() == Catch::Approx(area));
+            REQUIRE(result.shape()->num_faces() == static_cast<int>(outline.size()) - 2);
+        }
+    }
+}
+
 namespace {
 
 namespace tx = ifcopenshell::geom::taxonomy;

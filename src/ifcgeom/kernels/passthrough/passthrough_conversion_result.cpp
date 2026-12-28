@@ -127,8 +127,17 @@ namespace {
 		if (indices.size() == 3) {
 			mesh.triangles.push_back({ indices[0], indices[1], indices[2] });
 		} else if (indices.size() == 4) {
-			mesh.triangles.push_back({ indices[0], indices[1], indices[2] });
-			mesh.triangles.push_back({ indices[0], indices[2], indices[3] });
+			const Eigen::Vector3d ab = mesh.vertices[indices[1]] - mesh.vertices[indices[0]];
+			const Eigen::Vector3d ac = mesh.vertices[indices[2]] - mesh.vertices[indices[0]];
+			const Eigen::Vector3d ad = mesh.vertices[indices[3]] - mesh.vertices[indices[0]];
+			// The diagonal a-c is outside of the quad when its corner b or d points inwards
+			if (ab.cross(ac).dot(ac.cross(ad)) < 0.) {
+				mesh.triangles.push_back({ indices[1], indices[2], indices[3] });
+				mesh.triangles.push_back({ indices[1], indices[3], indices[0] });
+			} else {
+				mesh.triangles.push_back({ indices[0], indices[1], indices[2] });
+				mesh.triangles.push_back({ indices[0], indices[2], indices[3] });
+			}
 		}
 		for (size_t i = 0; i < indices.size(); ++i) {
 			mesh.edge_counts[make_edge_key(indices[i], indices[(i + 1) % indices.size()])]++;
