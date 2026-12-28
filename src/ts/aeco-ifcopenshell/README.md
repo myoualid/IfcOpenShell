@@ -9,7 +9,7 @@
 IfcOpenShell for JavaScript, in Node and in the browser: the `ifcopenshell` JS wrapper and its WebAssembly build, in one package. It has features that the upstream packages (`ifcopenshell` and `@ifcopenshell/wasm`) do not have yet. When upstream has them, use upstream.
 
 ```sh
-npm install @aeco-dev/ifcopenshell@0.0.2-horsepower
+npm install @aeco-dev/ifcopenshell@0.0.3-horsepower
 ```
 
 ```js
@@ -122,7 +122,7 @@ await runtime.loadPlugin( 'schema', 'ifc4' );
 To write `ifcopenshell/…` in place of `@aeco-dev/ifcopenshell/…`, install the package under that name:
 
 ```sh
-npm install ifcopenshell@npm:@aeco-dev/ifcopenshell@0.0.2-horsepower
+npm install ifcopenshell@npm:@aeco-dev/ifcopenshell@0.0.3-horsepower
 ```
 
 A page with no build tool maps each entry that it uses to its file (see `exports` in `package.json`):
