@@ -13,6 +13,8 @@
 //              rows at a time that takes the GPU about TARGET_MS, so the page stays smooth.
 //   filter     an edge-aware à-trous wavelet filter (Dammertz et al. 2010) that follows
 //              the noise left in each pixel (as SVGF, Schied et al. 2017).
+//   network    denoiser.js, for the pictures after that: slower, and closer to what many
+//              more samples give. Until it is there, or if it fails, the filter stays.
 //   picture    the main pass of the viewer draws it, and of the geometry only the depth:
 //              the sky, the grid, the section caps and all lines stay as they are.
 //
@@ -25,6 +27,7 @@ const SHOW_MS = 250;             // at least between two pictures of the same vi
 const BATCH_BYTES = 48 << 20;    // of meshes that are copied at once
 const UPLOAD_BYTES = 4 << 20;    // that go to the GPU at once
 const FILTER_PASSES = 5;
+const NETWORKS = { 'ai': 'denoiser.tza', 'ai-fast': 'denoiser-small.tza' };
 const SLOTS = 8;                 // dispatches in one go, for scenes that take no time
 const TRI_BYTES = 28, NODE_BYTES = 16, TOP_BYTES = 32, INSTANCE_BYTES = 80;
 const VIEW_FLOATS = 56;          // ViewportCore::TraceView
@@ -41,7 +44,7 @@ struct View {
   clip : array<vec4f, 6>,
   sun : vec4f,         // towards it, and its strength
   size : vec2u, bounces : u32, spare : u32,
-  ground : f32, start : f32, spare2 : vec2f,
+  ground : f32, start : f32, room_light : f32, spare2 : f32,
 };
 struct Ray { o : vec3f, d : vec3f };
 
@@ -76,6 +79,8 @@ fn unpack_guide(p : vec4u) -> Guide {
   let c = unpack2x16float(p.z);
   return Guide(vec3f(unpack2x16float(p.x), b.x), b.y, c.x, c.y, unoct(unpack2x16snorm(p.w)));
 }
+// The colour that the light of a pixel has from its surface.
+fn tint(g : Guide) -> vec3f { return max(g.albedo + g.ground, vec3f(0.03)); }
 `;
 
 const TRACE_WGSL = VIEW_WGSL + /* wgsl */ `
@@ -94,6 +99,7 @@ struct Instance {
 @group(0) @binding(4) var<storage, read> instances : array<Instance>;
 @group(0) @binding(5) var<storage, read_write> accum : array<vec4f>;
 @group(0) @binding(6) var<storage, read_write> guides : array<vec4u>;
+@group(0) @binding(7) var<storage, read_write> indoors : array<f32>;
 @group(1) @binding(0) var<uniform> job : Step;
 
 const PI = 3.14159265;
@@ -276,6 +282,35 @@ fn surface(o : vec3f, d : vec3f, h : Hit) -> Surface {
   return Surface(o + d * h.t, face, normal, pow(color.rgb, vec3f(2.2)) * 0.9, color.a);
 }
 
+// How far the eye is in a room, 0..1: by how much of the sky over it is hidden. Glass
+// hides little, so a glass roof is as good as none.
+@compute @workgroup_size(1)
+fn look_up() {
+  rng = 1u;
+  var open = 0.0;
+  for (var k = 0u; k < 256u; k = k + 1u) {
+    let u = fract(vec2f(0.5) + f32(k) * vec2f(0.7548777, 0.5698403));
+    if (!blocked(view.eye, cosine_dir(vec3f(0.0, 0.0, 1.0), u))) { open = open + 1.0 / 256.0; }
+  }
+  indoors[0] = select(1.0 - smoothstep(0.1, 0.4, open), 0.0, view.ortho > 0.5);
+}
+
+// The light of a room without lamps, which is most of them in a model: all of its ceiling
+// gives some, most of it straight down. A ceiling faces down and has room for a person under it.
+const ROOM = 1.8;                // metres
+fn room_light(s : Surface, d : vec3f, up : f32, eps : f32) -> vec3f {
+  let strength = view.room_light * indoors[0];
+  if (strength <= 0.0 || s.face.z > -0.5 || s.alpha < 0.98) { return vec3f(0.0); }
+  if (up < ROOM) {
+    let down = vec3f(0.0, 0.0, -1.0);
+    let o = s.p + s.face * eps;
+    let range = kept(o, down);
+    if (range.x < range.y && trace(o, down, range.x, min(range.y, ROOM), true).tri != NONE) { return vec3f(0.0); }
+  }
+  let c = abs(dot(s.face, d));
+  return vec3f(1.0, 0.95, 0.88) * (strength * c * c * c);
+}
+
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id : vec3u) {
   let at = vec2u(id.x, id.y + job.row);
@@ -352,6 +387,7 @@ fn main(@builtin(global_invocation_id) id : vec3u) {
       continue;
     }
 
+    if (bounces > 0u) { light = light + through * room_light(s, d, h.t * d.z, eps); }   // it does not show itself
     through = through * s.color;
     // A very weak lamp at the eye, so that a room without a window is not black.
     if (bounces == 0u) { light = light + through * 0.02 * abs(dot(s.normal, d)); }
@@ -392,7 +428,7 @@ fn main(@builtin(global_invocation_id) id : vec3u) {
 
 const FILTER_WGSL = VIEW_WGSL + /* wgsl */ `
 // The rows above \`row\` have a sample more than the others.
-struct Pass { samples : u32, row : u32, step : u32, spare : u32 };
+struct Pass { samples : u32, row : u32, step : u32, strength : f32 };
 @group(0) @binding(0) var<uniform> view : View;
 @group(0) @binding(1) var<uniform> job : Pass;
 @group(0) @binding(2) var<storage, read> accum : array<vec4f>;
@@ -403,7 +439,6 @@ struct Pass { samples : u32, row : u32, step : u32, spare : u32 };
 fn load(i : u32) -> vec4f { return vec4f(unpack2x16float(src[i].x), unpack2x16float(src[i].y)); }
 fn store(i : u32, c : vec4f) { dst[i] = vec2u(pack2x16float(c.rg), pack2x16float(c.ba)); }
 fn samples_at(y : u32) -> f32 { return f32(job.samples + select(0u, 1u, y < job.row)); }
-fn tint(g : Guide) -> vec3f { return max(g.albedo + g.ground, vec3f(0.03)); }
 
 // The light on the surface, without its colour, and how much that still varies.
 @compute @workgroup_size(8, 8)
@@ -487,8 +522,8 @@ fn smooth_out(@builtin(global_invocation_id) id : vec3u) {
 fn finish(@builtin(global_invocation_id) id : vec3u) {
   if (any(id.xy >= view.size)) { return; }
   let i = id.y * view.size.x + id.x;
-  let c = load(i).rgb;
   let g = unpack_guide(guides[i]);
+  let c = mix(accum[i].rgb / samples_at(id.y) / tint(g), load(i).rgb, job.strength);
   store(i, vec4f(c * g.albedo, g.cover + g.ground * 0.75 * (1.0 - min(lum(c), 1.0))));
 }
 
@@ -590,7 +625,7 @@ export async function createPathTracer(host) {
   const device = Module.__ifcvGpu(handle);
   const format = ['bgra8unorm', 'bgra8unorm-srgb', 'rgba8unorm', 'rgba8unorm-srgb'][Module._ifcv_trace_format_c()];
   const queue = device.queue;
-  const options = { samples: 256, bounces: 4, denoise: true, exposure: 1 };
+  const options = {};             // ifcviewer.js has the defaults, and sets them all at the start
   const bindingLimit = device.limits.maxStorageBufferBindingSize;
   const triLimit = Math.floor(Math.min(bindingLimit, device.limits.maxBufferSize) / TRI_BYTES);
 
@@ -617,7 +652,7 @@ export async function createPathTracer(host) {
     return device.createBindGroupLayout({ entries: types.map(function (type, i) { return { binding: i, visibility: visibility, buffer: { type: type } }; }) });
   };
   const RO = 'read-only-storage';
-  const traceLayout = layoutOf(COMPUTE, ['uniform', RO, RO, RO, RO, 'storage', 'storage']);
+  const traceLayout = layoutOf(COMPUTE, ['uniform', RO, RO, RO, RO, 'storage', 'storage', 'storage']);
   const stepLayout = layoutOf(COMPUTE, ['uniform']);
   const filterLayout = layoutOf(COMPUTE, ['uniform', 'uniform', RO, RO, RO, 'storage']);
   const showLayout = layoutOf(FRAGMENT, ['uniform', 'uniform', RO, RO, RO]);
@@ -635,6 +670,7 @@ export async function createPathTracer(host) {
   }).then(function (bytes) { return WebAssembly.compile(bytes); });
   const made = await Promise.all([
     compute(traceModule, 'main', [traceLayout, stepLayout]),
+    compute(traceModule, 'look_up', [traceLayout]),
     compute(filterModule, 'prepare', [filterLayout]),
     compute(filterModule, 'smooth_out', [filterLayout]),
     compute(filterModule, 'finish', [filterLayout]),
@@ -649,7 +685,7 @@ export async function createPathTracer(host) {
     }),
     wasm.then(function (compiled) { return ask('wasm', { wasm: compiled }); }),
   ]);
-  const tracePipe = made[0], preparePipe = made[1], smoothPipe = made[2], finishPipe = made[3], exposePipe = made[4], showPipe = made[5];
+  const tracePipe = made[0], lookPipe = made[1], preparePipe = made[2], smoothPipe = made[3], finishPipe = made[4], exposePipe = made[5], showPipe = made[6];
 
   const uniform = function (bytes) { return device.createBuffer({ size: bytes, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); };
   const storage = function (bytes) {
@@ -658,7 +694,7 @@ export async function createPathTracer(host) {
   const group = function (layout, buffers) {
     return device.createBindGroup({ layout: layout, entries: buffers.map(function (b, i) { return { binding: i, resource: { buffer: b } }; }) });
   };
-  const viewBuffer = uniform(272), exposureBuffer = uniform(16), measured = storage(16);
+  const viewBuffer = uniform(272), exposureBuffer = uniform(16), measured = storage(16), indoors = storage(16);
   const steps = Array.from({ length: SLOTS }, function () { const b = uniform(16); return { buffer: b, group: group(stepLayout, [b]) }; });
   const passes = Array.from({ length: FILTER_PASSES + 1 }, function () { return uniform(16); });
 
@@ -678,14 +714,30 @@ export async function createPathTracer(host) {
   let view = new Float32Array(VIEW_FLOATS), viewKey = '';
   let samples = 0, row = 0, shown = 0, shownAt = 0, startedAt = 0, changedAt = 0;
   let turn = 0, running = false, rows = 64, seed = 1;
+  let cleaned = 0;                 // the samples in the last picture of the network
+  const networks = {};             // file -> { denoiser, failed }
 
-  function restart() { turn++; samples = row = shown = 0; startedAt = 0; }
+  function restart() { turn++; samples = row = shown = cleaned = 0; startedAt = 0; }
+
+  // The network that the options ask for, null without one. It loads when it is asked for first.
+  function network() {
+    const file = NETWORKS[options.denoise];
+    if (!file) return null;
+    if (!networks[file]) {
+      const it = networks[file] = { denoiser: null, failed: false };
+      import(new URL('denoiser.js', import.meta.url).href)
+        .then(function (m) { return m.createDenoiser(device, VIEW_WGSL, file); })
+        .then(function (d) { if (gone) d.destroy(); else it.denoiser = d; })
+        .catch(function (e) { it.failed = true; if (!gone) console.error(e); });
+    }
+    return networks[file].failed ? null : networks[file];
+  }
 
   // Reads the camera; true when the picture is not of this view any more.
   function viewChanged() {
     Module._ifcv_trace_view_c(viewAt);
     const now = Module.HEAPF32.subarray(viewAt >>> 2, (viewAt >>> 2) + VIEW_FLOATS);
-    const key = host.sun().concat(host.ground(), options.bounces).join();
+    const key = host.sun().concat(host.ground(), options.bounces, options.roomLight).join();
     let same = key === viewKey;
     for (let i = 0; same && i < VIEW_FLOATS; i++) same = now[i] === view[i];
     if (same) return false;
@@ -846,6 +898,7 @@ export async function createPathTracer(host) {
 
   // ---- The picture ----------------------------------------------------------
   function release() {
+    for (const file in networks) if (networks[file].denoiser) networks[file].denoiser.free();
     if (pixels) pixels.buffers.forEach(function (b) { b.destroy(); });
     pixels = traceGroup = null;
   }
@@ -864,14 +917,15 @@ export async function createPathTracer(host) {
       for (let k = 0; k < FILTER_PASSES; k++) smooth.push(step(k + 1, k % 2 ? pong : ping, k % 2 ? ping : pong));
       const light = FILTER_PASSES % 2 ? pong : ping;
       pixels = {
-        w: w, h: h, accum: accum, guides: guides, buffers: [accum, guides, ping, pong, picture],
+        w: w, h: h, accum: accum, guides: guides, picture: picture, step: step, cleaned: null,
+        buffers: [accum, guides, ping, pong, picture],
         prepare: step(0, picture, ping), smooth: smooth,
         // With the filter and without it: to colours, and the exposure.
         filtered: [step(0, light, picture), step(0, light, measured)], plain: [step(0, ping, picture), step(0, ping, measured)],
         show: group(showLayout, [viewBuffer, exposureBuffer, picture, guides, measured]),
       };
     }
-    if (!traceGroup) traceGroup = group(traceLayout, [viewBuffer, nodeBuffer, triBuffer, topBuffer, instanceBuffer, pixels.accum, pixels.guides]);
+    if (!traceGroup) traceGroup = group(traceLayout, [viewBuffer, nodeBuffer, triBuffer, topBuffer, instanceBuffer, pixels.accum, pixels.guides, indoors]);
     const data = new ArrayBuffer(272), f = new Float32Array(data), u = new Uint32Array(data);
     f.set(view);
     const sun = host.sun(), length = Math.hypot(sun[0], sun[1], sun[2]) || 1, ground = host.ground();
@@ -880,12 +934,64 @@ export async function createPathTracer(host) {
     f[64] = ground === null ? bounds[2] : ground;
     f[65] = Math.hypot(bounds[3] - bounds[0], bounds[4] - bounds[1], bounds[5] - bounds[2])
           + Math.hypot(view[0] - bounds[0], view[1] - bounds[1], view[2] - bounds[2]);
+    f[66] = options.roomLight;
     queue.writeBuffer(viewBuffer, 0, data);
   }
 
   function tracing() {
-    return on && !gone && !stale && !syncing && count > 0 && samples < options.samples && !document.hidden
+    const net = network();
+    return on && !gone && !stale && !syncing && count > 0 && !document.hidden
+        && (samples < options.samples || net !== null && net.denoiser !== null && cleaned < samples)
         && performance.now() - changedAt > STILL_MS;
+  }
+
+  // The samples so far through the network; true when they are a picture.
+  async function clean(net) {
+    const mine = turn, kind = options.denoise, now = samples;
+    device.pushErrorScope('out-of-memory');
+    if (!pixels.cleaned) {
+      const buffer = storage(pixels.w * pixels.h * 8);
+      pixels.buffers.push(buffer);
+      pixels.cleaned = { buffer: buffer, finish: [pixels.step(0, buffer, pixels.picture), pixels.step(0, buffer, measured)] };
+    }
+    net.denoiser.fit(pixels.w, pixels.h, { view: viewBuffer, accum: pixels.accum, guides: pixels.guides }, pixels.cleaned.buffer);
+    const full = await device.popErrorScope();
+    if (full) {
+      console.error(new Error('path tracer: no memory for the denoiser. ' + full.message));
+      net.failed = true;
+      net.denoiser.destroy();
+      cleaned = 0;                 // the filter takes over
+      return mine === turn && on && !gone;
+    }
+    const wanted = function () { return mine === turn && on && !gone && options.denoise === kind; };
+    if (!wanted() || !await net.denoiser.run(now, row, wanted)) return false;
+    cleaned = now;
+    if (samples >= options.samples) net.denoiser.free();   // it was the last one
+    return true;
+  }
+
+  // One slice of rows, or more where they take no time.
+  async function rays() {
+    const encoder = device.createCommandEncoder();
+    const pass = encoder.beginComputePass({ label: 'pathtracer.trace' });
+    pass.setBindGroup(0, traceGroup);
+    if (samples === 0 && row === 0) { pass.setPipeline(lookPipe); pass.dispatchWorkgroups(1); }
+    pass.setPipeline(tracePipe);
+    for (let left = Math.round(rows), k = 0; left > 0 && k < SLOTS && samples < options.samples; k++) {
+      const slice = Math.min(Math.ceil(left / 8) * 8, pixels.h - row);
+      queue.writeBuffer(steps[k].buffer, 0, new Uint32Array([row, samples, seed + samples, 0]));
+      pass.setBindGroup(1, steps[k].group);
+      pass.dispatchWorkgroups(Math.ceil(pixels.w / 8), Math.ceil(slice / 8));
+      left -= slice;
+      row += slice;
+      if (row >= pixels.h) { row = 0; samples++; }
+    }
+    pass.end();
+    const from = performance.now();
+    queue.submit([encoder.finish()]);
+    await queue.onSubmittedWorkDone();
+    const took = performance.now() - from;
+    rows = Math.min(pixels ? pixels.h * SLOTS : 64, Math.max(8, rows * Math.min(2, Math.max(0.4, TARGET_MS / took))));
   }
 
   async function run() {
@@ -894,27 +1000,16 @@ export async function createPathTracer(host) {
       while (tracing()) {
         const mine = turn;
         if (!startedAt) { startedAt = performance.now(); ready(); }
-        const encoder = device.createCommandEncoder();
-        const pass = encoder.beginComputePass({ label: 'pathtracer.trace' });
-        pass.setPipeline(tracePipe);
-        pass.setBindGroup(0, traceGroup);
-        for (let left = Math.round(rows), k = 0; left > 0 && k < SLOTS && samples < options.samples; k++) {
-          const slice = Math.min(Math.ceil(left / 8) * 8, pixels.h - row);
-          queue.writeBuffer(steps[k].buffer, 0, new Uint32Array([row, samples, seed + samples, 0]));
-          pass.setBindGroup(1, steps[k].group);
-          pass.dispatchWorkgroups(Math.ceil(pixels.w / 8), Math.ceil(slice / 8));
-          left -= slice;
-          row += slice;
-          if (row >= pixels.h) { row = 0; samples++; }
+        if (samples < options.samples) {
+          await rays();
+          if (mine !== turn || !on || gone) continue;
         }
-        pass.end();
-        const from = performance.now();
-        queue.submit([encoder.finish()]);
-        await queue.onSubmittedWorkDone();
-        const took = performance.now() - from;
-        rows = Math.min(pixels ? pixels.h * SLOTS : 64, Math.max(8, rows * Math.min(2, Math.max(0.4, TARGET_MS / took))));
-        if (mine !== turn || !on || gone) continue;
-        const now = performance.now();
+        const net = network(), now = performance.now();
+        if (net && net.denoiser && (samples >= options.samples || samples >= Math.max(options.denoiseStart, cleaned * 4))) {
+          if (await clean(net)) resolve();
+          continue;
+        }
+        if (cleaned) continue;     // the next picture is of the network too
         const due = shown === 0 ? samples >= 4 || (samples > 0 && now - startedAt > 500)
                                 : samples >= options.samples || (samples >= shown * 1.3 && now - shownAt > SHOW_MS);
         if (due) resolve();
@@ -926,15 +1021,16 @@ export async function createPathTracer(host) {
 
   // Samples to picture, and the viewer draws it.
   function resolve() {
-    for (let k = 0; k < passes.length; k++) queue.writeBuffer(passes[k], 0, new Uint32Array([samples, row, k ? 1 << (k - 1) : 1, 0]));
+    const strength = new Uint32Array(new Float32Array([options.denoise ? options.denoiseStrength : 0]).buffer)[0];
+    for (let k = 0; k < passes.length; k++) queue.writeBuffer(passes[k], 0, new Uint32Array([samples, row, k ? 1 << (k - 1) : 1, strength]));
     queue.writeBuffer(exposureBuffer, 0, new Float32Array([options.exposure, 0, 0, 0]));
     const encoder = device.createCommandEncoder();
     const pass = encoder.beginComputePass({ label: 'pathtracer.filter' });
     const dispatch = function (pipe, bind, x, y) { pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(x, y); };
     const x = Math.ceil(pixels.w / 8), y = Math.ceil(pixels.h / 8);
-    dispatch(preparePipe, pixels.prepare, x, y);
-    if (options.denoise) pixels.smooth.forEach(function (bind) { dispatch(smoothPipe, bind, x, y); });
-    const last = options.denoise ? pixels.filtered : pixels.plain;
+    if (!cleaned) dispatch(preparePipe, pixels.prepare, x, y);
+    if (!cleaned && options.denoise) pixels.smooth.forEach(function (bind) { dispatch(smoothPipe, bind, x, y); });
+    const last = cleaned ? pixels.cleaned.finish : options.denoise ? pixels.filtered : pixels.plain;
     dispatch(finishPipe, last[0], x, y);
     dispatch(exposePipe, last[1], 1, 1);
     pass.end();
@@ -978,13 +1074,19 @@ export async function createPathTracer(host) {
       host.redraw();
     },
     setOptions: function (o) {
-      for (const key in options) if (o[key] !== undefined) options[key] = o[key];
+      if (o.denoise !== undefined && o.denoise !== options.denoise) {
+        const before = networks[NETWORKS[options.denoise]];
+        if (before && before.denoiser) before.denoiser.free();
+        cleaned = 0;
+      }
+      Object.assign(options, o);
       if (on && !stale && !viewChanged() && pixels && samples > 0 && !document.hidden) resolve();
     },
-    options: function () { return Object.assign({}, options); },
     // preparing: the trees are not up to date yet. leftOut: triangles that do not fit.
+    // denoised: the samples in the last picture of the network, 0 before the first one.
     state: function () {
-      return { on: on, preparing: on && stale, samples: samples, done: on && !stale && samples >= options.samples,
+      return { on: on, preparing: on && stale, samples: samples, denoised: cleaned,
+               done: on && !stale && samples >= options.samples && (cleaned >= samples || !network()),
                triangles: triCount, objects: count, leftOut: leftOut };
     },
     destroy: function () {

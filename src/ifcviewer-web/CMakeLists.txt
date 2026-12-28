@@ -165,6 +165,9 @@ set_target_properties(IfcViewerPathTracer PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$
 set(IFCVIEWERWEB_STATIC
     "${CMAKE_CURRENT_SOURCE_DIR}/web/ifcviewer.js"
     "${CMAKE_CURRENT_SOURCE_DIR}/web/pathtracer.js"
+    "${CMAKE_CURRENT_SOURCE_DIR}/web/denoiser.js"
+    "${CMAKE_CURRENT_SOURCE_DIR}/web/denoiser.tza"
+    "${CMAKE_CURRENT_SOURCE_DIR}/web/denoiser-small.tza"
     "${CMAKE_CURRENT_SOURCE_DIR}/web/IfcViewerWeb.html"
     "${CMAKE_CURRENT_SOURCE_DIR}/web/embedded.html"
     "${CMAKE_CURRENT_SOURCE_DIR}/web/scripting.html"
@@ -247,6 +250,12 @@ publish_one("${JS}" "IfcViewerWeb.js")
 publish_one("${WASM}" "IfcViewerWeb.wasm")
 publish_one("${HELPER}" "ifcviewer.js")
 publish_one("${TRACER_JS}" "pathtracer.js")
+if(NOT TRACER_JS STREQUAL "")
+    get_filename_component(web "${TRACER_JS}" DIRECTORY)
+    foreach(name denoiser.js denoiser.tza denoiser-small.tza denoiser-LICENSE.txt)
+        publish_one("${web}/${name}" "${name}")
+    endforeach()
+endif()
 publish_one("${TRACER_WASM}" "pathtracer.wasm")
 ]=] @ONLY)
 

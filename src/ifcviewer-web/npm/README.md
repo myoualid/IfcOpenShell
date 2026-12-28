@@ -114,13 +114,40 @@ up to a number of samples:
 
 ```js
 viewer.setRenderMode('rendered');
-viewer.setPathTracing({ samples: 256, bounces: 4, denoise: true, exposure: 1 }); // the defaults
-viewer.pathTracingState(); // { on, preparing, samples, done, triangles, objects, leftOut }
+viewer.setPathTracing({ samples: 256, bounces: 4, roomLight: 1, exposure: 1 }); // the defaults
+viewer.pathTracingState(); // { on, preparing, samples, denoised, done, triangles, objects, leftOut }
 ```
 
+Few models have lamps, so a room would only have the daylight from its windows.
+While the camera is inside, the ceilings therefore give a soft light of their own.
+A ceiling is any surface that faces down, with 1.8 m of free height under it: no
+lamps, spaces or materials are needed. You see the light, not where it comes from.
+The more open sky there is over the camera, the less of it there is, so views from
+outside stay as they are. `roomLight` says how strong it is, and 0 is none.
+
+A picture of few samples has noise. `denoise` says how it goes:
+
+```js
+viewer.setPathTracing({ denoise: 'ai', denoiseStart: 8, denoiseStrength: 1 }); // the defaults
+```
+
+| `denoise` | What it is | Loads |
+| --- | --- | --- |
+| `'ai'` | The neural network of Open Image Denoise, in compute shaders. It cleans the picture at `denoiseStart` samples, at four times as many, and so on, and at the end. | 1.8 MB |
+| `'ai-fast'` | Its small model: about half the work, a little less detail. | 0.6 MB |
+| `'filter'` | A filter that takes a few milliseconds. The two networks use it as well, until their first picture. | nothing |
+| `false` | The samples as they are. | nothing |
+
+`denoiseStrength` mixes the clean picture with the samples: 1 is all clean, 0 is
+all noise. The network runs on the GPU of the viewer, in slices, so the page stays
+smooth. No picture leaves the computer. If its files are missing, or the GPU has
+no memory for it, the filter does the work.
+
 This mode loads `pathtracer.js` and `pathtracer.wasm` on its first use, from the
-directory of `ifcviewer.js`. A copy of the package needs these two files beside
-the others.
+directory of `ifcviewer.js`, and for a network `denoiser.js` and `denoiser.tza` or
+`denoiser-small.tza`. A copy of the package needs these files beside the others.
+The two networks are trained models of Open Image Denoise, under the Apache
+licence 2.0: see `dist/denoiser-LICENSE.txt`.
 
 ## .ifcview format version
 

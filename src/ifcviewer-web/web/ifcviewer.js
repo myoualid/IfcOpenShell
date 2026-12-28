@@ -739,7 +739,7 @@
 
     // The path tracer of the 'rendered' mode, and its options until it is there.
     let tracer = null, tracerLoading = null;
-    const tracing = { samples: 256, bounces: 4, denoise: true, exposure: 1 };
+    const tracing = { samples: 256, bounces: 4, roomLight: 1, denoise: 'ai', denoiseStart: 8, denoiseStrength: 1, exposure: 1 };
 
     // Mirrors SectionCapStyle's defaults in the wasm; setSectionCapStyle merges into it.
     const sectionCapStyle = { hatch: 'diagonal', spacing: 8, lineWidth: 1, color: '#0000008c', fill: null,
@@ -1325,19 +1325,28 @@
       },
 
       // The 'rendered' mode: samples (per pixel; it stops there), bounces (of light),
-      // denoise, exposure (1 = as measured). Takes any subset. The sun is the key
-      // light: setSun aims it, or setShading({ keyDir }).
+      // roomLight (from the ceilings while the eye is inside, as few models have lamps;
+      // 0 = only the daylight), exposure (1 = as measured), and how the noise goes:
+      // denoise ('ai', a neural network; 'ai-fast', a smaller one; 'filter', in no time;
+      // or false), denoiseStart (the samples before the network cleans the first picture:
+      // the filter does it until then) and denoiseStrength (0 .. 1, 1 = all of it). Takes
+      // any subset. The sun is the key light: setSun aims it, or setShading({ keyDir }).
       getPathTracing: function () { return Object.assign({}, tracing); },
       setPathTracing: function (o) {
+        if (o.denoise === true) o = Object.assign({}, o, { denoise: 'ai' });
+        if (o.denoise && !['ai', 'ai-fast', 'filter'].includes(o.denoise)) {
+          throw new Error("unknown denoise: " + o.denoise + " (expected 'ai', 'ai-fast', 'filter' or false)");
+        }
         for (const key in tracing) if (o[key] !== undefined) tracing[key] = o[key];
         if (tracer) tracer.setOptions(tracing);
       },
-      // How far it is: { on, preparing, samples, done, triangles, objects, leftOut }.
-      // preparing: the geometry is on its way. leftOut: triangles of the smallest
+      // How far it is: { on, preparing, samples, denoised, done, triangles, objects,
+      // leftOut }. preparing: the geometry is on its way. denoised: the samples in the
+      // last picture that the network cleaned, 0 before the first one. leftOut: triangles of the smallest
       // things, in a model that is too large for the GPU.
       pathTracingState: function () {
         return tracer ? tracer.state()
-          : { on: false, preparing: tracerLoading !== null, samples: 0, done: false, triangles: 0, objects: 0, leftOut: 0 };
+          : { on: false, preparing: tracerLoading !== null, samples: 0, denoised: 0, done: false, triangles: 0, objects: 0, leftOut: 0 };
       },
 
       // Settings groups. Each get returns an object; each set takes any subset

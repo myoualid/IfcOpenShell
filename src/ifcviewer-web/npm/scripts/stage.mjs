@@ -5,7 +5,8 @@
 // IfcViewerWeb.js (the Emscripten glue) requests IfcViewerWeb.wasm from its own
 // URL directory, so the two are kept side by side. ifcviewer.js is the plain
 // script that wraps the module into the IfcViewer API, and it loads
-// pathtracer.js and pathtracer.wasm from beside itself. dist/build.json records
+// pathtracer.js and pathtracer.wasm from beside itself, and that denoiser.js and
+// the weights of its two networks. dist/build.json records
 // the commit and the .ifcview format version that the wasm reads, because a
 // .ifcview baked at a different format version is refused.
 //
@@ -28,7 +29,8 @@ const SOURCES = {
   'IfcViewerWeb.wasm': join(BUILD_DIR, 'IfcViewerWeb.wasm'),
   'pathtracer.wasm': join(BUILD_DIR, 'pathtracer.wasm'),
   'ifcviewer.js': join(REPO_ROOT, 'src', 'ifcviewer-web', 'web', 'ifcviewer.js'),
-  'pathtracer.js': join(REPO_ROOT, 'src', 'ifcviewer-web', 'web', 'pathtracer.js'),
+  ...Object.fromEntries(['pathtracer.js', 'denoiser.js', 'denoiser.tza', 'denoiser-small.tza', 'denoiser-LICENSE.txt']
+    .map((name) => [name, join(REPO_ROOT, 'src', 'ifcviewer-web', 'web', name)])),
 };
 const LICENSES = ['COPYING', 'COPYING.LESSER'];
 
