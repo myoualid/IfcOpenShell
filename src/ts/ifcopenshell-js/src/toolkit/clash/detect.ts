@@ -15,6 +15,12 @@ export type ClashType = 'protrusion' | 'pierce' | 'collision' | 'clearance';
 export interface ClashModel {
 	id: string;
 	file: File;
+	/**
+	 * the shapes of its elements, if they are there already: a file of
+	 * openShapes(). Then `file` only says which elements are in a group, and no
+	 * shape is built from it. It can be this file itself.
+	 */
+	shapes?: File;
 }
 
 /** One side of a clash set: elements of some models. */
@@ -27,6 +33,8 @@ export interface ClashGroup {
 	 * (openings) are always left out.
 	 */
 	classes: string;
+	/** the GlobalIds of the elements: then `classes` does not count */
+	guids?: string[];
 }
 
 /**
@@ -92,6 +100,9 @@ const TYPES: ClashType[] = [ 'protrusion', 'pierce', 'collision', 'clearance' ];
  * that have a map conversion are tested where it puts them; a file with none
  * is taken to have the same coordinates as the first file that has one.
  *
+ * `geometryLibrary` is the kernel that builds the shapes. The results differ a
+ * little from one kernel to another, because each makes other triangles.
+ *
  * @example
  * ```ts
  * import { readFile } from 'node:fs/promises';
@@ -113,28 +124,40 @@ const TYPES: ClashType[] = [ 'protrusion', 'pierce', 'collision', 'clearance' ];
  * for ( const { a, b, distance } of hits ) console.log( a.name, b.name, distance );
  * ```
  */
-export function detectClashes( models: ClashModel[], set: ClashSet ): ClashDetection {
+export function detectClashes( models: ClashModel[], set: ClashSet, { geometryLibrary = 'opencascade' }: { geometryLibrary?: string } = {} ): ClashDetection {
 
 	const tree = ifcopenshell.geom.createTree( 'opencascade.trianglebvh' )!;
 	const owned: { destroy(): void }[] = [ tree ];
 	try {
 
-		const modelOf = new Map<EntityInstance, string>();
+		const sourceOf = new Map<EntityInstance, { model: string, element: EntityInstance }>(); // by what is tested
 		const groups = ( set.b ? [ set.a, set.b ] : [ set.a ] ).map( ( group ) => ( { ...group, elements: new Set<EntityInstance>(), hasShapes: false } ) );
 		const groupA = groups[ 0 ];
 		const groupB = groups[ 1 ] ?? groupA;
 		let world: Float64Array | undefined;
-		for ( const group of groups ) for ( const { id, file } of models ) {
+		for ( const group of groups ) for ( const { id, file, shapes } of models ) {
 
 			if ( group.models.length && ! group.models.includes( id ) ) continue;
-			const elements = [ ...( group.classes.trim() ? filterElements( file, group.classes ) : file.byType( 'IfcElement' ) ) ].filter( ( element ) => ! element.isA( 'IfcFeatureElement' ) );
-			if ( ! elements.length ) continue;
-			for ( const element of elements ) {
+			const wanted = group.guids && new Set( group.guids );
+			const elements = [ ...( wanted ? file.byType( 'IfcProduct' ).filter( ( { GlobalId } ) => wanted.has( GlobalId ) ) : group.classes.trim() ? filterElements( file, group.classes ) : file.byType( 'IfcElement' ) ) ].filter( ( element ) => ! element.isA( 'IfcFeatureElement' ) );
+			const standIns = shapes && new Map( shapes.byType( 'IfcProduct' ).map( ( element ) => [ element.GlobalId, element ] ) );
+			const tested = elements.flatMap( ( element ) => {
 
-				group.elements.add( element );
-				modelOf.set( element, id );
+				const one = standIns ? standIns.get( element.GlobalId ) : element;
+				if ( ! one ) return []; // nothing is drawn of it
+				group.elements.add( one );
+				if ( standIns && sourceOf.has( one ) ) { // the tree has it already, for group A
 
-			}
+					group.hasShapes = true;
+					return [];
+
+				}
+
+				sourceOf.set( one, { model: id, element } );
+				return [ one ];
+
+			} );
+			if ( ! tested.length ) continue;
 
 			const settings = new Settings();
 			owned.push( settings );
@@ -152,7 +175,7 @@ export function detectClashes( models: ClashModel[], set: ClashSet ): ClashDetec
 
 			}
 
-			const iterator = new Iterator( settings, file, { include: elements.map( ( element ) => element.id() ) } );
+			const iterator = new Iterator( settings, shapes ?? file, { include: tested.map( ( element ) => element.id() ), geometryLibrary: shapes ? 'passthrough' : geometryLibrary } );
 			owned.push( iterator );
 			if ( ! iterator.initialize() ) continue;
 			tree.addIterator( iterator );
@@ -175,13 +198,12 @@ export function detectClashes( models: ClashModel[], set: ClashSet ): ClashDetec
 			const sides = [ [ clash.a(), clash.p1() ], [ clash.b(), clash.p2() ] ] as [ EntityInstance, Vec3 ][];
 			// the tree gives the element that goes into the other first, of whichever group it is
 			if ( ! groupA.elements.has( sides[ 0 ][ 0 ] ) || ! groupB.elements.has( sides[ 1 ][ 0 ] ) ) sides.reverse();
-			const [ sideA, sideB ] = sides.map( ( [ element ] ): ClashSide => ( {
-				guid: element.GlobalId,
-				model: modelOf.get( element )!,
-				ifcClass: element.isA(),
-				name: asString( element.get( 'Name' ) ),
-				storey: asString( getContainer( element, { ifcClass: 'IfcBuildingStorey' } )?.get( 'Name' ) ),
-			} ) );
+			const [ sideA, sideB ] = sides.map( ( [ one ] ): ClashSide => {
+
+				const { model, element } = sourceOf.get( one )!;
+				return { guid: element.GlobalId, model, ifcClass: element.isA(), name: asString( element.get( 'Name' ) ), storey: asString( getContainer( element, { ifcClass: 'IfcBuildingStorey' } )?.get( 'Name' ) ) };
+
+			} );
 			const [ p1, p2 ] = sides.map( ( [ , p ] ) => ( world ? [ 0, 1, 2 ].map( ( r ) => world![ r ] * p[ 0 ] + world![ 4 + r ] * p[ 1 ] + world![ 8 + r ] * p[ 2 ] + world![ 12 + r ] ) as Vec3 : p ) );
 			return { a: sideA, b: sideB, type: TYPES[ clash.type() ], distance: clash.distance(), p1, p2 };
 

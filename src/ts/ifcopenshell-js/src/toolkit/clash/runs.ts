@@ -169,8 +169,8 @@ export function mergeRun( hits: ClashHit[], previous: Clash[], at: string, group
  */
 export function toIfcClashSet( set: ClashSet, clashes: Clash[], paths: Record<string, string> ): IfcClashSet {
 
-	const sources = ( { models, classes }: ClashGroup ): IfcClashSource[] => ( models.length ? models : Object.keys( paths ) )
-		.map( ( id ) => ( { file: paths[ id ], ...( classes.trim() ? { mode: 'i', selector: classes } : { mode: 'a' } ) } ) );
+	const sources = ( { models, classes, guids }: ClashGroup ): IfcClashSource[] => ( models.length ? models : Object.keys( paths ) )
+		.map( ( id ) => ( { file: paths[ id ], ...( guids ? { mode: 'i', selector: guids.join( ', ' ) } : classes.trim() ? { mode: 'i', selector: classes } : { mode: 'a' } ) } ) );
 	return {
 		name: set.name,
 		mode: set.mode,

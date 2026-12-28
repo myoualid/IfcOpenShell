@@ -6,8 +6,9 @@
 
 import { expect, vi } from 'vitest';
 import { init } from 'ifcopenshell';
+import { Iterator, Settings } from 'ifcopenshell/geom';
 import type { File } from 'ifcopenshell';
-import { type ClashDetection, type ClashGroup, type ClashHit, type ClashModel, type ClashSet, type ClashTest, clashKey, detectClashes, mergeRun, smartGroups, toIfcClashSet } from 'ifcopenshell/toolkit/clash';
+import { type ClashDetection, type ClashGroup, type ClashHit, type ClashModel, type ClashSet, type ClashTest, type ElementShape, clashBatches, clashKey, detectClashes, insetShape, mergeRun, openShapes, smartGroups, toIfcClashSet } from 'ifcopenshell/toolkit/clash';
 import { blankIfc, describe, drawWall, it, loadPlugins, modelBytes, openIfc, putDoor } from './_helper';
 
 const INTERSECTION: ClashTest = { mode: 'intersection', tolerance: 0.002, checkAll: true };
@@ -53,6 +54,8 @@ describe( 'detecting clashes', () => {
 		expect( await count( '' ) ).toBe( 6 );
 		expect( await count( 'IfcWall, IfcSlab' ) ).toBe( 2 );
 		expect( await count( 'IfcElement, ! IfcWall' ) ).toBe( 4 );
+		const [ { GlobalId } ] = file.byType( 'IfcWall' );
+		expect( ( await detect( file, INTERSECTION, { ...every, guids: [ GlobalId ] }, of( 'IfcNoSuchClass' ) ) ).elements.a ).toBe( 1 );
 
 	} );
 
@@ -179,6 +182,147 @@ describe( 'detecting clashes', () => {
 			}
 
 		} );
+
+	} );
+
+	it( 'tests shapes that are there already, with the same results', async () => {
+
+		const file = await openIfc( modelBytes( 'window_wall.ifc' ) );
+		await loadPlugins( [ 'kernel', 'opencascade' ], [ 'kernel', 'passthrough' ], [ 'schema', 'ifc4x3_add2' ], [ 'mapping', 'ifc4x3_add2' ] );
+		const [ settings, drawn ] = [ new Settings(), [] as ElementShape[] ];
+		settings.set( 'use-world-coords', true );
+		const iterator = new Iterator( settings, file );
+		if ( iterator.initialize() ) do {
+
+			const shape = iterator.get()!;
+			const geometry = shape.asTriangulationElement()!.geometry();
+			drawn.push( { guid: shape.guid(), ifcClass: shape.type(), name: shape.name(), verts: geometry.vertsBuffer(), faces: geometry.facesBuffer() } );
+
+		} while ( iterator.next() );
+		const told = ( { hits }: ClashDetection ) => hits.map( ( { a, b, type, distance } ) => [ clashKey( { a, b } ), type, distance.toFixed( 6 ), a.name, a.ifcClass, b.name, b.ifcClass ].join() ).sort();
+		const walls = of( 'IfcWall, IfcSlab' );
+		for ( const schema of [ 'IFC4', 'IFC4X3_ADD2' ] as const ) {
+
+			const shapes = openShapes( drawn, schema );
+			for ( const test of [ INTERSECTION, { mode: 'clearance', clearance: 0.05, checkAll: true } ] as ClashTest[] ) {
+
+				const [ built, given, alone ] = [ await detect( file, test ), await detect( [ { id: 'm1', file, shapes } ], test ), await detect( shapes, test ) ];
+				expect( built.hits.length ).toBeGreaterThan( 0 );
+				expect( told( given ) ).toEqual( told( built ) );
+				expect( given.hits[ 0 ]!.a.storey ).toBe( 'My Storey' ); // from the file
+				expect( told( await detect( [ { id: 'm1', file: shapes, shapes } ], test ) ) ).toEqual( told( built ) );
+				expect( alone.elements ).toEqual( given.elements );
+
+			}
+
+			expect( ( await detect( [ { id: 'm1', file, shapes } ], INTERSECTION, walls ) ).elements.a ).toBe( 2 );
+			shapes.destroy();
+
+		}
+
+	} );
+
+	it( 'leaves out what only touches, or overlaps by less than a tolerance', async () => {
+
+		await loadPlugins( [ 'schema', 'ifc4' ], [ 'mapping', 'ifc4' ], [ 'kernel', 'opencascade' ], [ 'kernel', 'passthrough' ] );
+		const box = ( guid: string, x: number, flip = false, up = 0 ): ElementShape => ( { guid, ifcClass: 'IfcWall', name: guid,
+			verts: [ 0, 1, 2, 3, 4, 5, 6, 7 ].flatMap( ( i ) => [ x + ( i & 1 ), up + ( i >> 1 & 1 ) * 3, up + ( i >> 2 ) * 2 ] ),
+			faces: [ [ 0, 2, 1 ], [ 1, 2, 3 ], [ 4, 5, 6 ], [ 5, 7, 6 ], [ 0, 1, 4 ], [ 1, 5, 4 ], [ 2, 6, 3 ], [ 3, 6, 7 ], [ 0, 4, 2 ], [ 2, 4, 6 ], [ 1, 3, 5 ], [ 3, 7, 5 ] ].flatMap( ( [ p, q, r ] ) => flip ? [ p, r, q ] : [ p, q, r ] ) } );
+		for ( const flip of [ false, true ] ) insetShape( box( '', 0, flip ), 0.01 ).forEach( ( value, i ) => expect( value ).toBeCloseTo( [ [ 0.01, 0.99 ], [ 0.01, 2.99 ], [ 0.01, 1.99 ] ][ i % 3 ][ box( '', 0 ).verts[ i ] ? 1 : 0 ], 4 ) );
+		for ( const [ overlap, count ] of [ [ 0, 0 ], [ 0.004, 0 ], [ 0.03, 1 ] ] ) {
+
+			const shapes = openShapes( [ box( '0000000000000000000001', 0 ), box( '0000000000000000000002', 1 - overlap, false, 0.5 ) ].map( ( shape ) => ( { ...shape, verts: insetShape( shape, 0.005 ) } ) ) );
+			expect( ( await detect( [ { id: 'm1', file: shapes, shapes } ], { mode: 'intersection', tolerance: 0, checkAll: true } ) ).hits ).toHaveLength( count );
+			shapes.destroy();
+
+		}
+
+	} );
+
+	it( 'finds the same in parts as at once', async () => {
+
+		await loadPlugins( [ 'schema', 'ifc4' ], [ 'mapping', 'ifc4' ], [ 'kernel', 'opencascade' ], [ 'kernel', 'passthrough' ] );
+		const guidOf = ( place: number ) => String( place ).padStart( 22, '0' );
+		const boxes = Array.from( { length: 60 }, ( _, i ): ElementShape => {
+
+			const [ x, y, z ] = [ 7, 11, 13 ].map( ( step ) => i * step % 17 / 4 ) as [ number, number, number ];
+			const size = i % 9 ? 0.6 : 2.5;
+			return { guid: guidOf( i ), ifcClass: i % 3 ? 'IfcWall' : 'IfcBeam', name: '',
+				verts: [ 0, 1, 2, 3, 4, 5, 6, 7 ].flatMap( ( n ) => [ x + ( n & 1 ) * size, y + ( n >> 1 & 1 ) * size, z + ( n >> 2 ) * size ] ),
+				faces: [ 0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5 ] };
+
+		} );
+		const all = [ ...boxes.keys() ];
+		const beams = all.filter( ( i ) => boxes[ i ]!.ifcClass === 'IfcBeam' );
+		const walls = all.filter( ( i ) => ! beams.includes( i ) );
+		const whole = openShapes( boxes );
+		const models = [ { id: 'm1', file: whole, shapes: whole } ];
+		for ( const test of [ { ...INTERSECTION, tolerance: 0 }, { mode: 'clearance', clearance: 0.3, checkAll: true } ] as ClashTest[] ) for ( const [ a, b, groupA, groupB ] of [ [ all, null, '', '' ], [ beams, walls, 'IfcBeam', 'IfcWall' ], [ all, beams, '', 'IfcBeam' ] ] as [ number[], number[] | null, string, string ][] ) {
+
+			const once = await detect( models, test, of( groupA ), b && of( groupB ) );
+			expect( once.hits.length ).toBeGreaterThan( 5 );
+			for ( const triangles of [ 1, 100, 1e6 ] ) {
+
+				const parts = clashBatches( boxes, a, b, { within: test.mode === 'clearance' ? test.clearance : 0, triangles } );
+				expect( parts.length > 3 ).toBe( triangles < 1000 );
+				const found = [];
+				for ( const part of parts ) {
+
+					const places = [ ...new Set( [ ...part.a, ...part.b ] ) ];
+					if ( triangles === 100 ) expect( places.length * 12 ).toBeLessThanOrEqual( 100 );
+					const shapes = openShapes( places.map( ( i ) => boxes[ i ]! ) );
+					const [ sideA, sideB ] = [ part.a, part.b ].map( ( side ) => ( { ...every, guids: side.map( guidOf ) } ) );
+					found.push( ...( await detect( [ { id: 'm1', file: shapes, shapes } ], test, sideA, sideB ) ).hits );
+					shapes.destroy();
+
+				}
+
+				const told = ( hits: ClashHit[] ) => [ ...new Set( hits.map( ( hit ) => `${ clashKey( hit ) } ${ hit.distance.toFixed( 6 ) }` ) ) ].sort();
+				expect( told( found ) ).toEqual( told( once.hits ) );
+
+			}
+
+		}
+
+		whole.destroy();
+
+	} );
+
+	it( 'gives a very large shape one part with many of its neighbours', () => {
+
+		const slab = { verts: [ 0, 0, 0, 100, 1, 1 ], faces: Array<number>( 3000 ).fill( 0 ) }; // 1,000 triangles
+		const pipes = Array.from( { length: 100 }, ( _, i ) => ( { verts: [ i, 0, 0.5, i + 0.5, 1, 2 ], faces: Array<number>( 30 ).fill( 0 ) } ) ); // of 10
+		const parts = clashBatches( [ slab, ...pipes ], [ 0, ...pipes.keys() ], null, { triangles: 20 } );
+		expect( parts.length ).toBeLessThan( 3 );
+
+	} );
+
+	it( 'keeps the names of shapes, and has a proxy for a class that the schema does not know', async () => {
+
+		await loadPlugins( [ 'schema', 'ifc4' ] );
+		const [ verts, faces ] = [ [ 0, 0, 0, 1e-7, 0, 0, 0, - 2.5, 1e21 ], [ 0, 1, 2 ] ];
+		const shapes = openShapes( [
+			{ guid: '0000000000000000000001', ifcClass: 'IfcDoor', name: "L'entrée \\ 門 😀", verts, faces },
+			{ guid: '0000000000000000000002', ifcClass: 'IfcBearing', name: '', verts, faces },
+			{ guid: '', ifcClass: 'IfcWall', name: 'No GlobalId', verts, faces },
+			{ guid: '0000000000000000000003', ifcClass: 'IfcWall', name: 'No shape', verts: [], faces: [] },
+			{ guid: '0000000000000000000004', ifcClass: 'IfcWall', name: 'No surface', verts: [ 0, 0, 0, 1, 0, 0, 0, 0, 0 ], faces: [ 0, 1, 2 ] },
+		] );
+		expect( shapes.byType( 'IfcProduct' ).map( ( element ) => [ element.isA(), element.GlobalId, element.Name ] ).sort( ( a, b ) => a[ 1 ].localeCompare( b[ 1 ] ) ) ).toEqual( [ [ 'IfcDoor', '0000000000000000000001', "L'entrée \\ 門 😀" ], [ 'IfcBuildingElementProxy', '0000000000000000000002', '' ] ] );
+		expect( shapes.byType( 'IfcCartesianPointList3D' )[ 0 ]!.CoordList ).toEqual( [ [ 0, 0, 0 ], [ 1e-7, 0, 0 ], [ 0, - 2.5, 1e21 ] ] );
+		shapes.destroy();
+
+	} );
+
+	it( 'builds the shapes with the kernel that it is asked for', async () => {
+
+		await loadPlugins( [ 'kernel', 'manifold' ], [ 'tree', 'opencascade.trianglebvh' ] );
+		const file = await blankIfc();
+		drawWall( file, [ 0, 0 ], [ 5, 0 ] );
+		drawWall( file, [ 2, - 2 ], [ 2, 2 ] );
+		const [ { distance } ] = detectClashes( [ { id: 'm1', file } ], setOf( INTERSECTION ), { geometryLibrary: 'hybrid-manifold-opencascade' } ).hits;
+		expect( distance ).toBeCloseTo( 0.2, 6 );
+		expect( () => detectClashes( [ { id: 'm1', file } ], setOf( INTERSECTION ), { geometryLibrary: 'no-such-kernel' } ) ).toThrow();
 
 	} );
 
