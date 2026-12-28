@@ -39,7 +39,7 @@ const isSame = ( a: EntityInstance | null, b: EntityInstance | null ): boolean =
 	&& JSON.stringify( a.getInfo( { recursive: true, includeIdentifier: false } ) ) === JSON.stringify( b.getInfo( { recursive: true, includeIdentifier: false } ) );
 
 /** Some numbers that tell the shape of each element, by GlobalId. */
-function summariseShapes( file: File, elements: EntityInstance[] ): Map<string, object> {
+function summariseShapes( file: File, elements: EntityInstance[], geometryLibrary?: string ): Map<string, object> {
 
 	const settings = new Settings();
 	settings.set( 'disable-boolean-result', true );
@@ -51,7 +51,7 @@ function summariseShapes( file: File, elements: EntityInstance[] ): Map<string, 
 		...file.byTypeExclSubtypes( 'IfcGeometricRepresentationContext' ).filter( ( context ) => context.ContextType === 'Model' ),
 	];
 	if ( contexts.length ) settings.set( 'context-ids', contexts.map( ( context ) => context.id() ) );
-	const iterator = new Iterator( settings, file, { include: elements.map( ( element ) => element.id() ), geometryLibrary: loadedKernel() } );
+	const iterator = new Iterator( settings, file, { include: elements.map( ( element ) => element.id() ), geometryLibrary } );
 	const shapes = new Map<string, object>();
 	if ( iterator.initialize() ) do {
 
@@ -86,7 +86,8 @@ function summariseShapes( file: File, elements: EntityInstance[] ): Map<string, 
  * With `isShallow`, the default, it stops at the first change of an element.
  * `relationships` tells what to compare: attributes and geometry by default.
  * The geometry needs a kernel plugin and the mapping of the schema of each
- * file. `filterElements` is a selector query: `IfcWall` compares only walls.
+ * file: `geometryLibrary`, or else OpenCASCADE if it is loaded. `filterElements`
+ * is a selector query: `IfcWall` compares only walls.
  *
  * @example
  * ```ts
@@ -100,9 +101,9 @@ function summariseShapes( file: File, elements: EntityInstance[] ): Map<string, 
  * for ( const [ guid, changes ] of Object.entries( changed ) ) console.log( guid, changes );   // { attributes_changed: true }
  * ```
  */
-export function diff( oldFile: File, newFile: File, options: { relationships?: Relationship[], isShallow?: boolean, filterElements?: string } = {} ): FileDiff {
+export function diff( oldFile: File, newFile: File, options: { relationships?: Relationship[], isShallow?: boolean, filterElements?: string, geometryLibrary?: string } = {} ): FileDiff {
 
-	const { isShallow = true, filterElements: query } = options;
+	const { isShallow = true, filterElements: query, geometryLibrary = loadedKernel() } = options;
 	const relationships: Relationship[] = options.relationships?.length ? options.relationships : [ 'attributes', 'geometry' ];
 	const precision: number = newFile.byType( 'IfcGeometricRepresentationContext' ).find( ( context ) => context.ContextType === 'Model' )?.Precision || 1e-4;
 	const [ oldGuids, newGuids ] = [ oldFile, newFile ].map( ( file ) => new Set<string>( ( query
@@ -166,8 +167,8 @@ export function diff( oldFile: File, newFile: File, options: { relationships?: R
 
 	if ( pairs.length ) {
 
-		const oldShapes = summariseShapes( oldFile, pairs.map( ( [ old ] ) => old ) );
-		const newShapes = summariseShapes( newFile, pairs.map( ( [ , now ] ) => now ) );
+		const oldShapes = summariseShapes( oldFile, pairs.map( ( [ old ] ) => old ), geometryLibrary );
+		const newShapes = summariseShapes( newFile, pairs.map( ( [ , now ] ) => now ), geometryLibrary );
 		for ( const guid of new Set( [ ...oldShapes.keys(), ...newShapes.keys() ] ) ) {
 
 			if ( deepDiff( oldShapes.get( guid ) ?? null, newShapes.get( guid ) ?? null, 1e-5 ) ) report( guid, { geometry_changed: true } );
