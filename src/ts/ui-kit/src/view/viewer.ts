@@ -42,7 +42,7 @@ export interface Viewer {
 	draw( ids: readonly string[] | null, shapes: readonly Shape[] ): Promise<void>;
 }
 
-const DIST = 'https://cdn.jsdelivr.net/npm/@aeco-dev/viewer@0.0.2-horsepower/dist/';
+const DIST = 'https://cdn.jsdelivr.net/npm/@aeco-dev/viewer@0.0.3-horsepower/dist/';
 const HAZE = '#e4e9ed'; // the background, which is what the fog ends in
 const GRID = [ 0.45, 0.5, 0.56 ];
 const DEGREES = 180 / Math.PI;
