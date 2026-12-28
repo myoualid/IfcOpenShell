@@ -50,6 +50,18 @@ const at = (page, places) => page.evaluate(async (places) => {
   return out;
 }, places);
 
+test('boxesOf gives the box of each object as it was loaded', async ({ page }) => {
+  const { errors, ids: [a, b, c] } = await open(page);
+  const boxes = (ids) => page.evaluate((ids) => window.viewer.boxesOf(ids), ids);
+  const box = (x) => ({ min: [x - .5, -.5, 0], max: [x + .5, .5, 0] });
+  expect(await boxes([b, a, 999999, c])).toEqual([box(10), box(0), null, box(20)]);
+  await pose(page, [a], [shift(0, 5, 0)]);
+  await page.evaluate((id) => window.viewer.removeObjects(id), c);
+  expect(await boxes([a, c])).toEqual([box(0), null]);
+  expect(await boxes([])).toEqual([]);
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
 test('poses put many objects in place in one call, and clearPoses puts them back', async ({ page }) => {
   const { errors, ids: [a, b, c] } = await open(page);
   expect(await at(page, [[0, 0], [10, 0], [20, 0]])).toEqual([a, b, c]);

@@ -2095,6 +2095,20 @@
         return withIdArray(ids, function (ptr, n) { return Module._ifcv_volume_c(ptr, n); });
       },
 
+      // The box around each object, as { min, max } in world coordinates, or null for
+      // an object that is not there. It is where the object was loaded: setPoses(),
+      // setRotation() and setOffset() do not change it.
+      boxesOf: function (x) {
+        const ids = resolveIds(x);
+        const numbers = withIdArray(ids, function (ptr, n) {
+          return readFloats(function (out) { Module._ifcv_boxes_c(ptr, n, out); }, n * 6);
+        });
+        return ids.map(function (_, i) {
+          const [min, max] = [numbers.slice(i * 6, i * 6 + 3), numbers.slice(i * 6 + 3, i * 6 + 6)];
+          return min[0] <= max[0] ? { min: min, max: max } : null;
+        });
+      },
+
       // Pin `el` on the survey marker (the false origin, viewer 0, 0, 0). It
       // stays hidden until the marker is clicked; another click on it, or a
       // click anywhere else on the canvas, hides it again. The text is the

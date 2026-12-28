@@ -986,6 +986,24 @@ bool ViewportCore::computeObjectAabb(uint32_t object_id,
     return true;
 }
 
+void ViewportCore::computeObjectAabbs(const std::uint32_t* object_ids, std::size_t count, float* out) const {
+    for (std::size_t i = 0; i < count; ++i) {
+        float* mn = out + i * 6;
+        float* mx = mn + 3;
+        std::fill(mn, mx, std::numeric_limits<float>::infinity());
+        std::fill(mx, mx + 3, -std::numeric_limits<float>::infinity());
+        if (visibility_.isRemoved(object_ids[i])) continue;
+        for (const auto& [session_model_id, m] : models_gpu_) {
+            const auto it = m.object_id_to_instance.find(object_ids[i]);
+            if (it == m.object_id_to_instance.end()) continue;
+            const InstanceInfo& inst = m.instances[it->second];
+            std::copy(inst.world_aabb_min, inst.world_aabb_min + 3, mn);
+            std::copy(inst.world_aabb_max, inst.world_aabb_max + 3, mx);
+            break;  // object_id is globally unique
+        }
+    }
+}
+
 // |det| of the 3×3 linear part of a column-major double[16] placement
 // matrix. Picks up uniform scale + mirror so a 2× clone of a 1m³ mesh
 // reports 8m³. Used by the volume readout below.

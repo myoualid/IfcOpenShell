@@ -672,6 +672,11 @@ public:
     bool computeObjectAabb(uint32_t object_id,
                            Eigen::Vector3f& mn, Eigen::Vector3f& mx) const;
 
+    // The same box for many objects at once, 6 floats each: the least corner,
+    // then the greatest. An object that is not there, or was removed, gets a
+    // box with the least corner over the greatest.
+    void computeObjectAabbs(const std::uint32_t* object_ids, std::size_t count, float* out) const;
+
     // Sum of mesh-local volumes (m³) of every instance whose object_id
     // is in `object_ids`. Each instance is scaled by |det(placement_3x3)|
     // to pick up mapped-item scale/mirror; signed-tetrahedra absolute

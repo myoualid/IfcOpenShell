@@ -1217,6 +1217,11 @@ extern "C" EMSCRIPTEN_KEEPALIVE double ifcv_volume_c(const std::uint32_t* ids, i
     return g_app->core.volumeOfObjects(std::vector<std::uint32_t>(ids, ids + n));
 }
 
+// The boxes of n objects, 6 floats each: see ViewportCore::computeObjectAabbs.
+extern "C" EMSCRIPTEN_KEEPALIVE void ifcv_boxes_c(const std::uint32_t* ids, int n, float* out) {
+    if (g_app && g_app->ready && n > 0) g_app->core.computeObjectAabbs(ids, std::size_t(n), out);
+}
+
 // CSS pixels of a world point on the canvas, y down. Returns 0 when the point
 // is behind the camera. World (0,0,0) is the axes intersection. The survey
 // point is the false origin in metres, so a host pins its readout there.
