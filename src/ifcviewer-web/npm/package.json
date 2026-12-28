@@ -1,6 +1,6 @@
 {
   "name": "@aeco-dev/viewer",
-  "version": "0.0.2-horsepower",
+  "version": "0.0.3-horsepower",
   "description": "WebGPU IFC viewer for the browser, built from the AECO fork of IfcOpenShell",
   "license": "LGPL-3.0-or-later",
   "repository": {
