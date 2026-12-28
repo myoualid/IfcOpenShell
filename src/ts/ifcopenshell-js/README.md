@@ -139,7 +139,9 @@ editQtos(file, quantify(file, file.byType('IfcWall'), IFC4QtoBaseQuantities));
 
 [`examples/threejs.html`](./examples/threejs.html) and [`examples/babylon.html`](./examples/babylon.html) load `ifcopenshell` and `@ifcopenshell/wasm` from the jsDelivr CDN. Serve `src/ts` over HTTP and open either page.
 
-[`examples/ifcviewer`](./examples/ifcviewer) is a full viewer and editor. It imports its packages by name, and its `deps.js` says where they are: in `vendor/`, with local builds. `examples/ifcviewer-npm` is the same page with the packages of npm. `node scripts/link-ifcviewer.mjs` completes both folders, and `node scripts/serve.mjs` opens the first one.
+[`examples/ifcviewer`](./examples/ifcviewer) is a full viewer and editor. It imports its packages by name, and its `deps.js` says where they are: in `vendor/build`, which has links to the folders where the builds are made, so the page always has the last builds. `examples/ifcviewer-npm` is the same page with the packages of npm. `node scripts/link-ifcviewer.mjs` makes the links, once, and `node scripts/serve.mjs` opens the first page. For a web host, `node scripts/link-ifcviewer.mjs ship` writes both pages with their builds to `examples/ship`.
+
+Look › Look settings has the looks of that page: Plain, Shaded, Sharp edges, Technical, Clay, Daylight and Showroom. Each option of a look can be changed there.
 
 ## Documentation
 
