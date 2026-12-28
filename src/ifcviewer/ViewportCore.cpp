@@ -1146,6 +1146,8 @@ struct FrameUniforms {
     atmosphere:       vec4<f32>,
     atmosphere_color: vec4<f32>,
     atmosphere_bg:    vec4<f32>,
+    // Part of the ground that shadows can reach: least x and y, most x and y.
+    ground_rect:      vec4<f32>,
 };
 
 // Returns true if `world` lies on the positive (clipped-away) side of any
@@ -2013,12 +2015,11 @@ struct VsOutGround {
 @vertex
 fn vs_ground(@builtin(vertex_index) vid: u32) -> VsOutGround {
     var corners = array<vec2<f32>, 6>(
-        vec2<f32>(-1.0, -1.0), vec2<f32>(1.0, -1.0), vec2<f32>(1.0, 1.0),
-        vec2<f32>(-1.0, -1.0), vec2<f32>(1.0, 1.0), vec2<f32>(-1.0, 1.0));
-    let g = u_frame.ground_params;
-    let xy = u_frame.ground_center.xy + corners[vid] * g.z;
+        vec2<f32>(0.0, 0.0), vec2<f32>(1.0, 0.0), vec2<f32>(1.0, 1.0),
+        vec2<f32>(0.0, 0.0), vec2<f32>(1.0, 1.0), vec2<f32>(0.0, 1.0));
+    let xy = mix(u_frame.ground_rect.xy, u_frame.ground_rect.zw, corners[vid]);
     var out: VsOutGround;
-    out.world_pos = vec3<f32>(xy, g.y);
+    out.world_pos = vec3<f32>(xy, u_frame.ground_params.y);
     out.clip_pos  = u_frame.view_proj * vec4<f32>(out.world_pos, 1.0);
     return out;
 }
@@ -2619,6 +2620,23 @@ void ViewportCore::updateFrameUniforms() {
         u.ground_params[3] = std::clamp(ground_settings_.opacity, 0.0f, 1.0f);
         u.ground_center[0] = 0.5f * (mn[0] + mx[0]);
         u.ground_center[1] = 0.5f * (mn[1] + mx[1]);
+        // Shadows reach the ground only from what casts them to where the sun
+        // carries them, so the rest of the disc is not drawn: looking for a
+        // shadow costs more than any other pixel of the frame.
+        const float* L = u.light_dir;
+        const float blur = (u.shadow_bias[3] * float(shadow_size_) + u.shadow_params[3] + 4.0f) * shadow_texel_world_;
+        for (int i = 0; i < 2; ++i) {
+            float least = u.ground_center[i] - u.ground_params[2];
+            float most  = u.ground_center[i] + u.ground_params[2];
+            if (L[2] > 0.0f) {
+                const float low  = L[i] / L[2] * std::max(shadow_casters_min_[2] - u.ground_params[1], 0.0f);
+                const float high = L[i] / L[2] * std::max(shadow_casters_max_[2] - u.ground_params[1], 0.0f);
+                least = std::max(least, shadow_casters_min_[i] - std::max(low, high) - blur / L[2]);
+                most  = std::min(most, shadow_casters_max_[i] - std::min(low, high) + blur / L[2]);
+            }
+            u.ground_rect[i]     = least;
+            u.ground_rect[i + 2] = std::max(least, most);
+        }
         u.ground_center[2] = sky_settings_.haze > 0.0f ? 1.0f / sky_settings_.haze : 0.0f;
     }
 
@@ -7209,7 +7227,7 @@ bool ViewportCore::selectionOutlineActive() const {
         && sel_mask_pipeline_ && sel_outline_pipeline_ && sel_mask_view_;
 }
 
-void ViewportCore::encodeSelectionMaskPass(WGPUCommandEncoder enc) {
+void ViewportCore::encodeSelectionMaskPass(WGPUCommandEncoder enc, const Eigen::Matrix4f& vp) {
     if (!selectionOutlineActive() || !depth_view_ || !frame_bind_group_) return;
 
     WGPURenderPassColorAttachment color = {};
@@ -7239,14 +7257,54 @@ void ViewportCore::encodeSelectionMaskPass(WGPUCommandEncoder enc) {
     wgpuRenderPassEncoderSetPipeline(pass, sel_mask_pipeline_);
     wgpuRenderPassEncoderSetBindGroup(pass, 0, frame_bind_group_, 0, nullptr);
 
-    // Same draw stream as the main pass, opaque and transparent together —
-    // a selected element that happens to be translucent still gets a halo.
+    // The draw stream of the main pass, opaque and transparent together (a
+    // selected element that happens to be translucent still gets a halo), but
+    // only the draws of selected objects: the rest of the model would go
+    // through the vertex stage only for fs_mask to discard it. A gap of at most
+    // this many vertices is drawn along, which costs less than another call.
+    constexpr std::uint32_t kGapVertices = 4096;
+    // What they cover of the picture, in clip space, for the outline.
+    float* cover = sel_cover_;
+    cover[0] = cover[1] = 1.0f;
+    cover[2] = cover[3] = -1.0f;
+    auto addToCover = [&](const ModelGpuData::CullInstance& inst) {
+        float mn[3], mx[3];
+        std::copy(inst.aabb_min, inst.aabb_min + 3, mn);
+        std::copy(inst.aabb_max, inst.aabb_max + 3, mx);
+        if (isMoved(inst.object_id)) movedBounds(inst.object_id, inst.aabb_min, inst.aabb_max, mn, mx);
+        for (int i = 0; i < 8; ++i) {
+            const Eigen::Vector4f p = vp * Eigen::Vector4f((i & 1) ? mx[0] : mn[0], (i & 2) ? mx[1] : mn[1],
+                                                           (i & 4) ? mx[2] : mn[2], 1.0f);
+            const bool behind = p.w() <= 1e-4f;   // the box reaches past the eye: all of the picture
+            for (int k = 0; k < 2; ++k) {
+                cover[k]     = std::min(cover[k], behind ? -1.0f : p[k] / p.w());
+                cover[k + 2] = std::max(cover[k + 2], behind ? 1.0f : p[k] / p.w());
+            }
+        }
+    };
     for (const auto& [session_model_id, m] : models_gpu_) {
         if (!m.drawable()) continue;
         for (const auto& c : m.chunks) {
             if (!c.bind_group || c.total_visible_vertices == 0) continue;
-            wgpuRenderPassEncoderSetBindGroup(pass, 1, c.bind_group, 0, nullptr);
-            wgpuRenderPassEncoderDraw(pass, c.total_visible_vertices, 1, 0, 0);
+            const auto& start = c.prefix_sums_scratch;   // first vertex of each draw, then the total
+            std::uint32_t from = 0, to = 0;              // the vertices of the next call
+            auto draw = [&] {
+                if (to == from) return;
+                wgpuRenderPassEncoderSetBindGroup(pass, 1, c.bind_group, 0, nullptr);
+                wgpuRenderPassEncoderDraw(pass, to - from, 1, from, 0);
+            };
+            for (std::size_t i = 0; i < c.visible_draws_scratch.size(); ++i) {
+                const auto& inst = m.cull_instances[c.visible_draws_scratch[i].instance_idx];
+                const std::uint32_t id = inst.object_id;
+                if (id >= selection_flags_scratch_.size() || (selection_flags_scratch_[id] & 1u) == 0u) continue;
+                addToCover(inst);
+                if (to == from || start[i] - to > kGapVertices) {
+                    draw();
+                    from = start[i];
+                }
+                to = start[i + 1];
+            }
+            draw();
         }
     }
 
@@ -7268,6 +7326,20 @@ void ViewportCore::encodeSelectionOutlinePass(WGPUCommandEncoder enc,
     u.outer_color[2] = 0.04f; u.outer_color[3] = 0.85f;
     u.inner_radius   = 2.0f * dpr;
     u.outer_radius   = 3.0f * dpr;
+
+    // Only where the selection is, and the halo around it.
+    const float reach = u.outer_radius + 2.0f;
+    const float w = float(sel_mask_w_), h = float(sel_mask_h_);
+    const float x0 = std::max(std::floor((sel_cover_[0] * 0.5f + 0.5f) * w - reach), 0.0f);
+    const float y0 = std::max(std::floor((0.5f - sel_cover_[3] * 0.5f) * h - reach), 0.0f);
+    const float x1 = std::min(std::ceil((sel_cover_[2] * 0.5f + 0.5f) * w + reach), w);
+    const float y1 = std::min(std::ceil((0.5f - sel_cover_[1] * 0.5f) * h + reach), h);
+    if (!(x0 < x1 && y0 < y1)) return;
+    auto drawThere = [&](WGPURenderPassEncoder pass) {
+        wgpuRenderPassEncoderSetScissorRect(pass, std::uint32_t(x0), std::uint32_t(y0),
+                                            std::uint32_t(x1 - x0), std::uint32_t(y1 - y0));
+        wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+    };
     wgpuQueueWriteBuffer(queue_, sel_outline_uniform_buffer_, 0, &u, sizeof(u));
 
     if (!sel_dilate_bind_group_) {
@@ -7315,7 +7387,7 @@ void ViewportCore::encodeSelectionOutlinePass(WGPUCommandEncoder enc,
         WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &pass_desc);
         wgpuRenderPassEncoderSetPipeline(pass, sel_dilate_h_pipeline_);
         wgpuRenderPassEncoderSetBindGroup(pass, 0, sel_dilate_bind_group_, 0, nullptr);
-        wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+        drawThere(pass);
         wgpuRenderPassEncoderEnd(pass);
         wgpuRenderPassEncoderRelease(pass);
     }
@@ -7335,7 +7407,7 @@ void ViewportCore::encodeSelectionOutlinePass(WGPUCommandEncoder enc,
         WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &pass_desc);
         wgpuRenderPassEncoderSetPipeline(pass, sel_outline_pipeline_);
         wgpuRenderPassEncoderSetBindGroup(pass, 0, sel_outline_bind_group_, 0, nullptr);
-        wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+        drawThere(pass);
         wgpuRenderPassEncoderEnd(pass);
         wgpuRenderPassEncoderRelease(pass);
     }
@@ -9409,6 +9481,16 @@ inline float srgbToLinear(float c) {
 
 } // namespace
 
+bool ViewportCore::cameraMoved() const {
+    return has_prev_camera_
+        && (camera_target_[0] != prev_camera_target_[0]
+         || camera_target_[1] != prev_camera_target_[1]
+         || camera_target_[2] != prev_camera_target_[2]
+         || camera_distance_  != prev_camera_distance_
+         || camera_yaw_deg_   != prev_camera_yaw_deg_
+         || camera_pitch_deg_ != prev_camera_pitch_deg_);
+}
+
 void ViewportCore::cullScene(const Eigen::Matrix4f& vp_this_frame, float focal_px,
                              bool interactive) {
     Stopwatch cull_timer;
@@ -9443,19 +9525,14 @@ void ViewportCore::cullScene(const Eigen::Matrix4f& vp_this_frame, float focal_p
     HizOccludedFn hiz_occluded;
     if (interactive) {
         // Motion detection.
-        const bool camera_moved = has_prev_camera_
-            && (camera_target_[0] != prev_camera_target_[0]
-             || camera_target_[1] != prev_camera_target_[1]
-             || camera_target_[2] != prev_camera_target_[2]
-             || camera_distance_  != prev_camera_distance_
-             || camera_yaw_deg_   != prev_camera_yaw_deg_
-             || camera_pitch_deg_ != prev_camera_pitch_deg_);
+        const bool camera_moved = cameraMoved();
         if (camera_moved) {
             motion_cull_latched_ = true;
             motion_hold_timer_.start();
         } else if (motion_cull_latched_
                    && motion_hold_timer_.elapsed() >= kMotionHoldMs) {
             motion_cull_latched_ = false;
+            if (shadow_coarse_) host_->requestFrame();   // for the small casters
         }
         // While the latch holds with the camera still, keep frames coming so
         // the expiry actually happens and the fine-threshold re-cull runs —
@@ -9804,7 +9881,7 @@ int ViewportCore::encodeScene(WGPUCommandEncoder enc, WGPUTextureView view,
     // Selection coverage, while the main pass's depth is still current. The
     // halo itself composites AFTER the edge pass, so the edge multiply does
     // not darken it.
-    encodeSelectionMaskPass(enc);
+    encodeSelectionMaskPass(enc, vp_this_frame);
 
     // Edge silhouette + HiZ resolve, before the surface-targeted overlays.
     if (edges_enabled_ && edge_settings_.mode == EdgeMode::Depth) encodeEdgePass(enc, view);

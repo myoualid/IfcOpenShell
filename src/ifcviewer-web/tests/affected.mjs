@@ -29,7 +29,7 @@ const OPT_IN = ['bench.spec.mjs'];   // runs only when named or changed
 
 // Files with their own specs. Paths are relative to the repository root.
 const AREAS = [
-  [/^src\/ifcviewer\/(GpuKit\.h|Viewport(Oit|Shadow|Post|Sky|Fog)\.cpp)$/, ['features', 'snapshot', 'background']],
+  [/^src\/ifcviewer\/(GpuKit\.h|Viewport(Oit|Shadow|Post|Sky|Fog)\.cpp)$/, ['features', 'snapshot', 'background', 'frame-cost']],
   [/^src\/ifcviewer\/ViewportSnapshot\.cpp$/, ['snapshot', 'background']],
   [/^src\/ifcviewer\/(MeasureReadout|LengthMeasurement)\./, ['measure']],
   [/^src\/ifcviewer\/(AxisIndicator|Grid|OriginAxes)[^/]*$/, ['axis', 'snapshot']],

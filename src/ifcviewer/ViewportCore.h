@@ -111,6 +111,7 @@ struct FrameUniforms {
     float atmosphere[4];       // xyz = planet centre (world), w = radius; 0 = off
     float atmosphere_color[4]; // rgb = linear haze colour, w = thickness (m)
     float atmosphere_bg[4];    // rgb = linear background colour, w = strength
+    float ground_rect[4];      // part of the ground that shadows can reach: least x and y, most x and y
 };
 static_assert(sizeof(FrameUniforms)
                   == 16 * sizeof(float)
@@ -123,7 +124,7 @@ static_assert(sizeof(FrameUniforms)
                    + 4 * 4 * sizeof(float)
                    + 16 * sizeof(float)
                    + 3 * 4 * sizeof(float)
-                   + 3 * 4 * sizeof(float),
+                   + 4 * 4 * sizeof(float),
               "FrameUniforms must match WGSL layout");
 
 class ViewportCore {
@@ -1188,7 +1189,7 @@ public:
     // Coverage pass: draws the selection into the mask, depth-tested against
     // the main pass's z so only visible surface contributes. Must be encoded
     // after the main pass and before encodeSelectionOutlinePass.
-    void encodeSelectionMaskPass(WGPUCommandEncoder enc);
+    void encodeSelectionMaskPass(WGPUCommandEncoder enc, const Eigen::Matrix4f& vp);
 
     // Dilate the mask and composite the halo onto the resolved surface.
     // `dpr` scales the ring widths so they hold their apparent size on a
@@ -1945,6 +1946,8 @@ private:
     float               shadow_depth_bias_       = 0.0f;
     float               shadow_scene_min_[3]     = {};
     float               shadow_scene_max_[3]     = {};
+    Eigen::Vector3f     shadow_casters_min_      = Eigen::Vector3f::Zero();
+    Eigen::Vector3f     shadow_casters_max_      = Eigen::Vector3f::Zero();
     GroundSettings      ground_settings_;
     SkySettings         sky_settings_;
     AtmosphereSettings  atmosphere_settings_;
@@ -2002,9 +2005,12 @@ private:
     // dirty when the scene, the light or the settings changed since the last
     // map. Called from updateFrameUniforms.
     void updateShadowState();
+    void visibleBounds(Eigen::Vector3f& mn, Eigen::Vector3f& mx) const;   // of every visible instance
     void updateViewShadowState(const Eigen::Vector3f& light_dir, std::vector<float> key);
     bool aabbInShadowBox(const float* mn, const float* mx) const;
     bool shadow_view_fit_ = false;   // the current map is fitted to the view
+    bool shadow_coarse_   = false;   // it lacks the small casters: drawn while the camera moved
+    float shadow_min_radius_ = 0.0f; // casters below this radius (m) are left out of the map
     // Draw the map when the scene or the light changed since the last one.
     void encodeShadowPassIfDirty(WGPUCommandEncoder enc);
     void ensureAoTextures(int w, int h);
@@ -2034,6 +2040,7 @@ private:
         float _pad0;
         float _pad1;
     };
+    float               sel_cover_[4]                = {};   // of the picture: least x and y, most x and y (clip space)
     WGPURenderPipeline  sel_mask_pipeline_           = nullptr;
     WGPUTexture         sel_mask_msaa_texture_       = nullptr;
     WGPUTextureView     sel_mask_msaa_view_          = nullptr;
@@ -2440,6 +2447,7 @@ private:
     // has been still for kMotionHoldMs, so a drag degrades once at its
     // start and restores once, shortly after it ends.
     static constexpr int kMotionHoldMs = 250;
+    bool      cameraMoved() const;   // since the last frame
     bool      motion_cull_latched_ = false;
     Stopwatch motion_hold_timer_;
 

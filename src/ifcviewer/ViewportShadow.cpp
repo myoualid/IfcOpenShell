@@ -146,6 +146,22 @@ void ViewportCore::ensureShadowTexture(int size) {
     if (frame_bind_group_) buildFrameBindGroup();
 }
 
+void ViewportCore::visibleBounds(Eigen::Vector3f& mn, Eigen::Vector3f& mx) const {
+    mn = Eigen::Vector3f::Constant(std::numeric_limits<float>::infinity());
+    mx = -mn;
+    for (const auto& [id, m] : models_gpu_) {
+        if (!m.drawable()) continue;
+        for (const auto& ci : m.cull_instances) {
+            if (visibility_.isHidden(ci.object_id)) continue;
+            Eigen::Vector3f lo(ci.aabb_min[0], ci.aabb_min[1], ci.aabb_min[2]);
+            Eigen::Vector3f hi(ci.aabb_max[0], ci.aabb_max[1], ci.aabb_max[2]);
+            if (isMoved(ci.object_id)) movedBounds(ci.object_id, ci.aabb_min, ci.aabb_max, lo.data(), hi.data());
+            mn = mn.cwiseMin(lo);
+            mx = mx.cwiseMax(hi);
+        }
+    }
+}
+
 void ViewportCore::updateShadowState() {
     if (!shadow_settings_.enabled || !shadow_pipeline_) return;
     ensureShadowTexture(shadow_settings_.resolution);
@@ -158,7 +174,7 @@ void ViewportCore::updateShadowState() {
     std::vector<float> key = {
         L.x(), L.y(), L.z(), float(shadow_size_),
         float(scene_epoch_ & 0xFFFFFFu), float(scene_epoch_ >> 24),
-        float(section_planes_.size()),
+        float(section_planes_.size()), detail_settings_.lod1_pixel_radius,
     };
     for (const SectionPlane& p : section_planes_) {
         key.insert(key.end(), { p.n.x(), p.n.y(), p.n.z(), p.d });
@@ -168,25 +184,15 @@ void ViewportCore::updateShadowState() {
         return;
     }
     shadow_view_fit_ = false;
+    shadow_coarse_   = false;
     if (!shadow_dirty_ && key == shadow_key_) return;
     shadow_key_   = key;
     shadow_dirty_ = true;
 
-    // Bounds of every visible instance. Hidden ones neither cast nor need
-    // room in the map.
-    Eigen::Vector3f mn = Eigen::Vector3f::Constant(std::numeric_limits<float>::infinity());
-    Eigen::Vector3f mx = -mn;
-    for (const auto& [id, m] : models_gpu_) {
-        if (!m.drawable()) continue;
-        for (const auto& ci : m.cull_instances) {
-            if (visibility_.isHidden(ci.object_id)) continue;
-            Eigen::Vector3f lo(ci.aabb_min[0], ci.aabb_min[1], ci.aabb_min[2]);
-            Eigen::Vector3f hi(ci.aabb_max[0], ci.aabb_max[1], ci.aabb_max[2]);
-            if (isMoved(ci.object_id)) movedBounds(ci.object_id, ci.aabb_min, ci.aabb_max, lo.data(), hi.data());
-            mn = mn.cwiseMin(lo);
-            mx = mx.cwiseMax(hi);
-        }
-    }
+    // Hidden instances neither cast nor need room in the map.
+    Eigen::Vector3f& mn = shadow_casters_min_;
+    Eigen::Vector3f& mx = shadow_casters_max_;
+    visibleBounds(mn, mx);
     if (!(mn.x() <= mx.x())) { shadow_texel_world_ = 0.0f; return; }
     for (int i = 0; i < 3; ++i) { shadow_scene_min_[i] = mn[i]; shadow_scene_max_[i] = mx[i]; }
 
@@ -219,6 +225,7 @@ void ViewportCore::updateShadowState() {
     std::memcpy(shadow_light_vp_, vp.data(), sizeof(shadow_light_vp_));
 
     shadow_texel_world_ = std::max(r - l, t - b) / float(shadow_size_);
+    shadow_min_radius_  = shadow_texel_world_;
     // One texel of world depth, in the map's 0..1 depth units.
     shadow_depth_bias_  = shadow_texel_world_ / std::max(far_d - near_d, 1e-3f);
 }
@@ -227,7 +234,10 @@ void ViewportCore::updateShadowState() {
 // the camera target, seen from the light. Its centre is snapped to whole
 // texels in light space and its size to steps of 2^(1/4), so the shadow edges
 // stay still while the camera moves and the map is drawn again only when the
-// snapped values change.
+// snapped values change. Zooming changes them many times a second, so the map
+// holds only the casters that are large enough to be drawn themselves at the
+// target's distance (DetailSettings). That is fewer of them while the camera
+// moves: the others follow when it rests.
 void ViewportCore::updateViewShadowState(const Eigen::Vector3f& L, std::vector<float> key) {
     const ShadowSettings& ss = shadow_settings_;
     const CameraState cam = cameraState();
@@ -251,9 +261,18 @@ void ViewportCore::updateViewShadowState(const Eigen::Vector3f& L, std::vector<f
     const float sy = std::round(yl.dot(t) / grid) * grid;
     const float sz = std::round(zl.dot(t) / grid) * grid;
     key.insert(key.end(), { 1.0f, half, depth, sx, sy, sz });
-    if (!shadow_dirty_ && key == shadow_key_) return;
+    const bool moving = !snapshot_job_ && (motion_cull_latched_ || cameraMoved());
+    if (!shadow_dirty_ && key == shadow_key_ && (moving || !shadow_coarse_)) return;
     shadow_key_   = key;
     shadow_dirty_ = true;
+    const DetailSettings& detail = detail_settings_;
+    shadow_coarse_ = moving && detail.motion_min_pixel_radius > detail.min_pixel_radius;
+    // A pixel at the target, in metres (of the whole picture, not of a tile of it).
+    const float pixel = 2.0f * cam.distance * std::tan(camera_fov_y_deg_ * 0.5f * 3.14159265f / 180.0f)
+                      / std::max(float(configured_h_) * ndc_crop_(1, 1), 1.0f);
+    shadow_min_radius_ = std::max(texel, pixel * (shadow_coarse_ ? detail.motion_min_pixel_radius
+                                                                 : detail.min_pixel_radius));
+    visibleBounds(shadow_casters_min_, shadow_casters_max_);
 
     const Eigen::Vector3f centre = sx * xl + sy * yl + sz * zl;
     const Eigen::Matrix4f view = lookAtRH(centre + L * depth, centre, up);
@@ -297,8 +316,12 @@ void ViewportCore::encodeShadowPassIfDirty(WGPUCommandEncoder enc) {
     }
     shadow_dirty_ = false;
 
-    // Casters: every visible opaque instance of every resident chunk, at full
-    // detail. Transparent ones (glass, ghosted elements) let the sun through.
+    // Casters: every visible opaque instance of every resident chunk, with the
+    // detail that its size in the map asks for, as the main pass does on
+    // screen: the map is drawn again while the camera moves, so at full detail
+    // it would cost several frames. Transparent ones (glass, ghosted elements)
+    // let the sun through.
+    const float lod1_radius = detail_settings_.lod1_pixel_radius * shadow_texel_world_;
     std::vector<ModelGpuData::VisibleDrawGpu> draws;
     std::vector<std::uint32_t> prefix;
     for (auto& [id, m] : models_gpu_) {
@@ -316,6 +339,11 @@ void ViewportCore::encodeShadowPassIfDirty(WGPUCommandEncoder enc) {
             for (std::uint32_t i : c.instance_ids) {
                 const auto& ci = m.cull_instances[i];
                 if (ci.mesh_id >= m.meshes.size() || visibility_.isHidden(ci.object_id)) continue;
+                // Under two texels across, a shadow is lost in its own blur;
+                // while the camera moves more is left out (shadow_coarse_).
+                const float radius = 0.5f * (Eigen::Map<const Eigen::Vector3f>(ci.aabb_max)
+                                             - Eigen::Map<const Eigen::Vector3f>(ci.aabb_min)).norm();
+                if (radius < shadow_min_radius_) continue;
                 // Map fitted to the view: casters outside its box cast nothing
                 // into it.
                 if (shadow_view_fit_) {
@@ -328,13 +356,15 @@ void ViewportCore::encodeShadowPassIfDirty(WGPUCommandEncoder enc) {
                     ? ((ci.color_override_rgba8 >> 24) & 0xFFu) < 255u
                     : (ci.mesh_id < m.mesh_has_alpha.size() && m.mesh_has_alpha[ci.mesh_id] != 0);
                 if (transparent) continue;
+                const MeshInfo& mesh = m.meshes[ci.mesh_id];
+                const bool use_lod1 = mesh.lod1_index_count > 0 && radius < lod1_radius;
                 ModelGpuData::VisibleDrawGpu d;
                 d.mesh_id       = ci.mesh_id;
                 d.instance_idx  = i;
-                d.ebo_first_u32 = m.instance_ebo_first_u32[i];
+                d.ebo_first_u32 = use_lod1 ? m.instance_lod1_first_u32[i] : m.instance_ebo_first_u32[i];
                 d.base_vertex   = m.instance_base_vertex[i];
                 draws.push_back(d);
-                prefix.push_back(prefix.back() + m.meshes[ci.mesh_id].index_count);
+                prefix.push_back(prefix.back() + (use_lod1 ? mesh.lod1_index_count : mesh.index_count));
             }
             if (draws.empty()) continue;
 
