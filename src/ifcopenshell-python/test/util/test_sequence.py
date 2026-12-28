@@ -18,6 +18,7 @@
 
 import datetime
 
+import ifcopenshell.api.control
 import ifcopenshell.api.pset
 import ifcopenshell.api.root
 import ifcopenshell.api.sequence
@@ -343,3 +344,31 @@ class TestGetTaskWorkSchedule(test.bootstrap.IFC4):
         task = ifcopenshell.api.root.create_entity(self.file, ifc_class="IfcTask")
         nested_task = ifcopenshell.api.sequence.add_task(self.file, parent_task=task)
         assert subject.get_task_work_schedule(nested_task) is None
+
+
+class TestAssignmentsWithoutAControl(test.bootstrap.IFC4):
+    """Some files have an IfcRelAssignsToControl that has lost its RelatingControl."""
+
+    def add_task_with_an_empty_assignment(self):
+        ifcopenshell.api.root.create_entity(self.file, ifc_class="IfcProject")
+        task = ifcopenshell.api.root.create_entity(self.file, ifc_class="IfcTask")
+        control = ifcopenshell.api.root.create_entity(self.file, ifc_class="IfcCostItem")
+        rel = ifcopenshell.api.control.assign_control(self.file, relating_control=control, related_objects=[task])
+        rel.RelatingControl = None
+        return task
+
+    def test_getting_no_calendar_and_no_work_schedule(self):
+        task = self.add_task_with_an_empty_assignment()
+        assert subject.get_calendar(task) is None
+        assert subject.derive_calendar(task) is None
+        assert subject.get_task_work_schedule(task) is None
+        assert subject.get_work_day_duration(task) == 8 * H
+
+    def test_getting_the_calendar_and_the_work_schedule_of_the_other_assignments(self):
+        task = self.add_task_with_an_empty_assignment()
+        calendar = add_calendar(self.file)
+        work_schedule = ifcopenshell.api.sequence.add_work_schedule(self.file)
+        for control in (calendar, work_schedule):
+            ifcopenshell.api.control.assign_control(self.file, relating_control=control, related_objects=[task])
+        assert subject.get_calendar(task) == calendar
+        assert subject.get_task_work_schedule(task) == work_schedule

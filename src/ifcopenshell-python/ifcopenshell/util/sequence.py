@@ -89,7 +89,7 @@ def get_calendar(task: ifcopenshell.entity_instance) -> Union[ifcopenshell.entit
     calendar = [
         rel.RelatingControl
         for rel in task.HasAssignments or []
-        if rel.is_a("IfcRelAssignsToControl") and rel.RelatingControl.is_a("IfcWorkCalendar")
+        if rel.is_a("IfcRelAssignsToControl") and rel.RelatingControl and rel.RelatingControl.is_a("IfcWorkCalendar")
     ]
     if calendar:
         return calendar[0]
@@ -467,7 +467,11 @@ def get_work_day_duration(
             return sum((end - start for start, end in periods), datetime.timedelta())
     while task:
         for rel in task.HasAssignments or []:
-            if rel.is_a("IfcRelAssignsToControl") and rel.RelatingControl.is_a("IfcWorkSchedule"):
+            if (
+                rel.is_a("IfcRelAssignsToControl")
+                and rel.RelatingControl
+                and rel.RelatingControl.is_a("IfcWorkSchedule")
+            ):
                 pset = ifcopenshell.util.element.get_pset(rel.RelatingControl, "Pset_WorkControlCommon")
                 work_day_duration: Optional[str] = pset.get("WorkDayDuration") if pset else None
                 if work_day_duration:
@@ -626,7 +630,7 @@ def get_task_work_schedule(task: ifcopenshell.entity_instance) -> Union[ifcopens
     if parent_task and (work_schedule := get_task_work_schedule(parent_task)):
         return work_schedule
     for rel in task.HasAssignments:
-        if rel.is_a("IfcRelAssignsToControl") and rel.RelatingControl.is_a("IfcWorkSchedule"):
+        if rel.is_a("IfcRelAssignsToControl") and rel.RelatingControl and rel.RelatingControl.is_a("IfcWorkSchedule"):
             return rel.RelatingControl
     return None
 
