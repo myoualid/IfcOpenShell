@@ -1679,11 +1679,14 @@ fn shadeSurface(in: VsOut, front_facing: bool) -> vec4<f32> {
 
     var n = flatNormal(in.world_pos, front_facing);
     // Smooth normals: the interpolated vertex normal, turned to the viewer's
-    // side of the triangle (mirrored instances and back faces flip it).
+    // side of the triangle (mirrored instances and back faces flip it). One
+    // that is far from the face belongs to no smooth surface: files from
+    // before "no normal" had a code of its own say "up" everywhere.
     let nl = length(in.normal);
     if (u_frame.base_color.w > 0.5 && nl > 1e-4) {
         let s = in.normal / nl;
-        n = select(-s, s, dot(s, n) >= 0.0);
+        let along = dot(s, n);
+        if (abs(along) > 0.5) { n = s * sign(along); }
     }
 
     // World +Z is up (BIM convention). Hemisphere ambient: faces pointing

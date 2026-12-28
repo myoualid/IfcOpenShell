@@ -127,7 +127,7 @@ test('smooth normals light a shape that has them, and leave another alone', asyn
   const r = await page.evaluate(async () => {
     const v = window.viewer, tilt = [Math.SQRT1_2, 0, Math.SQRT1_2];
     const { sessionModelId } = v.streamBegin({ name: 'floors' });
-    v.streamShapes(sessionModelId, [null, new Float32Array([...tilt, ...tilt, ...tilt, ...tilt])].map((normals, i) => ({
+    v.streamShapes(sessionModelId, [null, new Float32Array([...tilt, ...tilt, ...tilt, ...tilt]), new Float32Array([1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0])].map((normals, i) => ({
       geometryId: 'floor' + i, verts: new Float64Array([-2, -2, 0, 2, -2, 0, 2, 2, 0, -2, 2, 0]), normals,
       faces: new Int32Array([0, 1, 2, 0, 2, 3]), materialIds: new Int32Array(2),
       materials: new Float32Array([0.5, 0.5, 0.5, 1]),
@@ -139,9 +139,9 @@ test('smooth normals light a shape that has them, and leave another alone', asyn
     await v.streamEnd(sessionModelId);
     v.setCamera({ target: [0, 0, 0], distance: 1, yaw: 0, pitch: 60 });
     const rows = (await v.getObjects()).sort((a, b) => a.name.localeCompare(b.name));
-    for (const [name, i] of [['none', 0], ['tilted', 1]]) for (const smoothNormals of [false, true]) {
+    for (const [name, i] of [['none', 0], ['tilted', 1], ['along', 2]]) for (const smoothNormals of [false, true]) {
       v.showAll();
-      v.hide([rows[1 - i].objectId]);
+      v.hide(rows.filter((row, k) => k !== i).map((row) => row.objectId));
       v.setShading({ keyDir: [0, 0, 1], smoothNormals });
       for (let f = 0; f < 10; ++f) await new Promise((resolve) => requestAnimationFrame(resolve));
       const bitmap = await createImageBitmap(await v.snapshot({ width: 32, height: 32 }));
@@ -152,6 +152,7 @@ test('smooth normals light a shape that has them, and leave another alone', asyn
     return out;
   });
   expect(r.noneSmooth).toBe(r.noneFlat);
+  expect(r.alongSmooth).toBe(r.noneFlat);  // no normal of this face
   expect(r.tiltedFlat).toBe(r.noneFlat);
   expect(r.tiltedSmooth).toBeLessThan(r.tiltedFlat - 5);
   expect(r.short).toContain('one normal per vertex');
