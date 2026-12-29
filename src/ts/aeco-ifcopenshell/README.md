@@ -9,7 +9,7 @@
 IfcOpenShell for JavaScript, in Node and in the browser: the `ifcopenshell` JS wrapper and its WebAssembly build, in one package. It has features that the upstream packages (`ifcopenshell` and `@ifcopenshell/wasm`) do not have yet. When upstream has them, use upstream.
 
 ```sh
-npm install @aeco-dev/ifcopenshell@0.0.3-horsepower
+npm install @aeco-dev/ifcopenshell@0.0.4-horsepower
 ```
 
 ```js
@@ -22,7 +22,7 @@ const file = ifcopenshell.open( bytes, 'model.ifc' );
 
 ## Not in upstream
 
-What this package has and IfcOpenShell v0.9.0 does not. The state of the PRs is of 26 December 2026.
+What this package has and IfcOpenShell v0.9.0 does not. The state of the PRs is of 29 December 2026.
 
 ### Features
 
@@ -31,7 +31,8 @@ What this package has and IfcOpenShell v0.9.0 does not. The state of the PRs is 
 | `util` and `api` | `ifcopenshell.util` and `ifcopenshell.api` in TypeScript, translated from the Python code | [PR 9968](https://github.com/IfcOpenShell/IfcOpenShell/pull/9968), open |
 | `toolkit` | Functions for building and infrastructure apps: models, quantities, costs, schedules, structures, clashes, BCF and more | Not proposed |
 | Lazy open | `open( bytes, name, { lazy: true } )` reads an entity when the code asks for it. It is for reading and editing large files | [PR 10427](https://github.com/IfcOpenShell/IfcOpenShell/pull/10427), open |
-| Transactions | Undo and redo of changes to a file, by the C++ library | [PR 10592](https://github.com/IfcOpenShell/IfcOpenShell/pull/10592), merged, has the C++. Not proposed for TypeScript |
+| Transactions | `beginTransaction()`, `endTransaction()`, `discardTransaction()`, `undo()` and `redo()` of a file call the C++ library. JavaScript keeps no log itself | The C++ is in upstream ([PR 10592](https://github.com/IfcOpenShell/IfcOpenShell/pull/10592), merged). These methods in JavaScript are not proposed yet |
+| `.ifcdata` files | `open()` also reads an `.ifcdata` file of [Bloody IFC](https://github.com/myoualid/bloody-ifc), which opens faster than an `.ifc`. Call `loadPlugin( 'format', 'ifcdata' )` first. It does not write them | Not proposed |
 | Measures of a mesh | Footprint, areas, perimeter and horizontal cut, calculated in C++ | [PR 10406](https://github.com/IfcOpenShell/IfcOpenShell/pull/10406), open |
 | Threaded wasm | `wasm-threads/`: geometry and parse on up to 16 threads | Not proposed |
 
@@ -122,7 +123,7 @@ await runtime.loadPlugin( 'schema', 'ifc4' );
 To write `ifcopenshell/…` in place of `@aeco-dev/ifcopenshell/…`, install the package under that name:
 
 ```sh
-npm install ifcopenshell@npm:@aeco-dev/ifcopenshell@0.0.3-horsepower
+npm install ifcopenshell@npm:@aeco-dev/ifcopenshell@0.0.4-horsepower
 ```
 
 A page with no build tool maps each entry that it uses to its file (see `exports` in `package.json`):

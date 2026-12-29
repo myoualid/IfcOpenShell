@@ -6,7 +6,8 @@
 >
 > - `util` and `api`, translated from the Python code ([PR 9968](https://github.com/IfcOpenShell/IfcOpenShell/pull/9968), open);
 > - a lazy open ([PR 10427](https://github.com/IfcOpenShell/IfcOpenShell/pull/10427), open);
-> - transactions, with undo and redo, by the C++ library ([PR 10592](https://github.com/IfcOpenShell/IfcOpenShell/pull/10592), merged, has the C++; no PR yet for TypeScript);
+> - undo and redo, with the transactions of the C++ library (the C++ is in upstream, [PR 10592](https://github.com/IfcOpenShell/IfcOpenShell/pull/10592), merged; no PR yet for the methods in TypeScript);
+> - `.ifcdata` files of [Bloody IFC](https://github.com/myoualid/bloody-ifc), read with the plugin `format/ifcdata` (no PR yet);
 > - `toolkit`, with functions for building and infrastructure apps, and a viewer and editor page (no PR yet).
 >
 > [All parts, and all that is different](https://github.com/myoualid/IfcOpenShell/tree/faster-horsepower#horsepower).

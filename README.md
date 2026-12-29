@@ -5,7 +5,7 @@
 | Part | What it is | Where to get it |
 | --- | --- | --- |
 | IfcOpenShell C++ Core (HorsePower) | The C++ library, with experimental speed and fixes in the geometry. The Python package is made from it | [`faster-horsepower`](https://github.com/myoualid/IfcOpenShell/tree/faster-horsepower). Build it from the source, also for Python |
-| IfcOpenShell JS (HorsePower) | The same for JavaScript and TypeScript, with the `util` and `api` modules of Python | `npm install @aeco-dev/ifcopenshell@0.0.3-horsepower` |
+| IfcOpenShell JS (HorsePower) | The same for JavaScript and TypeScript, with the `util` and `api` modules of Python | `npm install @aeco-dev/ifcopenshell@0.0.4-horsepower` |
 | IfcViewer (HorsePower) | The IfcViewer library for C++ and the web, with fixes and new features | [`ifcviewer-horsepower`](https://github.com/myoualid/IfcOpenShell/tree/ifcviewer-horsepower). For the web: `npm install @aeco-dev/viewer` |
 
 ## The core, compared with v0.9.0
@@ -19,16 +19,17 @@
 | `util` and `api` have types throughout, a faster parser for selectors and cost formulas, and a critical path without networkx | Python | [PR 10405](https://github.com/IfcOpenShell/IfcOpenShell/pull/10405), open |
 | Schedules count in hours and minutes, and the critical path has fixes | Python, TypeScript | [PR 10293](https://github.com/IfcOpenShell/IfcOpenShell/pull/10293) and [PR 10312](https://github.com/IfcOpenShell/IfcOpenShell/pull/10312), open. Most of both is here |
 | `util` and `api` also exist in TypeScript, translated from the Python code | TypeScript | [PR 9968](https://github.com/IfcOpenShell/IfcOpenShell/pull/9968), open |
+| `open` also reads an `.ifcdata` file of [Bloody IFC](https://github.com/myoualid/bloody-ifc), which opens faster than an `.ifc`. In C++ and Python, a build needs `-DWITH_IFCDATA=ON` | C++, Python, TypeScript | No PR yet |
 | A lazy open reads an entity when the code asks for it | TypeScript | [PR 10427](https://github.com/IfcOpenShell/IfcOpenShell/pull/10427), open |
 | The IFC4 schema loads in 85 ms with 119 MB of memory, and not in 1.4 s with 1.1 GB | TypeScript | [PR 10439](https://github.com/IfcOpenShell/IfcOpenShell/pull/10439), open |
-| Transactions, with undo and redo, by the C++ library | TypeScript | [PR 10592](https://github.com/IfcOpenShell/IfcOpenShell/pull/10592), merged, has the C++. No PR yet for TypeScript |
+| Undo and redo of the C++ library can be called from TypeScript, which keeps no log itself | TypeScript | The C++ is in upstream ([PR 10592](https://github.com/IfcOpenShell/IfcOpenShell/pull/10592), merged). No PR yet for the methods in TypeScript |
 | Undo and rollback work after a transaction that created an object, set it on an older one, and deleted both. Upstream stops with "Trying to access deleted instance reference" | C++, Python, TypeScript | Not fixed upstream yet, no PR |
 | WebAssembly with threads, and a smaller script to start the WebAssembly | TypeScript | No PR yet |
 | `toolkit`, with functions for models, quantities, costs, schedules, structures, clashes, BCF and more | TypeScript | No PR yet |
 | A viewer and editor page, the `ui-kit` components and the BonsaiWeb app | TypeScript | No PR yet |
 | The guides show each example in C++, Python and JavaScript | Documentation | [PR 9966](https://github.com/IfcOpenShell/IfcOpenShell/pull/9966), open |
 
-We measured these times on our own computer and files, so yours will differ. The state of the PRs is of 26 December 2026. [All changes from v0.9.0](https://github.com/IfcOpenShell/IfcOpenShell/compare/v0.9.0...myoualid:IfcOpenShell:faster-horsepower).
+We measured these times on our own computer and files, so yours will differ. The state of the PRs is of 29 December 2026. [All changes from v0.9.0](https://github.com/IfcOpenShell/IfcOpenShell/compare/v0.9.0...myoualid:IfcOpenShell:faster-horsepower).
 
 What follows is the README of IfcOpenShell.
 
