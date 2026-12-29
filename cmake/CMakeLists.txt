@@ -186,6 +186,7 @@ option(GLTF_SUPPORT "Build IfcConvert with glTF support (requires json.hpp)." OF
 option(WITH_PROJ "Enable output of Earth-Centered Earth-Fixed glTF output using the PROJ library" OFF)
 option(USD_SUPPORT "Build IfcConvert with USD support (requires pixar's USD library)." OFF)
 option(WITH_ROCKSDB "Support a RocksDB key-value store as a file backend in IfcOpenShell" OFF)
+option(WITH_IFCDATA "Build the plug-in that reads .ifcdata files. IFCDATA_DIR is a checkout or a release of https://github.com/myoualid/bloody-ifc" OFF)
 option(WITH_ZSTD "Use zstd (RocksDB compression, .ifcview serializer; required by Bonsai Viewer)" OFF)
 
 option(USERSPACE_PYTHON_PREFIX "Installs IfcPython for the current user only instead of system-wide." OFF)

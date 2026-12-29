@@ -41,7 +41,8 @@ enum class kind {
 	document_serializer,
 	geometry_serializer,
 	opencascade_geometry_ifc_writer,
-	linework_processing
+	linework_processing,
+	parse_format
 };
 
 struct PLUGIN_API abi_info {

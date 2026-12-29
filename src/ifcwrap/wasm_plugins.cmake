@@ -14,7 +14,7 @@ string(REPLACE "@" ";" plugin_entry_list "${IFCOPENSHELL_WASM_PLUGIN_ENTRIES}")
 
 set(manifest_content "{\n")
 set(first_kind TRUE)
-foreach(kind IN ITEMS schema kernel tree mapping document geometry_serializer)
+foreach(kind IN ITEMS schema format kernel tree mapping document geometry_serializer)
     set(kind_entries "")
     foreach(entry IN LISTS plugin_entry_list)
         if(NOT entry MATCHES "^[^|]+\\|[^|]+\\|")

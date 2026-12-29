@@ -91,7 +91,7 @@ Then give the iterator its threads: `new Iterator( settings, file, { numThreads:
 | `@aeco-dev/ifcopenshell/toolkit/<module>` | Functions for building and infrastructure apps, on top of `api` and `util`: `model`, `placement`, `structural`, `quantify`, `cost`, `schedule`, `resource`, `clash`, `bcf`, `diff`, `federation` and `sync` |
 | `@aeco-dev/ifcopenshell/wasm` | The non-threaded wasm files and their URLs |
 | `@aeco-dev/ifcopenshell/wasm/core` | The main wasm file, for `core` |
-| `@aeco-dev/ifcopenshell/wasm/<kind>/<id>` | One plugin, for `core`. The kinds are `schema`, `mapping`, `kernel`, `tree`, `document` and `geometry_serializer` |
+| `@aeco-dev/ifcopenshell/wasm/<kind>/<id>` | One plugin, for `core`. The kinds are `schema`, `format`, `mapping`, `kernel`, `tree`, `document` and `geometry_serializer` |
 | `@aeco-dev/ifcopenshell/wasm/api` | The generated low-level API of the wasm |
 | `@aeco-dev/ifcopenshell/wasm-threads` | The threaded wasm files and their URLs, with the same `/core` and `/<kind>/<id>` |
 

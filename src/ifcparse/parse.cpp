@@ -23,6 +23,7 @@
 #include "character_decoder.h"
 #include "exception.h"
 #include "file.h"
+#include "instance_source.h"
 #include "logger.h"
 #include "schema.h"
 #include "si_prefix.h"
@@ -37,6 +38,7 @@
 #include <set>
 #include <stdio.h>
 #include <stdlib.h>
+#include <atomic>
 #include <cstring>
 #include <string>
 #include <iomanip>
@@ -46,11 +48,17 @@
 #include <functional>
 #include <exception>
 #include <memory>
+#include <mutex>
+#include <iterator>
+#include <numeric>
 
 // Threads where the platform has them: not in a WebAssembly build without pthreads.
 #if !defined(__EMSCRIPTEN__) || defined(__EMSCRIPTEN_PTHREADS__)
 #define IFOPSH_PARALLEL_PARSE
 #include <thread>
+#ifdef __EMSCRIPTEN__
+#include <pthread.h>
+#endif
 #endif
 
 // Apple clang's libc++ has no floating-point std::from_chars overload (it's
@@ -940,6 +948,328 @@ class list_consumer {
     const ifcopenshell::declaration* pending_typed_ = nullptr;
     bool done_ = false;
     std::optional<in_memory_attribute_storage> result_;
+};
+
+// The types of an instance_source by their numbers, each looked up once.
+class source_types {
+  public:
+    struct type {
+        const ifcopenshell::declaration* declaration = nullptr;
+        bool known = false;
+        // Whether it is an entity type whose instances are left out, or an IfcRoot.
+        bool bypassed = false;
+        bool rooted = false;
+    };
+
+    source_types(const ifcopenshell::schema_definition* schema, const std::vector<char>& bypassed, ifcopenshell::logger& logger)
+        : schema_(schema), root_(schema->declaration_by_name("IfcRoot")), bypassed_(bypassed), logger_(logger) {}
+
+    const type& get(ifcopenshell::instance_source& source, uint32_t number) {
+        if (types_.size() <= number) {
+            types_.resize((size_t)number + 1);
+        }
+        auto& found = types_[number];
+        if (!found.known) {
+            found.known = true;
+            try {
+                found.declaration = schema_->declaration_by_name(source.type_name(number));
+                found.bypassed = bypassed_[found.declaration->index_in_schema()] != 0;
+                found.rooted = found.declaration->is(*root_);
+            } catch (const ifcopenshell::exception& e) {
+                logger_.error(e);
+            }
+        }
+        return found;
+    }
+
+  private:
+    const ifcopenshell::schema_definition* schema_;
+    const ifcopenshell::declaration* root_;
+    std::vector<char> bypassed_;
+    ifcopenshell::logger& logger_;
+    std::vector<type> types_;
+};
+
+// Goes over a value and all that is in it, with a call for each reference.
+template <typename Fn>
+void visit_references(const ifcopenshell::instance_source::value*& at, Fn&& fn) {
+    using kind = ifcopenshell::instance_source::value::kind;
+    for (size_t left = 1; left > 0; --left) {
+        const auto& value = *at++;
+        if (value.what == kind::reference) {
+            fn(value.count);
+        } else if (value.what == kind::list) {
+            left += value.count;
+        } else if (value.what == kind::typed) {
+            ++left;
+        }
+    }
+}
+
+// The attributes of an instance from the values that an instance_source has.
+// They are what list_consumer makes from the text of the instance, with the
+// references resolved: `resolve` gives the instance in a row, or an empty one
+// if it is not there, and gets the attribute that refers to it.
+template <typename Resolve>
+class value_reader {
+    using value = ifcopenshell::instance_source::value;
+    using kind = value::kind;
+
+  public:
+    value_reader(ifcopenshell::file* file, ifcopenshell::instance_source& source, source_types& types, std::vector<shared_pointer_type>& typed, ifcopenshell::logger& logger, Resolve resolve)
+        : file_(file), source_(source), types_(types), typed_(typed), logger_(logger), resolve_(std::move(resolve)) {}
+
+    // Reads the list at `at`, which is behind it then.
+    in_memory_attribute_storage read(const value*& at, const ifcopenshell::declaration* declaration, uint32_t name) {
+        name_ = name;
+        const size_t count = (at++)->count;
+        auto values = read_attributes(at, count, declaration, -1);
+        if (const auto* entity = declaration->as_entity()) {
+            const auto& derived = entity->derived();
+            for (size_t i = 0; i < derived.size(); ++i) {
+                if (derived[i]) {
+                    values.set(i, ifcopenshell::derived{});
+                }
+            }
+        }
+        return values;
+    }
+
+  private:
+    ifcopenshell::file* file_;
+    ifcopenshell::instance_source& source_;
+    source_types& types_;
+    std::vector<shared_pointer_type>& typed_;
+    ifcopenshell::logger& logger_;
+    Resolve resolve_;
+    uint32_t name_ = 0;
+
+    static std::string text(const value& v) {
+        return std::string(v.text, v.count);
+    }
+
+    // `owner` is the attribute of the instance that a value with a type is in, or -1.
+    in_memory_attribute_storage read_attributes(const value*& at, size_t count, const ifcopenshell::declaration* declaration, int owner) {
+        const parameter_type_view parameters(declaration);
+        in_memory_attribute_storage values(parameters.size());
+        warn_attribute_count(declaration, name_, parameters.size(), count, logger_);
+        for (size_t i = 0; i < count; ++i) {
+            if (i < parameters.size()) {
+                read_attribute(at, values, i, parameters[i], owner == -1 ? (int)i : owner);
+            } else {
+                visit_references(at, [](uint32_t) {});
+            }
+        }
+        return values;
+    }
+
+    void read_attribute(const value*& at, in_memory_attribute_storage& values, size_t index, const ifcopenshell::parameter_type* type, int attribute) {
+        const auto& v = *at++;
+        switch (v.what) {
+        case kind::null:
+            return;
+        case kind::derived:
+            return values.set(index, derived{});
+        case kind::logical:
+            if (v.integer == 2) {
+                return values.set(index, boost::logic::tribool(boost::logic::indeterminate));
+            }
+            return values.set(index, v.integer == 1);
+        case kind::integer:
+            return values.set(index, v.integer);
+        case kind::real:
+            return values.set(index, v.real);
+        case kind::string:
+            return values.set(index, text(v));
+        case kind::binary:
+            return values.set(index, binary_from_text(text(v)));
+        case kind::enumeration:
+            if (const auto reference = enumeration(v, declared_type(type), attribute)) {
+                values.set(index, *reference);
+            }
+            return;
+        case kind::reference:
+            if (auto instance = resolve_(v.count, attribute)) {
+                values.set(index, std::move(instance));
+            }
+            return;
+        case kind::typed:
+            if (auto instance = read_typed(at, v.count, attribute)) {
+                values.set(index, std::move(instance));
+            }
+            return;
+        case kind::integers:
+            return values.set(index, std::vector<int64_t>(v.integers, v.integers + v.count));
+        case kind::reals:
+            return values.set(index, std::vector<double>(v.reals, v.reals + v.count));
+        case kind::list:
+            return read_list(at, v.count, values, index, aggregate_parameter_type(type), attribute);
+        }
+    }
+
+    std::optional<enumeration_reference> enumeration(const value& v, const ifcopenshell::declaration* type, int attribute) {
+        const std::string literal = text(v);
+        if (type && type->as_enumeration_type()) {
+            try {
+                return enumeration_reference(type->as_enumeration_type(), type->as_enumeration_type()->lookup_enum_offset(literal));
+            } catch (ifcopenshell::exception&) {
+                logger_.error("VAL", 12, "An enumeration literal '" + literal + "' is not valid for type '" + type->name() + "' of instance #" + std::to_string(name_));
+            }
+        } else {
+            logger_.error("VAL", 13, "An enumeration literal '" + literal + "' is not expected at attribute index '" + std::to_string(attribute) + "' of instance #" + std::to_string(name_));
+        }
+        return std::nullopt;
+    }
+
+    express::base read_typed(const value*& at, uint32_t number, int attribute) {
+        const auto* declaration = types_.get(source_, number).declaration;
+        if (declaration == nullptr) {
+            visit_references(at, [](uint32_t) {});
+            return express::base();
+        }
+        auto values = read_attributes(at, 1, declaration, attribute);
+        typed_.push_back(ifcopenshell::make_pointer_type<instance_data>(file_, declaration, declaration->as_entity() ? name_ : 0, std::move(values)));
+        return express::base(typed_.back());
+    }
+
+    static bool all_are(const value* at, size_t count, kind what) {
+        return count > 0 && std::all_of(at, at + count, [&](const value& v) { return v.what == what; });
+    }
+
+    // Most lists have values of one kind that nothing follows. All others
+    // become what they become in the parser.
+    void read_list(const value*& at, size_t count, in_memory_attribute_storage& values, size_t index, const ifcopenshell::aggregation_type* type, int attribute) {
+        if (all_are(at, count, kind::reference)) {
+            std::vector<express::base> instances;
+            instances.reserve(count);
+            for (const auto* end = at + count; at != end; ++at) {
+                if (auto instance = resolve_(at->count, attribute)) {
+                    instances.push_back(std::move(instance));
+                }
+            }
+            values.set(index, std::move(instances));
+        } else if (all_are(at, count, kind::reals)) {
+            std::vector<std::vector<double>> lists;
+            lists.reserve(count);
+            for (const auto* end = at + count; at != end; ++at) {
+                lists.emplace_back(at->reals, at->reals + at->count);
+            }
+            values.set(index, std::move(lists));
+        } else if (all_are(at, count, kind::integers)) {
+            std::vector<std::vector<int64_t>> lists;
+            lists.reserve(count);
+            for (const auto* end = at + count; at != end; ++at) {
+                lists.emplace_back(at->integers, at->integers + at->count);
+            }
+            values.set(index, std::move(lists));
+        } else if (all_are(at, count, kind::string)) {
+            std::vector<std::string> strings;
+            strings.reserve(count);
+            for (const auto* end = at + count; at != end; ++at) {
+                strings.emplace_back(at->text, at->count);
+            }
+            values.set(index, std::move(strings));
+        } else {
+            auto aggregate = read_aggregate(at, count, type, attribute);
+            std::visit([&](auto& value) {
+                using T = std::decay_t<decltype(value)>;
+                if constexpr (std::is_same_v<T, std::vector<ifcopenshell::reference_or_simple_type>>) {
+                    values.set(index, resolved(value));
+                } else if constexpr (std::is_same_v<T, std::vector<std::vector<ifcopenshell::reference_or_simple_type>>>) {
+                    std::vector<std::vector<express::base>> nested;
+                    nested.reserve(value.size());
+                    for (const auto& inner : value) {
+                        nested.push_back(resolved(inner));
+                    }
+                    values.set(index, std::move(nested));
+                } else if constexpr (!std::is_same_v<T, blank>) {
+                    values.set(index, std::move(value));
+                }
+            }, aggregate.storage);
+        }
+    }
+
+    static std::vector<express::base> resolved(const std::vector<ifcopenshell::reference_or_simple_type>& elements) {
+        std::vector<express::base> instances;
+        instances.reserve(elements.size());
+        for (const auto& element : elements) {
+            if (const auto& instance = std::get<express::base>(element)) {
+                instances.push_back(instance);
+            }
+        }
+        return instances;
+    }
+
+    direct_aggregate read_aggregate(const value*& at, size_t count, const ifcopenshell::aggregation_type* type, int attribute) {
+        direct_aggregate values(logger_);
+        for (size_t i = 0; i < count; ++i) {
+            const auto& v = *at++;
+            switch (v.what) {
+            case kind::null:
+                break;
+            case kind::derived:
+                values.append(derived{});
+                break;
+            case kind::logical:
+                if (v.integer == 2) {
+                    values.append(boost::logic::tribool(boost::logic::indeterminate));
+                } else {
+                    values.append(v.integer == 1);
+                }
+                break;
+            case kind::integer:
+                values.append(v.integer);
+                break;
+            case kind::real:
+                values.append(v.real);
+                break;
+            case kind::string:
+                values.append(text(v));
+                break;
+            case kind::binary:
+                values.append(binary_from_text(text(v)));
+                break;
+            case kind::enumeration: {
+                const auto* element = type && type->type_of_element()->as_named_type() ? type->type_of_element()->as_named_type()->declared_type() : nullptr;
+                if (const auto reference = enumeration(v, element, attribute)) {
+                    values.append(*reference);
+                }
+                break;
+            }
+            case kind::reference:
+                values.append(ifcopenshell::reference_or_simple_type{resolve_(v.count, attribute)});
+                break;
+            case kind::typed:
+                if (auto instance = read_typed(at, v.count, attribute)) {
+                    values.append(ifcopenshell::reference_or_simple_type{std::move(instance)});
+                }
+                break;
+            case kind::integers:
+                values.append(std::vector<int64_t>(v.integers, v.integers + v.count));
+                break;
+            case kind::reals:
+                values.append(std::vector<double>(v.reals, v.reals + v.count));
+                break;
+            case kind::list: {
+                const auto nested = read_aggregate(at, v.count, nested_aggregation_type(type), attribute);
+                if (nested.storage.index() == 0) {
+                    values.append_empty_nested();
+                } else {
+                    std::visit([&](const auto& value) {
+                        if constexpr (!std::is_same_v<std::decay_t<decltype(value)>, blank>) {
+                            values.append(value);
+                        }
+                    }, nested.storage);
+                }
+                break;
+            }
+            }
+        }
+        if (values.values == 0) {
+            append_empty_direct_aggregate(type, values);
+        }
+        return values;
+    }
 };
 
 } // namespace
@@ -1865,6 +2195,20 @@ bool ifcopenshell::file::initialize(const std::string& path, filetype ty, bool r
             byguid_ = decltype(byguid_)(&std::get<impl::in_memory_file_storage>(storage_).byguid_);
         }
         // byidentity_ = decltype(byidentity_)(&std::get<impl::in_memory_file_storage>(storage_).byidentity_);
+    } else if (ty == FT_IFCDATA) {
+        auto& storage = storage_.emplace<1>(this, logger_.get());
+        header_.reset(new spf_header(this, &logger_.get()));
+        try {
+            storage.read_from_source(instance_source_registry_instance().open("ifcdata", path), schema_, max_id_, types_to_bypass_loading_, lazy_loading_);
+            byid_ = decltype(byid_)(&storage.byid_read_);
+            byref_excl_ = decltype(byref_excl_)(&storage.byref_excl_);
+            byguid_ = decltype(byguid_)(&storage.byguid_);
+            good_ = storage.good_;
+        } catch (std::exception& e) {
+            logger_.get().error("SYS", 404, e);
+            storage_.emplace<0>();
+            good_ = file_open_status::READ_ERROR;
+        }
     } else if (ty == FT_ROCKSDB) {
         // This would make some difference, but in the greater light of things, not really significant
         // LateBoundEntity is also still large per instance
@@ -2689,11 +3033,13 @@ std::optional<std::tuple<size_t, const ifcopenshell::declaration*, shared_pointe
 template class IFC_PARSE_API ifcopenshell::instance_streamer<file_reader<full_buffer_impl>>;
 
 void ifcopenshell::impl::in_memory_file_storage::resolve_instance_references(const shared_pointer_type& data, const std::vector<unsigned>& bypassed) {
-    if (!data->storage_) {
-        return;
+    if (data->storage_) {
+        resolve_references_in_slots(*data->storage_, data->id(), bypassed);
     }
-    auto& slots = *data->storage_;
-    const uint32_t owner = data->id();
+}
+
+template <typename Slots>
+void ifcopenshell::impl::in_memory_file_storage::resolve_references_in_slots(Slots& slots, uint32_t owner, const std::vector<unsigned>& bypassed) {
     // Looks the name up; false, with the error logged, if it is missing.
     // A bypassed name is dropped silently, as the reference table does.
     const auto resolve = [&](const instance_reference& reference, size_t attribute_index, express::base& result) {
@@ -2853,10 +3199,32 @@ struct attribute_consumer {
 }
 
 struct ifcopenshell::impl::in_memory_file_storage::lazy_source {
-    file_reader<paged_file_impl> reader;
-    spf_lexer<file_reader<paged_file_impl>> lexer;
-    lazy_source(const std::string& path, ifcopenshell::logger& logger)
-        : reader(path, 64 << 10, 64), lexer(&reader, logger) {}
+    // One thread at a time reads the attributes of an instance.
+    std::mutex mutex;
+
+    // Either the IFC-SPF file, or the source from a plug-in.
+    struct spf {
+        file_reader<paged_file_impl> reader;
+        spf_lexer<file_reader<paged_file_impl>> lexer;
+        spf(const std::string& path, ifcopenshell::logger& logger)
+            : reader(path, 64 << 10, 64), lexer(&reader, logger) {}
+    };
+    std::unique_ptr<spf> file;
+
+    struct plugin {
+        std::unique_ptr<instance_source> source;
+        source_types types;
+        // Of each row the name of the instance.
+        std::vector<uint32_t> names;
+        // For each declaration of the schema the row after the last one that
+        // was read, and how many were read at once.
+        struct run {
+            uint32_t next = 0;
+            uint32_t count = 1;
+        };
+        std::vector<run> runs;
+    };
+    std::unique_ptr<plugin> source;
 };
 
 namespace {
@@ -2878,46 +3246,75 @@ void instance_data::ensure_loaded() const {
 }
 
 void ifcopenshell::impl::in_memory_file_storage::materialize(instance_data* data) {
+    std::lock_guard<std::mutex> lock(lazy_source_->mutex);
+    if (data->storage_) {
+        // Another thread was first.
+        return;
+    }
+    const auto* declaration = data->declaration();
+    if (lazy_source_->source) {
+        auto& [source, types, names, runs] = *lazy_source_->source;
+        const uint32_t row = data->storage_.place();
+        // Who reads the instances of a type one after the other gets more and
+        // more of them at once, which takes less time for each.
+        auto& run = runs[declaration->index_in_schema()];
+        run.count = row == run.next ? (std::min)(run.count * 2, (uint32_t)256) : 1;
+        run.next = (std::min)(row + run.count, (uint32_t)names.size());
+        const auto find = [this, &names = names](uint32_t in_row) {
+            const auto it = byid_.find(names.at(in_row));
+            return it == byid_.end() ? shared_pointer_type() : it->second;
+        };
+        value_reader reader(file, *source, types, read_simple_type_instances, logger_.get(), [&](uint32_t to, int) {
+            const auto instance = find(to);
+            return instance ? express::base(instance) : express::base();
+        });
+        const auto& values = source->values(row, run.next);
+        const auto* at = values.data();
+        const auto* const end = at + values.size();
+        while (at != end) {
+            const uint32_t in_row = (at++)->count;
+            const auto found = in_row == row ? shared_pointer_type() : find(in_row);
+            const instance_data* one = in_row == row ? data : found ? &*found : nullptr;
+            if (one == nullptr || one->storage_ || one->storage_.place() != in_row) {
+                visit_references(at, [](uint32_t) {});
+            } else {
+                one->storage_.emplace(reader.read(at, one->declaration(), one->id()));
+            }
+        }
+        return;
+    }
     const auto offset = std::lower_bound(lazy_offsets_.begin(), lazy_offsets_.end(), std::make_pair(data->id(), (uint64_t)0), [](const auto& a, const auto& b) { return a.first < b.first; });
     if (offset == lazy_offsets_.end() || offset->first != data->id()) {
         return;
     }
-    auto& lexer = lazy_source_->lexer;
+    auto& lexer = lazy_source_->file->lexer;
     lexer.stream->seek((size_t)offset->second);
-    const auto* declaration = data->declaration();
     register_inverses_ = false;
     const size_t simple_type_instances_before = read_simple_type_instances.size();
     auto storage = load_attributes<file_reader<paged_file_impl>, in_memory_attribute_storage>(&lexer, (size_t)data->id(), declaration, declaration->as_entity(), -1);
     lexer.reset_pool();
     register_inverses_ = true;
-    data->storage_.emplace(std::move(storage));
-    data->populate_derived_();
-    auto self = byid_.find(data->id());
-    if (self != byid_.end()) {
-        resolve_instance_references(self->second, lazy_bypassed_);
+    if (const auto* entity = declaration->as_entity()) {
+        const auto& derived = entity->derived();
+        for (size_t i = 0; i < derived.size(); ++i) {
+            if (derived[i]) {
+                storage.set(i, ifcopenshell::derived{});
+            }
+        }
     }
+    resolve_references_in_slots(storage, data->id(), lazy_bypassed_);
     for (size_t i = simple_type_instances_before; i < read_simple_type_instances.size(); ++i) {
         resolve_instance_references(read_simple_type_instances[i], lazy_bypassed_);
     }
+    // Only now, so that no other thread sees a part of them.
+    data->storage_.emplace(std::move(storage));
 }
 
-bool ifcopenshell::impl::in_memory_file_storage::index_lazily(const std::string& path, const ifcopenshell::schema_definition*& schema, unsigned int& max_id, const std::set<std::string>& types_to_bypass) {
-    lazy_source_ = decltype(lazy_source_)(new lazy_source(path, logger_.get()), &delete_lazy_source);
-    auto& reader = lazy_source_->reader;
-    auto& lexer = lazy_source_->lexer;
-    if (!reader.size()) {
-        return false;
-    }
+namespace {
 
-    // The header, the schema and the bypass set, exactly as the full parse
-    // derives them; the streamer leaves the reader at the DATA section.
-    {
-        instance_streamer<file_reader<paged_file_impl>> streamer(&reader, file, logger_.get());
-        schema = streamer.schema();
-    }
-    if (schema == nullptr) {
-        return false;
-    }
+// For each declaration of the schema whether its instances are left out: the
+// types with these names and their subtypes.
+std::vector<char> mark_bypassed_types(const ifcopenshell::schema_definition* schema, const std::set<std::string>& types_to_bypass) {
     std::vector<char> bypassed_types(schema->declarations().size(), 0);
     for (const auto& name : types_to_bypass) {
         const ifcopenshell::declaration* declaration = nullptr;
@@ -2936,6 +3333,30 @@ bool ifcopenshell::impl::in_memory_file_storage::index_lazily(const std::string&
             mark(e);
         }
     }
+    return bypassed_types;
+}
+
+}
+
+bool ifcopenshell::impl::in_memory_file_storage::index_lazily(const std::string& path, const ifcopenshell::schema_definition*& schema, unsigned int& max_id, const std::set<std::string>& types_to_bypass) {
+    lazy_source_ = decltype(lazy_source_)(new lazy_source, &delete_lazy_source);
+    lazy_source_->file = std::make_unique<lazy_source::spf>(path, logger_.get());
+    auto& reader = lazy_source_->file->reader;
+    auto& lexer = lazy_source_->file->lexer;
+    if (!reader.size()) {
+        return false;
+    }
+
+    // The header, the schema and the bypass set, exactly as the full parse
+    // derives them; the streamer leaves the reader at the DATA section.
+    {
+        instance_streamer<file_reader<paged_file_impl>> streamer(&reader, file, logger_.get());
+        schema = streamer.schema();
+    }
+    if (schema == nullptr) {
+        return false;
+    }
+    const auto bypassed_types = mark_bypassed_types(schema, types_to_bypass);
     const auto* ifcroot = schema->declaration_by_name("IfcRoot");
 
     this->schema = schema;
@@ -3017,6 +3438,43 @@ bool ifcopenshell::impl::in_memory_file_storage::index_lazily(const std::string&
 
 namespace {
 
+#ifdef IFOPSH_PARALLEL_PARSE
+#ifdef __EMSCRIPTEN__
+// As std::thread, with a stack of 1 MB, which a thread on Windows also has. By
+// itself it would have the size of that of the main thread, and that memory
+// stays with the program.
+class parse_thread {
+public:
+    template <typename F>
+    explicit parse_thread(F f)
+        : f_(new std::function<void()>(std::move(f))) {
+        pthread_attr_t attributes;
+        pthread_attr_init(&attributes);
+        pthread_attr_setstacksize(&attributes, size_t(1) << 20);
+        const int failed = pthread_create(&thread_, &attributes, [](void* f) -> void* { (*static_cast<std::function<void()>*>(f))(); return nullptr; }, f_.get());
+        pthread_attr_destroy(&attributes);
+        if (failed != 0) {
+            // Without a thread it is done here.
+            (*f_)();
+            f_.reset();
+        }
+    }
+    parse_thread(parse_thread&&) = default;
+    void join() {
+        if (f_ != nullptr) {
+            pthread_join(thread_, nullptr);
+        }
+    }
+
+private:
+    std::unique_ptr<std::function<void()>> f_;
+    pthread_t thread_ = {};
+};
+#else
+typedef std::thread parse_thread;
+#endif
+#endif
+
 // Calls f(i) for each i in [0, n), on up to one thread for each core when
 // there are at least min_each items for each thread. The first exception
 // that a thread throws is thrown again after all have ended.
@@ -3025,7 +3483,7 @@ void parallel_for(size_t n, size_t min_each, F f) {
 #ifdef IFOPSH_PARALLEL_PARSE
     const size_t threads = (std::min)({(size_t)(std::max)(1u, std::thread::hardware_concurrency()), (size_t)16, n / (std::max)(min_each, (size_t)1)});
     if (threads > 1) {
-        std::vector<std::thread> pool;
+        std::vector<parse_thread> pool;
         std::vector<std::exception_ptr> errors(threads);
         pool.reserve(threads);
         for (size_t t = 0; t < threads; ++t) {
@@ -3053,6 +3511,83 @@ void parallel_for(size_t n, size_t min_each, F f) {
     for (size_t i = 0; i < n; ++i) {
         f(i);
     }
+}
+
+// Several lists of inverse records, each sorted, as one. Each thread makes a
+// range of it, straight from all lists, so there is no other copy.
+std::vector<ifcopenshell::impl::inverse_record> merge_sorted_records(std::vector<std::vector<ifcopenshell::impl::inverse_record>> runs) {
+    using ifcopenshell::impl::inverse_record;
+    const auto less = ifcopenshell::impl::inverse_index::record_order;
+    runs.erase(std::remove_if(runs.begin(), runs.end(), [](const std::vector<inverse_record>& run) { return run.empty(); }), runs.end());
+    if (runs.size() < 2) {
+        return runs.empty() ? std::vector<inverse_record>() : std::move(runs.front());
+    }
+    size_t total = 0;
+    for (const auto& run : runs) {
+        total += run.size();
+    }
+
+    // Where the ranges end, from some records of all lists.
+    size_t range_count = (std::min)(total / 65536 + 1, (size_t)16);
+    const size_t step = total / (range_count * 32) + 1;
+    std::vector<inverse_record> some;
+    for (const auto& run : runs) {
+        for (size_t i = step / 2; i < run.size(); i += step) {
+            some.push_back(run[i]);
+        }
+    }
+    std::sort(some.begin(), some.end(), less);
+    if (some.size() < range_count) {
+        range_count = 1;
+    }
+    // Of each list, the first record of each range, and the end.
+    std::vector<std::vector<size_t>> first(range_count + 1);
+    for (size_t range = 0; range <= range_count; ++range) {
+        for (const auto& run : runs) {
+            first[range].push_back(range == 0 ? 0 : range == range_count ? run.size() : (size_t)(std::lower_bound(run.begin(), run.end(), some[some.size() * range / range_count], less) - run.begin()));
+        }
+    }
+
+    std::vector<inverse_record> merged(total);
+    parallel_for(range_count, 1, [&](size_t range) {
+        // A heap of what is left of each list, by the next record.
+        typedef std::pair<const inverse_record*, const inverse_record*> rest;
+        const auto later = [&](const rest& a, const rest& b) { return less(*b.first, *a.first); };
+        std::vector<rest> heap;
+        size_t to = 0;
+        for (size_t i = 0; i < runs.size(); ++i) {
+            to += first[range][i];
+            if (first[range][i] != first[range + 1][i]) {
+                heap.push_back({runs[i].data() + first[range][i], runs[i].data() + first[range + 1][i]});
+            }
+        }
+        std::make_heap(heap.begin(), heap.end(), later);
+        while (!heap.empty()) {
+            rest top = heap.front();
+            merged[to++] = *top.first++;
+            if (top.first == top.second) {
+                top = heap.back();
+                heap.pop_back();
+                if (heap.empty()) {
+                    break;
+                }
+            }
+            // Down to where it belongs.
+            size_t at = 0;
+            for (size_t child = 1; child < heap.size(); child = 2 * at + 1) {
+                if (child + 1 < heap.size() && later(heap[child], heap[child + 1])) {
+                    ++child;
+                }
+                if (!later(top, heap[child])) {
+                    break;
+                }
+                heap[at] = heap[child];
+                at = child;
+            }
+            heap[at] = top;
+        }
+    });
+    return merged;
 }
 
 #ifdef IFOPSH_PARALLEL_PARSE
@@ -3140,6 +3675,216 @@ Reader part_reader(const Reader& s) {
 #endif
 
 } // namespace
+
+void ifcopenshell::impl::in_memory_file_storage::read_from_source(std::unique_ptr<instance_source> source, const ifcopenshell::schema_definition*& schema, unsigned int& max_id, const std::set<std::string>& types_to_bypass, bool lazy) {
+    {
+        file_reader<full_buffer_impl> reader(source->header(), caller_fed_tag{});
+        schema = instance_streamer<file_reader<full_buffer_impl>>(&reader, file, logger_.get()).schema();
+    }
+    if (schema == nullptr) {
+        good_ = file_open_status::UNSUPPORTED_SCHEMA;
+        return;
+    }
+    this->schema = schema;
+    const source_types types(schema, mark_bypassed_types(schema, types_to_bypass), logger_.get());
+
+    // Each part has its own source and reads ranges of rows until none is
+    // left. A row has very different sizes, so there are many more ranges
+    // than parts. A second pass has the attributes, because these refer to
+    // instances in all rows.
+    typedef std::pair<std::array<char, 22>, uint32_t> guid_in_row;
+    struct part {
+        std::unique_ptr<instance_source> source;
+        source_types types;
+        // Sorted lists of one size, except the last. A list that grows leaves a hole of each size that it had, on each thread, and the
+        // memory of a WebAssembly never gets smaller.
+        std::vector<std::vector<inverse_record>> inverses;
+        std::vector<shared_pointer_type> typed;
+        size_t instances = 0;
+
+        void add(const inverse_record& record) {
+            constexpr size_t some = 32768;
+            if (inverses.empty() || inverses.back().size() == some) {
+                if (!inverses.empty()) {
+                    inverse_index::sort_records(inverses.back());
+                }
+                inverses.emplace_back();
+                inverses.back().reserve(some);
+            }
+            inverses.back().push_back(record);
+        }
+    };
+    std::vector<part> parts;
+    size_t part_count = 1;
+#ifdef IFOPSH_PARALLEL_PARSE
+    // Such a file is compressed, so a part is worth a thread sooner than of an IFC-SPF file. But each part has a source of its own,
+    // which takes time and memory, so after the first few a thread needs much more to read.
+    constexpr size_t min_part_bytes = size_t(128) << 10, min_more_bytes = size_t(1) << 20, first_parts = 6;
+#ifdef __EMSCRIPTEN__
+    // The memory of a WebAssembly never gets smaller, and more threads than this save little time.
+    constexpr size_t most_parts = 8;
+#else
+    constexpr size_t most_parts = 16;
+#endif
+    part_count = (std::max)((size_t)1, (std::min)({(size_t)std::thread::hardware_concurrency(), most_parts, (size_t)(source->size() / min_part_bytes), (size_t)(first_parts + source->size() / min_more_bytes)}));
+#endif
+    for (size_t i = 0; i < part_count; ++i) {
+        parts.push_back({nullptr, types, {}, {}});
+    }
+    const uint32_t count = source->rows();
+    const auto ranges = source->ranges();
+
+    // The names of all instances, and those that are not left out, without attributes.
+    std::vector<uint32_t> names(count);
+    std::vector<shared_pointer_type> rows(count);
+    std::atomic<uint32_t> next{0};
+    parallel_for(parts.size(), 1, [&](size_t k) {
+        auto& p = parts[k];
+        p.source = source->again();
+        constexpr uint32_t some = 4096;
+        for (uint32_t from = next.fetch_add(some); from < count; from = next.fetch_add(some)) {
+            for (const auto& instance : p.source->instances(from, (std::min)(count, from + some))) {
+                const auto& type = p.types.get(*p.source, instance.type);
+                names[instance.row] = instance.name;
+                if (type.declaration != nullptr && type.declaration->as_entity() != nullptr && !type.bypassed) {
+                    rows[instance.row] = ifcopenshell::make_pointer_type<instance_data>(file, type.declaration, instance.name, instance_data::lazy_tag{instance.row});
+                }
+            }
+        }
+    });
+
+    size_t instance_count = 0;
+    const auto index = [&]() {
+        instance_count = (size_t)std::count_if(rows.begin(), rows.end(), [](const shared_pointer_type& data) { return data != nullptr; });
+        byid_.reserve(byid_.size() + instance_count);
+        const ifcopenshell::declaration* declaration = nullptr;
+        std::vector<express::base>* of_type = nullptr;
+        for (uint32_t row = 0; row < count; ++row) {
+            const auto& data = rows[row];
+            if (data == nullptr) {
+                continue;
+            }
+            if (data->declaration() != declaration) {
+                declaration = data->declaration();
+                of_type = &bytype_excl_[declaration];
+            }
+            of_type->push_back(express::base(data));
+            if (!byid_.insert({data->id(), data}).second) {
+                logger_.get().message(ifcopenshell::logger::LOG_WARNING, "Overwriting instance with name #" + std::to_string(data->id()));
+                byid_[data->id()] = data;
+            }
+            max_id = (std::max)(max_id, (unsigned int)data->id());
+        }
+        sort_type_lists();
+    };
+
+    // By range, because the last instance with a GlobalId is the one that has it.
+    std::vector<std::vector<guid_in_row>> guids(ranges.size());
+    const auto read = [&](part& p, size_t range_index) {
+        const auto& values = p.source->values(ranges[range_index].from, ranges[range_index].until);
+        const auto* at = values.data();
+        const auto* const end = at + values.size();
+        const instance_data* data = nullptr;
+        const auto resolve = [&](uint32_t row, int attribute) {
+            p.add({names.at(row), data->id(), (uint16_t)data->declaration()->as_entity()->index_in_schema(), (int16_t)attribute});
+            return rows[row] ? express::base(rows[row]) : express::base();
+        };
+        value_reader reader(file, *p.source, p.types, p.typed, logger_.get(), resolve);
+        const ifcopenshell::declaration* declaration = nullptr;
+        bool rooted = false;
+        while (at != end) {
+            const uint32_t row = (at++)->count;
+            data = rows.at(row) ? &*rows[row] : nullptr;
+            if (data == nullptr) {
+                visit_references(at, [](uint32_t) {});
+                continue;
+            }
+            ++p.instances;
+            if (data->declaration() != declaration) {
+                declaration = data->declaration();
+                rooted = declaration->is(*schema->declaration_by_name("IfcRoot"));
+            }
+            std::array<char, 22> key;
+            if (rooted && at->count > 0 && at[1].what == instance_source::value::kind::string && guid_key(std::string(at[1].text, at[1].count), key)) {
+                guids[range_index].push_back({key, row});
+            }
+            if (lazy) {
+                const uint32_t attributes = (at++)->count;
+                for (uint32_t i = 0; i < attributes; ++i) {
+                    visit_references(at, [&](uint32_t to) { resolve(to, (int)i); });
+                }
+            } else {
+                data->storage_.emplace(reader.read(at, declaration, data->id()));
+            }
+        }
+    };
+    // Each part takes the next block when it is ready with one.
+    std::vector<size_t> blocks;
+    for (size_t i = 0; i < ranges.size(); ++i) {
+        if (i == 0 || ranges[i].block != ranges[i - 1].block) {
+            blocks.push_back(i);
+        }
+    }
+    const size_t block_count = blocks.size();
+    blocks.push_back(ranges.size());
+    next = 0;
+    // A small file is not worth a thread for the index either.
+    parallel_for(parts.size() + 1, parts.size() == 1 ? 2 : 1, [&](size_t k) {
+        if (k == 0) {
+            index();
+            return;
+        }
+        auto& p = parts[k - 1];
+        for (uint32_t block = next++; block < block_count; block = next++) {
+            for (size_t i = blocks[block]; i < blocks[block + 1]; ++i) {
+                read(p, i);
+            }
+        }
+        p.source.reset();
+        if (!p.inverses.empty()) {
+            inverse_index::sort_records(p.inverses.back());
+        }
+    });
+
+    size_t read_count = 0;
+    std::vector<std::vector<inverse_record>> runs;
+    for (auto& p : parts) {
+        read_count += p.instances;
+        std::move(p.inverses.begin(), p.inverses.end(), std::back_inserter(runs));
+        read_simple_type_instances.insert(read_simple_type_instances.end(), p.typed.begin(), p.typed.end());
+    }
+    if (!lazy) {
+        // Before the inverse records are there twice.
+        source.reset();
+    }
+    if (read_count != instance_count) {
+        throw exception("The plug-in gave the attributes of " + std::to_string(read_count) + " of " + std::to_string(instance_count) + " instances");
+    }
+    byref_excl_.adopt_sorted_records(merge_sorted_records(std::move(runs)));
+    size_t guid_count = 0;
+    for (const auto& some : guids) {
+        guid_count += some.size();
+    }
+    byguid_.reserve(guid_count);
+    std::vector<size_t> by_row(ranges.size());
+    std::iota(by_row.begin(), by_row.end(), (size_t)0);
+    std::sort(by_row.begin(), by_row.end(), [&](size_t a, size_t b) { return ranges[a].from < ranges[b].from; });
+    for (const size_t i : by_row) {
+        for (const auto& [key, row] : guids[i]) {
+            if (!byguid_.insert({key, express::base(rows[row])}).second) {
+                logger_.get().message(ifcopenshell::logger::LOG_WARNING, "Instance encountered with non-unique GlobalId " + std::string(key.data(), key.size()));
+                byguid_[key] = express::base(rows[row]);
+            }
+        }
+    }
+
+    if (lazy) {
+        lazy_source_ = decltype(lazy_source_)(new lazy_source, &delete_lazy_source);
+        lazy_source_->source.reset(new lazy_source::plugin{std::move(source), types, std::move(names), std::vector<lazy_source::plugin::run>(schema->declarations().size())});
+        lazy_ = true;
+    }
+    good_ = file_open_status::SUCCESS;
+}
 
 template <typename Reader>
 void ifcopenshell::impl::in_memory_file_storage::read_from_stream(Reader* s, const ifcopenshell::schema_definition*& schema, unsigned int& max_id, const std::set<std::string>& typed_to_bypass) {
@@ -3374,30 +4119,13 @@ void ifcopenshell::impl::in_memory_file_storage::read_from_stream(Reader* s, con
             p.by_type.clear();
         }
 
-        // The sorted inverse records of the header and of each part, merged
-        // in pairs, each level on several threads.
+        // The sorted inverse records of the header and of each part.
         std::vector<std::vector<inverse_record>> runs;
         runs.push_back(byref_excl_.take_sorted_records());
         for (auto& p : parts) {
             runs.push_back(p.streamer->inverses().take_sorted_records());
         }
-        while (runs.size() > 1) {
-            std::vector<std::vector<inverse_record>> merged((runs.size() + 1) / 2);
-            parallel_for(merged.size(), 1, [&](size_t i) {
-                if (2 * i + 1 == runs.size()) {
-                    merged[i] = std::move(runs[2 * i]);
-                    return;
-                }
-                auto& a = runs[2 * i];
-                auto& b = runs[2 * i + 1];
-                merged[i].resize(a.size() + b.size());
-                std::merge(a.begin(), a.end(), b.begin(), b.end(), merged[i].begin(), inverse_index::record_order);
-                std::vector<inverse_record>().swap(a);
-                std::vector<inverse_record>().swap(b);
-            });
-            runs.swap(merged);
-        }
-        byref_excl_.adopt_sorted_records(std::move(runs.front()));
+        byref_excl_.adopt_sorted_records(merge_sorted_records(std::move(runs)));
     }
 
     for (auto& p : parts) {

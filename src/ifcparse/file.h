@@ -87,7 +87,8 @@ enum filetype {
     FT_IFCZIP,
     FT_ROCKSDB,
     FT_UNKNOWN,
-    FT_AUTODETECT
+    FT_AUTODETECT,
+    FT_IFCDATA
 };
 
 IFC_PARSE_API filetype guess_file_type(const std::string& path);

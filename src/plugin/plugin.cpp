@@ -84,6 +84,8 @@ namespace {
 			return "opencascade_geometry_ifc_writer";
 		case ifcopenshell::plugin::kind::linework_processing:
 			return "linework_processing";
+		case ifcopenshell::plugin::kind::parse_format:
+			return "parse_format";
 		default:
 			return "unknown";
 		}

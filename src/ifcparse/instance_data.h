@@ -572,6 +572,46 @@ public:
 #endif
 };
 
+/// The attributes of an instance in memory, or nothing if they are not read
+/// yet. A thread that sees that they are there sees all of them, also when
+/// another thread has just read them. Until then place() can say where they
+/// are in the file, in the memory that they take later.
+class optional_attribute_storage {
+  public:
+      optional_attribute_storage(std::nullopt_t, uint32_t place = 0) : place_(place) {}
+      optional_attribute_storage(in_memory_attribute_storage&& storage) { emplace(std::move(storage)); }
+      optional_attribute_storage(const optional_attribute_storage&) = delete;
+      optional_attribute_storage& operator=(const optional_attribute_storage&) = delete;
+      ~optional_attribute_storage() { reset(); }
+
+      bool has_value() const { return engaged_.load(std::memory_order_acquire); }
+      explicit operator bool() const { return has_value(); }
+      in_memory_attribute_storage& operator*() { return storage_; }
+      const in_memory_attribute_storage& operator*() const { return storage_; }
+      uint32_t place() const { return place_; }
+      in_memory_attribute_storage* operator->() { return &storage_; }
+      const in_memory_attribute_storage* operator->() const { return &storage_; }
+
+      void emplace(in_memory_attribute_storage&& storage) {
+          reset();
+          new (&storage_) in_memory_attribute_storage(std::move(storage));
+          engaged_.store(true, std::memory_order_release);
+      }
+      void reset() {
+          if (engaged_.exchange(false, std::memory_order_relaxed)) {
+              storage_.~in_memory_attribute_storage();
+          }
+      }
+
+  private:
+      // There only when engaged_ is set. In a std::optional the flag would not be atomic.
+      union {
+          in_memory_attribute_storage storage_;
+          uint32_t place_;
+      };
+      std::atomic<bool> engaged_{false};
+};
+
 class IFC_PARSE_API instance_data {
  protected:
     static std::atomic_uint32_t counter_;
@@ -589,7 +629,7 @@ class IFC_PARSE_API instance_data {
 
   public:
       // Since rocks_db_attribute_storage has no members this is not a variant<in_memory, rocks> but an optional in_memory storage, where an empty optional means a rocks_db_attribute_storage is constructed on the fly given the context from instance data.
-      mutable std::optional<in_memory_attribute_storage> storage_;
+      mutable optional_attribute_storage storage_;
 
       // Lazy loading: parses the attributes from the file's retained source
       // if this instance was indexed lazily and has not been accessed yet.
@@ -597,9 +637,11 @@ class IFC_PARSE_API instance_data {
       void ensure_loaded() const;
       // A lazily indexed instance: the attributes, including the derived
       // markers, are filled in by the file storage on first access.
-      struct lazy_tag {};
-      instance_data(ifcopenshell::file* file, const ifcopenshell::declaration* declaration, uint32_t id, lazy_tag)
-          : file_(file), declaration_(declaration), identity_(counter_++), id_(id), storage_(std::nullopt)
+      struct lazy_tag {
+          uint32_t place = 0;
+      };
+      instance_data(ifcopenshell::file* file, const ifcopenshell::declaration* declaration, uint32_t id, lazy_tag lazy)
+          : file_(file), declaration_(declaration), identity_(counter_++), id_(id), storage_(std::nullopt, lazy.place)
       {
       }
       friend struct ifcopenshell::impl::in_memory_file_storage;

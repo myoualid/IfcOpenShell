@@ -1,6 +1,7 @@
 // This file was generated with the assistance of an AI coding tool.
 
 #include <algorithm>
+#include <atomic>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #include <cmath>
@@ -13,13 +14,16 @@
 #include <ifcparse/exception.h>
 #include <ifcparse/file.h>
 #include <ifcparse/instance_data.h>
+#include <ifcparse/instance_source.h>
 #include <ifcparse/parse.h>
+#include <list>
 #include <map>
 #include <memory>
 #include <plugin/plugin.h>
 #include <random>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <type_traits>
 #include <unordered_set>
 #include <utility>
@@ -665,6 +669,8 @@ TEST_CASE("References to bypassed instances are dropped from slots and from mixe
 }
 
 namespace {
+void check_same_instances(ifcopenshell::file& strict, ifcopenshell::file& lazy);
+
 void check_lazy_matches_strict(const std::string& path) {
     ifcopenshell::file strict(path);
     REQUIRE(strict.good());
@@ -672,6 +678,232 @@ void check_lazy_matches_strict(const std::string& path) {
     lazy.lazy_loading(true);
     REQUIRE(lazy.initialize(path));
     REQUIRE(lazy.lazy_loading());
+    check_same_instances(strict, lazy);
+}
+}
+
+namespace {
+// A plug-in for a format, without the plug-in: it gives what a parsed file has.
+class parsed_source : public ifcopenshell::instance_source {
+  public:
+    struct content {
+        ifcopenshell::file file;
+        std::vector<express::base> rows;
+        std::map<uint32_t, uint32_t> row_of;
+        // Whether a list of numbers comes as one value.
+        bool packed;
+
+        content(const std::string& path, bool packed) : file(path), packed(packed) {
+            for (const auto* entity : file.schema()->entities()) {
+                for (const auto& one : file.instances_by_type_excl_subtypes(entity)) {
+                    row_of[one.id()] = (uint32_t)rows.size();
+                    rows.push_back(one);
+                }
+            }
+        }
+    };
+
+    explicit parsed_source(std::shared_ptr<content> from) : from_(std::move(from)) {}
+
+    std::unique_ptr<instance_source> again() const override { return std::make_unique<parsed_source>(from_); }
+    // Enough for several threads.
+    uint64_t size() const override { return 1 << 20; }
+    std::string header() override {
+        std::ostringstream text;
+        from_->file.header().write(text);
+        return text.str() + "DATA;\n";
+    }
+    // The last row has no instance.
+    uint32_t rows() override { return (uint32_t)from_->rows.size() + 1; }
+    // Blocks that each have three ranges, which are not next to each other.
+    std::vector<range> ranges() override {
+        std::vector<range> ranges;
+        const uint32_t each = 10;
+        const uint32_t count = rows() / each + 1;
+        const uint32_t blocks = (count + 2) / 3;
+        for (uint32_t block = 0; block < blocks; ++block) {
+            for (uint32_t i = block; i < count; i += blocks) {
+                ranges.push_back({block, i * each, (std::min)(rows(), (i + 1) * each)});
+            }
+        }
+        return ranges;
+    }
+    std::string type_name(uint32_t type) override { return from_->file.schema()->declarations()[type]->name(); }
+    const std::vector<instance>& instances(uint32_t from, uint32_t until) override {
+        instances_.clear();
+        for (uint32_t row = from; row < until && row < from_->rows.size(); ++row) {
+            const auto& one = from_->rows[row];
+            instances_.push_back({row, (uint32_t)one.id(), (uint32_t)one.declaration().index_in_schema()});
+        }
+        return instances_;
+    }
+    const std::vector<value>& values(uint32_t from, uint32_t until) override {
+        values_.clear();
+        texts_.clear();
+        integers_.clear();
+        for (uint32_t row = from; row < until && row < from_->rows.size(); ++row) {
+            add(value::kind::reference, row);
+            add_attributes(from_->rows[row]);
+            ++read;
+        }
+        return values_;
+    }
+
+    static std::atomic<int> read;
+
+  private:
+    std::shared_ptr<content> from_;
+    std::vector<instance> instances_;
+    std::vector<value> values_;
+    std::list<std::string> texts_;
+    std::list<std::vector<int32_t>> integers_;
+
+    value& add(value::kind what, size_t count) {
+        value v;
+        v.what = what;
+        v.count = (uint32_t)count;
+        v.integer = 0;
+        values_.push_back(v);
+        return values_.back();
+    }
+    void add_attributes(const express::base& instance) {
+        const size_t count = instance.declaration().as_entity()->attribute_count();
+        add(value::kind::list, count);
+        for (size_t i = 0; i < count; ++i) {
+            instance.get_attribute_value(i).apply_visitor([&](const auto& v) { add_value(v); });
+        }
+    }
+    void add_text(value::kind what, const std::string& text) {
+        texts_.push_back(text);
+        add(what, text.size()).text = texts_.back().data();
+    }
+    void add_value(const ifcopenshell::blank&) { add(value::kind::null, 0); }
+    void add_value(const ifcopenshell::derived&) { add(value::kind::derived, 0); }
+    void add_value(bool v) { add(value::kind::logical, 0).integer = v; }
+    void add_value(const boost::logic::tribool& v) { add(value::kind::logical, 0).integer = v ? 1 : !v ? 0 : 2; }
+    void add_value(int64_t v) { add(value::kind::integer, 0).integer = v; }
+    void add_value(double v) { add(value::kind::real, 0).real = v; }
+    void add_value(const std::string& v) { add_text(value::kind::string, v); }
+    void add_value(const ifcopenshell::enumeration_reference& v) { add_text(value::kind::enumeration, v.value()); }
+    void add_value(const boost::dynamic_bitset<>&) { FAIL("There is no binary in the file of the test"); }
+    void add_value(const express::base& v) {
+        if (v.declaration().as_entity()) {
+            add(value::kind::reference, from_->row_of.at(v.id()));
+        } else {
+            add(value::kind::typed, v.declaration().index_in_schema());
+            v.get_attribute_value(0).apply_visitor([&](const auto& one) { add_value(one); });
+        }
+    }
+    void add_value(const std::vector<int64_t>& v) {
+        if (from_->packed && !v.empty()) {
+            integers_.emplace_back(v.begin(), v.end());
+            add(value::kind::integers, v.size()).integers = integers_.back().data();
+        } else {
+            add_list(v);
+        }
+    }
+    void add_value(const std::vector<double>& v) {
+        if (from_->packed && !v.empty()) {
+            add(value::kind::reals, v.size()).reals = v.data();
+        } else {
+            add_list(v);
+        }
+    }
+    template <typename T>
+    void add_value(const std::vector<T>& v) { add_list(v); }
+    template <typename T>
+    void add_list(const std::vector<T>& v) {
+        add(value::kind::list, v.size());
+        for (const auto& one : v) {
+            add_value(one);
+        }
+    }
+};
+std::atomic<int> parsed_source::read{0};
+}
+
+TEST_CASE("A format that a plug-in reads yields the same instances, attributes, inverses and GlobalIds as its IFC-SPF", "[ifcparse][source]") {
+    const auto directory = std::filesystem::temp_directory_path();
+    // The first bytes of a file say its format, not its name.
+    const auto path = directory / "ifcopenshell_instance_source_test.ifc";
+    {
+        std::ofstream out(path, std::ios::binary);
+        out << "ifcdata";
+    }
+    REQUIRE(ifcopenshell::guess_file_type(path.string()) == ifcopenshell::FT_IFCDATA);
+    const auto references = directory / "ifcopenshell_instance_source_references_test.ifc";
+    {
+        std::ofstream out(references);
+        out << reference_resolution_spf;
+    }
+
+    for (const auto& fixture : {std::string(IFCOPENSHELL_TEST_FIXTURES) + "/ColumnPSetsOfSets.ifc", references.string()}) {
+        for (const bool packed : {true, false}) {
+            const auto from = std::make_shared<parsed_source::content>(fixture, packed);
+            ifcopenshell::instance_source_registry_instance().bind("ifcdata", [&](const std::string&) { return std::make_unique<parsed_source>(from); });
+            ifcopenshell::file strict(fixture);
+            std::ostringstream text;
+            text << strict;
+            {
+                parsed_source::read = 0;
+                ifcopenshell::file file(path.string());
+                REQUIRE(file.good());
+                CHECK(parsed_source::read == (int)from->rows.size());
+                check_same_instances(strict, file);
+                std::ostringstream written;
+                written << file;
+                CHECK(written.str() == text.str());
+            }
+            {
+                ifcopenshell::file file(ifcopenshell::uninitialized_tag{});
+                file.lazy_loading(true);
+                REQUIRE(file.initialize(path.string()));
+                CHECK(file.lazy_loading());
+                // Now an instance is read when it is accessed, or with one that is, by whichever thread is first.
+                parsed_source::read = 0;
+                std::vector<int> ids;
+                for (auto it = file.begin(); it != file.end(); ++it) {
+                    ids.push_back((int)it->second.id());
+                }
+                CHECK(parsed_source::read == 0);
+                std::vector<std::thread> threads;
+                for (int i = 0; i < 4; ++i) {
+                    threads.emplace_back([&]() {
+                        for (const int id : ids) {
+                            file.instance_by_id(id).get_attribute_value(0);
+                        }
+                    });
+                }
+                for (auto& thread : threads) {
+                    thread.join();
+                }
+                CHECK(parsed_source::read >= (int)ids.size());
+                check_same_instances(strict, file);
+                std::ostringstream written;
+                written << file;
+                CHECK(written.str() == text.str());
+            }
+            for (const bool lazy : {false, true}) {
+                ifcopenshell::file bypassed(ifcopenshell::uninitialized_tag{});
+                bypassed.lazy_loading(lazy);
+                bypassed.bypass_type("IfcRelationship");
+                REQUIRE(bypassed.initialize(path.string()));
+                CHECK(bypassed.instances_by_type("IfcRelationship").empty());
+                CHECK_FALSE(bypassed.instances_by_type("IfcRoot").empty());
+            }
+        }
+    }
+    {
+        ifcopenshell::instance_source_registry_instance().bind("ifcdata", [](const std::string&) -> std::unique_ptr<ifcopenshell::instance_source> { throw ifcopenshell::exception("no"); });
+        ifcopenshell::file unreadable(path.string());
+        CHECK_FALSE(unreadable.good());
+    }
+    std::filesystem::remove(path);
+    std::filesystem::remove(references);
+}
+
+namespace {
+void check_same_instances(ifcopenshell::file& strict, ifcopenshell::file& lazy) {
     REQUIRE(lazy.schema() == strict.schema());
 
     size_t strict_count = 0;
@@ -2107,4 +2339,27 @@ TEST_CASE("A large file whose strings contain the split text gives the same inst
     }
     std::error_code ignored;
     std::filesystem::remove(path, ignored);
+}
+
+TEST_CASE("A large file that a plug-in reads in parts gives the same instances as one sequential read", "[ifcparse][source][parallel]") {
+    const auto spf = write_large_spf("ifcopenshell_instance_source_parallel_test.ifc", false);
+    const auto path = std::filesystem::temp_directory_path() / "ifcopenshell_instance_source_parallel_test.ifcdata";
+    {
+        std::ofstream out(path, std::ios::binary);
+        out << "ifcdata";
+    }
+    {
+        const auto from = std::make_shared<parsed_source::content>(spf.string(), true);
+        ifcopenshell::instance_source_registry_instance().bind("ifcdata", [&](const std::string&) { return std::make_unique<parsed_source>(from); });
+        for (const bool lazy : {false, true}) {
+            ifcopenshell::file file(ifcopenshell::uninitialized_tag{});
+            file.lazy_loading(lazy);
+            REQUIRE(file.initialize(path.string()));
+            check_same_as_paged_read(spf, file);
+        }
+        ifcopenshell::instance_source_registry_instance().bind("ifcdata", [](const std::string&) -> std::unique_ptr<ifcopenshell::instance_source> { throw ifcopenshell::exception("no"); });
+    }
+    std::error_code ignored;
+    std::filesystem::remove(path, ignored);
+    std::filesystem::remove(spf, ignored);
 }

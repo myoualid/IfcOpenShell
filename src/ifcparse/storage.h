@@ -150,6 +150,7 @@ namespace ifcopenshell {
     typedef std::vector<std::pair<mutable_attribute_value, std::variant<reference_or_simple_type, std::vector<reference_or_simple_type>, std::vector<std::vector<reference_or_simple_type>>>>> unresolved_references;
 
     class file;
+    class instance_source;
     template <typename Reader>
     class spf_lexer;
 
@@ -632,8 +633,11 @@ namespace ifcopenshell {
             // The offset of each instance's attribute list lives here, not in
             // the instance, so a full parse pays nothing for it. Inverses were
             // registered by the index, so materialisation must not register
-            // them again. Materialising from several threads at once is not
-            // safe.
+            // them again. Several threads can access instances at once: one at
+            // a time materialises.
+            //
+            // read_from_source() can do the same with what a plug-in reads
+            // (instance_source.h). Each instance keeps its row until then.
             struct lazy_source;
             bool lazy_ = false;
             bool register_inverses_ = true;
@@ -643,6 +647,10 @@ namespace ifcopenshell {
             bool index_lazily(const std::string& path, const ifcopenshell::schema_definition*& schema, unsigned int& max_id, const std::set<std::string>& types_to_bypass);
 
             void materialize(instance_data* data);
+
+            // Reads a file in a format that a plug-in reads: all of it, on
+            // several threads, or for lazy loading without the attributes.
+            void read_from_source(std::unique_ptr<instance_source> source, const ifcopenshell::schema_definition*& schema, unsigned int& max_id, const std::set<std::string>& types_to_bypass, bool lazy);
 
             // The instances of one concrete entity type, sorted by id. Loading
             // fills the lists in file order and sort_type_lists() establishes
@@ -731,6 +739,8 @@ namespace ifcopenshell {
             // missing or bypassed becomes null in a scalar and is dropped
             // from an aggregate.
             void resolve_instance_references(const shared_pointer_type& data, const std::vector<unsigned>& bypassed);
+            template <typename Slots>
+            void resolve_references_in_slots(Slots& slots, uint32_t owner, const std::vector<unsigned>& bypassed);
 
             void register_inverse(unsigned referenced_id, const ifcopenshell::entity* from_entity, int instance_id, int attribute_index);
             void unregister_inverse(unsigned referenced_id, const ifcopenshell::entity* from_entity, const express::base& entity, int attribute_index);

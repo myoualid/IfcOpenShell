@@ -7,6 +7,7 @@
 
 #include "ifcparse/express.h"
 #include "ifcparse/file.h"
+#include "ifcparse/instance_source.h"
 #include "ifcparse/schema.h"
 
 #include "ifc_geom_api.h"
@@ -1793,6 +1794,9 @@ inline bool plugin_is_loaded(const std::string& kind, const std::string& id) {
     if (kind == "schema") {
         return ifcopenshell::schema_registry_instance().get(id) != nullptr;
     }
+    if (kind == "format") {
+        return ifcopenshell::instance_source_registry_instance().load(id);
+    }
     if (kind == "kernel") {
         return ifcopenshell::geom::kernels::kernel_registry_instance().has(id);
     }
@@ -1820,6 +1824,9 @@ inline bool plugin_is_loaded(const std::string& kind, const std::string& id) {
 inline bool plugin_load(const std::string& kind, const std::string& id) {
     if (kind == "schema") {
         return ifcopenshell::schema_registry_instance().get(id) != nullptr;
+    }
+    if (kind == "format") {
+        return ifcopenshell::instance_source_registry_instance().load(id);
     }
     if (kind == "kernel") {
         return ifcopenshell::geom::kernels::load_kernel_plugin(

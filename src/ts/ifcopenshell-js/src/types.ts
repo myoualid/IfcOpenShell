@@ -39,7 +39,7 @@ export interface EmscriptenFS {
 }
 
 /** Identifiers for the plugin kinds supported by the WASM loader. */
-export type PluginKind = 'schema' | 'kernel' | 'mapping' | 'tree' | 'document' | 'geometry_serializer';
+export type PluginKind = 'schema' | 'format' | 'kernel' | 'mapping' | 'tree' | 'document' | 'geometry_serializer';
 
 /** A single entry in the plugin manifest, describing a loadable side module. */
 export interface PluginEntry {
@@ -56,6 +56,8 @@ export interface PluginManifest {
   mapping?: Record<string, PluginEntry>;
   document?: Record<string, PluginEntry>;
   geometry_serializer?: Record<string, PluginEntry>;
+  /** What reads files that are not IFC-SPF: `ifcdata`. */
+  format?: Record<string, PluginEntry>;
   tree?: Record<string, PluginEntry>;
 }
 

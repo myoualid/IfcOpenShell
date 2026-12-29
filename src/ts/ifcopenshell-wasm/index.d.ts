@@ -10,6 +10,7 @@ export interface PluginManifest {
   mapping?: Record<string, PluginEntry>;
   document?: Record<string, PluginEntry>;
   geometry_serializer?: Record<string, PluginEntry>;
+  format?: Record<string, PluginEntry>;
   tree?: Record<string, PluginEntry>;
 }
 

@@ -13,6 +13,7 @@ endforeach()
 
 list(REMOVE_ITEM IFCPARSE_CPP_FILES
     ${CMAKE_CURRENT_SOURCE_DIR}/schema_plugin.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/ifcdata_plugin.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/alignment_helper.cpp
 )
 
@@ -120,6 +121,56 @@ foreach(schema ${SCHEMA_VERSIONS})
 
     list(APPEND schema_libraries ${SCHEMA_PLUGIN_TARGET})
 endforeach()
+
+if(WITH_IFCDATA)
+    # In a checkout of bloody-ifc the library is out/ifcdata.lib or
+    # out/libifcdata.so after `node build.mjs native`, and for wasm
+    # out/emscripten/libifcdata.a, or libifcdata-mt.a with threads, after
+    # `node build.mjs emscripten`.
+    find_path(IFCDATA_INCLUDE_DIR ifcdata.h HINTS "${IFCDATA_DIR}" PATH_SUFFIXES include packages/c NO_CMAKE_FIND_ROOT_PATH REQUIRED)
+    if(WASM_BUILD)
+        set(ifcdata_library_name libifcdata.a)
+        if(WASM_THREADS)
+            set(ifcdata_library_name libifcdata-mt.a)
+        endif()
+        find_library(IFCDATA_LIBRARY ${ifcdata_library_name} HINTS "${IFCDATA_DIR}" PATH_SUFFIXES out/emscripten emscripten lib NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH REQUIRED)
+    else()
+        find_library(IFCDATA_LIBRARY ifcdata HINTS "${IFCDATA_DIR}" PATH_SUFFIXES lib out REQUIRED)
+    endif()
+
+    add_library(parse_format_ifcdata SHARED ifcdata_plugin.cpp)
+    target_compile_definitions(parse_format_ifcdata PRIVATE BOOST_DLL_USE_STD_FS)
+    target_include_directories(parse_format_ifcdata PRIVATE "${IFCDATA_INCLUDE_DIR}")
+    set_target_properties(parse_format_ifcdata PROPERTIES OUTPUT_NAME "ifcopenshell_parse_format_ifcdata")
+    ifcopenshell_plugin_target(parse_format_ifcdata)
+    if(WASM_BUILD)
+        ifcopenshell_wasm_configure_plugin_target(
+            parse_format_ifcdata
+            KIND format
+            ID ifcdata
+            SYMBOL_ID ifcdata
+            EXPORT_SYMBOL ifcopenshell_emscripten_register_format_ifcdata
+        )
+        ifcopenshell_wasm_plugin_link_options(parse_format_ifcdata ifcopenshell_register_format_plugin_v1)
+    endif()
+    ifcopenshell_wasm_plugin_target_link(parse_format_ifcdata
+        MAIN_TARGETS IfcParse
+        PRIVATE "${IFCDATA_LIBRARY}" ${plugin_when_not_wasm}
+    )
+    if(NOT WASM_BUILD)
+        # The library is loaded from the folder of the plug-in.
+        get_filename_component(IFCDATA_RUNTIME "${IFCDATA_LIBRARY}" DIRECTORY)
+        set(IFCDATA_RUNTIME "${IFCDATA_RUNTIME}/${CMAKE_SHARED_LIBRARY_PREFIX}ifcdata${CMAKE_SHARED_LIBRARY_SUFFIX}")
+        add_custom_command(TARGET parse_format_ifcdata POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${IFCDATA_RUNTIME}" "$<TARGET_FILE_DIR:parse_format_ifcdata>"
+            VERBATIM
+        )
+        install(FILES "${IFCDATA_RUNTIME}" DESTINATION "$<IF:$<BOOL:${WIN32}>,${CMAKE_INSTALL_BINDIR},${CMAKE_INSTALL_LIBDIR}>")
+    endif()
+
+    # It goes wherever the schema plug-ins go.
+    list(APPEND schema_libraries parse_format_ifcdata)
+endif()
 
 # CMake installation targets
 install(FILES third_party/xxhash.LICENSE

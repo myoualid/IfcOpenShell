@@ -923,6 +923,8 @@ class file_mixin:
             format = ifcopenshell.guess_format(path)
         if format == ".ifcXML":
             raise NotImplementedError("Writing .ifcXML files is not supported")
+        if format == ".ifcdata":
+            raise NotImplementedError("Writing .ifcdata files is not supported")
         if format == ".ifcZIP":
             return self.write(path, ".ifc", zipped=True)
         self._write(str(path))

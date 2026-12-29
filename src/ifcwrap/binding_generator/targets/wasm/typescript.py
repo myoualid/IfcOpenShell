@@ -388,7 +388,7 @@ def _render_module_interface(metadata: BindingABI, module_members: dict[str, lis
         members.append(f"    {module_name}: {_module_interface_name(module_name)};")
     members.extend(
         [
-            "    loadPlugin(kind: 'schema' | 'kernel' | 'mapping' | 'tree' | 'document' | 'geometry_serializer', id: string): Promise<void>;",
+            "    loadPlugin(kind: 'schema' | 'format' | 'kernel' | 'mapping' | 'tree' | 'document' | 'geometry_serializer', id: string): Promise<void>;",
             "    loadedPlugins(): string[];",
             "    setInstanceFactory(factory: (handle: IfcOpenshellInstance) => IfcOpenshellInstance): void;",
         ]

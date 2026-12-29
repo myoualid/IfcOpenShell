@@ -36,6 +36,7 @@ Lossless formats
 
    "``.ifc`` / IFC-SPF", "1x (baseline)", "Lossless IFC model in STEP Physical File form", "Portable, standard, tool-friendly, the default reference format", "Large files can be slow to load and expensive to query repeatedly"
    "``.rdb`` / RocksDB", "0.4x (or 0.1x excluding geometry)", "Lossless or lossy (configurable) IFC model data in an IfcOpenShell-specific key-value encoding", "Supports partial reads and lazy streaming access to IFC data, good for memory-sensitive workflows for large datasets", "IfcOpenShell-specific and not a general interchange format"
+   "``.ifcdata``", "0.05x to 0.2x", "Lossless IFC model in compressed blocks, with a log of its changes", "One small file that opens faster than an ``.ifc``", "Not standardised, and IfcOpenShell reads it but does not write it"
    "``.ifcxml`` / IFCXML", "1.2x", "Everything in XML", "Increased readability and vast tool ecosystem for generically working with XML", "No longer supported and behaviour undefined"
    "``.ifcjson`` / IFCJSON", "1.5x", "Everything in JSON", "Increased readability and vast tool ecosystem for generically working with JSON", "Lack of industry support and authoring integration"
    "``.ifczip`` / IFCZIP", "0.2x", "ZIP compressed IFC data", "Decreased filesize for file transfer", "Overhead of compression and extraction"
@@ -72,6 +73,9 @@ you want more memory-efficient access to IFC data. It is always smaller than
 IFC-SPF and has instant opens, and is a drop-in replacement for IFC-SPF.
 RocksDB is a model-oriented storage format. The only downside is that it is not
 internationally standardised.
+
+Choose ``.ifcdata`` if you want the whole model in one small file, for example
+to send it to a browser. IfcOpenShell opens it like an ``.ifc``.
 
 Choose ``.ttl`` if you want to publish or analyse geometry in RDF semantic web
 or GIS-style spatial querying systems, especially where WKT and GeoSPARQL-style
@@ -143,6 +147,43 @@ IFC files, memory-sensitive workflows, or pipelines that need fast access to
 IFC entities without keeping the whole model resident in memory. It is specific
 to IfcOpenShell workflows, is not a general exchange format for other tools,
 and by itself is not a geometry publication format.
+
+IFCDATA
+-------
+
+``.ifcdata`` is a binary file of `Bloody IFC <https://github.com/myoualid/bloody-ifc>`__
+that holds a complete IFC model, and gives the same ``.ifc`` back.
+
+IfcOpenShell opens it with the same functions as an ``.ifc``, and recognises it
+by its first bytes:
+
+.. code-block:: python
+
+    model = ifcopenshell.open("model.ifcdata")
+
+IfcOpenShell reads all entities when it opens the file, on several threads if it
+can. It takes less time than for an ``.ifc``, because the file holds values and
+not text that has to be parsed. After that the model is the same in memory as
+one from an ``.ifc``, and all work with it, such as making geometry, takes as
+long.
+
+With ``ifcopenshell.open("model.ifcdata", lazy=True)`` it reads the attributes of
+an entity when they are first used, as it does for an ``.ifc``. That takes less
+memory if you need only a part of the model.
+
+Changes stay in memory, and ``model.write("model.ifc")`` writes the model as an
+``.ifc``. Saving changes into the ``.ifcdata`` itself needs Bloody IFC.
+
+A plug-in reads the format. A build has it if CMake gets ``-DWITH_IFCDATA=ON``
+and, in ``-DIFCDATA_DIR``, a folder of Bloody IFC with its library. In
+JavaScript the plug-in is loaded first, like that of a schema:
+
+.. code-block:: js
+
+    const runtime = await ifcopenshell.init();
+    await runtime.loadPlugin('format', 'ifcdata');
+    await runtime.loadPlugin('schema', 'ifc4');
+    const model = ifcopenshell.open(bytes);
 
 TTL/WKT
 -------

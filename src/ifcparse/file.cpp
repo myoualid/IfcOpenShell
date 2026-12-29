@@ -846,6 +846,13 @@ ifcopenshell::filetype ifcopenshell::guess_file_type(const std::string& fn) {
 
         return FT_UNKNOWN;
     } else {
+        // An .ifcdata starts with its name, whatever the extension is.
+        char start[7] = {};
+        std::ifstream(path, std::ios::binary).read(start, sizeof(start));
+        if (std::string(start, sizeof(start)) == "ifcdata") {
+            return FT_IFCDATA;
+        }
+
         // @todo just return SPF for now, but ideally this will be augmented with all other options
         return FT_IFCSPF;
     }

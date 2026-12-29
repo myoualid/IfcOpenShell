@@ -186,7 +186,7 @@ public:
         size_and_indices_[index + header_bytes_] = ::impl::TypeIndex_v<u, Types...>;
         using v = typename std::tuple_element<::impl::TypeIndex_v<u, Types...>, ::impl::mapped_types<Types... >>::type;
         if constexpr (::impl::is_unique_ptr<v>::value) {
-            new(&slots_()[index]) v(new u(value));
+            new(&slots_()[index]) v(new u(std::forward<T>(value)));
         } else {
             new(&slots_()[index]) u(std::forward<T>(value));
         }

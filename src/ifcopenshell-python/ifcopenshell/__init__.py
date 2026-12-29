@@ -224,6 +224,7 @@ def open(
 
         model = ifcopenshell.open("/path/to/model.ifc")
         model = ifcopenshell.open("/path/to/model.ifcXML")
+        model = ifcopenshell.open("/path/to/model.ifcdata")
         model = ifcopenshell.open("/path/to/model.any_extension", ".ifc")
 
         products = model.by_type("IfcProduct")
@@ -350,7 +351,7 @@ def schema_by_name(
     return ifcopenshell_wrapper.schema_by_name(schema)
 
 
-SupportedFormat = Literal[".ifc", ".ifcZIP", ".ifcXML", ".ifcJSON", ".ifcSQLite", "rocksdb", None]
+SupportedFormat = Literal[".ifc", ".ifcdata", ".ifcZIP", ".ifcXML", ".ifcJSON", ".ifcSQLite", "rocksdb", None]
 
 
 def guess_format(path: Path) -> SupportedFormat:
@@ -372,6 +373,8 @@ def guess_format(path: Path) -> SupportedFormat:
         return "rocksdb"
     elif suffix == ".ifc":
         return ".ifc"
+    elif suffix == ".ifcdata":
+        return ".ifcdata"
     elif suffix in (".ifczip", ".zip"):
         return ".ifcZIP"
     elif suffix in (".ifcxml", ".xml"):
