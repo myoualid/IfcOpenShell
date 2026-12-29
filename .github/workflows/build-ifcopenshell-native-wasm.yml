@@ -22,6 +22,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-22.04
+    env:
+      IFCOS_CMAKE_ARGS: -DWITH_IFCDATA=ON -DIFCDATA_DIR=${{ github.workspace }}/bloody-ifc${{ inputs.threads && ' -DWASM_THREADS=ON' || '' }}
 
     steps:
       - name: Set up uv
@@ -93,6 +95,29 @@ jobs:
           # Distro ccache is < 4.10, too old for the job summary, install from GitHub releases.
           install: binary
 
+      - name: Checkout Bloody IFC
+        # The plug-in that reads .ifcdata links its library.
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: myoualid/bloody-ifc
+          ref: e7fde4cdb5b399bc28be288b9e0fbb1e2adf2b7c # v0.0.6
+          path: bloody-ifc
+          persist-credentials: false
+
+      - name: Build the library of Bloody IFC
+        env:
+          BLOOD_URL: https://github.com/anomalyco/blood/releases/download/v0.0.23/blood-0.0.23-linux-x86_64.tar.gz
+          BLOOD_SHA256: 22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a
+          EMSDK_DIR: ${{ github.workspace }}/ifcopenshell_build/Linux/wasm/emsdk
+        # With the LLVM of the same emsdk as the build below, which finds it there.
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/blood.tar.gz" "$BLOOD_URL"
+          echo "$BLOOD_SHA256  $RUNNER_TEMP/blood.tar.gz" | sha256sum --check
+          mkdir "$RUNNER_TEMP/blood"
+          tar -xzf "$RUNNER_TEMP/blood.tar.gz" -C "$RUNNER_TEMP/blood"
+          PYTHONPATH=IfcOpenShell/nix uv run --no-project python -c 'import os, pathlib, core; core.bootstrap_emsdk(core.load_lockfile(), pathlib.Path(os.environ["EMSDK_DIR"]))'
+          BLOOD="$RUNNER_TEMP/blood/blood" LLVM_BIN="$EMSDK_DIR/upstream/bin" node bloody-ifc/build.mjs emscripten
+
       - name: Build
         env:
           # Keep the dependency install dir inside the cached repository, matching the pyodide flow.
@@ -100,7 +125,6 @@ jobs:
           CFLAGS: ${{ inputs.threads && '-pthread' || '' }}
           CXXFLAGS: ${{ inputs.threads && '-pthread' || '' }}
           LDFLAGS: ${{ inputs.threads && '-pthread' || '' }}
-          IFCOS_CMAKE_ARGS: ${{ inputs.threads && '-DWASM_THREADS=ON' || '' }}
         # `--with` provides the bindgen extra to the interpreter that cmake uses
         # to regenerate the C API bindings.
         run: uv run --with clang==21.1.7 ./IfcOpenShell/nix/build-all.py -v --native-wasm --build-cfg Release

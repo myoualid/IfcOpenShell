@@ -7,6 +7,7 @@ Used by `.github/workflows/build-ifcopenshell-native-wasm.yml` and by the
 """
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -27,6 +28,9 @@ EXPECTED_PLUGINS = {
     ],
     "geometry_serializer": ["ttl", "obj", "glb", "stp", "igs", "svg"],
 }
+
+if "-DWITH_IFCDATA=ON" in os.environ.get("IFCOS_CMAKE_ARGS", ""):
+    EXPECTED_PLUGINS["format"] = ["ifcdata"]
 
 ARTIFACTS = [
     "ifcopenshell_wasm.wasm",
