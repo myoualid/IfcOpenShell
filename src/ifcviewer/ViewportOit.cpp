@@ -60,15 +60,12 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
 }
 )";
 
-// The transparent part of every drawn chunk (after its opaque vertices).
+// The transparent part of every drawn chunk (after its opaque draws).
 template <class Models> void drawTransparent(WGPURenderPassEncoder pass, const Models& models) {
     for (const auto& [id, m] : models) {
         if (!m.drawable()) continue;
         for (const auto& ch : m.chunks) {
-            const std::uint32_t n = ch.total_visible_vertices - ch.opaque_visible_vertices;
-            if (!ch.bind_group || n == 0) continue;
-            wgpuRenderPassEncoderSetBindGroup(pass, 1, ch.bind_group, 0, nullptr);
-            wgpuRenderPassEncoderDraw(pass, n, 1, ch.opaque_visible_vertices, 0);
+            drawChunk(pass, ch, ch.opaque_visible_draws, ch.total_visible_draws);
         }
     }
 }
@@ -77,12 +74,14 @@ template <class Models> void drawTransparent(WGPURenderPassEncoder pass, const M
 
 void ViewportCore::setOrderIndependentTransparency(bool on) {
     oit_enabled_ = on;
-    line_accum_count_ = 0;
     host_->requestFrame();
 }
 
 bool ViewportCore::oitWanted() const {
-    if (!oit_enabled_ || !oit_pipeline_ || !oit_composite_pipeline_) return false;
+    return oit_enabled_ && oit_pipeline_ && oit_composite_pipeline_ && anyTransparent();
+}
+
+bool ViewportCore::anyTransparent() const {
     for (const auto& [id, m] : models_gpu_) {
         if (!m.drawable()) continue;
         for (const auto& c : m.chunks) {

@@ -34,13 +34,11 @@ WGPUStringView skyLabel(const char* s) {
 
 void ViewportCore::setSky(const SkySettings& s) {
     sky_settings_ = s;
-    line_accum_count_ = 0;
     host_->requestFrame();
 }
 
 void ViewportCore::setAtmosphere(const AtmosphereSettings& a) {
     atmosphere_settings_ = a;
-    line_accum_count_ = 0;
     host_->requestFrame();
 }
 

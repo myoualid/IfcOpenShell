@@ -94,12 +94,14 @@ inline WGPUBindGroupLayoutEntry bufferSlot(std::uint32_t binding, WGPUShaderStag
     e.buffer.minBindingSize = min_size;
     return e;
 }
-inline WGPUBindGroupLayoutEntry textureSlot(std::uint32_t binding, WGPUTextureSampleType type) {
+inline WGPUBindGroupLayoutEntry textureSlot(std::uint32_t binding, WGPUTextureSampleType type,
+                                            bool multisampled = false) {
     WGPUBindGroupLayoutEntry e = {};
     e.binding               = binding;
     e.visibility            = WGPUShaderStage_Fragment;
     e.texture.sampleType    = type;
     e.texture.viewDimension = WGPUTextureViewDimension_2D;
+    e.texture.multisampled  = multisampled;
     return e;
 }
 inline WGPUBindGroupLayoutEntry samplerSlot(std::uint32_t binding, WGPUSamplerBindingType type) {
@@ -245,6 +247,7 @@ struct Pipeline {
     WGPUShaderModule fs_module = nullptr;
     const char* vs = "vs_main";
     const char* fs = "fs_main";
+    std::vector<WGPUConstantEntry> fs_constants;
     std::vector<Target> targets;
     WGPUTextureFormat depth_format = WGPUTextureFormat_Undefined;
     bool depth_write = false;
@@ -265,6 +268,8 @@ struct Pipeline {
         WGPUFragmentState frag = {};
         frag.module      = fs_module ? fs_module : module;
         frag.entryPoint  = label(fs);
+        frag.constantCount = fs_constants.size();
+        frag.constants   = fs_constants.data();
         frag.targetCount = ct.size();
         frag.targets     = ct.data();
         WGPUDepthStencilState depth = {};

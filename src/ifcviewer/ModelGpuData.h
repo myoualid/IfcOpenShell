@@ -86,7 +86,7 @@ struct ModelGpuData {
     // per-frame buffers (visible_draws, prefix_sums, uniform) and a bind
     // group that binds the pool ranges alongside the model-shared
     // mesh/instance storage. Rendering issues one drawcall per non-empty
-    // chunk.
+    // chunk, and on the web more for its large objects (drawChunk).
     //
     // Streaming (task #16): a chunk may be marked is_resident=false; its
     // pool ranges (pool_*_size == 0) and bind_group are then unclaimed
@@ -145,10 +145,8 @@ struct ModelGpuData {
         // Opaque-first partition counts.  The cull loop fills
         // visible_draws_scratch with all opaque visible instances first,
         // then all transparent ones; cumulative prefix_sums_scratch spans
-        // both. The opaque-pass draw call uses firstVertex=0 and
-        // vertexCount=opaque_visible_vertices; the transparent-pass draw
-        // call uses firstVertex=opaque_visible_vertices and
-        // vertexCount=(total_visible_vertices - opaque_visible_vertices).
+        // both. The opaque pass draws [0, opaque_visible_draws) and the
+        // transparent pass [opaque_visible_draws, total_visible_draws).
         // 0 means no opaque (transparent-only chunk) or no transparent
         // (opaque-only chunk) — the render loop skips empty halves.
         uint32_t      opaque_visible_vertices = 0;
@@ -156,6 +154,14 @@ struct ModelGpuData {
 
         std::vector<VisibleDrawGpu> visible_draws_scratch;
         std::vector<uint32_t>       prefix_sums_scratch;
+
+        // The parts to draw of the objects that are drawn in pieces (mesh_pieces), in the order
+        // of visible_draws_scratch: `count` indices of its entry `draw`, from its index `first`.
+        // One of 0 indices says that nothing of the object shows. Only drawChunk reads them; the
+        // other passes take the objects whole. Those of the transparent half are appended.
+        struct Run { uint32_t draw, first, count; };
+        std::vector<Run> runs, runs_transparent;
+        uint32_t         skipped_vertices = 0;   // of total_visible_vertices, not in a run
 
         // What was last handed to the GPU, so an unchanged frame writes
         // nothing. On Dawn-web every wgpuQueueWriteBuffer is an IPC message to
@@ -444,6 +450,12 @@ struct ModelGpuData {
     // lands.
     std::vector<uint8_t> mesh_has_alpha;
 
+    // The boxes, in mesh space, of each kPieceIndices indices of a large mesh, by mesh_id. The
+    // cull tests them one by one, so what is off screen or hidden of a large object costs no
+    // drawing. Empty for a smaller mesh, and until the first chunk with the mesh arrives.
+    struct Box { float min[3], max[3]; };
+    std::vector<std::vector<Box>> mesh_pieces;
+
     // Local-frame volume (m³) of every mesh, indexed by mesh_id. Computed
     // once at applyCachedModel via signed-tetrahedra-from-origin on the
     // raw vertex+index data; reused by the Volume measurement tool to
@@ -534,6 +546,11 @@ struct ModelGpuData {
     // where there is no ifcopenshell::file to re-read.
     ModelUnits units;
 };
+
+// Draws the visible draws [first, last) of a chunk, in their order, with a pipeline of
+// vs_main. Returns the number of calls.
+std::uint32_t drawChunk(WGPURenderPassEncoder pass, const ModelGpuData::Chunk& c,
+                        std::uint32_t first, std::uint32_t last);
 
 // Release every wgpu handle in `m` (including per-chunk and per-model pool
 // ranges via `pool.free()`) and clear its size mirrors. Safe to call

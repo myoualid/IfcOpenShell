@@ -394,11 +394,8 @@ public:
     //   AoSettings       screen-space ambient occlusion at half resolution,
     //                    blurred depth-aware, multiplied over the surface.
     //
-    // Feature edges and AO read a G-buffer (element id, normal, position)
-    // drawn by the pick pipeline into the pick attachments, which exist at
-    // viewport size already; only the two half-size AO targets are added.
-    // The G-buffer pass costs one extra geometry pass, and only runs while
-    // feature edges or AO are on.
+    // Feature edges and AO read a G-buffer (element id and normal, and the depth for the
+    // position). The main pass fills it together with the colours, while either is on.
     //
     // setRenderMode applies a preset of all three (and X-ray); each group can
     // still be tuned afterwards.
@@ -437,10 +434,7 @@ public:
         float    opacity  = 1.0f;                   // Feature only
         float    width_px = 1.0f;                   // CSS px, Feature only
         float    crease_deg = 30.0f;                // Feature only
-        // Feature only: smooth the lines. While the view moves, FXAA over a
-        // line-coverage mask; once it holds still, the masks of kLineSamples
-        // sub-pixel-jittered G-buffer samples accumulate into true coverage.
-        // Off draws them aliased, straight onto the image.
+        // Feature only: smooth the lines, from all samples of the G-buffer instead of one.
         bool     antialias = true;
     };
     struct AoSettings {
@@ -449,9 +443,6 @@ public:
         float intensity = 1.0f;
         float bias      = 0.03f;  // fraction of the radius
     };
-    // Feature lines are supersampled from this many jittered G-buffer samples
-    // once the view holds still (EdgeSettings::antialias).
-    static constexpr int kLineSamples = 16;
     void setRenderMode(RenderMode mode);
     RenderMode renderMode() const { return render_mode_; }
     void setShading(const ShadingSettings& s);
@@ -706,6 +697,10 @@ public:
     // Pick the shader for what the settings ask and rebuild the pipelines that
     // use it when that changes.
     void updateSceneLook();
+    // Takes the pipelines with or without `discard` (can_discard in the shader): only a section
+    // plane or a fading model needs it.
+    void updateDiscard();
+    WGPUConstantEntry surfaceConstant() const;
     // The one that draws surfaces now: the main shader, or the one with the
     // "@scene" parts of MAIN_WGSL, made when a scene first asks for it.
     WGPUShaderModule surfaceModule();
@@ -1785,6 +1780,8 @@ private:
     WGPURenderPipeline  main_pipeline_            = nullptr;
     WGPURenderPipeline  main_pipeline_no_cull_    = nullptr;  // backface culling off
     WGPURenderPipeline  main_pipeline_transparent_ = nullptr;
+    bool                surfaces_discard_         = false;
+    WGPURenderPipeline  other_surface_pipelines_[6] = {};     // those for the other value of surfaces_discard_
     bool                backface_culling_         = true;
     // Section-plane gizmo, shared by desktop + web (both render via render()).
     // Lifted out of the Qt-coupled OverlayRenderer so one identical gizmo draws
@@ -1853,7 +1850,11 @@ private:
     std::vector<std::uint32_t>  hiz_mip_h_;
     Eigen::Matrix4f             hiz_vp_           = Eigen::Matrix4f::Identity();
     bool                        hiz_valid_        = false;
-    bool                        hiz_enabled_      = false;
+#if defined(__EMSCRIPTEN__)
+    bool                        hiz_enabled_      = true;
+#else
+    bool                        hiz_enabled_      = false;   // WGPU_HIZ=1
+#endif
     std::uint32_t               hiz_reject_count_ = 0;  // per-frame stat
 
     // Per-frame trace budget for WGPU_HIZ_TRACE. The render() loop
@@ -1862,8 +1863,9 @@ private:
     // rejection.
     mutable std::atomic<int> hiz_trace_budget_{0};
 
-    // GL's HiZ default is 256 wide; we match. Height tracks viewport aspect.
-    static constexpr std::uint32_t HIZ_BASE_W = 256;
+    // Fine enough for the pieces of a large object (ModelGpuData::mesh_pieces) at a distance:
+    // with 256 a building across a tenth of the view hid almost nothing. Height tracks viewport aspect.
+    static constexpr std::uint32_t HIZ_BASE_W = 640;
 
     // ---- Depth + MSAA color attachments -----------------------------------
     //
@@ -1900,22 +1902,13 @@ private:
     WGPUBindGroupLayout post_bgl_               = nullptr;
     WGPUPipelineLayout  post_pipeline_layout_   = nullptr;
     WGPURenderPipeline  feature_edge_pipeline_  = nullptr;
-    WGPURenderPipeline  edge_mask_pipeline_     = nullptr;
-    WGPURenderPipeline  edge_aa_pipeline_       = nullptr;
-    WGPUTexture         edge_mask_texture_      = nullptr;
-    WGPUTextureView     edge_mask_view_         = nullptr;
-    WGPURenderPipeline  edge_accum_pipeline_    = nullptr;
-    WGPURenderPipeline  edge_resolve_pipeline_  = nullptr;
-    WGPUTexture         line_accum_texture_     = nullptr;
-    WGPUTextureView     line_accum_view_        = nullptr;
-    WGPUBuffer          line_sample_uniforms_[kLineSamples] = {};
-    // Accumulated samples, and what they were taken for: a change to either
-    // restarts the accumulation.
-    int                 line_accum_count_ = 0;
-    std::uint64_t       line_accum_epoch_ = 0;
-    FrameUniforms       line_accum_frame_ = {};
-    // The frame uniforms updateFrameUniforms last wrote; line samples copy
-    // them with a jittered view_proj.
+    WGPUTexture         gbuffer_texture_        = nullptr;
+    WGPUTextureView     gbuffer_view_           = nullptr;
+    WGPURenderPipeline  gbuffer_main_pipeline_         = nullptr;   // main_pipeline_ with the G-buffer as second target
+    WGPURenderPipeline  gbuffer_main_pipeline_no_cull_ = nullptr;
+    WGPURenderPipeline  gbuffer_transparent_pipeline_  = nullptr;   // main_pipeline_transparent_, likewise
+    WGPURenderPipeline  gbuffer_pipeline_              = nullptr;   // the G-buffer alone, of what is in the depth already
+    // The frame uniforms updateFrameUniforms last wrote.
     FrameUniforms       last_frame_uniforms_ = {};
     WGPURenderPipeline  ao_pipeline_            = nullptr;
     WGPURenderPipeline  ao_blur_pipeline_       = nullptr;
@@ -1977,6 +1970,7 @@ private:
     void releaseOitTextures();
     // True when OIT is on and some visible instance is translucent.
     bool oitWanted() const;
+    bool anyTransparent() const;   // of what the cull left to draw
     // Accumulate every translucent draw (its own pass, after the main
     // pass's opaque half).
     void encodeOitAccumulate(WGPUCommandEncoder enc);
@@ -2015,19 +2009,18 @@ private:
     void encodeShadowPassIfDirty(WGPUCommandEncoder enc);
     void ensureAoTextures(int w, int h);
     void releaseAoTextures();
-    // The G-buffer is drawn when feature edges or AO need it.
+    // The G-buffer is filled when feature edges or AO need it.
     bool gbufferWanted() const;
-    void encodeGBufferPass(WGPUCommandEncoder enc, WGPUBindGroup frame_group);
-    // The pass that both the G-buffer and snapping draw with pick_pipeline_, cleared.
+    bool ensureGBuffer();   // its texture and pipelines, made when it is first wanted
+    // The glass into it, or `all` that is drawn.
+    void encodeGBufferPass(WGPUCommandEncoder enc, bool all);
+    // The pass that snapping draws with pick_pipeline_, cleared.
     static WGPURenderPassEncoder beginPickPass(WGPUCommandEncoder enc, WGPUTextureView id, WGPUTextureView normal,
                                                WGPUTextureView position, WGPUTextureView depth, const char* name);
     // frame_bind_group_ with other uniforms, for one submission.
     WGPUBindGroup frameGroupWith(WGPUBuffer uniforms) const;
-    // G-buffer, AO and feature edges into `view`, after the main pass.
-    // `interactive` accumulates line samples across frames; otherwise (a
-    // snapshot tile) they are all taken now.
-    void encodePostPasses(WGPUCommandEncoder enc, WGPUTextureView view,
-                          const Eigen::Matrix4f& vp, bool interactive);
+    // AO and feature edges into `view`, after the main pass.
+    void encodePostPasses(WGPUCommandEncoder enc, WGPUTextureView view, const Eigen::Matrix4f& vp);
 
     // Selection silhouette outline. The mask is rendered multisampled so it
     // can share the main depth attachment, then resolved; the scratch holds
@@ -2419,12 +2412,14 @@ private:
     float         last_cull_lod_px_    = -1.0f;
     float         last_cull_xray_      = -1.0f;
     bool          last_cull_hiz_       = false;
+    std::vector<Eigen::Vector4f> cull_cuts_;   // the section planes of the cull: n, d
 
     // Per-frame stats latched by render() for FrameStats emission +
     // the interactive heartbeat / bench per-frame line.
     std::uint32_t last_visible_objects_   = 0;
     std::uint32_t last_visible_triangles_ = 0;
     std::uint32_t last_sub_draws_         = 0;
+    std::uint32_t last_draw_calls_        = 0;
     // Device-wide VRAM readout for FrameStats and the live cache budget
     // (pollDeviceMemory). The driver query is too slow for per-frame use,
     // so it is re-polled at most once a second and the last answer is
@@ -2451,7 +2446,7 @@ private:
     bool      motion_cull_latched_ = false;
     Stopwatch motion_hold_timer_;
 
-    // True when the cull just used motion_min_pixel_radius — render()
+    // True when the cull just used motion_min_pixel_radius or skipped what is hidden — render()
     // schedules one more frame so the camera-now-stopped state recomputes
     // the cull at the still threshold and previously dropped sub-pixel
     // instances pop back in.
@@ -2631,9 +2626,6 @@ private:
     WGPURenderPipeline  snapshot_resolve_pipeline_ = nullptr; // sum -> tile
     bool buildSnapshotAccumPipelines();
     void releaseSnapshotAccumPipelines();
-    // Line samples a snapshot tile takes per render (0 = the default); a
-    // multi-sample snapshot lowers it, its own jitter doing the rest.
-    int snapshot_line_samples_ = 0;
     void deliverSnapshotBands(SnapshotJob& job);
     void finishSnapshot(bool ok);
     // Swap the job's frozen camera and projection overrides in (or back out).

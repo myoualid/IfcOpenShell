@@ -41,13 +41,11 @@ void ViewportCore::setShadows(const ShadowSettings& s) {
     shadow_settings_ = s;
     shadow_settings_.resolution = std::clamp(s.resolution, 512, 8192);
     shadow_dirty_ = true;
-    line_accum_count_ = 0;
     host_->requestFrame();
 }
 
 void ViewportCore::setGround(const GroundSettings& g) {
     ground_settings_ = g;
-    line_accum_count_ = 0;
     host_->requestFrame();
 }
 

@@ -1413,12 +1413,12 @@ fn find_draw(vid: u32) -> u32 {
     return lo;
 }
 
-// Vertex `local_v` of a visible draw.
-fn pullVertex(item: VisibleDraw, local_v: u32) -> VsOut {
-    // Fetch the mesh-local index then the global vertex index.
-    let mesh_local_index = indices[item.ebo_first_u32 + local_v];
-    let v_global         = item.base_vertex + mesh_local_index;
+// The global index of vertex `local_v` of a visible draw.
+fn globalVertex(item: VisibleDraw, local_v: u32) -> u32 {
+    return item.base_vertex + indices[item.ebo_first_u32 + local_v];
+}
 
+fn pullVertex(item: VisibleDraw, v_global: u32) -> VsOut {
     let inst = instances[item.instance_idx];
     let mq   = meshes[item.mesh_id];
 
@@ -1465,17 +1465,27 @@ fn pullVertex(item: VisibleDraw, local_v: u32) -> VsOut {
     return out;
 }
 
+// `own` is 0 in a call for many objects, which are looked up by `vid`. In an indexed
+// call for a single object (drawChunk) it is the number of its draw, counted from 1,
+// and `vid` is the global vertex index already.
 @vertex
-fn vs_main(@builtin(vertex_index) vid: u32) -> VsOut {
-    // Saturate past the end (shouldn't happen given draw() count, but safe).
-    if (vid >= u_model.total_vertex_count) {
-        var degen: VsOut;
-        degen.clip_pos = vec4<f32>(0.0, 0.0, 0.0, 0.0);
-        return degen;
+fn vs_main(@builtin(vertex_index) vid: u32, @builtin(instance_index) own: u32) -> VsOut {
+    var item: VisibleDraw;
+    var v_global = vid;
+    if (own > 0u) {
+        item = visible_draws[own - 1u];
+    } else {
+        // Saturate past the end (shouldn't happen given draw() count, but safe).
+        if (vid >= u_model.total_vertex_count) {
+            var degen: VsOut;
+            degen.clip_pos = vec4<f32>(0.0, 0.0, 0.0, 0.0);
+            return degen;
+        }
+        let draw_idx = find_draw(vid);
+        item = visible_draws[draw_idx];
+        v_global = globalVertex(item, vid - prefix_sums[draw_idx]);
     }
-
-    let draw_idx = find_draw(vid);
-    return pullVertex(visible_draws[draw_idx], vid - prefix_sums[draw_idx]);
+    return pullVertex(item, v_global);
 }
 )" R"(
 
@@ -1522,7 +1532,7 @@ fn vs_cap_accum(@builtin(vertex_index) vid: u32) -> VsOutCap {
     let facing   = capFacing(item);
     if (facing == 0.0) { return out; }
 
-    let v = pullVertex(item, vid - prefix_sums[draw_idx]);
+    let v = pullVertex(item, globalVertex(item, vid - prefix_sums[draw_idx]));
     out.clip_pos  = v.clip_pos;
     out.color     = v.color;
     out.world_pos = v.world_pos;
@@ -1670,14 +1680,20 @@ fn patterned(kind: u32, a: vec3<f32>, w: vec3<f32>, n: vec3<f32>, pixel: f32) ->
 }
 //@end
 
+// False in the pipelines for a scene without section planes and fading models: a shader that
+// may discard keeps the GPU from rejecting hidden pixels before they are shaded.
+override can_discard: bool = true;
+
 // The lit surface colour (as written to the sRGB target) and its alpha.
 // fs_main returns it; fs_oit accumulates it.
 fn shadeSurface(in: VsOut, front_facing: bool) -> vec4<f32> {
     //@scene
     let pixel = length(fwidth(in.world_pos));
     //@end
-    if (is_section_clipped(in.world_pos)) { discard; }
-    if (fadeHidden(in.fade, in.clip_pos.xy)) { discard; }
+    if (can_discard) {
+        if (is_section_clipped(in.world_pos)) { discard; }
+        if (fadeHidden(in.fade, in.clip_pos.xy)) { discard; }
+    }
 
     var n = flatNormal(in.world_pos, front_facing);
     // Smooth normals: the interpolated vertex normal, turned to the viewer's
@@ -1806,6 +1822,35 @@ fn shadeSurface(in: VsOut, front_facing: bool) -> vec4<f32> {
 @fragment
 fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0) vec4<f32> {
     return shadeSurface(in, front_facing);
+}
+
+// The G-buffer (ViewportPost.cpp): the element, then the normal of the triangle folded onto
+// an octahedron, 16 bits a part. 0 is no element.
+fn gbufferOf(object_id: u32, n: vec3<f32>) -> vec4<u32> {
+    let p = n.xy / (abs(n.x) + abs(n.y) + abs(n.z));
+    let side = select(vec2<f32>(-1.0), vec2<f32>(1.0), p >= vec2<f32>(0.0));
+    let e = select((1.0 - abs(p.yx)) * side, p, n.z >= 0.0);
+    return vec4<u32>(object_id & 0xFFFFu, object_id >> 16u, vec2<u32>((e * 0.5 + 0.5) * 65535.0 + 0.5));
+}
+
+struct FsOutGBuffer {
+    @location(0) color:   vec4<f32>,
+    @location(1) gbuffer: vec4<u32>,
+};
+
+// fs_main that fills the G-buffer too.
+@fragment
+fn fs_main_gbuffer(in: VsOut, @builtin(front_facing) front_facing: bool) -> FsOutGBuffer {
+    let n = flatNormal(in.world_pos, front_facing);
+    return FsOutGBuffer(shadeSurface(in, front_facing), gbufferOf(in.object_id, n));
+}
+
+@fragment
+fn fs_gbuffer(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0) vec4<u32> {
+    let n = flatNormal(in.world_pos, front_facing);
+    if (is_section_clipped(in.world_pos)) { discard; }
+    if (fadeHidden(in.fade, in.clip_pos.xy)) { discard; }
+    return gbufferOf(in.object_id, n);
 }
 
 // Weighted blended OIT (McGuire & Bavoil 2013, eq. 7 with distances in
@@ -2132,10 +2177,32 @@ void ViewportCore::updateSceneLook() {
     if (wanted == scene_look_) return;
     scene_look_ = wanted;
     ifcviewer::gpu::drop(main_pipeline_, main_pipeline_no_cull_, main_pipeline_transparent_,
-                         oit_pipeline_, ground_pipeline_);
+                         oit_pipeline_, ground_pipeline_,
+                         gbuffer_main_pipeline_, gbuffer_main_pipeline_no_cull_, gbuffer_transparent_pipeline_,
+                         gbuffer_pipeline_);
+    for (auto& p : other_surface_pipelines_) ifcviewer::gpu::drop(p);
     buildSurfacePipelines();
     buildOitSurfacePipeline();
     if (ground_pipeline_layout_) buildGroundPipeline();
+}
+
+void ViewportCore::updateDiscard() {
+    const bool wanted = last_frame_uniforms_.clip_count > 0
+        || std::any_of(models_gpu_.begin(), models_gpu_.end(), [](const auto& m) { return m.second.fade_bits != 0; });
+    if (wanted == surfaces_discard_) return;
+    surfaces_discard_ = wanted;
+    WGPURenderPipeline* own[6] = { &main_pipeline_, &main_pipeline_no_cull_, &main_pipeline_transparent_,
+                                   &gbuffer_main_pipeline_, &gbuffer_main_pipeline_no_cull_,
+                                   &gbuffer_transparent_pipeline_ };
+    for (int i = 0; i < 6; ++i) std::swap(*own[i], other_surface_pipelines_[i]);
+    if (!main_pipeline_) buildSurfacePipelines();   // those with the G-buffer: ensureGBuffer
+}
+
+WGPUConstantEntry ViewportCore::surfaceConstant() const {
+    WGPUConstantEntry c = {};
+    c.key   = svFromCStr("can_discard");
+    c.value = surfaces_discard_ ? 1.0 : 0.0;
+    return c;
 }
 
 // The pipelines that draw surfaces with fs_main.
@@ -2146,8 +2213,11 @@ bool ViewportCore::buildSurfacePipelines() {
     color_target.writeMask = WGPUColorWriteMask_All;
 
     WGPUFragmentState frag = {};
+    const WGPUConstantEntry constant = surfaceConstant();
     frag.module      = surfaceModule();
     frag.entryPoint  = svFromCStr("fs_main");
+    frag.constantCount = 1;
+    frag.constants   = &constant;
     frag.targetCount = 1;
     frag.targets     = &color_target;
 
@@ -2783,7 +2853,9 @@ bool ViewportCore::createPool() {
     constexpr uint64_t INITIAL_SUB_BUFFER = 256ull * 1024 * 1024;
 #endif
     // CopySrc: snapping reads the mesh under the mouse back (ViewportSnap.cpp).
+    // Index: drawChunk.
     const WGPUBufferUsage pool_usage = WGPUBufferUsage_Storage
+                                     | WGPUBufferUsage_Index
                                      | WGPUBufferUsage_CopyDst
                                      | WGPUBufferUsage_CopySrc;
     const uint64_t per_sub = std::min<uint64_t>(
@@ -2893,9 +2965,7 @@ std::uint64_t ViewportCore::attachmentBytesPerPixel() {
          + 4                 // selection scratch (RGBA8)
          + 8                 // section cap accumulation (RGBA16F)
          + 4 + 8 + 16 + 4    // pick: R32Uint id, RGBA16F normal, RGBA32F position, depth32
-         + 1                 // AO: two half-size R8 targets (2 x 1 B / 4 px, rounded up)
-         + 1                 // feature-edge coverage mask (R8)
-         + 2;                // supersampled line accumulator (R16F)
+         + 1;                // AO: two half-size R8 targets (2 x 1 B / 4 px, rounded up)
 }
 
 bool ViewportCore::onRequiredAllocationFailed(const char* what, std::uint64_t bytes) {
@@ -3323,6 +3393,7 @@ void ViewportCore::shutdown() {
     selection_flags_capacity_ = 0;
     if (hit_flags_buffer_)        { wgpuBufferRelease(hit_flags_buffer_);             hit_flags_buffer_ = nullptr; }
     hit_flags_words_ = 0;
+    for (auto& p : other_surface_pipelines_) ifcviewer::gpu::drop(p);
     if (main_pipeline_)              { wgpuRenderPipelineRelease(main_pipeline_);             main_pipeline_ = nullptr; }
     if (main_pipeline_no_cull_)      { wgpuRenderPipelineRelease(main_pipeline_no_cull_);     main_pipeline_no_cull_ = nullptr; }
     if (main_pipeline_transparent_)  { wgpuRenderPipelineRelease(main_pipeline_transparent_); main_pipeline_transparent_ = nullptr; }
@@ -3424,6 +3495,95 @@ double computeMeshLocalVolumeQuantised(
 
 } // namespace
 
+// Objects from 4 pieces on are drawn in pieces of 512 triangles: small enough to hide behind a
+// wall, and few enough to test all of them in each frame. Not on the desktop, where drawChunk
+// puts all objects in one call.
+static constexpr std::uint32_t kPieceIndices = 3 * 512;
+#if defined(__EMSCRIPTEN__)
+static constexpr std::uint32_t kPiecesFrom = 4 * kPieceIndices;
+#else
+static constexpr std::uint32_t kPiecesFrom = std::numeric_limits<std::uint32_t>::max();
+#endif
+
+// Puts the triangles of a large mesh in an order in which each piece lies close together, and
+// returns the boxes of the pieces. What is left is halved along its longest side until it is one
+// piece. The size of the triangles counts as a side too, so that a few long ones, such as those
+// of a rail, end up in pieces of their own and do not stretch all the others.
+static std::vector<ModelGpuData::Box> makePieces(const MeshInfo& mesh, const std::uint8_t* vertices,
+                                                 std::uint32_t* indices) {
+    float step[3];
+    for (int a = 0; a < 3; ++a) step[a] = (mesh.local_aabb_max[a] - mesh.local_aabb_min[a]) / 65535.0f;
+    // The corners [first, last) of `from`, in the units of the quantised positions.
+    auto bounds = [&](const std::uint32_t* from, std::uint32_t first, std::uint32_t last,
+                      std::uint16_t lo[3], std::uint16_t hi[3]) {
+        for (int a = 0; a < 3; ++a) { lo[a] = 65535; hi[a] = 0; }
+        for (std::uint32_t i = first; i < last; ++i) {
+            if (from[i] >= mesh.vertex_count) continue;
+            std::uint16_t q[3];
+            std::memcpy(q, vertices + std::size_t(from[i]) * INSTANCED_VERTEX_STRIDE_BYTES, sizeof(q));
+            for (int a = 0; a < 3; ++a) {
+                lo[a] = std::min(lo[a], q[a]);
+                hi[a] = std::max(hi[a], q[a]);
+            }
+        }
+    };
+
+    struct Triangle { float at[4]; std::uint32_t index; };   // its centre and its size
+    std::vector<Triangle> triangles(mesh.index_count / 3);
+    for (std::uint32_t t = 0; t < triangles.size(); ++t) {
+        std::uint16_t lo[3], hi[3];
+        bounds(indices, 3 * t, 3 * t + 3, lo, hi);
+        triangles[t] = { {}, t };
+        for (int a = 0; a < 3; ++a) {
+            triangles[t].at[a] = 0.5f * step[a] * (float(lo[a]) + float(hi[a]));
+            triangles[t].at[3] = std::max(triangles[t].at[3], step[a] * (float(hi[a]) - float(lo[a])));
+        }
+    }
+
+    constexpr std::size_t kPiece = kPieceIndices / 3;
+    std::vector<std::pair<std::size_t, std::size_t>> parts = { { 0, triangles.size() } };
+    while (!parts.empty()) {
+        const auto [first, last] = parts.back();
+        parts.pop_back();
+        const auto at = triangles.begin();
+        if (last - first <= kPiece) {
+            // As they were, so that neighbours still share their corners.
+            std::sort(at + first, at + last, [](const Triangle& p, const Triangle& q) { return p.index < q.index; });
+            continue;
+        }
+        int side = 0;
+        float longest = -1.0f;
+        for (int a = 0; a < 4; ++a) {
+            const auto [lo, hi] = std::minmax_element(at + first, at + last,
+                [a](const Triangle& p, const Triangle& q) { return p.at[a] < q.at[a]; });
+            if (hi->at[a] - lo->at[a] > longest) { longest = hi->at[a] - lo->at[a]; side = a; }
+        }
+        const std::size_t middle = first + kPiece * (((last - first + kPiece - 1) / kPiece + 1) / 2);
+        std::nth_element(at + first, at + middle, at + last,
+                         [side](const Triangle& p, const Triangle& q) { return p.at[side] < q.at[side]; });
+        parts.push_back({ first, middle });
+        parts.push_back({ middle, last });
+    }
+
+    const std::vector<std::uint32_t> before(indices, indices + mesh.index_count);
+    for (std::size_t t = 0; t < triangles.size(); ++t) {
+        std::copy_n(before.begin() + 3 * std::size_t(triangles[t].index), 3, indices + 3 * t);
+    }
+
+    std::vector<ModelGpuData::Box> boxes;
+    for (std::uint32_t first = 0; first < mesh.index_count; first += kPieceIndices) {
+        std::uint16_t lo[3], hi[3];
+        bounds(indices, first, std::min(first + kPieceIndices, mesh.index_count), lo, hi);
+        ModelGpuData::Box box;
+        for (int a = 0; a < 3; ++a) {
+            box.min[a] = mesh.local_aabb_min[a] + float(lo[a]) * step[a];
+            box.max[a] = mesh.local_aabb_min[a] + float(hi[a]) * step[a];
+        }
+        boxes.push_back(box);
+    }
+    return boxes;
+}
+
 void ViewportCore::buildChunkBindGroup(ModelGpuData& m, std::size_t chunk_idx) {
     if (chunk_idx >= m.chunks.size()) return;
     auto& c = m.chunks[chunk_idx];
@@ -3497,9 +3657,20 @@ bool ViewportCore::applyStreamedChunk(
             c.vertex_slice = {};
             return false;
         }
+        std::vector<std::uint32_t> in_pieces;   // the same, with the large meshes in pieces
+        for (std::uint32_t mi : c.mesh_ids) {
+            if (mi >= m.mesh_pieces.size() || m.meshes[mi].index_count < kPiecesFrom) continue;
+            const MeshInfo& mesh = m.meshes[mi];
+            const std::size_t v = std::size_t(m.mesh_chunk_local_base_vertex[mi]) * INSTANCED_VERTEX_STRIDE_BYTES;
+            const std::size_t i = m.mesh_chunk_local_ebo_first_u32[mi];
+            if (i + mesh.index_count > idx.size()
+                || v + std::size_t(mesh.vertex_count) * INSTANCED_VERTEX_STRIDE_BYTES > vbytes.size()) continue;
+            if (in_pieces.empty()) in_pieces = idx;
+            m.mesh_pieces[mi] = makePieces(mesh, vbytes.data() + v, in_pieces.data() + i);
+        }
         wgpuQueueWriteBuffer(queue_, c.index_slice.buffer,
                              c.index_slice.offset,
-                             idx.data(), ibytes);
+                             in_pieces.empty() ? idx.data() : in_pieces.data(), ibytes);
         m.vram_bytes_ebo += ibytes;
     }
 
@@ -4337,6 +4508,9 @@ std::uint32_t ViewportCore::cullModelCpuCompute(
         c.visible_draws_scratch.clear();
         c.visible_draws_scratch_transparent.clear();
         c.transparent_per_draw_vertex_counts.clear();
+        c.runs.clear();
+        c.runs_transparent.clear();
+        c.skipped_vertices = 0;
         c.prefix_sums_scratch.clear();
         c.prefix_sums_scratch.push_back(0);
         c.total_visible_vertices  = 0;
@@ -4350,6 +4524,15 @@ std::uint32_t ViewportCore::cullModelCpuCompute(
 
     // Per-chunk running vertex count for incremental prefix sums.
     std::vector<std::uint32_t> running_vertex_count(m.chunks.size(), 0);
+
+    // All of the box is on the side that a section plane takes away.
+    auto cutAway = [&](const float mn[3], const float mx[3]) {
+        return std::any_of(cull_cuts_.begin(), cull_cuts_.end(), [&](const Eigen::Vector4f& p) {
+            float nearest = p[3];   // of the corners, along the plane's normal
+            for (int a = 0; a < 3; ++a) nearest += p[a] * (p[a] > 0.0f ? mn[a] : mx[a]);
+            return nearest > 0.0f;
+        });
+    };
 
     auto process_instance = [&](std::uint32_t i) {
         ModelGpuData::CullInstance inst = m.cull_instances[i];
@@ -4426,6 +4609,7 @@ std::uint32_t ViewportCore::cullModelCpuCompute(
         // render() skipped anyway.
         if (!c.is_resident) return;
 
+        if (cutAway(inst.aabb_min, inst.aabb_max)) return;
         if (hiz_active && hiz_occluded(inst.aabb_min, inst.aabb_max)) {
             ++hiz_rejects;
             return;
@@ -4460,6 +4644,41 @@ std::uint32_t ViewportCore::cullModelCpuCompute(
                ? (((inst.color_override_rgba8 >> 24) & 0xFFu) < 255u)
                : (inst.mesh_id < m.mesh_has_alpha.size()
                   && m.mesh_has_alpha[inst.mesh_id] != 0));
+
+        // A large object: only the pieces that show. Those side by side, or with one hidden
+        // piece between them, go in one call, as a call costs about as much as that piece.
+        const auto& pieces = m.mesh_pieces[inst.mesh_id];
+        if (!use_lod1 && !pieces.empty()) {
+            auto& runs = is_transparent ? c.runs_transparent : c.runs;
+            const std::size_t before = runs.size();
+            const std::uint32_t draw = std::uint32_t(
+                (is_transparent ? c.visible_draws_scratch_transparent : c.visible_draws_scratch).size());
+            std::uint32_t shown = 0;
+            for (std::size_t k = 0; k < pieces.size(); ++k) {
+                float mn[3], mx[3];
+                InstanceCompose::worldAabbFromLocal(pieces[k].min, pieces[k].max,
+                                                    m.instances[i].transform, mn, mx);
+                if (isMoved(inst.object_id)) {
+                    const float at[6] = { mn[0], mn[1], mn[2], mx[0], mx[1], mx[2] };
+                    movedBounds(inst.object_id, at, at + 3, mn, mx);
+                }
+                if (!aabbInFrustum(mn, mx, planes) || cutAway(mn, mx)
+                    || (hiz_active && hiz_occluded(mn, mx))) continue;
+                const std::uint32_t first = std::uint32_t(k) * kPieceIndices;
+                const std::uint32_t end   = std::min(first + kPieceIndices, mesh.index_count);
+                if (runs.size() == before || runs.back().first + runs.back().count + kPieceIndices < first) {
+                    runs.push_back({ draw, first, 0 });
+                }
+                shown += end - runs.back().first - runs.back().count;
+                runs.back().count = end - runs.back().first;
+            }
+            if (runs.size() == before) {
+                // The face of a cut can show where nothing else of the object does.
+                if (cull_cuts_.empty()) return;
+                runs.push_back({ draw, 0, 0 });
+            }
+            c.skipped_vertices += entry_vert_count - shown;
+        }
 
         if (is_transparent) {
             c.visible_draws_scratch_transparent.push_back(d);
@@ -4503,8 +4722,12 @@ std::uint32_t ViewportCore::cullModelCpuCompute(
 
         // Concatenate transparent entries onto the opaque half and
         // continue the prefix-sum sequence. The fragment-pipeline split
-        // lives in render(): opaque-pass draws [0, opaque_visible_vertices),
-        // transparent-pass draws [opaque_visible_vertices, total_visible_vertices).
+        // lives in render(): opaque-pass draws [0, opaque_visible_draws),
+        // transparent-pass draws [opaque_visible_draws, total_visible_draws).
+        for (ModelGpuData::Chunk::Run r : c.runs_transparent) {
+            r.draw += c.opaque_visible_draws;
+            c.runs.push_back(r);
+        }
         for (std::size_t k = 0; k < c.visible_draws_scratch_transparent.size(); ++k) {
             c.visible_draws_scratch.push_back(
                 c.visible_draws_scratch_transparent[k]);
@@ -4936,6 +5159,7 @@ void ViewportCore::applyCachedModel(std::uint32_t session_model_id,
     model_gpu_data.mesh_triangles_cache.assign(model_gpu_data.meshes.size(), ModelGpuData::MeshTriangles{});
     model_gpu_data.mesh_resident_chunk_refs.assign(model_gpu_data.meshes.size(), 0);
     model_gpu_data.mesh_has_alpha.assign(model_gpu_data.meshes.size(), std::uint8_t(0));
+    model_gpu_data.mesh_pieces.assign(model_gpu_data.meshes.size(), {});
 
     // object_id → instance index lookup. Volume tool reads it on every
     // selection mutation; per-pick latency stays O(K) instead of O(K*N).
@@ -6359,8 +6583,8 @@ void ViewportCore::drainHizReadbacks() {
         }
 
         hiz_vp_    = hiz_slot_vp_[slot];
-        hiz_valid_ = true;
-        markCullInputsChanged();
+        hiz_valid_ = motion_cull_latched_;   // one that lands after the move is too late
+        if (hiz_valid_) markCullInputsChanged();
     }
 }
 
@@ -6400,7 +6624,8 @@ bool ViewportCore::aabbOccludedByHiz(const float mn[3], const float mx[3]) const
         near_z = std::max(near_z, ndc_z);
     }
 
-    if (nx_hi < -1.0f || nx_lo > 1.0f || ny_hi < -1.0f || ny_lo > 1.0f) return false;
+    // Nothing is known of the part outside that view.
+    if (nx_lo < -1.0f || nx_hi > 1.0f || ny_lo < -1.0f || ny_hi > 1.0f) return false;
     if (near_z > 1.0f) return false;   // in front of the near plane
 
     // NDC y is +up; HiZ-texture y is +down (framebuffer-space frag
@@ -6411,17 +6636,20 @@ bool ViewportCore::aabbOccludedByHiz(const float mn[3], const float mx[3]) const
     const float u_hi =  0.5f * (nx_hi + 1.0f);
     const float v_lo =  0.5f * (1.0f - ny_hi);
     const float v_hi =  0.5f * (1.0f - ny_lo);
-    int x0 = std::max(0, int(std::floor(u_lo * float(W0))));
-    int x1 = std::min(int(W0) - 1, int(std::ceil (u_hi * float(W0))));
-    int y0 = std::max(0, int(std::floor(v_lo * float(H0))));
-    int y1 = std::min(int(H0) - 1, int(std::ceil (v_hi * float(H0))));
+    // Some texels more on each side, for what came out from behind an edge since.
+    constexpr int kMore = 2;
+    int x0 = std::max(0, int(std::floor(u_lo * float(W0))) - kMore);
+    int x1 = std::min(int(W0) - 1, int(std::ceil (u_hi * float(W0))) - 1 + kMore);
+    int y0 = std::max(0, int(std::floor(v_lo * float(H0))) - kMore);
+    int y1 = std::min(int(H0) - 1, int(std::ceil (v_hi * float(H0))) - 1 + kMore);
     if (x1 < x0 || y1 < y0) return false;
 
-    // Pick the smallest mip level where the AABB covers <= 2 texels
-    // per axis. Stops at the coarsest level so 1x1 always works.
+    // The finest mip level where the box covers 8 to 16 texels a side at most: what is just
+    // under a floor seen at a flat angle is not found hidden in a coarser one, as its texels
+    // reach far along that floor. Most boxes that show end at the first texel.
     const int side = std::max(x1 - x0 + 1, y1 - y0 + 1);
     int level = 0;
-    while (level + 1 < int(hiz_mip_offset_.size()) && (1 << level) < side) ++level;
+    while (level + 1 < int(hiz_mip_offset_.size()) && (8 << level) < side) ++level;
 
     const std::uint32_t lw = hiz_mip_w_[level];
     const std::uint32_t lh = hiz_mip_h_[level];
@@ -6433,7 +6661,7 @@ bool ViewportCore::aabbOccludedByHiz(const float mn[3], const float mx[3]) const
 
     const float* level_data = &hiz_pyramid_[hiz_mip_offset_[level]];
     float far_d = 1.0f;
-    for (int y = ly0; y <= ly1; ++y) {
+    for (int y = ly0; y <= ly1 && near_z < far_d; ++y) {
         for (int x = lx0; x <= lx1; ++x) {
             far_d = std::min(far_d, level_data[y * int(lw) + x]);
         }
@@ -7626,10 +7854,7 @@ void ViewportCore::createPickAttachments(int w, int h) {
     releasePickAttachments();
 
     WGPUTextureDescriptor cdesc = {};
-    // TextureBinding: the same targets are the G-buffer the post passes
-    // (feature edges, AO) read, drawn by encodeGBufferPass.
-    cdesc.usage         = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_CopySrc
-                        | WGPUTextureUsage_TextureBinding;
+    cdesc.usage         = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_CopySrc;
     cdesc.dimension     = WGPUTextureDimension_2D;
     cdesc.size.width    = std::uint32_t(w);
     cdesc.size.height   = std::uint32_t(h);
@@ -8261,7 +8486,6 @@ bool ViewportCore::applyMotion(std::uint32_t object_id) {
 void ViewportCore::motionChanged() {
     ++object_state_epoch_;
     shadow_dirty_ = true;   // the map holds the old positions
-    line_accum_count_ = 0;
     host_->requestFrame();
 }
 
@@ -8365,7 +8589,6 @@ void ViewportCore::moveObjects(const std::vector<std::uint32_t>& object_ids,
         if (touched) recomposeAndUploadModel(session_model_id);
     }
     shadow_dirty_ = true;
-    line_accum_count_ = 0;
 }
 
 void ViewportCore::clearObjectMaterials() {
@@ -9543,17 +9766,12 @@ void ViewportCore::cullScene(const Eigen::Matrix4f& vp_this_frame, float focal_p
             motion_cull_latched_ && detail_settings_.motion_min_pixel_radius > detail_settings_.min_pixel_radius;
         effective_min_px =
             use_motion_threshold ? detail_settings_.motion_min_pixel_radius : detail_settings_.min_pixel_radius;
-        last_cull_was_motion_ = use_motion_threshold;
+        last_cull_was_motion_ = use_motion_threshold || (hiz_enabled_ && motion_cull_latched_);
 
-        // HiZ stale-VP gate. Strict by default; WGPU_HIZ_MOTION=1 trusts
-        // the stale pyramid across motion.
-        static const bool hiz_trust_stale = []{
-            const char* e = std::getenv("WGPU_HIZ_MOTION");
-            return e && e[0] == '1';
-        }();
-        const bool hiz_vp_matches = hiz_valid_
-            && (hiz_trust_stale || hiz_vp_ == vp_this_frame);
-        hiz_for_this_frame = hiz_enabled_ && hiz_vp_matches;
+        // While the view moves, the depth of a few frames ago decides what is hidden. Once it
+        // rests everything is drawn again, so nothing that this got wrong stays away.
+        if (!motion_cull_latched_) hiz_valid_ = false;
+        hiz_for_this_frame = hiz_enabled_ && hiz_valid_;
 
         // WGPU_HIZ_TRACE per-frame trace budget arm.
         static const bool hiz_trace_on = []{
@@ -9587,8 +9805,16 @@ void ViewportCore::cullScene(const Eigen::Matrix4f& vp_this_frame, float focal_p
     // frame requested for an overlay, a pick highlight, or a streaming
     // tick where nothing landed skips the whole walk. Benchmarks are
     // exempt so bench numbers keep measuring the real cull.
+    std::vector<Eigen::Vector4f> cuts;
+    for (std::size_t i = 0; i < std::min<std::size_t>(section_planes_.size(), kMaxSectionPlanes); ++i) {
+        cuts.push_back(section_planes_[i].n.homogeneous());
+        cuts.back()[3] = section_planes_[i].d;
+    }
+    const bool same_cuts = cuts == cull_cuts_;
+    cull_cuts_ = std::move(cuts);
     const bool cull_inputs_unchanged =
         interactive
+        && same_cuts
         && bench_total_ == 0
         && has_last_cull_
         && last_cull_epoch_  == scene_epoch_
@@ -9662,7 +9888,7 @@ void ViewportCore::cullScene(const Eigen::Matrix4f& vp_this_frame, float focal_p
         cullModelCpuUpload(m);
         for (const auto& c : m.chunks) {
             last_visible_objects_   += c.total_visible_draws;
-            last_visible_triangles_ += c.total_visible_vertices / 3u;
+            last_visible_triangles_ += (c.total_visible_vertices - c.skipped_vertices) / 3u;
             if (c.total_visible_draws > 0) last_sub_draws_ += 1;
         }
     }
@@ -9670,19 +9896,70 @@ void ViewportCore::cullScene(const Eigen::Matrix4f& vp_this_frame, float focal_p
     last_cull_upload_ms_  = double(upload_timer.nsecsElapsed()) / 1e6;
 }
 
+// An object with at least this many vertices gets an indexed call of its own, as the
+// corners its triangles share are then computed once. The smaller ones between two of
+// those go together in one call: on the desktop a call costs about 5 us, so there all
+// of them do.
+#if defined(__EMSCRIPTEN__)
+static constexpr std::uint32_t kOwnCallVertices = 300;
+#else
+static constexpr std::uint32_t kOwnCallVertices = std::numeric_limits<std::uint32_t>::max();
+#endif
+
+std::uint32_t drawChunk(WGPURenderPassEncoder pass, const ModelGpuData::Chunk& c,
+                        std::uint32_t first, std::uint32_t last) {
+    if (!c.bind_group || first == last) return 0;
+    wgpuRenderPassEncoderSetBindGroup(pass, 1, c.bind_group, 0, nullptr);
+    wgpuRenderPassEncoderSetIndexBuffer(pass, c.index_slice.buffer, WGPUIndexFormat_Uint32,
+                                        c.index_slice.offset, c.index_slice.size);
+    const auto& start = c.prefix_sums_scratch;   // first vertex of each draw, then the total
+    std::uint32_t from = start[first];           // the first vertex not drawn yet
+    std::uint32_t calls = 0;
+    auto drawUpTo = [&](std::uint32_t to) {
+        if (to == from) return;
+        wgpuRenderPassEncoderDraw(pass, to - from, 1, from, 0);
+        ++calls;
+    };
+    auto run = std::lower_bound(c.runs.begin(), c.runs.end(), first,
+                                [](const ModelGpuData::Chunk::Run& r, std::uint32_t draw) { return r.draw < draw; });
+    for (std::uint32_t i = first; i < last; ++i) {
+        const std::uint32_t count = start[i + 1] - start[i];
+        const bool in_pieces = run != c.runs.end() && run->draw == i;
+        if (!in_pieces && count < kOwnCallVertices) continue;
+        drawUpTo(start[i]);
+        const auto& d = c.visible_draws_scratch[i];
+        auto drawPart = [&](std::uint32_t at, std::uint32_t n) {
+            if (n == 0) return;
+            wgpuRenderPassEncoderDrawIndexed(pass, n, 1, d.ebo_first_u32 + at, std::int32_t(d.base_vertex), i + 1);
+            ++calls;
+        };
+        if (!in_pieces) drawPart(0, count);
+        for (; run != c.runs.end() && run->draw == i; ++run) drawPart(run->first, run->count);
+        from = start[i + 1];
+    }
+    drawUpTo(start[last]);
+    return calls;
+}
+
 int ViewportCore::encodeScene(WGPUCommandEncoder enc, WGPUTextureView view,
                               const Eigen::Matrix4f& vp_this_frame,
                               const float clear_rgba[4],
                               int viewport_w_px, int viewport_h_px,
                               bool interactive) {
-    // With OIT the main pass stops after the opaque half, the translucent
-    // layers accumulate in their own pass, and the main pass reopens to
-    // resolve them; only that second half resolves to `view`.
-    const bool oit = oitWanted();
+    updateDiscard();
+
+    // The main pass stops after the opaque half and reopens for the rest when something needs
+    // that half alone: OIT, the G-buffer, which it fills as a second target, and the depth for
+    // the cull of a moving view, as glass hides nothing. Glass fills the G-buffer too, in a pass
+    // of its own. Only the last pass resolves to `view`.
+    const bool oit     = oitWanted();
+    const bool gbuffer = gbufferWanted() && ensureGBuffer();
+    const bool hiz     = interactive && hiz_enabled_ && motion_cull_latched_;
+    const bool split   = oit || gbuffer || (hiz && anyTransparent());
 
     WGPURenderPassColorAttachment color = {};
     color.view          = msaa_color_view_;
-    color.resolveTarget = oit ? nullptr : view;
+    color.resolveTarget = split ? nullptr : view;
     color.loadOp        = WGPULoadOp_Clear;
     color.storeOp       = WGPUStoreOp_Store;
     color.clearValue    = { clear_rgba[0], clear_rgba[1], clear_rgba[2], clear_rgba[3] };
@@ -9702,6 +9979,7 @@ int ViewportCore::encodeScene(WGPUCommandEncoder enc, WGPUTextureView view,
     pass_desc.colorAttachmentCount = 1;
     pass_desc.colorAttachments     = &color;
     pass_desc.depthStencilAttachment = depth_view_ ? &depth : nullptr;
+    pass_desc.label                = svFromCStr("ifcviewer-wgpu.main_pass");
 
     // The sun's shadow map, when the scene or the light changed. Its own
     // pass, ahead of the main one that samples it.
@@ -9711,6 +9989,33 @@ int ViewportCore::encodeScene(WGPUCommandEncoder enc, WGPUTextureView view,
     const bool section_caps = encodeSectionCapAccumPass(enc);
 
     WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &pass_desc);
+    auto endPass = [&]() {
+        wgpuRenderPassEncoderEnd(pass);
+        wgpuRenderPassEncoderRelease(pass);
+        depth.depthLoadOp = WGPULoadOp_Load;   // of the next one
+    };
+    int hiz_submitted_slot = -1;
+    std::uint32_t draw_calls = 0;   // for the model itself
+    // The next pass over what is drawn so far, with the G-buffer as second target or without.
+    WGPURenderPassColorAttachment targets[2] = { color, color };
+    targets[1].view          = gbuffer_view_;
+    targets[1].resolveTarget = nullptr;
+    targets[1].clearValue    = { 0.0, 0.0, 0.0, 0.0 };
+    auto beginPass = [&](bool last, bool with_gbuffer) {
+        color.loadOp        = WGPULoadOp_Load;
+        color.resolveTarget = last ? view : nullptr;
+        targets[0] = color;
+        pass_desc.colorAttachmentCount = with_gbuffer ? 2 : 1;
+        pass_desc.colorAttachments     = targets;
+        pass = wgpuCommandEncoderBeginRenderPass(enc, &pass_desc);
+        if (with_gbuffer) targets[1].loadOp = WGPULoadOp_Load;   // cleared by the first
+    };
+    auto reopen = [&](bool last) {   // after the opaque half
+        endPass();
+        if (hiz) hiz_submitted_slot = encodeHizResolve(enc);
+        if (oit) encodeOitAccumulate(enc);
+        beginPass(last, false);
+    };
 
     const float dpr = host_->dpr();
     const int dpr_int = std::max(1, int(dpr));
@@ -9755,9 +10060,7 @@ int ViewportCore::encodeScene(WGPUCommandEncoder enc, WGPUTextureView view,
         for (const auto& [session_model_id, m] : models_gpu_) {
             if (!m.drawable()) continue;
             for (const auto& c : m.chunks) {
-                if (!c.bind_group || c.total_visible_vertices == 0) continue;
-                wgpuRenderPassEncoderSetBindGroup(pass, 1, c.bind_group, 0, nullptr);
-                wgpuRenderPassEncoderDraw(pass, c.total_visible_vertices, 1, 0, 0);
+                drawChunk(pass, c, 0, c.total_visible_draws);
             }
         }
     }
@@ -9765,51 +10068,54 @@ int ViewportCore::encodeScene(WGPUCommandEncoder enc, WGPUTextureView view,
     // Two-pass main render: opaque first, then transparent.
     if (!traced && main_pipeline_ && main_pipeline_no_cull_ && main_pipeline_transparent_
         && frame_bind_group_ && !models_gpu_.empty()) {
-        wgpuRenderPassEncoderSetPipeline(pass,
-            backface_culling_ ? main_pipeline_ : main_pipeline_no_cull_);
+        if (gbuffer) {
+            endPass();
+            beginPass(false, true);
+            wgpuRenderPassEncoderSetPipeline(pass,
+                backface_culling_ ? gbuffer_main_pipeline_ : gbuffer_main_pipeline_no_cull_);
+        } else {
+            wgpuRenderPassEncoderSetPipeline(pass,
+                backface_culling_ ? main_pipeline_ : main_pipeline_no_cull_);
+        }
         wgpuRenderPassEncoderSetBindGroup(pass, 0, frame_bind_group_, 0, nullptr);
 
         for (const auto& [session_model_id, m] : models_gpu_) {
             if (!m.drawable()) continue;
             for (const auto& c : m.chunks) {
-                if (!c.bind_group || c.opaque_visible_vertices == 0) continue;
-                wgpuRenderPassEncoderSetBindGroup(pass, 1, c.bind_group, 0, nullptr);
-                wgpuRenderPassEncoderDraw(pass,
-                                          c.opaque_visible_vertices, 1, 0, 0);
+                draw_calls += drawChunk(pass, c, 0, c.opaque_visible_draws);
             }
         }
+
+        const bool glass = gbuffer && !oit && anyTransparent();
+        if (split) reopen(!glass);
 
         // The shadow-catching ground: after the opaque geometry, so walls
         // hide it, and before glass, which blends over it.
         encodeGround(pass);
 
         if (oit) {
-            wgpuRenderPassEncoderEnd(pass);
-            wgpuRenderPassEncoderRelease(pass);
-            encodeOitAccumulate(enc);
-            color.loadOp        = WGPULoadOp_Load;
-            color.resolveTarget = view;
-            depth.depthLoadOp   = WGPULoadOp_Load;
-            pass = wgpuCommandEncoderBeginRenderPass(enc, &pass_desc);
             encodeOitResolve(pass);
         } else {
-        wgpuRenderPassEncoderSetPipeline(pass, main_pipeline_transparent_);
+        if (glass) {
+            endPass();
+            beginPass(false, true);
+        }
+        wgpuRenderPassEncoderSetPipeline(pass, glass ? gbuffer_transparent_pipeline_ : main_pipeline_transparent_);
         wgpuRenderPassEncoderSetBindGroup(pass, 0, frame_bind_group_, 0, nullptr);
         for (const auto& [session_model_id, m] : models_gpu_) {
             if (!m.drawable()) continue;
             for (const auto& c : m.chunks) {
-                if (!c.bind_group) continue;
-                const std::uint32_t transparent_verts =
-                    c.total_visible_vertices - c.opaque_visible_vertices;
-                if (transparent_verts == 0) continue;
-                wgpuRenderPassEncoderSetBindGroup(pass, 1, c.bind_group, 0, nullptr);
-                wgpuRenderPassEncoderDraw(pass,
-                                          transparent_verts, 1,
-                                          c.opaque_visible_vertices, 0);
+                draw_calls += drawChunk(pass, c, c.opaque_visible_draws, c.total_visible_draws);
             }
+        }
+        if (glass) {
+            endPass();
+            beginPass(true, false);
         }
         }
     }
+
+    if (!color.resolveTarget) reopen(true);   // the path tracer's picture took the place of the geometry
 
     // Over the whole scene, under every overlay.
     if (section_caps) {
@@ -9886,15 +10192,19 @@ int ViewportCore::encodeScene(WGPUCommandEncoder enc, WGPUTextureView view,
     // Edge silhouette + HiZ resolve, before the surface-targeted overlays.
     if (edges_enabled_ && edge_settings_.mode == EdgeMode::Depth) encodeEdgePass(enc, view);
 
-    // G-buffer, ambient occlusion and feature edges, when any are on.
-    encodePostPasses(enc, view, vp_this_frame, interactive);
+    // Ambient occlusion and feature edges, when any are on. The G-buffer does not have
+    // the glass of OIT yet, and nothing at all under a picture of the path tracer.
+    if (gbuffer) {
+        if (traced || (oit && anyTransparent())) encodeGBufferPass(enc, traced);
+        encodePostPasses(enc, view, vp_this_frame);
+    }
 
     encodeSelectionOutlinePass(enc, view, dpr);
 
     if (!interactive) return -1;
+    last_draw_calls_ = draw_calls;
 
-    int hiz_submitted_slot = -1;
-    if (hiz_enabled_) hiz_submitted_slot = encodeHizResolve(enc);
+    if (hiz && !split) hiz_submitted_slot = encodeHizResolve(enc);
 
     // Corner axis gizmo on the resolved surface — shared renderer, ahead of the
     // host's own post-main overlays so marquee / labels still stack on top.
@@ -10096,14 +10406,7 @@ void ViewportCore::render() {
         stats.total_triangles   = total_tri;
         stats.visible_triangles = last_visible_triangles_;
         stats.unique_meshes     = total_meshes;
-        std::uint32_t draw_calls = 0;
-        for (const auto& [session_model_id, mm] : models_gpu_) {
-            if (!mm.drawable()) continue;
-            for (const auto& c : mm.chunks) {
-                if (c.is_resident && c.total_visible_draws > 0) ++draw_calls;
-            }
-        }
-        stats.gl_draw_calls      = draw_calls;
+        stats.gl_draw_calls      = last_draw_calls_;
         stats.indirect_sub_draws = last_sub_draws_;
         std::uint32_t wanted = 0, wanted_missing = 0;
         std::uint64_t wanted_missing_bytes = 0;
@@ -10432,7 +10735,6 @@ void ViewportCore::setSectionPlanes(const std::vector<SectionPlane>& planes, boo
     section_selected_index_ = -1;
     section_hovered_index_  = -1;
     section_gizmo_visible_  = show_gizmo;
-    line_accum_count_ = 0;
     host_->requestFrame();
 }
 

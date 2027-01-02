@@ -418,8 +418,6 @@ void ViewportCore::renderSnapshotTile(SnapshotJob& job) {
     const float focal_px =
         0.5f * float(H) / std::tan(camera_fov_y_deg_ * 0.5f * kPi / 180.0f);
     const int samples = job.accum_group ? std::clamp(job.request.samples, 1, 64) : 1;
-    // Each render's lines get a pair of samples; the accumulation does the rest.
-    snapshot_line_samples_ = samples > 1 ? 2 : 0;
     WGPUCommandEncoder enc = nullptr;
     for (int s = 0; s < samples; ++s) {
         // Sample 0 is centred; the rest follow Halton (2, 3), in image pixels.
@@ -456,7 +454,6 @@ void ViewportCore::renderSnapshotTile(SnapshotJob& job) {
             enc = nullptr;
         }
     }
-    snapshot_line_samples_ = 0;
     if (samples > 1) {
         // The average back over the tile, for the copy below.
         gpu::drawFullscreen(gpu::colorPass(enc, job.color_view, WGPULoadOp_Clear, { 0.0, 0.0, 0.0, 0.0 }, nullptr),
