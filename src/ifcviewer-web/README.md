@@ -8,10 +8,11 @@
 > - more ways to draw, with materials, shadows, a sky and path tracing (no PR yet);
 > - surface patterns, shadows that get softer with the distance, haze, and the colour of the sun, contrast and saturation (no PR yet);
 > - many objects placed in one call, shapes from the page with smooth normals, and a lower resolution for more speed (no PR yet);
+> - speed: what you cannot see is not drawn while the view moves, up to 8 times as fast as `0.0.3-horsepower` ([measured](npm/README.md#speed), no PR yet);
 > - measuring, snapping, section planes, moves, assemblies, images and touch (no PR yet);
 > - fixes for depth, section faces, large selections and the canvas size (no PR yet).
 >
-> `npm install @aeco-dev/viewer` gives the version of this branch, `0.0.3-horsepower`.
+> `npm install @aeco-dev/viewer` gives the version of this branch, `0.0.4-horsepower`.
 >
 > [All that is different in the viewer](https://github.com/myoualid/IfcOpenShell/tree/ifcviewer-horsepower#ifcviewer-horsepower).
 
@@ -46,6 +47,10 @@ The file, after the 12-byte header and a `uint64` geometry-section length, is:
 3. Element metadata, one zstd frame: element table and string table (id, GlobalId, name, type). Used for picking and the object list, never for drawing. The web loader fetches it lazily, per model, the first time something asks for objects.
 
 At runtime `load_ifcview_from_source_c` never copies the file into the wasm heap. `web/ifcviewer.js` reads ranges from a picked `File` or from a remote URL. Metadata sets up instances, AABBs, and culling immediately. Each frame the camera asks for the chunks it can see; at most six are in flight, so the first ones finish and paint instead of the connection being split across the whole model. A finished chunk is decompressed and uploaded into a GPU buffer pool. Chunks that fall out of view can be evicted and fetched again. `addUrl(url, { cache: true })` writes those same ranges into the origin private file system, so a later visit that already has the bytes issues no geometry requests.
+
+What is drawn is chosen on the CPU for each frame (`cullModelCpuCompute`). An object is left out when it is off screen, too small, or cut away by a section plane. While the camera moves, it is also left out when something hides it: a depth picture of a frame just before, 640 pixels wide, is read back for that (HiZ). When the camera rests, all is drawn again, so nothing that this gets wrong stays away.
+
+A mesh of 2,048 triangles or more is tested in pieces. When its chunk arrives, `makePieces` puts its triangles in an order in which each 512 lie close together, and keeps their boxes. Only the pieces that show are drawn. An object of 100 triangles or more gets indexed calls of its own (`drawChunk`), so the GPU computes the corners that its triangles share once. The smaller ones of a chunk go together in one call. The looks with lines fill the picture that they find their lines in (ids, normals and depth) while the model is drawn, not in a second pass.
 
 The link step embeds `sample.ifcview` and `bunny.ifcview`. The viewer starts empty; `create( { showSample: true } )` or `loadSample()` draws the sample, and `create( { showSample: 'bunny' } )` or `loadSample( 'bunny' )` draws the bunny. `sampleFile( name )` gives one as a File, for a host that adds models itself. `bunny.ifcview` is made from `bunny.ifc` by the viewer itself: open the IFC in Bonsai Web and keep the `.ifcview` that the viewer writes. Regenerate the sample with `python make_sample.py` from this directory. The script writes a small IFC (a slab, a wall, and a beam) and a georeferenced pair, then runs the desktop `sidecar_bake` tool. Point `SIDECAR_BAKE` at that binary when it is not at `build-viewer/ifcviewer/sidecar_bake`. Changing `sample.ifcview` relinks the wasm.
 

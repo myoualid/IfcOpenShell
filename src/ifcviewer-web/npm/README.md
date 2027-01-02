@@ -6,6 +6,7 @@
 > - more ways to draw, with materials, shadows, a sky and path tracing (no PR yet);
 > - surface patterns, shadows that get softer with the distance, haze, and the colour of the sun, contrast and saturation (no PR yet);
 > - many objects placed in one call, shapes from the page with smooth normals, and a lower resolution for more speed (no PR yet);
+> - speed: what you cannot see is not drawn while the view moves, up to 8 times as fast as `0.0.3-horsepower` ([measured](#speed), no PR yet);
 > - measuring, snapping, section planes, moves, assemblies, images and touch (no PR yet);
 > - fixes for depth, section faces, large selections and the canvas size (no PR yet).
 >
@@ -50,8 +51,8 @@ the full API.
 jsDelivr serves the same files:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@aeco-dev/viewer@0.0.3-horsepower/dist/IfcViewerWeb.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@aeco-dev/viewer@0.0.3-horsepower/dist/ifcviewer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@aeco-dev/viewer@0.0.4-horsepower/dist/IfcViewerWeb.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@aeco-dev/viewer@0.0.4-horsepower/dist/ifcviewer.js"></script>
 ```
 
 ## What the viewer draws
@@ -86,6 +87,43 @@ viewer.setDetail({ resolution: 0.75 });               // fewer pixels, more spee
 Patterns, haze, contrast and saturation need `linear: true`. `setRenderMode`
 sets a light of its own, so call it before `setShading`. The rendered mode does
 not draw the patterns, the haze and these colours yet.
+
+## Speed
+
+`0.0.4-horsepower` is made for laptops with a slow graphics chip. What you cannot
+see costs almost nothing to draw while the view moves:
+
+- An object behind a wall or a slab is left out, and so is what a section cuts away.
+- A large object is drawn in pieces of 512 triangles, so its hidden parts and those
+  off screen are left out too. In our test buildings most of the triangles were in
+  a few such objects, for example the reinforcement inside a slab.
+- The corners that triangles share are computed once.
+- The technical look draws the model once, not twice, and finds its lines faster.
+
+When the view rests, everything is drawn in full. In a fast turn a few pixels can
+come one frame late. The lines of the technical look are smoothed from 4 samples of
+each pixel, at rest and in motion, where `0.0.3-horsepower` collected 16 once the
+view rested. There is nothing to switch on.
+
+Measured on a laptop with Intel graphics (generation 12), in Edge, in a window of
+1543 x 854 pixels, while the view turned. Milliseconds of the GPU for a frame, and
+frames per second on a screen of 60 Hz:
+
+| Model and view | `0.0.3-horsepower` | `0.0.4-horsepower` |
+| --- | --- | --- |
+| Three models, 8,024 elements, zoomed in between walls | 40 ms, 24 fps | 8 ms, 60 fps |
+| The same in the technical look | 67 ms, 15 fps | 14 ms, 56 fps |
+| The three models from far, every element shown | 29 ms, 36 fps | 6 ms, 60 fps |
+| The same in the technical look | 46 ms, 21 fps | 7 ms, 60 fps |
+| One model of 22,837 elements, every element shown | 184 ms, 6 fps | 22 ms, 43 fps |
+| The same model from inside | 9 ms, 60 fps | 4 ms, 60 fps |
+
+"Every element shown" is `setDetail({ minRadius: 0, movingMinRadius: 0 })`: without
+it the viewer leaves out what is smaller than a few pixels, and is faster still.
+
+The choice of what to draw takes 1 to 5 ms more of the processor in a frame, and
+large objects take a little longer to load: 0.6 s more in all for the three models,
+which take 19 s from IFC.
 
 ## Many objects that move
 

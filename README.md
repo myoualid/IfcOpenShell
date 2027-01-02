@@ -26,10 +26,11 @@ This branch changes only IfcViewer. The changes of the core are in [`faster-hors
 | Place many objects in one call, each with its own matrix, for example for an animation. Shadows and snapping follow them, and an object that moves into the view is drawn | No PR yet |
 | Draw shapes that the page makes, also with smooth normals for round things, load a split model as one, and place and fade models | No PR yet |
 | Set at which size small objects get simpler or are left out, and draw fewer pixels for more speed. Picking stays exact | No PR yet |
+| Smooth on slow graphics chips: on the web, what you cannot see costs almost nothing to draw while the view moves, also when it is only a part of a large object. Up to 8 times as fast as `0.0.3-horsepower`: [how, and what we measured](src/ifcviewer-web/npm/README.md#speed) | No PR yet |
 | Save the view as an image of up to 16,384 pixels a side, and set the field of view | No PR yet |
 | Touch navigation, a mouse preset for maps, and many viewers on one page | No PR yet |
 | Fixes: far surfaces no longer flicker, a point picked on the face of a section is no longer behind it, a large selection no longer stops the viewer, a model with one mesh opens again from its `.ifcview`, edge lines show on a clear background, the event for a loaded model waits for its list of objects, and the view comes back after a new canvas size | No PR yet |
-| A package for npm, `@aeco-dev/viewer`, with the version `0.0.3-horsepower` of this branch | [PR 10429](https://github.com/IfcOpenShell/IfcOpenShell/pull/10429), merged, prepares an official one |
+| A package for npm, `@aeco-dev/viewer`, with the version `0.0.4-horsepower` of this branch | [PR 10429](https://github.com/IfcOpenShell/IfcOpenShell/pull/10429), merged, prepares an official one |
 
 The state of the PRs is of 26 December 2026. [All changes from v0.9.0](https://github.com/IfcOpenShell/IfcOpenShell/compare/v0.9.0...myoualid:IfcOpenShell:ifcviewer-horsepower).
 
